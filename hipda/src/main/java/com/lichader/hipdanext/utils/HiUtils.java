@@ -30,11 +30,6 @@ public class HiUtils {
 
     public static String BaseUrl;
 
-    public static String ThreadListUrl;
-    public static String DetailListUrl;
-    public static String RedirectToPostUrl;
-    public static String CheckSMS;
-    public static String UserWarningUrl;
 
 
     private static String userAgent;
@@ -92,13 +87,6 @@ public class HiUtils {
         ImageBaseUrl = imageHost + "/forum/";
 
         AvatarBaseUrl = ImageBaseUrl + AvatarPath;
-
-        ThreadListUrl = BaseUrl + "forumdisplay.php?fid=";
-        DetailListUrl = BaseUrl + "viewthread.php?tid=";
-        RedirectToPostUrl = BaseUrl + "redirect.php?goto=findpost&pid={pid}&ptid={tid}";
-        CheckSMS = BaseUrl + "pm.php?checknewpm";
-        UserWarningUrl = BaseUrl + "misc.php?action=viewwarning&tid={tid}&uid={uid}";
-
 
         SmallImages.clear();
     }

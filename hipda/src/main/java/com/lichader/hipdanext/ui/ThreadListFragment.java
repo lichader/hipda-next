@@ -34,6 +34,7 @@ import com.bumptech.glide.Glide;
 import com.mikepenz.google_material_typeface_library.GoogleMaterial;
 import com.mikepenz.iconics.IconicsDrawable;
 
+import com.lichader.hipdanext.forum.HiPdaEndpoints;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.LoginHelper;
 import com.lichader.hipdanext.async.NetworkReady;
@@ -86,6 +87,8 @@ public class ThreadListFragment extends BaseFragment
     ThreadUpdates mThreadUpdates;
     @Inject
     NetworkReady mNetworkReady;
+    @Inject
+    HiPdaEndpoints mEndpoints;
 
     public static final String ARG_FID_KEY = "fid";
 
@@ -469,7 +472,7 @@ public class ThreadListFragment extends BaseFragment
         final LayoutInflater inflater = (LayoutInflater) getActivity().getSystemService(Context.LAYOUT_INFLATER_SERVICE);
         final View viewlayout = inflater.inflate(R.layout.dialog_open_by_url, null);
 
-        String urlFromClip = HiUtils.ThreadListUrl;
+        String urlFromClip = mEndpoints.forumPrefix();
         ClipboardManager clipboard = (ClipboardManager) getActivity().getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard.hasPrimaryClip()) {
             String text = Utils.nullToText(clipboard.getPrimaryClip().getItemAt(0).getText()).replace("\n", "").trim();

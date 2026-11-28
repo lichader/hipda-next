@@ -9,6 +9,7 @@ import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.thread.ThreadApi
 import com.lichader.hipdanext.forum.thread.ThreadPage
+import com.lichader.hipdanext.forum.thread.Warnings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -64,6 +65,7 @@ class DefaultThreadRepositoryTest {
         override suspend fun pageOfPost(pid: String, tid: String?) = page()
         override suspend fun authorId(tid: String) = "200001"
         override suspend fun read(html: String, tid: String?) = page()
+        override suspend fun warnings(tid: String, uid: String) = Warnings("t", listOf("r"), "n")
     }
 
     private class FakeAccount : AccountRepository {

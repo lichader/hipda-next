@@ -45,11 +45,36 @@ class ThreadDetailViewModel @Inject constructor(
         class NotLoggedIn(override val fetchType: Int, override val loadingPosition: Int) : Event
     }
 
+    /** A user's warnings in the thread, or why they could not be read. */
+    sealed interface WarningsResult {
+        class Shown(val title: String, val text: String) : WarningsResult
+
+        class Failed(val message: String) : WarningsResult
+    }
+
     /** The pages loaded so far. */
     val cache = ThreadDetailCache()
 
     private val _events = Channel<Event>(Channel.BUFFERED)
     val events: Flow<Event> = _events.receiveAsFlow()
+
+    private val _warnings = Channel<WarningsResult>(Channel.BUFFERED)
+    val warnings: Flow<WarningsResult> = _warnings.receiveAsFlow()
+
+    /** Reads the warnings user [uid] got in thread [tid], as the old screen showed them. */
+    fun loadWarnings(tid: String, uid: String) {
+        viewModelScope.launch {
+            val result = try {
+                val warnings = repository.warnings(tid, uid)
+                WarningsResult.Shown(warnings.title, warnings.rows.joinToString("") { it + "\n" } + "\n\n" + warnings.notes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                WarningsResult.Failed(errors.format(e))
+            }
+            _warnings.send(result)
+        }
+    }
 
     /**
      * Loads the page holding post [gotoPostId] if given, else page [page] of thread [tid]

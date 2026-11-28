@@ -8,6 +8,7 @@ import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.ThreadPage
+import com.lichader.hipdanext.forum.thread.Warnings
 import com.lichader.hipdanext.job.ThreadUpdatedEvent
 import com.lichader.hipdanext.ui.ThreadDetailFragment.FETCH_NEXT
 import com.lichader.hipdanext.ui.ThreadDetailFragment.FETCH_REFRESH
@@ -135,6 +136,25 @@ class ThreadDetailViewModelTest {
         assertEquals(listOf(2, "1", "主题", 2), listOf(update.mFid, update.mTid, update.mTitle, update.mReplyCount))
     }
 
+    @Test
+    fun aUsersWarningsAsTheOldDialogShowedThem() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        val results = mutableListOf<ThreadDetailViewModel.WarningsResult>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.warnings.toList(results) }
+
+        viewModel.loadWarnings("3000001", "200001")
+        advanceUntilIdle()
+        repository.warningsError = ForumException.Network(UnknownHostException())
+        viewModel.loadWarnings("3000001", "200001")
+        advanceUntilIdle()
+
+        assertEquals(listOf("warnings 3000001 200001", "warnings 3000001 200001"), repository.requests)
+        val shown = results[0] as ThreadDetailViewModel.WarningsResult.Shown
+        assertEquals("user_1 的警告记录", shown.title)
+        assertEquals("2026-11-01 user_2 灌水\n2026-11-20 user_2 人身攻击\n\n\n累计警告 2 次", shown.text)
+        assertEquals("请检查网络连接.", (results[1] as ThreadDetailViewModel.WarningsResult.Failed).message)
+    }
+
     private class FakeThreadRepository : ThreadRepository {
         val requests = mutableListOf<String>()
         var posts = 1
@@ -157,5 +177,11 @@ class ThreadDetailViewModelTest {
             return "200001"
         }
         override suspend fun read(html: String, tid: String?) = throw UnsupportedOperationException()
+        var warningsError: Exception? = null
+        override suspend fun warnings(tid: String, uid: String): Warnings {
+            requests += "warnings $tid $uid"
+            warningsError?.let { throw it }
+            return Warnings("user_1 的警告记录", listOf("2026-11-01 user_2 灌水", "2026-11-20 user_2 人身攻击"), "累计警告 2 次")
+        }
     }
 }

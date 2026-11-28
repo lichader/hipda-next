@@ -29,9 +29,9 @@ class HiPdaThreadApiTest {
         client.dispatcher.executorService.shutdown()
     }
 
-    private fun <T> request(call: suspend () -> T): Pair<String?, T> {
+    private fun <T> request(page: String = "thread/thread-synthetic.html", call: suspend () -> T): Pair<String?, T> {
         server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=GBK")
-            .setBody(Buffer().writeString(fixture("thread/thread-synthetic.html"), Charset.forName("GBK"))))
+            .setBody(Buffer().writeString(fixture(page), Charset.forName("GBK"))))
         val result = runBlocking { call() }
         return server.takeRequest().path to result
     }
@@ -60,5 +60,16 @@ class HiPdaThreadApiTest {
 
         assertEquals("/forum/viewthread.php?tid=3000001&page=1", path)
         assertEquals("200001", uid)
+    }
+
+    @Test
+    fun aUsersWarnings() {
+        val (path, warnings) = request("thread/warnings-synthetic.html") { api.warnings("3000001", "200001") }
+
+        assertEquals("/forum/misc.php?action=viewwarning&tid=3000001&uid=200001", path)
+        assertEquals(
+            Warnings("user_1 的警告记录关闭", listOf("2026-11-01 10:00 user_2 灌水", "2026-11-20 09:30 user_2 人身攻击"), "累计警告 2 次，达到 5 次将被禁止发言"),
+            warnings,
+        )
     }
 }
