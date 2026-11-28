@@ -36,6 +36,7 @@ import com.mikepenz.google_material_typeface_library.GoogleMaterial;
 import com.mikepenz.iconics.IconicsDrawable;
 import com.vanniktech.emoji.EmojiEditText;
 
+import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.FavoriteHelper;
 import com.lichader.hipdanext.async.NetworkReady;
@@ -50,7 +51,6 @@ import com.lichader.hipdanext.bean.PrePostInfoBean;
 import com.lichader.hipdanext.cache.ThreadDetailCache;
 import com.lichader.hipdanext.db.ContentDao;
 import com.lichader.hipdanext.db.HistoryDao;
-import com.lichader.hipdanext.job.JobMgr;
 import com.lichader.hipdanext.job.PostEvent;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
 import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener;
@@ -97,7 +97,7 @@ import javax.inject.Inject;
 public class ThreadDetailFragment extends BaseFragment {
 
     @Inject
-    JobMgr mJobMgr;
+    ImageLoader mImageLoader;
     @Inject
     PostSender mPostSender;
     @Inject
@@ -259,7 +259,7 @@ public class ThreadDetailFragment extends BaseFragment {
         RecyclerItemClickListener itemClickListener = new RecyclerItemClickListener(getActivity(), mSettings, new OnItemClickListener());
         mDetailAdapter = new ThreadDetailAdapter(this,
                 mSettings,
-                mJobMgr,
+                mImageLoader,
                 itemClickListener,
                 new GoToFloorOnClickListener(),
                 new AvatarOnClickListener(),

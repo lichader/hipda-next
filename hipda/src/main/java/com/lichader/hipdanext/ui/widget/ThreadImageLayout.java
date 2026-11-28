@@ -1,6 +1,5 @@
 package com.lichader.hipdanext.ui.widget;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Point;
 import android.graphics.Rect;
@@ -14,13 +13,13 @@ import android.widget.TextView;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 
+import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.ContentImg;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
 import com.lichader.hipdanext.glide.GifTransformation;
-import com.lichader.hipdanext.job.JobMgr;
 import com.lichader.hipdanext.ui.ImageViewerActivity;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
@@ -31,10 +30,11 @@ import androidx.appcompat.widget.AppCompatImageView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.ActivityOptionsCompat;
 import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
 
 public class ThreadImageLayout extends BaseImageLayout {
 
-    private Activity mActivity;
+    private FragmentActivity mActivity;
     private TextView mTextView;
 
     private boolean mIsThumb;
@@ -43,9 +43,9 @@ public class ThreadImageLayout extends BaseImageLayout {
 
     private final HiSettingsHelper mSettings;
 
-    public ThreadImageLayout(Activity activity, HiSettingsHelper settings, JobMgr jobMgr,
+    public ThreadImageLayout(FragmentActivity activity, HiSettingsHelper settings, ImageLoader imageLoader,
                              ContentImg contentImg, ArrayList<ContentImg> images, boolean isThumb) {
-        super(activity, jobMgr);
+        super(activity, imageLoader);
         mSettings = settings;
 
         mActivity = activity;
@@ -174,14 +174,14 @@ public class ThreadImageLayout extends BaseImageLayout {
                 new AdapterView.OnItemClickListener() {
                     @Override
                     public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                        UIUtils.saveImage(mActivity, UIUtils.getSnackView(mActivity), mContentImg.getContent());
+                        UIUtils.saveImage(mActivity, UIUtils.getSnackView(mActivity), mContentImg.getContent(), mImageLoader);
                     }
                 });
         popupMenu.add("share", getResources().getString(R.string.action_share),
                 new AdapterView.OnItemClickListener() {
                     @Override
                     public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                        UIUtils.shareImage(mActivity, UIUtils.getSnackView(mActivity), mUrl);
+                        UIUtils.shareImage(mActivity, UIUtils.getSnackView(mActivity), mUrl, mImageLoader);
                     }
                 });
         popupMenu.add("gallery", getResources().getString(R.string.action_image_gallery),

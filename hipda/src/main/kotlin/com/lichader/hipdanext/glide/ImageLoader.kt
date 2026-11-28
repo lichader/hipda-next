@@ -1,0 +1,144 @@
+package com.lichader.hipdanext.glide
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.media.ExifInterface
+import androidx.annotation.WorkerThread
+import androidx.core.util.Consumer
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import com.bumptech.glide.Glide
+import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.engine.GlideException
+import com.bumptech.glide.request.RequestListener
+import com.bumptech.glide.request.target.Target
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.cache.ImageContainer
+import com.lichader.hipdanext.cache.ImageInfo
+import com.lichader.hipdanext.ui.widget.HiProgressDialog
+import com.lichader.hipdanext.utils.Logger
+import com.lichader.hipdanext.utils.Utils
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Downloads thread images into Glide's cache and records their size and type in [ImageContainer],
+ * reporting through [ImageEvents], as the old `GlideImageJob` did. Up to five run at a time.
+ */
+@Singleton
+class ImageLoader @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settings: HiSettingsHelper,
+) {
+
+    private val queue = Executors.newFixedThreadPool(5)
+
+    /** Downloads [url] in the background, or with [networkFetch] false only reads Glide's cache. */
+    fun load(url: String, networkFetch: Boolean) {
+        if (networkFetch) ImageEvents.send(GlideImageEvent(url, 0, ImageInfo.IN_PROGRESS))
+        queue.execute { download(url, networkFetch) }
+    }
+
+    /**
+     * Downloads [url] for [activity] with a progress dialog, then calls [done] with the failure,
+     * if any, as the old `FileDownTask` did. Nothing is called back once the screen is gone.
+     */
+    fun downloadWithProgress(activity: FragmentActivity, url: String, done: Consumer<Throwable?>) {
+        val dialog = HiProgressDialog.show(activity, "请稍候...")
+        activity.lifecycleScope.launch {
+            val error = withContext(Dispatchers.IO) {
+                try {
+                    download(url, true)
+                    null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    e
+                }
+            }
+            dialog.dismiss()
+            done.accept(error)
+        }
+    }
+
+    @WorkerThread
+    fun download(url: String, networkFetch: Boolean) {
+        val imageInfo = ImageContainer.getImageInfo(url)
+        try {
+            Glide.with(context)
+                .download(url)
+                .listener(object : RequestListener<File> {
+                    override fun onLoadFailed(e: GlideException?, model: Any?, target: Target<File>, isFirstResource: Boolean): Boolean {
+                        if (networkFetch) {
+                            Logger.e(e)
+                            imageInfo.setStatus(ImageInfo.FAIL)
+                            val message = "url : " + url + "\n\nmessage : " + (e?.message ?: "NULL")
+                            imageInfo.setMessage(message)
+                            ImageEvents.send(GlideImageEvent(url, -1, ImageInfo.FAIL, message))
+                        }
+                        return false
+                    }
+
+                    override fun onResourceReady(resource: File, model: Any, target: Target<File>?, dataSource: DataSource, isFirstResource: Boolean): Boolean {
+                        ready(url, imageInfo, resource)
+                        return false
+                    }
+                })
+                .onlyRetrieveFromCache(!networkFetch)
+                .submit()
+                .get()
+        } catch (e: Exception) {
+            if (networkFetch) {
+                Logger.e(e)
+                imageInfo.setStatus(ImageInfo.FAIL)
+                var message = ""
+                if (settings.isErrorReportMode) {
+                    message = "url : $url\n\nmessage : " + if (e is ExecutionException && e.cause != null) e.cause!!.message else e.message
+                }
+                ImageEvents.send(GlideImageEvent(url, -1, ImageInfo.FAIL, message))
+            }
+        }
+    }
+
+    private fun ready(url: String, imageInfo: ImageInfo, cacheFile: File) {
+        if (!imageInfo.isSuccess) {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            // Reads only the size and type.
+            BitmapFactory.decodeFile(cacheFile.path, options)
+            var width = options.outWidth
+            var height = options.outHeight
+            val mime = Utils.nullToText(options.outMimeType)
+            var orientation = 0
+            val type = mime.lowercase()
+            if ("jpeg" in type || "jpg" in type || "png" in type) {
+                try {
+                    orientation = ExifInterface(cacheFile.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)
+                } catch (e: Exception) {
+                    Logger.e(e)
+                }
+            }
+            if (orientation == ExifInterface.ORIENTATION_ROTATE_90 || orientation == ExifInterface.ORIENTATION_ROTATE_270) {
+                width = options.outHeight
+                height = options.outWidth
+            }
+            imageInfo.setStatus(ImageInfo.SUCCESS)
+            imageInfo.setProgress(100)
+            imageInfo.setPath(cacheFile.path)
+            imageInfo.setWidth(width)
+            imageInfo.setHeight(height)
+            imageInfo.setMime(mime)
+            imageInfo.setFileSize(cacheFile.length())
+            if (orientation > 0) imageInfo.setOrientation(orientation)
+            ImageContainer.markImageReady(url, imageInfo)
+        }
+        ImageEvents.send(GlideImageEvent(url, 100, ImageInfo.SUCCESS))
+    }
+}

@@ -7,11 +7,11 @@ import android.view.ViewGroup;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 
+import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.bean.ContentImg;
 import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
 import com.lichader.hipdanext.glide.GlideHelper;
-import com.lichader.hipdanext.job.JobMgr;
 import com.lichader.hipdanext.ui.widget.ImageViewerLayout;
 
 import java.util.List;
@@ -28,11 +28,11 @@ public class ImageViewerAdapter extends PagerAdapter {
 
     private boolean mFirstShow = true;
 
-    private final JobMgr mJobMgr;
+    private final ImageLoader mImageLoader;
 
-    public ImageViewerAdapter(Activity activity, JobMgr jobMgr, List<ContentImg> images) {
+    public ImageViewerAdapter(Activity activity, ImageLoader imageLoader, List<ContentImg> images) {
         mActivity = activity;
-        mJobMgr = jobMgr;
+        mImageLoader = imageLoader;
         mImages = images;
     }
 
@@ -53,7 +53,7 @@ public class ImageViewerAdapter extends PagerAdapter {
         final String imageUrl = contentImg.getContent();
         ImageInfo imageInfo = ImageContainer.getImageInfo(imageUrl);
 
-        final ImageViewerLayout imageLayout = new ImageViewerLayout(mActivity, mJobMgr, contentImg);
+        final ImageViewerLayout imageLayout = new ImageViewerLayout(mActivity, mImageLoader, contentImg);
         imageLayout.setTag(position);
 
         //ScaleImageView has about 100ms delay, so show image with normal ImageView first
