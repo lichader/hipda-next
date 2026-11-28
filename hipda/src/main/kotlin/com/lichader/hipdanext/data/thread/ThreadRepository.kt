@@ -7,6 +7,7 @@ import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.thread.ThreadApi
 import com.lichader.hipdanext.forum.thread.ThreadPage
+import com.lichader.hipdanext.forum.thread.Warnings
 import com.lichader.hipdanext.service.NotiHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -28,6 +29,9 @@ interface ThreadRepository {
 
     /** A thread page the caller already has (the page the forum shows after a post). */
     suspend fun read(html: String, tid: String?): ThreadPage
+
+    /** The warnings user [uid] got in thread [tid]. */
+    suspend fun warnings(tid: String, uid: String): Warnings
 }
 
 /** Applies what the old `HiParserThreadDetail` did besides parsing. */
@@ -49,6 +53,8 @@ class DefaultThreadRepository @Inject constructor(
     override suspend fun authorId(tid: String) = api.authorId(tid)
 
     override suspend fun read(html: String, tid: String?) = remember { api.read(html, tid) }
+
+    override suspend fun warnings(tid: String, uid: String) = api.warnings(tid, uid)
 
     private suspend fun remember(request: suspend () -> ThreadPage): ThreadPage {
         val generation = account.generation.value

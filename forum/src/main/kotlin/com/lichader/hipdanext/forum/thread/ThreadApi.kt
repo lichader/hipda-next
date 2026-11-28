@@ -24,11 +24,11 @@ interface ThreadApi {
     /** The uid of the thread's author, or empty if the first page doesn't say. */
     suspend fun authorId(tid: String): String
 
-    /**
-     * Reads a thread page the caller already has, as the old posting code does with the page the
-     * forum shows after a post. Until posting moves to this module (W9).
-     */
+    /** Reads a thread page the caller already has: the page the forum shows after a post. */
     suspend fun read(html: String, tid: String?): ThreadPage
+
+    /** The warnings user [uid] got in thread [tid]. */
+    suspend fun warnings(tid: String, uid: String): Warnings
 }
 
 class HiPdaThreadApi(
@@ -46,6 +46,17 @@ class HiPdaThreadApi(
     override suspend fun authorId(tid: String): String {
         val doc = session.page(endpoints.threadPage(tid, 1, null))
         return withContext(parseDispatcher) { ThreadParser.authorId(doc) }
+    }
+
+    override suspend fun warnings(tid: String, uid: String): Warnings {
+        val doc = session.page(endpoints.warnings(tid, uid))
+        return withContext(parseDispatcher) {
+            Warnings(
+                title = doc.select("h3.float_ctrl").text(),
+                rows = doc.select("div.floatwrap table.list tbody tr").map { it.text() },
+                notes = doc.select("div.moreconf").text(),
+            )
+        }
     }
 
     override suspend fun read(html: String, tid: String?): ThreadPage = withContext(parseDispatcher) {

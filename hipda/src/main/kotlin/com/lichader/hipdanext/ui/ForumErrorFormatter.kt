@@ -5,8 +5,8 @@ import com.lichader.hipdanext.forum.ForumException
 import java.net.UnknownHostException
 
 /**
- * Turns a failed forum operation into the text shown to the user. The texts are the same as
- * `OkHttpHelper.getErrorMessage()`. The forum's own error messages are shown unchanged.
+ * Turns a failed forum operation into the text shown to the user, with the texts the app always
+ * showed. The forum's own error messages are shown unchanged.
  */
 class ForumErrorFormatter(private val isConnected: () -> Boolean) {
 

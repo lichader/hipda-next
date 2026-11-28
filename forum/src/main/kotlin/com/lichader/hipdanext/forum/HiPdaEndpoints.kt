@@ -101,6 +101,14 @@ class HiPdaEndpoints(private val config: ForumConfig) {
         return url
     }
 
+    /** A thread's address, as shared and opened in a browser. */
+    fun thread(tid: String): String = baseUrl + "viewthread.php?tid=" + tid
+
+    /** The start of a forum's address, for the user to complete. */
+    fun forumPrefix(): String = baseUrl + "forumdisplay.php?fid="
+
+    fun warnings(tid: String, uid: String): String = baseUrl + "misc.php?action=viewwarning&tid=" + tid + "&uid=" + uid
+
     fun threadLastPage(tid: String): String = baseUrl + "redirect.php?goto=lastpost&from=fastpost&tid=" + tid
 
     /** The page holding post [pid]; without [tid], the forum finds the thread. */

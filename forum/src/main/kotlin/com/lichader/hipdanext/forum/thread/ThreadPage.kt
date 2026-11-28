@@ -114,3 +114,6 @@ data class Poll(
 )
 
 data class PollOption(val id: String?, val text: String, val rates: String?)
+
+/** A user's warnings in a thread: the box's title, one line per warning, and its notes. */
+data class Warnings(val title: String, val rows: List<String>, val notes: String)

@@ -7,6 +7,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.app.ActivityOptionsCompat;
 import androidx.preference.Preference;
 
+import com.lichader.hipdanext.forum.HiPdaEndpoints;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.glide.GlideHelper;
@@ -20,6 +21,8 @@ import com.lichader.hipdanext.utils.Utils;
 
 import java.util.List;
 import java.util.Set;
+import javax.inject.Inject;
+
 import dagger.hilt.android.AndroidEntryPoint;
 
 /**
@@ -27,6 +30,9 @@ import dagger.hilt.android.AndroidEntryPoint;
  */
 @AndroidEntryPoint
 public class SettingMainFragment extends BaseSettingFragment {
+
+    @Inject
+    HiPdaEndpoints mEndpoints;
 
     private int mScreenOrietation;
     private List<Integer> mForums;
@@ -134,7 +140,7 @@ public class SettingMainFragment extends BaseSettingFragment {
         supportPreference.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
             public boolean onPreferenceClick(Preference preference) {
                 FragmentUtils.show(getActivity(),
-                        FragmentUtils.parseUrl(HiUtils.BaseUrl + "viewthread.php?tid=" + HiUtils.CLIENT_TID));
+                        FragmentUtils.parseUrl(mEndpoints.thread(String.valueOf(HiUtils.CLIENT_TID))));
                 return true;
             }
         });

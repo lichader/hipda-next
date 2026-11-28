@@ -18,6 +18,7 @@ import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.ThreadPage
+import com.lichader.hipdanext.forum.thread.Warnings
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.job.ThreadUpdatedEvent
 import com.lichader.hipdanext.ui.ForumErrorFormatter
@@ -254,5 +255,6 @@ class PostSenderTest {
         override suspend fun pageOfPost(pid: String, tid: String?) = page()
         override suspend fun authorId(tid: String) = "200001"
         override suspend fun read(html: String, tid: String?) = page()
+        override suspend fun warnings(tid: String, uid: String) = Warnings("t", listOf("r"), "n")
     }
 }

@@ -36,6 +36,7 @@ import com.mikepenz.google_material_typeface_library.GoogleMaterial;
 import com.mikepenz.iconics.IconicsDrawable;
 import com.vanniktech.emoji.EmojiEditText;
 
+import com.lichader.hipdanext.forum.HiPdaEndpoints;
 import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.FavoriteHelper;
@@ -52,7 +53,6 @@ import com.lichader.hipdanext.cache.ThreadDetailCache;
 import com.lichader.hipdanext.db.ContentDao;
 import com.lichader.hipdanext.db.HistoryDao;
 import com.lichader.hipdanext.job.PostEvent;
-import com.lichader.hipdanext.okhttp.OkHttpHelper;
 import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener;
 import com.lichader.hipdanext.ui.adapter.ThreadDetailAdapter;
 import com.lichader.hipdanext.ui.widget.BottomDialog;
@@ -73,11 +73,6 @@ import com.lichader.hipdanext.utils.HtmlCompat;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
-import org.jsoup.select.Elements;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -89,7 +84,6 @@ import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import okhttp3.Request;
 import dagger.hilt.android.AndroidEntryPoint;
 import javax.inject.Inject;
 
@@ -102,6 +96,8 @@ public class ThreadDetailFragment extends BaseFragment {
     PostSender mPostSender;
     @Inject
     NetworkReady mNetworkReady;
+    @Inject
+    HiPdaEndpoints mEndpoints;
     @Inject
     ContentDao mContentDao;
     @Inject
@@ -355,6 +351,7 @@ public class ThreadDetailFragment extends BaseFragment {
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getEvents(), mEventCallback::process);
         FlowObservers.collect(getViewLifecycleOwner(), mPostSender.getEvents().getEvents(), this::onPostEvent);
         FlowObservers.collect(getViewLifecycleOwner(), mNetworkReady.getEvents(), ready -> onNetworkReady());
+        FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getWarnings(), this::onWarnings);
     }
 
     @Override
@@ -470,9 +467,7 @@ public class ThreadDetailFragment extends BaseFragment {
             return true;
         }
         if (itemId == R.id.action_open_url) {
-            String url = HiUtils.DetailListUrl + mTid;
-            if (mViewBeginPage > 1)
-                url += "&page=" + mViewBeginPage;
+            String url = mViewBeginPage > 1 ? mEndpoints.threadPage(mTid, mViewBeginPage, null) : mEndpoints.thread(mTid);
             try {
                 CustomTabsIntent.Builder builder = new CustomTabsIntent.Builder();
                 builder.setStartAnimations(getActivity(), R.anim.slide_in_right, 0);
@@ -486,7 +481,7 @@ public class ThreadDetailFragment extends BaseFragment {
         }
         if (itemId == R.id.action_copy_url) {
             ClipboardManager clipboard = (ClipboardManager) getActivity().getSystemService(Context.CLIPBOARD_SERVICE);
-            ClipData clip = ClipData.newPlainText("THREAD URL FROM HiPDA", HiUtils.DetailListUrl + mTid);
+            ClipData clip = ClipData.newPlainText("THREAD URL FROM HiPDA", mEndpoints.thread(mTid));
             clipboard.setPrimaryClip(clip);
             UIUtils.toast("帖子地址已经复制到粘贴板");
             return true;
@@ -497,7 +492,7 @@ public class ThreadDetailFragment extends BaseFragment {
             String shareBody = "主题：" + mTitle + "\n";
             if (mCache.get(1) != null && mCache.get(1).getAll().size() > 0)
                 shareBody += ("作者：" + mCache.get(1).getAll().get(0).getAuthor()) + "\n";
-            shareBody += HiUtils.DetailListUrl + mTid;
+            shareBody += mEndpoints.thread(mTid);
             sharingIntent.putExtra(android.content.Intent.EXTRA_TEXT, shareBody);
             startActivity(Intent.createChooser(sharingIntent, "分享帖子"));
             return true;
@@ -714,8 +709,8 @@ public class ThreadDetailFragment extends BaseFragment {
                                 + mTitle + "\n" +
                                 detailBean.getFloor() + "#  作者 ：" + detailBean.getAuthor() + "\n" +
                                 (detailBean.getFloor() == 1 ?
-                                        HiUtils.DetailListUrl + mTid :
-                                        HiUtils.RedirectToPostUrl.replace("{tid}", mTid).replace("{pid}", detailBean.getPostId())
+                                        mEndpoints.thread(mTid) :
+                                        mEndpoints.threadPageOfPost(detailBean.getPostId(), mTid)
                                 )
                                 + "\n\n" +
                                 detailBean.getContents().getCopyText();
@@ -1222,33 +1217,7 @@ public class ThreadDetailFragment extends BaseFragment {
         @Override
         public void onSingleClick(View view) {
             if (view.getTag() != null && HiUtils.isValidId(view.getTag().toString())) {
-                mOkHttpHelper.asyncGet(
-                        HiUtils.UserWarningUrl.replace("{tid}", mTid).replace("{uid}", view.getTag().toString()),
-                        new OkHttpHelper.ResultCallback() {
-                            @Override
-                            public void onError(Request request, Exception e) {
-                                UIUtils.toast(OkHttpHelper.getErrorMessage(e).getMessage());
-                            }
-
-                            @Override
-                            public void onResponse(String response) {
-                                try {
-                                    Document doc = Jsoup.parse(response);
-                                    String title = doc.select("h3.float_ctrl").text();
-                                    StringBuilder sb = new StringBuilder();
-                                    Elements trES = doc.select("div.floatwrap table.list tbody tr");
-                                    for (int i = 0; i < trES.size(); i++) {
-                                        Element tr = trES.get(i);
-                                        sb.append(tr.text()).append("\n");
-                                    }
-                                    sb.append("\n\n");
-                                    sb.append(doc.select("div.moreconf").text());
-                                    UIUtils.showMessageDialog(getActivity(), title, sb.toString(), false);
-                                } catch (Exception e) {
-                                    UIUtils.toast(OkHttpHelper.getErrorMessage(e).getMessage());
-                                }
-                            }
-                        });
+                mViewModel.loadWarnings(mTid, view.getTag().toString());
             }
         }
     }
@@ -1582,6 +1551,15 @@ public class ThreadDetailFragment extends BaseFragment {
             } else {
                 UIUtils.errorSnack(getView(), message, "");
             }
+        }
+    }
+
+    private void onWarnings(ThreadDetailViewModel.WarningsResult result) {
+        if (result instanceof ThreadDetailViewModel.WarningsResult.Shown) {
+            ThreadDetailViewModel.WarningsResult.Shown shown = (ThreadDetailViewModel.WarningsResult.Shown) result;
+            UIUtils.showMessageDialog(getActivity(), shown.getTitle(), shown.getText(), false);
+        } else {
+            UIUtils.toast(((ThreadDetailViewModel.WarningsResult.Failed) result).getMessage());
         }
     }
 
