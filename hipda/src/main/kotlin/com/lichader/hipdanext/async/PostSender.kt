@@ -6,6 +6,7 @@ import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.thread.ThreadRepository
+import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.di.ApplicationScope
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
@@ -25,15 +26,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.greenrobot.eventbus.EventBus
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Sends posts for the Java screens (rule 7), as the old `PostJob` and `PostHelper` did: replies,
  * quotes, new threads, edits, quick deletes and poll votes. A post outlives the screen that sent
- * it, so it runs in the application scope; the screens hear about it through the sticky
- * [PostEvent], until EventBus goes (W12).
+ * it, so it runs in the application scope; the screens hear about it through [events].
  */
 @Singleton
 class PostSender @Inject constructor(
@@ -41,12 +40,16 @@ class PostSender @Inject constructor(
     private val threads: ThreadRepository,
     private val settings: HiSettingsHelper,
     private val errors: ForumErrorFormatter,
+    private val threadUpdates: ThreadUpdates,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
 
+    /** Each post in progress, then with its result; a screen takes those of its own session. */
+    val events = StickyEvents<PostEvent>()
+
     /**
      * Sends [post] in [mode] (`PostHelper.MODE_*`), from the editor [info], or loads the editor
-     * first if it is null. Posts a sticky [PostEvent] for [sessionId] in progress, then another
+     * first if it is null. Sends a [PostEvent] for [sessionId] in progress, then the same event
      * with the result: [post] itself, with its status and message.
      */
     fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, fromQuickReply: Boolean) {
@@ -58,7 +61,7 @@ class PostSender @Inject constructor(
         }
         // Not immediate: the screen hears of it after the click that sent it, as before.
         scope.launch(Dispatchers.Main) {
-            EventBus.getDefault().postSticky(event)
+            events.send(event)
             run(event, mode, info, post)
         }
     }
@@ -76,7 +79,7 @@ class PostSender @Inject constructor(
             } catch (e: Exception) {
                 event.mStatus = Constants.STATUS_FAIL
                 event.mMessage = errors.format(e)
-                EventBus.getDefault().postSticky(event)
+                events.send(event)
                 return
             }
             sendMode = PostHelper.MODE_EDIT_POST
@@ -96,11 +99,11 @@ class PostSender @Inject constructor(
         event.mMessage = post.message
 
         delay(MIN_SEND_TIME_MS - (System.currentTimeMillis() - start))
-        EventBus.getDefault().postSticky(event)
+        events.send(event)
 
         val data = post.detailListBean
         if (data != null && data.page == data.lastPage && HiUtils.isForumValid(data.fid)) {
-            EventBus.getDefault().postSticky(ThreadUpdatedEvent().apply {
+            threadUpdates.send(ThreadUpdatedEvent().apply {
                 mFid = data.fid
                 mTid = data.tid
                 mTitle = data.title

@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.data.thread.ThreadRepository
+import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
@@ -26,7 +27,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.greenrobot.eventbus.EventBus
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -42,19 +42,21 @@ class ThreadDetailViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeThreadRepository()
+    private val threadUpdates = ThreadUpdates()
+    private val updates = mutableListOf<ThreadUpdatedEvent>()
     private val events = mutableListOf<Event>()
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        EventBus.getDefault().removeStickyEvent(ThreadUpdatedEvent::class.java)
     }
 
     @After
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.createViewModel(): ThreadDetailViewModel {
-        val viewModel = ThreadDetailViewModel(repository, SingletonEntryPoint.get().settings(), ForumErrorFormatter { true })
+        val viewModel = ThreadDetailViewModel(repository, SingletonEntryPoint.get().settings(), ForumErrorFormatter { true }, threadUpdates)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { threadUpdates.events.toList(updates) }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
         return viewModel
     }
@@ -125,11 +127,11 @@ class ThreadDetailViewModelTest {
 
         viewModel.load("1", "200001", null, 2, FETCH_REFRESH, POSITION_NORMAL)
         advanceUntilIdle()
-        assertNull(EventBus.getDefault().getStickyEvent(ThreadUpdatedEvent::class.java))
+        assertEquals(emptyList<ThreadUpdatedEvent>(), updates)
 
         viewModel.load("1", null, null, 2, FETCH_REFRESH, POSITION_NORMAL)
         advanceUntilIdle()
-        val update = EventBus.getDefault().removeStickyEvent(ThreadUpdatedEvent::class.java)
+        val update = updates.single()
         assertEquals(listOf(2, "1", "主题", 2), listOf(update.mFid, update.mTid, update.mTitle, update.mReplyCount))
     }
 

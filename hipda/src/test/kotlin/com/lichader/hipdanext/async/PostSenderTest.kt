@@ -6,6 +6,7 @@ import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.thread.ThreadRepository
+import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
@@ -22,14 +23,16 @@ import com.lichader.hipdanext.job.ThreadUpdatedEvent
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.Constants
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
-import org.greenrobot.eventbus.EventBus
-import org.greenrobot.eventbus.Subscribe
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,14 +45,22 @@ class PostSenderTest {
 
     private val settings = SingletonEntryPoint.get().settings()
     private val posts = FakePostRepository()
-    private val sender = PostSender(posts, FakeThreadRepository(), settings, ForumErrorFormatter { true }, CoroutineScope(SupervisorJob()))
+    private val threadUpdates = ThreadUpdates()
+    private val sender = PostSender(posts, FakeThreadRepository(), settings, ForumErrorFormatter { true }, threadUpdates, CoroutineScope(SupervisorJob()))
+    private val listening = CoroutineScope(Dispatchers.Unconfined)
+    private val heard = mutableListOf<String>()
+    private val updates = mutableListOf<ThreadUpdatedEvent>()
 
     @Before
     fun setUp() {
         settings.isAddTail = false
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
-        EventBus.getDefault().removeAllStickyEvents()
+        listening.launch { sender.events.events.collect { heard += "${it.mSessionId} ${it.mMode} ${it.fromQuickReply} ${it.mStatus}" } }
+        listening.launch { threadUpdates.events.collect { updates += it } }
     }
+
+    @After
+    fun tearDown() = listening.cancel()
 
     private fun editor() = PrePostInfoBean().apply {
         formhash = "a1b2c3d4"
@@ -175,41 +186,39 @@ class PostSenderTest {
 
         assertEquals(listOf(Constants.STATUS_FAIL, "没有权限"), listOf(event.mStatus, event.mMessage))
         assertTrue(posts.sent.isEmpty())
-        assertEquals(event, EventBus.getDefault().getStickyEvent(PostEvent::class.java))
+        assertEquals(listOf("null 0 false ${Constants.STATUS_FAIL}"), heard)
     }
 
     @Test
     fun theThreadListHearsOfALastPage() {
         send(PostHelper.MODE_REPLY_THREAD)
 
-        val update = EventBus.getDefault().getStickyEvent(ThreadUpdatedEvent::class.java)
+        val update = updates.single()
         assertEquals(listOf(2, "3000002", "主题", 0), listOf(update.mFid, update.mTid, update.mTitle, update.mReplyCount))
     }
 
     @Test
     fun theScreenHearsOfThePostInProgressThenItsResult() {
-        val sender = PostSender(posts, FakeThreadRepository(), settings, ForumErrorFormatter { true }, CoroutineScope(SupervisorJob()))
-
-        val recorder = Recorder()
-        EventBus.getDefault().register(recorder)
-
         sender.send("session-1", PostHelper.MODE_REPLY_THREAD, editor(), post(), true)
-        assertEquals(emptyList<String>(), recorder.heard)
+        assertEquals(emptyList<String>(), heard)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf("session-1 0 true ${Constants.STATUS_IN_PROGRESS}"), recorder.heard)
+        assertEquals(listOf("session-1 0 true ${Constants.STATUS_IN_PROGRESS}"), heard)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
-        assertEquals("session-1 0 true ${Constants.STATUS_SUCCESS}", recorder.heard.last())
-        assertEquals(2, recorder.heard.size)
-        EventBus.getDefault().unregister(recorder)
+        assertEquals("session-1 0 true ${Constants.STATUS_SUCCESS}", heard.last())
+        assertEquals(2, heard.size)
     }
 
-    class Recorder {
-        val heard = mutableListOf<String>()
+    @Test
+    fun aScreenThatStartsListeningLaterHearsTheLatestUnlessItWasTaken() {
+        val event = send(PostHelper.MODE_REPLY_THREAD)
+        val late = mutableListOf<PostEvent>()
+        listening.launch { sender.events.events.collect { late += it } }
+        assertEquals(listOf(event), late)
 
-        @Subscribe
-        fun onEvent(event: PostEvent) {
-            heard += "${event.mSessionId} ${event.mMode} ${event.fromQuickReply} ${event.mStatus}"
-        }
+        sender.events.take(event)
+        val later = mutableListOf<PostEvent>()
+        listening.launch { sender.events.events.collect { later += it } }
+        assertEquals(emptyList<PostEvent>(), later)
     }
 
     private class FakePostRepository : PostRepository {

@@ -7,10 +7,12 @@ import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.auth.LoginResult
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.Constants
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.greenrobot.eventbus.EventBus
-import org.greenrobot.eventbus.Subscribe
+import kotlinx.coroutines.launch
 import org.jsoup.Jsoup
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,27 +24,21 @@ import org.junit.runner.RunWith
 import java.net.SocketTimeoutException
 
 /** The bridge keeps the old LoginHelper contract: status codes and LoginEvents for MainFrameActivity. */
-@RunWith(AndroidJUnit4::class) // EventBus looks up the Android main looper
+@RunWith(AndroidJUnit4::class)
 class LoginHelperTest {
 
     private val account = FakeAccount()
     private val helper = LoginHelper(account, ForumErrorFormatter { true })
     private val events = mutableListOf<String>()
-    private val subscriber = object {
-        @Subscribe
-        fun onEvent(event: LoginEvent) {
-            events += "${event.mStatus} ${event.mManual} ${event.mMessage}"
-        }
-    }
+    private val listening = CoroutineScope(Dispatchers.Unconfined)
 
     @Before
-    fun setUp() = EventBus.getDefault().register(subscriber)
+    fun setUp() {
+        listening.launch { helper.events.events.collect { events += "${it.mStatus} ${it.mManual} ${it.mMessage}" } }
+    }
 
     @After
-    fun tearDown() {
-        EventBus.getDefault().unregister(subscriber)
-        EventBus.getDefault().removeAllStickyEvents()
-    }
+    fun tearDown() = listening.cancel()
 
     private fun loginWith(outcome: LoginOutcome, manual: Boolean = true): Int {
         account.outcome = outcome
