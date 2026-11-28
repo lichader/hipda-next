@@ -112,7 +112,6 @@ Never post, edit or delete posts, vote, or message anyone else. For those steps,
 | ID | Item | Needs from the owner | Status |
 | --- | --- | --- | --- |
 | T2 | **Owner's final test** when the migration is done: every migrated screen, plus the steps an agent can't do. These are sending a message that arrives, replying and clearing a conversation (W7, #32; the forum refuses messages to oneself) and every posting step (W9). On 2026-11-28 the owner chose one final test instead of checks after each item | The owner tests | Open |
-| S7 | Fix the crash when the post editor is recreated (rotation, dark mode) after an image upload: `BaseFragment.onDestroy()` has the emoji popup recycle the uploaded thumbnails, which the recreated editor's text still draws. Found in W9b; there since W1 (#18) | – | Not started |
 | W12 | **Remove the old plumbing** (phase 5): EventBus, read jobs, `AsyncTask`s, `HiUtils` URL statics, `SingletonEntryPoint` callers, the last bridges | – | Not started |
 | D1 | **Decide:** Compose or Views for the redesign | Decision, before the first redesigned screen | Open |
 
@@ -130,6 +129,7 @@ Never post, edit or delete posts, vote, or message anyone else. For those steps,
 | W6b | Search and a user's threads on the simple list view model. Parity checked on real title, full-text and user-thread pages; search terms stay GBK. A search and its results survive recreation. `SimpleListJob` now serves only the message conversation | #31 |
 | W7 | Private messages on the new layers: the conversation through `ConversationViewModel`, sending through the `SmsSender` bridge (rule 7) for the Java screens. Parity checked on a real conversation and the forum's real refusal. Removes `SimpleListJob` and `PostSmsAsyncTask`; the list types moved to `SimpleListTypes` | #32 |
 | W8 | Favorites on the new layers: adding and removing through `FavoritesRepository`, the device's copy in `FavoritesCache`, and `FavoriteHelper` as a bridge (rule 7) for the thread and list screens. Parity checked on the forum's real replies. Logout now clears the copy in memory too | #33 |
+| S7 | Fix the crash when the post editor was recreated (rotation, dark mode) after an image upload: on a configuration change `BaseFragment` now only closes the emoji popup and keeps the uploaded thumbnails, which the recreated editor's text still draws; they are freed when the screen goes. Found in W9b; there since W1 (#18) | #43 |
 | S5 | Version comparison (TD-46): `UpgradeMigration.isNewer()` compares the dot-separated numbers in order, so `5.1.0` is newer than `5.0.05` and an upgrade from it doesn't re-run the 5.0.03 migration | #34 |
 | S6 | Refreshing new posts starts a new search instead of reusing the first page's `searchid`, so it shows posts made since | #35 |
 | S2 | Real blacklist add and remove replies as fixtures, captured through the app with the recorder; they replace the synthetic success reply. The rejected reply stays synthetic: the app always sends a valid token | #36 |
