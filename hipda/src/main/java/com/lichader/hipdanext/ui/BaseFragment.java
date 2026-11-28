@@ -151,8 +151,14 @@ public abstract class BaseFragment extends Fragment {
 
     @Override
     public void onDestroy() {
-        if (mEmojiPopup != null)
-            mEmojiPopup.cleanup();
+        if (mEmojiPopup != null) {
+            // A configuration change recreates the screen, whose restored text still draws the
+            // uploaded images' thumbnails: keep them until the screen goes.
+            if (getActivity() != null && getActivity().isChangingConfigurations())
+                mEmojiPopup.dismiss();
+            else
+                mEmojiPopup.cleanup();
+        }
         super.onDestroy();
     }
 
