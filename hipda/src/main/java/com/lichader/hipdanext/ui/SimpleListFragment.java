@@ -23,10 +23,10 @@ import com.mikepenz.iconics.IconicsDrawable;
 
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.FavoriteHelper;
-import com.lichader.hipdanext.async.NetworkReadyEvent;
+import com.lichader.hipdanext.async.NetworkReady;
 import com.lichader.hipdanext.async.SmsPostListener;
+import com.lichader.hipdanext.data.messages.ConversationsChanged;
 import com.lichader.hipdanext.bean.SimpleListItemBean;
-import com.lichader.hipdanext.job.SmsRefreshEvent;
 import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener;
 import com.lichader.hipdanext.ui.adapter.SimpleListAdapter;
 import com.lichader.hipdanext.ui.widget.ContentLoadingView;
@@ -40,14 +40,12 @@ import com.lichader.hipdanext.utils.Constants;
 import com.lichader.hipdanext.utils.HiUtils;
 import com.lichader.hipdanext.utils.UIUtils;
 
-import org.greenrobot.eventbus.EventBus;
-import org.greenrobot.eventbus.Subscribe;
-import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
 import java.util.List;
 import dagger.hilt.android.AndroidEntryPoint;
 import javax.inject.Inject;
+import kotlin.Unit;
 
 @AndroidEntryPoint
 public class SimpleListFragment extends BaseFragment
@@ -55,6 +53,10 @@ public class SimpleListFragment extends BaseFragment
 
     @Inject
     FavoriteHelper mFavoriteHelper;
+    @Inject
+    ConversationsChanged mConversationsChanged;
+    @Inject
+    NetworkReady mNetworkReady;
 
     public static final String ARG_TYPE = "type";
 
@@ -87,19 +89,6 @@ public class SimpleListFragment extends BaseFragment
 
         RecyclerItemClickListener itemClickListener = new RecyclerItemClickListener(getActivity(), mSettings, new OnItemClickListener());
         mSimpleListAdapter = new SimpleListAdapter(this, mSettings, mType, itemClickListener);
-    }
-
-    @Override
-    public void onResume() {
-        super.onResume();
-        if (!EventBus.getDefault().isRegistered(this))
-            EventBus.getDefault().register(this);
-    }
-
-    @Override
-    public void onPause() {
-        EventBus.getDefault().unregister(this);
-        super.onPause();
     }
 
     @Override
@@ -136,6 +125,8 @@ public class SimpleListFragment extends BaseFragment
         super.onViewCreated(view, savedInstanceState);
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getState(), this::render);
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getEvents(), this::onViewModelEvent);
+        FlowObservers.collect(getViewLifecycleOwner(), mConversationsChanged.getEvents(), this::onConversationsChanged);
+        FlowObservers.collect(getViewLifecycleOwner(), mNetworkReady.getEvents(), ready -> onNetworkReady());
     }
 
     @Override
@@ -427,17 +418,13 @@ public class SimpleListFragment extends BaseFragment
         }
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
-    public void onEvent(SmsRefreshEvent event) {
-        EventBus.getDefault().removeStickyEvent(event);
+    private void onConversationsChanged(Unit changed) {
+        mConversationsChanged.take(changed);
         if (mType == SimpleListTypes.TYPE_SMS)
             onRefresh();
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(threadMode = ThreadMode.MAIN)
-    public void onEvent(NetworkReadyEvent event) {
+    private void onNetworkReady() {
         if (!mViewModel.isLoading() && mSimpleListItemBeans.size() == 0)
             refresh();
     }

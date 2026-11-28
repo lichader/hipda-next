@@ -7,7 +7,6 @@ import com.lichader.hipdanext.forum.auth.LoginResult
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.Constants
 import kotlinx.coroutines.runBlocking
-import org.greenrobot.eventbus.EventBus
 import org.jsoup.nodes.Document
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,7 +14,7 @@ import javax.inject.Singleton
 /**
  * A bridge to [AccountRepository] for the Java code: jobs, `MainFrameActivity`, `LoginDialog`,
  * `NotiWorker` and `TaskHelper`. It keeps the old API: blocking calls, `Constants.STATUS_*` codes,
- * and [LoginEvent]s on EventBus, which `MainFrameActivity` shows. Delete it once those callers use
+ * and [LoginEvent]s in [events], which `MainFrameActivity` shows. Delete it once those callers use
  * the repository.
  */
 @Singleton
@@ -23,6 +22,9 @@ class LoginHelper @Inject constructor(
     private val account: AccountRepository,
     private val errors: ForumErrorFormatter,
 ) {
+
+    /** Each login in progress, then its result. */
+    val events = StickyEvents<LoginEvent>()
 
     fun login(): Int = login(false)
 
@@ -68,7 +70,7 @@ class LoginHelper @Inject constructor(
         event.mManual = manual
         event.mStatus = status
         event.mMessage = message
-        EventBus.getDefault().postSticky(event)
+        events.send(event)
     }
 
     companion object {

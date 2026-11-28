@@ -36,13 +36,14 @@ import com.mikepenz.iconics.IconicsDrawable;
 
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.LoginHelper;
-import com.lichader.hipdanext.async.NetworkReadyEvent;
+import com.lichader.hipdanext.async.NetworkReady;
+import com.lichader.hipdanext.async.PostSender;
 import com.lichader.hipdanext.bean.NotificationBean;
 import com.lichader.hipdanext.bean.PostBean;
 import com.lichader.hipdanext.bean.ThreadBean;
+import com.lichader.hipdanext.data.thread.ThreadUpdates;
 import com.lichader.hipdanext.db.HistoryDao;
 import com.lichader.hipdanext.glide.GlideHelper;
-import com.lichader.hipdanext.job.NotificationEvent;
 import com.lichader.hipdanext.job.PostEvent;
 import com.lichader.hipdanext.job.ThreadUpdatedEvent;
 import com.lichader.hipdanext.service.NotiHelper;
@@ -61,14 +62,12 @@ import com.lichader.hipdanext.utils.HiUtils;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
-import org.greenrobot.eventbus.EventBus;
-import org.greenrobot.eventbus.Subscribe;
-import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
 import java.util.List;
 import dagger.hilt.android.AndroidEntryPoint;
 import javax.inject.Inject;
+import kotlin.Unit;
 
 @AndroidEntryPoint
 public class ThreadListFragment extends BaseFragment
@@ -81,6 +80,12 @@ public class ThreadListFragment extends BaseFragment
     LoginHelper mLoginHelper;
     @Inject
     NotiHelper mNotiHelper;
+    @Inject
+    PostSender mPostSender;
+    @Inject
+    ThreadUpdates mThreadUpdates;
+    @Inject
+    NetworkReady mNetworkReady;
 
     public static final String ARG_FID_KEY = "fid";
 
@@ -178,6 +183,10 @@ public class ThreadListFragment extends BaseFragment
         super.onViewCreated(view, savedInstanceState);
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getState(), this::render);
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getEvents(), this::onViewModelEvent);
+        FlowObservers.collect(getViewLifecycleOwner(), mPostSender.getEvents().getEvents(), this::onPostEvent);
+        FlowObservers.collect(getViewLifecycleOwner(), mNetworkReady.getEvents(), ready -> onNetworkReady());
+        FlowObservers.collect(getViewLifecycleOwner(), mNotiHelper.getNewNotifications().getEvents(), this::onNewNotifications);
+        FlowObservers.collect(getViewLifecycleOwner(), mThreadUpdates.getEvents(), this::onThreadUpdated);
     }
 
     @Override
@@ -193,8 +202,6 @@ public class ThreadListFragment extends BaseFragment
     }
 
     private void startLoading() {
-        if (!EventBus.getDefault().isRegistered(this))
-            EventBus.getDefault().register(this);
         if (!mViewModel.isLoading()) {
             // The view model's list, which outlives the view: mThreadBeans is empty until it renders.
             if (mViewModel.getState().getValue().getThreads().isEmpty()) {
@@ -217,12 +224,6 @@ public class ThreadListFragment extends BaseFragment
     public void notifyDataChanged() {
         if (mThreadListAdapter != null)
             mThreadListAdapter.notifyDataSetChanged();
-    }
-
-    @Override
-    public void onStop() {
-        EventBus.getDefault().unregister(this);
-        super.onStop();
     }
 
     @Override
@@ -626,16 +627,14 @@ public class ThreadListFragment extends BaseFragment
         mLoadingView.setState(ContentLoadingView.NOT_LOGIN);
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
-    public void onEvent(PostEvent event) {
+    private void onPostEvent(PostEvent event) {
         PostBean postResult = event.mPostResult;
         if (postResult != null
                 && postResult.isDelete()
                 && postResult.getFid() == mForumId
                 && postResult.getFloor() == 1) {
             //thread deleted, refresh
-            EventBus.getDefault().removeStickyEvent(event);
+            mPostSender.getEvents().take(event);
             onRefresh();
         }
 
@@ -647,7 +646,7 @@ public class ThreadListFragment extends BaseFragment
                 && !activitySessionId.equals(event.mSessionId))
             return;
 
-        EventBus.getDefault().removeStickyEvent(event);
+        mPostSender.getEvents().take(event);
 
         String message = event.mMessage;
 
@@ -670,23 +669,17 @@ public class ThreadListFragment extends BaseFragment
         }
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(threadMode = ThreadMode.MAIN)
-    public void onEvent(NetworkReadyEvent event) {
+    private void onNetworkReady() {
         if (!mViewModel.isLoading() && mThreadBeans.size() == 0)
             refresh();
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
-    public void onEvent(NotificationEvent event) {
-        EventBus.getDefault().removeStickyEvent(event);
+    private void onNewNotifications(Unit notifications) {
+        mNotiHelper.getNewNotifications().take(notifications);
         showNotification();
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
-    public void onEvent(ThreadUpdatedEvent event) {
+    private void onThreadUpdated(ThreadUpdatedEvent event) {
         if (event.mFid == mForumId && event.mTid != null) {
             mViewModel.updateThread(event.mTid, event.mTitle, event.mReplyCount);
         }

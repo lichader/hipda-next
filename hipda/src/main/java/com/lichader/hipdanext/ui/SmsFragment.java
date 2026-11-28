@@ -29,8 +29,8 @@ import com.vanniktech.emoji.EmojiEditText;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.SimpleListItemBean;
 import com.lichader.hipdanext.async.SmsPostListener;
+import com.lichader.hipdanext.data.messages.ConversationsChanged;
 import com.lichader.hipdanext.forum.lists.ListItem;
-import com.lichader.hipdanext.job.SmsRefreshEvent;
 import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener;
 import com.lichader.hipdanext.ui.adapter.SmsAdapter;
 import com.lichader.hipdanext.ui.widget.ContentLoadingView;
@@ -45,16 +45,20 @@ import com.lichader.hipdanext.utils.HtmlCompat;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
-import org.greenrobot.eventbus.EventBus;
-
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import javax.inject.Inject;
+
 import dagger.hilt.android.AndroidEntryPoint;
+import kotlin.Unit;
 
 @AndroidEntryPoint
 public class SmsFragment extends BaseFragment implements SmsPostListener {
+
+    @Inject
+    ConversationsChanged mConversationsChanged;
 
     public static final String ARG_AUTHOR = "AUTHOR";
     public static final String ARG_UID = "UID";
@@ -362,7 +366,7 @@ public class SmsFragment extends BaseFragment implements SmsPostListener {
                 else
                     mClearProgress.dismiss(cleared.getMessage());
             }
-            EventBus.getDefault().postSticky(new SmsRefreshEvent());
+            mConversationsChanged.send(Unit.INSTANCE);
             ((BaseActivity) getActivity()).finishWithNoSlide();
         }
     }

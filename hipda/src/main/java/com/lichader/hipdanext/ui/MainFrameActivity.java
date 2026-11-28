@@ -59,7 +59,7 @@ import com.vanniktech.emoji.EmojiHandler;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.LoginEvent;
 import com.lichader.hipdanext.async.LoginHelper;
-import com.lichader.hipdanext.async.NetworkReadyEvent;
+import com.lichader.hipdanext.async.NetworkReady;
 import com.lichader.hipdanext.async.TaskHelper;
 import com.lichader.hipdanext.bean.Forum;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
@@ -82,9 +82,6 @@ import com.lichader.hipdanext.utils.HiUtils;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
-import org.greenrobot.eventbus.EventBus;
-import org.greenrobot.eventbus.Subscribe;
-import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -102,6 +99,8 @@ public class MainFrameActivity extends BaseActivity {
 
     @Inject
     LoginHelper mLoginHelper;
+    @Inject
+    NetworkReady mNetworkReady;
     @Inject
     NotiHelper mNotiHelper;
     @Inject
@@ -142,7 +141,7 @@ public class MainFrameActivity extends BaseActivity {
         EmojiHandler.init(UIUtils.isInLightThemeMode(MainFrameActivity.this));
         mNotiHelper.initNotificationChannel();
 
-        EventBus.getDefault().register(this);
+        FlowObservers.collect(this, mLoginHelper.getEvents().getEvents(), this::onLoginEvent);
         setupDrawer();
         updateAppBarScrollFlag();
 
@@ -450,7 +449,6 @@ public class MainFrameActivity extends BaseActivity {
     public void onDestroy() {
         if (mNetworkReceiver != null)
             unregisterReceiver(mNetworkReceiver);
-        EventBus.getDefault().unregister(this);
         dismissLoginDialog();
         super.onDestroy();
     }
@@ -697,7 +695,7 @@ public class MainFrameActivity extends BaseActivity {
         @Override
         public void onReceive(Context context, Intent intent) {
             HiSettingsHelper.updateMobileNetworkStatus(context);
-            EventBus.getDefault().post(new NetworkReadyEvent());
+            mNetworkReady.send();
         }
     }
 
@@ -775,11 +773,9 @@ public class MainFrameActivity extends BaseActivity {
         }, 5);
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
-    public void onEvent(LoginEvent event) {
+    private void onLoginEvent(LoginEvent event) {
 
-        EventBus.getDefault().removeStickyEvent(event);
+        mLoginHelper.getEvents().take(event);
 
         if (event.mStatus == Constants.STATUS_IN_PROGRESS) {
             if (event.mManual) {

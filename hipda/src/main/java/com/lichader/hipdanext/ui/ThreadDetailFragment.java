@@ -38,7 +38,7 @@ import com.vanniktech.emoji.EmojiEditText;
 
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.FavoriteHelper;
-import com.lichader.hipdanext.async.NetworkReadyEvent;
+import com.lichader.hipdanext.async.NetworkReady;
 import com.lichader.hipdanext.async.PostHelper;
 import com.lichader.hipdanext.async.PostSender;
 import com.lichader.hipdanext.bean.ContentImg;
@@ -73,9 +73,6 @@ import com.lichader.hipdanext.utils.HtmlCompat;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
-import org.greenrobot.eventbus.EventBus;
-import org.greenrobot.eventbus.Subscribe;
-import org.greenrobot.eventbus.ThreadMode;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -103,6 +100,8 @@ public class ThreadDetailFragment extends BaseFragment {
     JobMgr mJobMgr;
     @Inject
     PostSender mPostSender;
+    @Inject
+    NetworkReady mNetworkReady;
     @Inject
     ContentDao mContentDao;
     @Inject
@@ -354,6 +353,8 @@ public class ThreadDetailFragment extends BaseFragment {
     public void onViewCreated(@NonNull View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getEvents(), mEventCallback::process);
+        FlowObservers.collect(getViewLifecycleOwner(), mPostSender.getEvents().getEvents(), this::onPostEvent);
+        FlowObservers.collect(getViewLifecycleOwner(), mNetworkReady.getEvents(), ready -> onNetworkReady());
     }
 
     @Override
@@ -385,8 +386,6 @@ public class ThreadDetailFragment extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (!EventBus.getDefault().isRegistered(this))
-            EventBus.getDefault().register(this);
         if (!mInloading) {
             if (mDetailAdapter.getDataCount() == 0) {
                 if (mCache.get(mGotoPage) != null) {
@@ -400,12 +399,6 @@ public class ThreadDetailFragment extends BaseFragment {
                 mLoadingView.setState(ContentLoadingView.CONTENT);
             }
         }
-    }
-
-    @Override
-    public void onPause() {
-        EventBus.getDefault().unregister(this);
-        super.onPause();
     }
 
     @Override
@@ -1499,13 +1492,11 @@ public class ThreadDetailFragment extends BaseFragment {
 
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
-    public void onEvent(PostEvent event) {
+    private void onPostEvent(PostEvent event) {
         if (!mSessionId.equals(event.mSessionId))
             return;
 
-        EventBus.getDefault().removeStickyEvent(event);
+        mPostSender.getEvents().take(event);
 
         String message = event.mMessage;
         PostBean postResult = event.mPostResult;
@@ -1542,7 +1533,7 @@ public class ThreadDetailFragment extends BaseFragment {
                 if (mGotoFloor == 1) {
                     //re-post event to thread list
                     event.mSessionId = "";
-                    EventBus.getDefault().postSticky(event);
+                    mPostSender.getEvents().send(event);
                     //first floor is deleted, meaning whole thread is deleted
                     ((ThreadDetailActivity) getActivity()).finishWithNoSlide();
                 } else {
@@ -1594,9 +1585,7 @@ public class ThreadDetailFragment extends BaseFragment {
         }
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(threadMode = ThreadMode.MAIN)
-    public void onEvent(NetworkReadyEvent event) {
+    private void onNetworkReady() {
         if (!mInloading && mDetailAdapter.getDataCount() == 0) {
             refresh();
         }

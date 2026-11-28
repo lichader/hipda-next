@@ -6,6 +6,7 @@ import com.lichader.hipdanext.bean.DetailListBean
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.cache.ThreadDetailCache
 import com.lichader.hipdanext.data.thread.ThreadRepository
+import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.job.ThreadUpdatedEvent
 import com.lichader.hipdanext.utils.HiUtils
@@ -16,7 +17,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import org.greenrobot.eventbus.EventBus
 import javax.inject.Inject
 
 /**
@@ -28,6 +28,7 @@ class ThreadDetailViewModel @Inject constructor(
     private val repository: ThreadRepository,
     private val settings: HiSettingsHelper,
     private val errors: ForumErrorFormatter,
+    private val threadUpdates: ThreadUpdates,
 ) : ViewModel() {
 
     /** A load's result; [fetchType] and [loadingPosition] are the screen's, as given to [load]. */
@@ -99,7 +100,7 @@ class ThreadDetailViewModel @Inject constructor(
     /** Tells the thread list the thread's title and reply count, read from its last page. */
     private fun announceUpdate(data: DetailListBean) {
         if (data.page != data.lastPage || !HiUtils.isForumValid(data.fid) || data.tid == null) return
-        EventBus.getDefault().postSticky(ThreadUpdatedEvent().apply {
+        threadUpdates.send(ThreadUpdatedEvent().apply {
             mFid = data.fid
             mTid = data.tid
             mTitle = data.title

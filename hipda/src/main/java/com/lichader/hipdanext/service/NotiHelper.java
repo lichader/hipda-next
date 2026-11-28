@@ -16,11 +16,11 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 import com.lichader.hipdanext.R;
+import com.lichader.hipdanext.async.StickyEvents;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.bean.NotificationBean;
 import com.lichader.hipdanext.forum.lists.ListItem;
 import com.lichader.hipdanext.glide.GlideHelper;
-import com.lichader.hipdanext.job.NotificationEvent;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.ui.IntentActivity;
 import com.lichader.hipdanext.utils.Constants;
@@ -28,7 +28,6 @@ import com.lichader.hipdanext.utils.HiUtils;
 import com.lichader.hipdanext.utils.Logger;
 import com.lichader.hipdanext.utils.Utils;
 
-import org.greenrobot.eventbus.EventBus;
 import org.jsoup.nodes.Document;
 import org.jsoup.select.Elements;
 
@@ -40,6 +39,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 
 import dagger.hilt.android.qualifiers.ApplicationContext;
+import kotlin.Unit;
 
 /**
  * parse and fetch notifications
@@ -57,6 +57,9 @@ public class NotiHelper {
     private final NotificationBean mCurrentBean = new NotificationBean();
 
     private volatile long mHoldFetchUntil = 0;
+
+    /** New threads or messages were found; the thread list shows them. */
+    private final StickyEvents<Unit> mNewNotifications = new StickyEvents<>();
 
     private final Context mContext;
     private final HiSettingsHelper mSettings;
@@ -130,8 +133,7 @@ public class NotiHelper {
         }
 
         if (threadCount > 0 || smsCount > 0) {
-            NotificationEvent event = new NotificationEvent();
-            EventBus.getDefault().postSticky(event);
+            mNewNotifications.send(Unit.INSTANCE);
         }
     }
 
@@ -198,6 +200,10 @@ public class NotiHelper {
                 showNotification(context);
             }
         }).start();
+    }
+
+    public StickyEvents<Unit> getNewNotifications() {
+        return mNewNotifications;
     }
 
     /** Skips {@link #fetchNotificationAsync} for the next ten seconds. */
