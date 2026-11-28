@@ -20,14 +20,14 @@ import com.lichader.hipdanext.cache.ImageInfo;
 import com.lichader.hipdanext.glide.GifTransformation;
 import com.lichader.hipdanext.glide.GlideHelper;
 import com.lichader.hipdanext.glide.GlideImageEvent;
-import com.lichader.hipdanext.job.GlideImageJob;
-import com.lichader.hipdanext.job.JobMgr;
+import com.lichader.hipdanext.glide.ImageEvents;
+import com.lichader.hipdanext.glide.ImageLoader;
+import com.lichader.hipdanext.ui.FlowObservers;
 
-import org.greenrobot.eventbus.EventBus;
-import org.greenrobot.eventbus.Subscribe;
-import org.greenrobot.eventbus.ThreadMode;
 
 import java.lang.ref.WeakReference;
+
+import kotlinx.coroutines.Job;
 
 import androidx.annotation.Nullable;
 
@@ -39,15 +39,17 @@ public abstract class BaseImageLayout extends RelativeLayout {
 
     protected ImageView mImageView;
     protected DownloadProgressBar mProgressBar;
-    protected String mJobId;
+    // Whether this view started its image's download.
+    private boolean mFetchStarted;
+    private Job mListening;
     protected String mUrl;
     protected ContentImg mContentImg;
 
-    private final JobMgr mJobMgr;
+    protected final ImageLoader mImageLoader;
 
-    public BaseImageLayout(Context context, JobMgr jobMgr) {
+    public BaseImageLayout(Context context, ImageLoader imageLoader) {
         super(context);
-        mJobMgr = jobMgr;
+        mImageLoader = imageLoader;
     }
 
     protected abstract boolean isNetworkFetch();
@@ -63,7 +65,7 @@ public abstract class BaseImageLayout extends RelativeLayout {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
 
-        EventBus.getDefault().register(this);
+        mListening = FlowObservers.collect(ImageEvents.getEvents(), this::onImageEvent);
 
         ImageInfo imageInfo = ImageContainer.getImageInfo(mUrl);
 
@@ -71,7 +73,7 @@ public abstract class BaseImageLayout extends RelativeLayout {
             displayImage();
         } else if (imageInfo.isFail()) {
             onError();
-        } else if (imageInfo.isInProgress() && mJobId != null) {
+        } else if (imageInfo.isInProgress() && mFetchStarted) {
             onProgress(imageInfo);
         } else {
             if (mProgressBar.getVisibility() != View.VISIBLE)
@@ -87,13 +89,8 @@ public abstract class BaseImageLayout extends RelativeLayout {
             if (mProgressBar.getVisibility() != View.VISIBLE)
                 mProgressBar.setVisibility(View.VISIBLE);
         }
-        GlideImageJob job = new GlideImageJob(
-                mUrl,
-                JobMgr.PRIORITY_LOW,
-                String.valueOf(hashCode()),
-                networkFetch);
-        mJobId = job.getId();
-        mJobMgr.addJob(job);
+        mFetchStarted = true;
+        mImageLoader.load(mUrl, networkFetch);
     }
 
     private void onProgress(ImageInfo imageInfo) {
@@ -182,14 +179,12 @@ public abstract class BaseImageLayout extends RelativeLayout {
 
     @Override
     protected void onDetachedFromWindow() {
-        EventBus.getDefault().unregister(this);
+        mListening.cancel(null);
         mRequestManager.clear(mImageView);
         super.onDetachedFromWindow();
     }
 
-    @SuppressWarnings("unused")
-    @Subscribe(threadMode = ThreadMode.MAIN)
-    public void onEvent(GlideImageEvent event) {
+    private void onImageEvent(GlideImageEvent event) {
         if (event.getStatus() == ImageInfo.SUCCESS
                 && event.getImageUrl().equals(mContentImg.getContent())
                 && !mUrl.equals(mContentImg.getContent())) {

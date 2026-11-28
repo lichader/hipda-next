@@ -26,7 +26,6 @@ import com.lichader.hipdanext.okhttp.RetryIntercepter;
 import com.lichader.hipdanext.utils.HiUtils;
 import com.lichader.hipdanext.utils.Logger;
 
-import org.greenrobot.eventbus.EventBus;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -96,10 +95,10 @@ public class MyGlideModule extends AppGlideModule {
             @Override
             public void update(String url, long bytesRead, long contentLength, boolean done) {
                 if (done) {
-                    EventBus.getDefault().post(new GlideImageEvent(url, 100, ImageInfo.IN_PROGRESS));
+                    ImageEvents.send(new GlideImageEvent(url, 100, ImageInfo.IN_PROGRESS));
                 } else {
                     int progress = (int) Math.round((100.0 * bytesRead) / contentLength);
-                    EventBus.getDefault().post(new GlideImageEvent(url, progress, ImageInfo.IN_PROGRESS));
+                    ImageEvents.send(new GlideImageEvent(url, progress, ImageInfo.IN_PROGRESS));
                 }
             }
         };

@@ -22,11 +22,11 @@ import com.davemorrissey.labs.subscaleview.decoder.ImageRegionDecoder;
 import com.davemorrissey.labs.subscaleview.decoder.SkiaImageDecoder;
 import com.davemorrissey.labs.subscaleview.decoder.SkiaImageRegionDecoder;
 
+import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.ContentImg;
 import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
-import com.lichader.hipdanext.job.JobMgr;
 import com.lichader.hipdanext.ui.ImageViewerActivity;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
@@ -74,8 +74,8 @@ public class ImageViewerLayout extends BaseImageLayout {
         }
     };
 
-    public ImageViewerLayout(Activity activity, JobMgr jobMgr, ContentImg contentImg) {
-        super(activity, jobMgr);
+    public ImageViewerLayout(Activity activity, ImageLoader imageLoader, ContentImg contentImg) {
+        super(activity, imageLoader);
 
         mRequestManager = Glide.with(activity);
         mUrl = contentImg.getContent();

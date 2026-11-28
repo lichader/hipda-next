@@ -13,9 +13,9 @@ import android.view.ViewPropertyAnimator;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.ContentImg;
-import com.lichader.hipdanext.job.JobMgr;
 import com.lichader.hipdanext.ui.adapter.ImageViewerAdapter;
 import com.lichader.hipdanext.ui.widget.ImageViewerLayout;
 import com.lichader.hipdanext.utils.UIUtils;
@@ -36,7 +36,7 @@ import javax.inject.Inject;
 public class ImageViewerActivity extends AppCompatActivity {
 
     @Inject
-    JobMgr mJobMgr;
+    ImageLoader mImageLoader;
 
     public static final String KEY_IMAGES = "images";
     public static final String KEY_IMAGE_INDEX = "imageIndex";
@@ -81,7 +81,7 @@ public class ImageViewerActivity extends AppCompatActivity {
 
             mImageViewerControls = findViewById(R.id.image_viewer_controls);
 
-            mPagerAdapter = new ImageViewerAdapter(this, mJobMgr, images);
+            mPagerAdapter = new ImageViewerAdapter(this, mImageLoader, images);
             mViewPager.setAdapter(mPagerAdapter);
 
             mViewPager.addOnPageChangeListener(new ViewPager.OnPageChangeListener() {
@@ -111,7 +111,7 @@ public class ImageViewerActivity extends AppCompatActivity {
             btnDownload.setOnClickListener(
                     view -> {
                         String url = images.get(mViewPager.getCurrentItem()).getContent();
-                        UIUtils.saveImage(ImageViewerActivity.this, findViewById(R.id.image_viewer), url);
+                        UIUtils.saveImage(ImageViewerActivity.this, findViewById(R.id.image_viewer), url, mImageLoader);
                     }
             );
 
@@ -119,7 +119,7 @@ public class ImageViewerActivity extends AppCompatActivity {
             btnShare.setOnClickListener(
                     view -> {
                         String url = images.get(mViewPager.getCurrentItem()).getContent();
-                        UIUtils.shareImage(ImageViewerActivity.this, findViewById(R.id.image_viewer), url);
+                        UIUtils.shareImage(ImageViewerActivity.this, findViewById(R.id.image_viewer), url, mImageLoader);
                     }
             );
 

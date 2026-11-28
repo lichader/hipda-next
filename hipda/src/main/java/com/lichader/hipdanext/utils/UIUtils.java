@@ -40,16 +40,17 @@ import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.fragment.app.FragmentActivity;
 
 import com.google.android.material.snackbar.Snackbar;
 
 import com.lichader.hipdanext.BuildConfig;
 import com.lichader.hipdanext.R;
-import com.lichader.hipdanext.async.FileDownTask;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.bean.Theme;
 import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
+import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.di.SingletonEntryPoint;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.ui.MainFrameActivity;
@@ -215,7 +216,7 @@ public class UIUtils {
         }
     }
 
-    public static void shareImage(final Activity activity, final View view, String url) {
+    public static void shareImage(final FragmentActivity activity, final View view, String url, ImageLoader imageLoader) {
         if (activity == null || view == null)
             return;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N
@@ -224,17 +225,12 @@ public class UIUtils {
 
         final ImageInfo imageInfo = ImageContainer.getImageInfo(url);
         if (!imageInfo.isSuccess()) {
-            FileDownTask fileDownTask = new FileDownTask(activity) {
-                @Override
-                protected void onPostExecute(Void aVoid) {
-                    super.onPostExecute(aVoid);
-                    if (imageInfo.isSuccess())
-                        shareImage(activity, view, imageInfo);
-                    else
-                        errorSnack(view, "分享时发生错误", mException != null ? mException.getMessage() : "");
-                }
-            };
-            fileDownTask.execute(url);
+            imageLoader.downloadWithProgress(activity, url, error -> {
+                if (imageInfo.isSuccess())
+                    shareImage(activity, view, imageInfo);
+                else
+                    errorSnack(view, "分享时发生错误", error != null ? error.getMessage() : "");
+            });
         } else {
             shareImage(activity, view, imageInfo);
         }
@@ -268,7 +264,7 @@ public class UIUtils {
         }
     }
 
-    public static void saveImage(final Activity activity, final View view, String url) {
+    public static void saveImage(final FragmentActivity activity, final View view, String url, ImageLoader imageLoader) {
         if (activity == null || view == null)
             return;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
@@ -277,18 +273,13 @@ public class UIUtils {
 
         final ImageInfo imageInfo = ImageContainer.getImageInfo(url);
         if (!imageInfo.isSuccess()) {
-            FileDownTask fileDownTask = new FileDownTask(activity) {
-                @Override
-                protected void onPostExecute(Void aVoid) {
-                    super.onPostExecute(aVoid);
-                    if (imageInfo.isSuccess()) {
-                        saveImage(activity, view, imageInfo);
-                    } else {
-                        errorSnack(view, "保存时发生错误", mException != null ? mException.getMessage() : "");
-                    }
+            imageLoader.downloadWithProgress(activity, url, error -> {
+                if (imageInfo.isSuccess()) {
+                    saveImage(activity, view, imageInfo);
+                } else {
+                    errorSnack(view, "保存时发生错误", error != null ? error.getMessage() : "");
                 }
-            };
-            fileDownTask.execute(url);
+            });
         } else {
             saveImage(activity, view, imageInfo);
         }
