@@ -2,18 +2,18 @@ apply plugin: 'com.android.application'
 apply plugin: 'com.google.devtools.ksp'
 apply plugin: 'com.google.dagger.hilt.android'
 
-// The app's version (docs/versioning.md): MAJOR.MINOR.PATCH from version.properties, with the git
-// commit as SemVer build metadata, so every build says which commit it was cut from.
+// The app's version (docs/versioning.md): MAJOR.MINOR from version.properties, with the git
+// commit added after "+", so every build says which commit it was cut from.
 def versionProps = new Properties()
 rootProject.file('version.properties').withInputStream { versionProps.load(it) }
-def semver = versionProps.getProperty('version', '')
-def semverParts = semver =~ /^(\d+)\.(\d+)\.(\d+)$/
-if (!semverParts.matches()) {
-    throw new GradleException("version.properties: version must be MAJOR.MINOR.PATCH, not '${semver}'")
+def appVersion = versionProps.getProperty('version', '')
+def versionParts = appVersion =~ /^(\d+)\.(\d+)$/
+if (!versionParts.matches()) {
+    throw new GradleException("version.properties: version must be MAJOR.MINOR, not '${appVersion}'")
 }
-def (major, minor, patch) = (1..3).collect { semverParts.group(it) as int }
-if (minor > 99 || patch > 99 || major + minor + patch == 0) {
-    throw new GradleException("version.properties: MINOR and PATCH must be 0-99 and the version above 0.0.0, not '${semver}'")
+def (major, minor) = (1..2).collect { versionParts.group(it) as int }
+if (minor > 999 || major + minor == 0) {
+    throw new GradleException("version.properties: MINOR must be 0-999 and the version above 0.0, not '${appVersion}'")
 }
 def git = { List<String> args ->
     try {
@@ -42,8 +42,8 @@ android {
         applicationId = "com.lichader.hipdanext"
         minSdk = rootProject.ext.minSdkVersion as int
         targetSdk = rootProject.ext.targetSdkVersion as int
-        versionCode = major * 10000 + minor * 100 + patch
-        versionName = "${semver}+${gitCommit}"
+        versionCode = major * 1000 + minor
+        versionName = "${appVersion}+${gitCommit}"
         buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit}\""
         buildConfigField 'String', 'COMMIT_DATE', "\"${commitDate}\""
     }
