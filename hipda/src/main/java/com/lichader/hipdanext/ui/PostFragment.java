@@ -26,6 +26,7 @@ import android.widget.ImageButton;
 import android.widget.ListView;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -217,6 +218,21 @@ public class PostFragment extends BaseFragment {
             @Override
             public void afterTextChanged(Editable editable) {
                 savePostConent(false);
+                updateBackCallback();
+            }
+        });
+        mEtSubject.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence charSequence, int i, int i1, int i2) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence charSequence, int i, int i1, int i2) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable editable) {
+                updateBackCallback();
             }
         });
 
@@ -283,6 +299,8 @@ public class PostFragment extends BaseFragment {
         super.onViewCreated(view, savedInstanceState);
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getEditorEvents(), this::onEditorEvent);
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getUploadEvents(), this::onUploadEvent);
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), mConfirmDiscardOnBack);
+        updateBackCallback();
     }
 
     private void savePostConent(boolean force) {
@@ -730,9 +748,10 @@ public class PostFragment extends BaseFragment {
                 || mUploadImages.size() > 0;
     }
 
-    @Override
-    public boolean onBackPressed() {
-        if (isUserInputted()) {
+    // Back asks before discarding what was written; otherwise it is the system's, with its predictive animation.
+    private final OnBackPressedCallback mConfirmDiscardOnBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
             Dialog dialog = new AlertDialog.Builder(getActivity())
                     .setTitle("放弃发表？")
                     .setMessage("\n确认放弃已输入的内容吗？\n")
@@ -750,9 +769,11 @@ public class PostFragment extends BaseFragment {
                                 }
                             }).create();
             dialog.show();
-            return true;
         }
-        return false;
+    };
+
+    private void updateBackCallback() {
+        mConfirmDiscardOnBack.setEnabled(isUserInputted());
     }
 
     private void showAppendDeviceInfoDialog() {
@@ -837,6 +858,7 @@ public class PostFragment extends BaseFragment {
         } else {
             UIUtils.errorSnack(getView(), "图片上传失败：" + Utils.nullToText(event.getMessage()), event.getDetail());
         }
+        updateBackCallback();
         updateImageInfo();
     }
 

@@ -11,7 +11,7 @@ import androidx.fragment.app.FragmentManager;
 import dagger.hilt.android.AndroidEntryPoint;
 
 @AndroidEntryPoint
-public class UserInfoActivity extends SwipeBaseActivity {
+public class UserInfoActivity extends BaseActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {

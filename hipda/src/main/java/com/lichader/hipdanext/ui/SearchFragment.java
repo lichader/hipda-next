@@ -28,6 +28,7 @@ import android.widget.RelativeLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.SearchView;
 import androidx.core.view.MenuItemCompat;
@@ -248,6 +249,8 @@ public class SearchFragment extends BaseFragment implements SwipeRefreshLayout.O
         super.onViewCreated(view, savedInstanceState);
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getState(), this::render);
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getEvents(), this::onViewModelEvent);
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), mCloseSearchOnBack);
+        updateBackCallback();
     }
 
     @Override
@@ -259,6 +262,7 @@ public class SearchFragment extends BaseFragment implements SwipeRefreshLayout.O
         inflater.inflate(R.menu.menu_search, menu);
         mSearchMenuItem = menu.findItem(R.id.action_search);
         mSearchView = (SearchView) MenuItemCompat.getActionView(mSearchMenuItem);
+        mSearchView.setOnSearchClickListener(v -> updateBackCallback());
         mSearchView.setIconified(false);
         mSearchView.setQueryHint("搜索标题");
 
@@ -298,6 +302,7 @@ public class SearchFragment extends BaseFragment implements SwipeRefreshLayout.O
                     mSearchView.setQuery("", false);
                     mSearchView.onActionViewCollapsed();
                     mSearchMenuItem.collapseActionView();
+                    updateBackCallback();
                     mEtAuthor.setText("");
                     mCbFulltext.setChecked(false);
                     hideSearchFilter();
@@ -373,6 +378,7 @@ public class SearchFragment extends BaseFragment implements SwipeRefreshLayout.O
         mSearchView.clearFocus();
         mSearchView.setIconified(true);
         mSearchMenuItem.collapseActionView();
+        updateBackCallback();
     }
 
     private void makeSearchBean() {
@@ -414,14 +420,17 @@ public class SearchFragment extends BaseFragment implements SwipeRefreshLayout.O
         }
     }
 
-    @Override
-    public boolean onBackPressed() {
-        if (!mSearchView.isIconified()) {
+    // Back closes the open search box; otherwise it is the system's, with its predictive animation.
+    private final OnBackPressedCallback mCloseSearchOnBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
             collapseSearchView();
             hideSearchFilter();
-            return true;
         }
-        return false;
+    };
+
+    private void updateBackCallback() {
+        mCloseSearchOnBack.setEnabled(mSearchView != null && !mSearchView.isIconified());
     }
 
     private void refresh() {

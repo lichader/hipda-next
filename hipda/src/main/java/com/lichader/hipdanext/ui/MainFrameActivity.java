@@ -6,6 +6,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.activity.result.ActivityResultLauncher;
 import android.os.Build;
@@ -32,7 +33,6 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
-import androidx.fragment.app.FragmentManager;
 
 import com.bumptech.glide.Glide;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -360,6 +360,26 @@ public class MainFrameActivity extends BaseActivity {
 
         mDrawer.getRecyclerView().setVerticalScrollBarEnabled(false);
 
+        // Back closes an open drawer; otherwise it is the system's, with its predictive animation.
+        OnBackPressedCallback closeDrawerOnBack = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                mDrawer.closeDrawer();
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, closeDrawerOnBack);
+        mDrawer.getDrawerLayout().addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override
+            public void onDrawerOpened(View drawerView) {
+                closeDrawerOnBack.setEnabled(true);
+            }
+
+            @Override
+            public void onDrawerClosed(View drawerView) {
+                closeDrawerOnBack.setEnabled(false);
+            }
+        });
+
         mToolbar.setNavigationOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -470,24 +490,6 @@ public class MainFrameActivity extends BaseActivity {
                 break;
         }
         return super.onOptionsItemSelected(item);
-    }
-
-    @Override
-    protected void handleBackPressed() {
-        if (mDrawer.isDrawerOpen()) {
-            mDrawer.closeDrawer();
-            return;
-        }
-
-        FragmentManager fm = getSupportFragmentManager();
-        Fragment fragment = fm.findFragmentById(R.id.main_frame_container);
-
-        if (fragment instanceof BaseFragment) {
-            if (((BaseFragment) fragment).onBackPressed())
-                return;
-        }
-
-        finishWithDefault();
     }
 
     private float mStartX;

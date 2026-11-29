@@ -277,10 +277,6 @@ public abstract class BaseFragment extends Fragment {
         theButton.setEnabled(false);
     }
 
-    public boolean onBackPressed() {
-        return false;
-    }
-
     protected void setUpEmojiPopup(final EmojiEditText mEtContent, final ImageButton mIbEmojiSwitch) {
         if (mKeyboardDrawable == null) {
             mKeyboardDrawable = ContextCompat.getDrawable(getActivity(), R.drawable.outline_keyboard_alt_24);

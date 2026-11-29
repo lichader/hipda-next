@@ -18,7 +18,7 @@ import com.lichader.hipdanext.ui.setting.SettingNestedFragment;
 import dagger.hilt.android.AndroidEntryPoint;
 
 @AndroidEntryPoint
-public class SettingActivity extends SwipeBaseActivity {
+public class SettingActivity extends BaseActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {

@@ -76,6 +76,7 @@ import com.lichader.hipdanext.utils.Utils;
 import java.util.ArrayList;
 import java.util.List;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.appcompat.app.AlertDialog;
@@ -352,6 +353,7 @@ public class ThreadDetailFragment extends BaseFragment {
         FlowObservers.collect(getViewLifecycleOwner(), mPostSender.getEvents().getEvents(), this::onPostEvent);
         FlowObservers.collect(getViewLifecycleOwner(), mNetworkReady.getEvents(), ready -> onNetworkReady());
         FlowObservers.collect(getViewLifecycleOwner(), mViewModel.getWarnings(), this::onWarnings);
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), mCloseQuickReplyOnBack);
     }
 
     @Override
@@ -1009,9 +1011,7 @@ public class ThreadDetailFragment extends BaseFragment {
         mQuickReply.bringToFront();
         mMainFab.setVisibility(View.GONE);
         showSoftKeyboard();
-
-        if (mSettings.isGestureBack())
-            ((ThreadDetailActivity) getActivity()).setSwipeBackEnable(false);
+        mCloseQuickReplyOnBack.setEnabled(true);
 
         if (mode != PostHelper.MODE_NEW_THREAD && mQuickReplyToPost != null) {
             int pos = mDetailAdapter.getPositionByPostId(mQuickReplyToPost.getPostId());
@@ -1033,9 +1033,6 @@ public class ThreadDetailFragment extends BaseFragment {
     }
 
     public boolean hideQuickReply(boolean clearReplyTo) {
-        if (mSettings.isGestureBack())
-            ((ThreadDetailActivity) getActivity()).setSwipeBackEnable(true);
-
         if (clearReplyTo) {
             deHighlightPostId();
             mQuickReplyMode = PostHelper.MODE_REPLY_THREAD;
@@ -1044,6 +1041,7 @@ public class ThreadDetailFragment extends BaseFragment {
         mMainFab.show();
         if (mQuickReply.getVisibility() == View.VISIBLE) {
             mQuickReply.setVisibility(View.INVISIBLE);
+            mCloseQuickReplyOnBack.setEnabled(false);
             return true;
         }
         return false;
@@ -1325,13 +1323,16 @@ public class ThreadDetailFragment extends BaseFragment {
         return mTid;
     }
 
-    @Override
-    public boolean onBackPressed() {
-        if (mEmojiPopup != null && mEmojiPopup.isShowing()) {
-            mEmojiPopup.dismiss();
+    // Back closes an open quick reply; otherwise it is the system's, with its predictive animation.
+    private final OnBackPressedCallback mCloseQuickReplyOnBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            if (mEmojiPopup != null && mEmojiPopup.isShowing()) {
+                mEmojiPopup.dismiss();
+            }
+            hideQuickReply(true);
         }
-        return hideQuickReply(true);
-    }
+    };
 
     private void scrollPostForReply(final int newTop) {
         if (mPendingScrollPostId != null && mQuickReplyToPost != null) {

@@ -44,11 +44,6 @@
 
         <SwitchPreference
             android:defaultValue="true"
-            android:key="PERF_GESTURE_BACK"
-            android:title="@string/pref_title_gesture_back"/>
-
-        <SwitchPreference
-            android:defaultValue="true"
             android:key="PERF_APP_BAR_COLLAPSIBLE"
             android:title="@string/pref_title_app_bar_collapsible"/>
 

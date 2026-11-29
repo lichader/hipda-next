@@ -12,7 +12,7 @@ import androidx.fragment.app.FragmentManager;
 import dagger.hilt.android.AndroidEntryPoint;
 
 @AndroidEntryPoint
-public class SmsActivity extends SwipeBaseActivity {
+public class SmsActivity extends BaseActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
