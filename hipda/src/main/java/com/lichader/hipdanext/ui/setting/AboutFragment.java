@@ -9,9 +9,9 @@ import android.widget.TextView;
 
 import com.google.android.material.tabs.TabLayout;
 
+import com.lichader.hipdanext.BuildConfig;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.ui.BaseFragment;
-import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.utils.Utils;
 import dagger.hilt.android.AndroidEntryPoint;
 
@@ -31,8 +31,13 @@ public class AboutFragment extends BaseFragment {
         final ScrollView scrollView = (ScrollView) view.findViewById(R.id.scroll_view);
 
         TextView tvAppVersion = (TextView) view.findViewById(R.id.app_version);
+        // The version, its code, and the commit it was built from (docs/versioning.md).
+        String version = BuildConfig.VERSION_NAME;
+        int metadata = version.indexOf('+');
         tvAppVersion.setText(
-                getResources().getString(R.string.app_name) + " " + HiApplication.getAppVersion()
+                getResources().getString(R.string.app_name) + " " + (metadata >= 0 ? version.substring(0, metadata) : version)
+                        + " (" + BuildConfig.VERSION_CODE + ")"
+                        + "\n" + BuildConfig.GIT_COMMIT + " · " + BuildConfig.COMMIT_DATE + (BuildConfig.DEBUG ? " · debug" : "")
                         + "\n" + getResources().getString(R.string.author));
 
         TabLayout tabLayout = (TabLayout) view.findViewById(R.id.tab_layout);

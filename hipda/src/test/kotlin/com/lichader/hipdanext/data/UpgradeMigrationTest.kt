@@ -65,6 +65,37 @@ class UpgradeMigrationTest {
     }
 
     @Test
+    fun anotherCommitOfTheSameVersionIsNotAnUpgrade() {
+        settings.installedVersion = "0.1.0+aaaaaaa"
+
+        assertFalse(migration.migrate("0.1.0+bbbbbbb"))
+        assertEquals("0.1.0+bbbbbbb", settings.installedVersion)
+        assertTrue(migration.migrate("0.2.0+ccccccc"))
+    }
+
+    @Test
+    fun theNewNumberingNeverRedoesTheDomainMove() {
+        settings.installedVersion = "0.1.0+aaaaaaa"
+        settings.setForumServer("https://example.invalid")
+
+        migration.migrate("0.2.0+bbbbbbb")
+
+        assertEquals("https://example.invalid", settings.forumServer)
+    }
+
+    @Test
+    fun anOldInstallMovingToTheNewNumbering() {
+        settings.installedVersion = "5.0.05"
+        settings.setForumServer("https://example.invalid")
+        assertFalse(migration.migrate("0.1.0+aaaaaaa"))
+        assertEquals("https://example.invalid", settings.forumServer)
+
+        settings.installedVersion = "5.0.01"
+        migration.migrate("0.1.0+aaaaaaa")
+        assertEquals(HiUtils.ForumServer, settings.forumServer)
+    }
+
+    @Test
     fun versionsCompareNumberByNumber() {
         assertTrue(UpgradeMigration.isNewer("5.1.0", "5.0.05"))
         assertTrue(UpgradeMigration.isNewer("5.0.10", "5.0.05"))

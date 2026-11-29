@@ -2,12 +2,6 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 
     <Preference
-        android:key="PERF_SUPPORT"
-        android:summary="@string/pref_summary_support"
-        android:title="@string/pref_title_support"
-        android:widgetLayout="@layout/layout_preference"/>
-
-    <Preference
         android:key="PERF_ABOUT"
         android:title="@string/pref_title_about"
         android:widgetLayout="@layout/layout_preference"/>
