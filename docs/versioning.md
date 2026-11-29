@@ -26,6 +26,23 @@ Change `version.properties` in the pull request that should ship as a new versio
 
 Tag each release commit `vMAJOR.MINOR`, matching `version.properties`. Building releases from tags with GitHub Actions is still to do (issue #6); the workflow should read the version from the same file.
 
+### Nightly builds
+
+Every push to master publishes a nightly once the build, tests and lint pass: the `nightly` job in `.github/workflows/build.yml`.
+
+- **Where:** a GitHub pre-release, with a tag of the same name, `nightly-<commit>` (for example `nightly-22672d3`), on the Releases page. It is marked pre-release, so it is never the repository's latest release.
+- **What:** the release build, minified, as `hipda-next-nightly-<commit>.apk`. Inside the app its version is the usual `0.1+<commit>`, the same commit as the tag.
+- **How many:** the job keeps the 10 newest nightlies and deletes older ones with their tags. Other tags, such as `v0.1`, are never touched.
+- **Signing:** with the app's release key, so each nightly installs over the last and keeps the login. A debug build or an old 5.0.x build has a different signature, so it has to be uninstalled before the first nightly is installed.
+
+The release key is a PKCS12 keystore with the alias `hipda-next`, which the same password protects. CI reads it from two repository secrets:
+- `RELEASE_KEYSTORE_BASE64`: the keystore, base64-encoded;
+- `RELEASE_KEYSTORE_PASSWORD`: its password.
+
+The owner keeps the keystore and its password backed up outside the repository. A lost key means users have to uninstall to move to a build signed with a new one.
+
+To sign a release build locally, set `RELEASE_KEYSTORE` to the keystore's path and `RELEASE_KEYSTORE_PASSWORD` before `./gradlew :hipda:assembleRelease`. Without them, the release APK is unsigned.
+
 ## Where the version shows
 
 - The About screen (关于HiPDA Next): the version and its code, then the commit, its date, and "debug" on debug builds.
