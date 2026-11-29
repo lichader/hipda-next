@@ -15,7 +15,7 @@ import com.lichader.hipdanext.R;
 import dagger.hilt.android.AndroidEntryPoint;
 
 @AndroidEntryPoint
-public class PostActivity extends SwipeBaseActivity {
+public class PostActivity extends BaseActivity {
 
     public final static int PERMISSIONS_REQUEST_CODE_STORAGE = 201;
 
@@ -41,8 +41,6 @@ public class PostActivity extends SwipeBaseActivity {
             fragmentManager.beginTransaction()
                     .add(R.id.main_frame_container, fragment).commit();
         }
-
-        setSwipeBackEnable(false);
     }
 
     @Override

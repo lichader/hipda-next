@@ -1,6 +1,12 @@
 # Brief Flash After Swipe Back
 
-Status: user-reported; root cause unconfirmed. Investigated on 2026-11-17.
+Status: **resolved** on 2026-11-29 in #50 (issue #7). Investigated on 2026-11-17; the notes below are from then.
+
+## Resolution (2026-11-29)
+
+- **Reproduced** on the `hipda-api37` emulator (Android 17, gesture navigation) with a frame-by-frame screen recording of a swipe from a thread back to the thread list. While the page slid right, the area it uncovered was black and smeared with repeated copies of the page's left edge, instead of showing the thread list. The list appeared only after the page had gone. The window never became see-through for the screen behind, so the custom swipe's translucency trick did not work there.
+- **Fix:** the owner chose the standard navigation instead of repairing the custom swipe. The custom full-width swipe-back (`SwipeBackLayout`, `SwipeUtils`' hidden-API reflection, the translucent app theme and the 右划手势返回 setting) is removed. Back is Android's: the edge gesture with the predictive back animation, which shows the previous screen behind the page. Screens catch Back only while they need it: an open quick reply, an editor with unsaved input, an open search box, the open drawer.
+- **Checked** on the same emulator: no black or smeared frames; the predictive preview shows the thread list; each of those screens still catches Back first.
 
 ## Reported Behavior
 

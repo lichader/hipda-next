@@ -22,7 +22,7 @@ The application ID is `com.lichader.hipdanext`, so installs of the original `net
 
 ## Remaining Code Work
 
-- [ ] Retire the hidden `convertFromTranslucent`/`convertToTranslucent` reflection in [SwipeUtils](../hipda/src/main/java/com/lichader/hipdanext/ui/widget/swipeback/SwipeUtils.java), reconcile swipe-back with predictive Back, and review the Back animation. See [swipe-back flash](swipe-back-flash.md).
+- [x] Retire the hidden `convertFromTranslucent`/`convertToTranslucent` reflection in `SwipeUtils`, reconcile swipe-back with predictive Back, and review the Back animation. Done in #50: the custom swipe-back is removed and Back is the system's predictive back. See [swipe-back flash](swipe-back-flash.md).
 - [ ] Replace deprecated `SYSTEM_UI_FLAG_*` handling in [UIUtils](../hipda/src/main/java/com/lichader/hipdanext/utils/UIUtils.java) with AndroidX window APIs; consider per-screen inset handling instead of the blanket `BaseActivity` padding.
 - [ ] Replace the screen-height and status-bar heuristics in [EmojiPopup](../emoji/src/main/java/com/vanniktech/emoji/EmojiPopup.java) and [AndroidBug5497Workaround](../hipda/src/main/java/com/lichader/hipdanext/ui/widget/swipeback/AndroidBug5497Workaround.java) with inset-aware sizing.
 - [ ] Narrow [FileProvider paths](../hipda/src/main/res/xml/provider_paths.xml), which still share the whole external storage root ([TD-04](technical-debt/td-04-fileprovider-permits-an-unnecessarily-broad-external-path.md)).

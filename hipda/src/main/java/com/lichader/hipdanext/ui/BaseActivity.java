@@ -17,11 +17,9 @@ import com.lichader.hipdanext.utils.Utils;
 
 import java.util.UUID;
 
-import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
-import androidx.fragment.app.Fragment;
 import io.github.inflationx.viewpump.ViewPumpContextWrapper;
 import javax.inject.Inject;
 
@@ -43,7 +41,6 @@ public class BaseActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         mSessionId = UUID.randomUUID().toString();
         UIUtils.setActivityTheme(this, mSettings);
-        getOnBackPressedDispatcher().addCallback(this, mBackCallback);
 
         try {
             if (ActivityInfo.SCREEN_ORIENTATION_PORTRAIT == mSettings.getScreenOrietation()) {
@@ -127,42 +124,6 @@ public class BaseActivity extends AppCompatActivity {
     public void expandAppBar() {
         if (mAppBarLayout != null && mSettings.isAppBarCollapsible()) {
             mAppBarLayout.setExpanded(true, true);
-        }
-    }
-
-    private final OnBackPressedCallback mBackCallback = new OnBackPressedCallback(true) {
-        @Override
-        public void handleOnBackPressed() {
-            handleBackPressed();
-        }
-    };
-
-    /**
-     * Back handling for this activity, dispatched through {@link androidx.activity.OnBackPressedDispatcher}
-     * so it keeps working when the system no longer calls {@code onBackPressed()} (target SDK 33+ with
-     * predictive back, enforced from target SDK 36).
-     */
-    protected void handleBackPressed() {
-        Fragment fragment = getSupportFragmentManager().findFragmentById(R.id.main_frame_container);
-        if (fragment instanceof BaseFragment) {
-            if (!((BaseFragment) fragment).onBackPressed()) {
-                finish();
-            }
-        } else {
-            dispatchDefaultBack();
-        }
-    }
-
-    /**
-     * Runs the default back behavior (fragment back stack, then finishing the activity),
-     * skipping this activity's own callback.
-     */
-    protected void dispatchDefaultBack() {
-        mBackCallback.setEnabled(false);
-        try {
-            getOnBackPressedDispatcher().onBackPressed();
-        } finally {
-            mBackCallback.setEnabled(true);
         }
     }
 

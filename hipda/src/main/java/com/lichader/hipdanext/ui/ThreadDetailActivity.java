@@ -21,7 +21,7 @@ import androidx.fragment.app.FragmentManager;
 import dagger.hilt.android.AndroidEntryPoint;
 
 @AndroidEntryPoint
-public class ThreadDetailActivity extends SwipeBaseActivity {
+public class ThreadDetailActivity extends BaseActivity {
 
     private View mQuickReply;
     private AppCompatTextView mPageLabel;

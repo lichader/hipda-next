@@ -66,7 +66,6 @@ public class HiSettingsHelper {
     public static final String PERF_TEXTSIZE_POST_ADJ = "PERF_TEXTSIZE_POST_ADJ";
     public static final String PERF_TEXTSIZE_TITLE_ADJ = "PERF_TEXTSIZE_TITLE_ADJ";
     public static final String PERF_SCREEN_ORIENTATION = "PERF_SCREEN_ORIENTATION";
-    public static final String PERF_GESTURE_BACK = "PERF_GESTURE_BACK";
     public static final String PERF_APP_BAR_COLLAPSIBLE = "PERF_APP_BAR_COLLAPSIBLE";
     public static final String PERF_FAB_LEFT_SIDE = "PERF_FAB_LEFT_SIDE";
     public static final String PERF_FAB_AUTO_HIDE = "PERF_FAB_AUTO_HIDE";
@@ -145,7 +144,6 @@ public class HiSettingsHelper {
     private int mPostLineSpacing = 0;
     private int mTitleTextSizeAdj = 0;
     private int mScreenOrientation = ActivityInfo.SCREEN_ORIENTATION_USER;
-    private boolean mGestureBack = true;
     private int mMaxPostsInPage;
     private int mLastForumId = 0;
     private boolean mErrorReportMode;
@@ -298,7 +296,6 @@ public class HiSettingsHelper {
         getPostTextSizeAdjFromPref();
         getTitleTextSizeAdjFromPref();
         getScreenOrietationFromPref();
-        isGestureBackFromPref();
         getPostLineSpacingFromPref();
         getLastForumIdFromPerf();
         isErrorReportModeFromPref();
@@ -872,21 +869,6 @@ public class HiSettingsHelper {
         mScreenOrientation = screenOrientation;
         SharedPreferences.Editor editor = mSharedPref.edit();
         editor.putString(PERF_SCREEN_ORIENTATION, mScreenOrientation + "").apply();
-    }
-
-    public boolean isGestureBack() {
-        return mGestureBack;
-    }
-
-    private boolean isGestureBackFromPref() {
-        mGestureBack = mSharedPref.getBoolean(PERF_GESTURE_BACK, true);
-        return mGestureBack;
-    }
-
-    public void setGestureBack(boolean gestureBack) {
-        mGestureBack = gestureBack;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.putBoolean(PERF_GESTURE_BACK, gestureBack).apply();
     }
 
     public int getMaxPostsInPage() {

@@ -15,7 +15,7 @@ import androidx.fragment.app.FragmentManager;
 import dagger.hilt.android.AndroidEntryPoint;
 
 @AndroidEntryPoint
-public class SimpleListActivity extends SwipeBaseActivity {
+public class SimpleListActivity extends BaseActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {

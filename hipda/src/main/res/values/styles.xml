@@ -57,7 +57,6 @@
     <style name="ThemeLight" parent="ThemeLightBase">
 
         <item name="android:windowBackground">?attr/window_background</item>
-        <item name="android:windowIsTranslucent">true</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay.v14.Material</item>
 
         <item name="actionBarPopupTheme">@style/MyToolbar.PopupTheme</item>
@@ -248,13 +247,6 @@
 
     <style name="Popup.Matisse" parent="Widget.AppCompat.ListPopupWindow">
         <item name="android:popupBackground">@color/md_grey_100</item>
-    </style>
-
-    <style name="SwipeBackLayout">
-        <item name="edge_size">50dip</item>
-        <item name="shadow_left">@drawable/shadow_left</item>
-        <item name="shadow_right">@drawable/shadow_right</item>
-        <item name="shadow_bottom">@drawable/shadow_bottom</item>
     </style>
 
     <style name="ThemeTransitionAnimation">
