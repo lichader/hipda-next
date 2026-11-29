@@ -4,6 +4,17 @@
 
 -keep class com.lichader.hipdanext.** { *; }
 
+# Gson reads the type of an anonymous TypeToken subclass, such as new TypeToken<List<SearchBean>>() {}, from its
+# generic signature, which R8 removes unless kept: without these, release builds crash at start (the account
+# profiles) and lose the login (the cookie store). Gson 2.11 and later ship the same rules.
+-keepattributes Signature
+-keep,allowobfuscation class com.google.gson.reflect.TypeToken
+-keep,allowobfuscation class * extends com.google.gson.reflect.TypeToken
+
+# Room creates its generated databases, such as WorkManager's WorkDatabase_Impl, through their no-argument constructor.
+# Room 2.6's own rule keeps the classes but, in R8's full mode, not that constructor; Room 2.7 and later keep it.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+
 -dontwarn okio.**
 -dontwarn javax.annotation.Nullable
 -dontwarn javax.annotation.ParametersAreNonnullByDefault
