@@ -24,7 +24,8 @@ class UpgradeMigration @Inject constructor(private val settings: HiSettingsHelpe
 
         val installedVersion: String? = settings.installedVersion
         if (currentVersion != installedVersion) {
-            if (isNewer("5.0.03", installedVersion)) {
+            // Only for the old numbering (5.0.05 and before), which had no "+commit"; 0.1.0 started the new one.
+            if (installedVersion != null && '+' !in installedVersion && isNewer("5.0.03", installedVersion)) {
                 // 5.0.03 moved the forum to the 4d4y domain.
                 settings.setForumServer(HiUtils.ForumServer)
                 settings.setImageHost(HiUtils.ImageHost)
@@ -32,7 +33,8 @@ class UpgradeMigration @Inject constructor(private val settings: HiSettingsHelpe
             }
             settings.setInstalledVersion(currentVersion)
         }
-        return isNewer(currentVersion, installedVersion)
+        // The commit after "+" doesn't make a version newer (SemVer build metadata).
+        return isNewer(currentVersion.substringBefore('+'), installedVersion?.substringBefore('+'))
     }
 
     companion object {

@@ -71,7 +71,6 @@ public class HiSettingsHelper {
     public static final String PERF_FAB_AUTO_HIDE = "PERF_FAB_AUTO_HIDE";
     public static final String PERF_CLICK_EFFECT = "PERF_CLICK_EFFECT";
     public static final String PERF_ABOUT = "PERF_ABOUT";
-    public static final String PERF_SUPPORT = "PERF_SUPPORT";
     public static final String PERF_CRASH_LOGS = "PERF_CRASH_LOGS";
     public static final String PERF_MAX_POSTS_IN_PAGE = "PERF_MAX_POSTS_IN_PAGE";
     public static final String PERF_POST_LINE_SPACING = "PERF_POST_LINE_SPACING";

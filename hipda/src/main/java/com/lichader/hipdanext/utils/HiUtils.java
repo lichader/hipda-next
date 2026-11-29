@@ -26,7 +26,6 @@ public class HiUtils {
     public static final String SmiliesPattern = CookieDomain + "/forum/images/smilies/";
     public static final String ForumUrlPattern = "." + CookieDomain + "/forum/";
 
-    public static final int CLIENT_TID = 1579403;
 
     public static String BaseUrl;
 

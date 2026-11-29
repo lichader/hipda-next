@@ -2,6 +2,33 @@ apply plugin: 'com.android.application'
 apply plugin: 'com.google.devtools.ksp'
 apply plugin: 'com.google.dagger.hilt.android'
 
+// The app's version (docs/versioning.md): MAJOR.MINOR.PATCH from version.properties, with the git
+// commit as SemVer build metadata, so every build says which commit it was cut from.
+def versionProps = new Properties()
+rootProject.file('version.properties').withInputStream { versionProps.load(it) }
+def semver = versionProps.getProperty('version', '')
+def semverParts = semver =~ /^(\d+)\.(\d+)\.(\d+)$/
+if (!semverParts.matches()) {
+    throw new GradleException("version.properties: version must be MAJOR.MINOR.PATCH, not '${semver}'")
+}
+def (major, minor, patch) = (1..3).collect { semverParts.group(it) as int }
+if (minor > 99 || patch > 99 || major + minor + patch == 0) {
+    throw new GradleException("version.properties: MINOR and PATCH must be 0-99 and the version above 0.0.0, not '${semver}'")
+}
+def git = { List<String> args ->
+    try {
+        def out = providers.exec {
+            commandLine(['git'] + args)
+            ignoreExitValue = true
+        }
+        out.result.get().exitValue == 0 ? out.standardOutput.asText.get().trim() : 'unknown'
+    } catch (Exception ignored) {
+        'unknown'
+    }
+}
+def gitCommit = git(['rev-parse', '--short=7', 'HEAD'])
+def commitDate = git(['show', '-s', '--format=%cs', 'HEAD'])
+
 android {
     namespace = 'com.lichader.hipdanext'
     compileSdk = rootProject.ext.compileSdkVersion as int
@@ -15,8 +42,10 @@ android {
         applicationId = "com.lichader.hipdanext"
         minSdk = rootProject.ext.minSdkVersion as int
         targetSdk = rootProject.ext.targetSdkVersion as int
-        versionCode = 5005
-        versionName = "5.0.05"
+        versionCode = major * 10000 + minor * 100 + patch
+        versionName = "${semver}+${gitCommit}"
+        buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit}\""
+        buildConfigField 'String', 'COMMIT_DATE', "\"${commitDate}\""
     }
 
     buildFeatures {
