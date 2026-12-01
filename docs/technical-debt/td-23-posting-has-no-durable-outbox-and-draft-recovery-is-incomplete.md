@@ -8,4 +8,6 @@ Source: [BaseJob.java:17](../../hipda/src/main/java/com/lichader/hipdanext/job/B
 
 **Improve:** Persist complete drafts and explicit outbox states before closing the composer. Define reconciliation for ambiguous submission outcomes rather than blindly resending. **Verify:** Kill the process before, during, and after submission and recover drafts without losing images or duplicating posts.
 
+**Update 2026-12-02 (re-check against `28f2dac7`):** still open. The job queue is gone; `PostSender` sends posts in the application's coroutine scope, which outlives the composer but not the process. The drafts table still has only `session_id`, `username` and `content`.
+
 [Review context, evidence definitions, and priorities](README.md).
