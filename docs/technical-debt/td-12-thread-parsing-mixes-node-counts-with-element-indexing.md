@@ -10,4 +10,6 @@ Source: [HiParserThreadDetail.java:106](../../hipda/src/main/java/com/lichader/h
 
 **Improve:** Iterate element children directly, filter post elements, and keep pagination counts independent of whitespace/comment nodes. **Verify:** Parse minified, formatted, commented, missing-element, and error-page fixtures; check the recorded posts-per-page value for each.
 
+**Update 2026-12-02 (re-check against `28f2dac7`):** still open; the bug moved with the parser. Thread pages are now parsed by [ThreadParser.kt](../../forum/src/main/kotlin/com/lichader/hipdanext/forum/thread/ThreadParser.kt) in the `:forum` module. It still loops to `list.childNodeSize()` while reading `list.child(i)`, and still sets `postsPerPage = list.childNodeSize()`. Its tests pass because the captured page, like the live forum today, has no text or comment nodes directly inside `div#postlist`.
+
 [Review context, evidence definitions, and priorities](README.md).

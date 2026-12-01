@@ -1,6 +1,6 @@
 # TD-46: Crash handling, obsolete code, and setup documentation need cleanup
 
-Category: Build, architecture, and product quality. Status: open.
+Category: Build, architecture, and product quality. Status: open, partly addressed.
 
 **P3 · Maintenance.** The global exception handler starts a Looper thread without shutdown and blocks for two seconds before delegating. `Utils.restartActivity()` calls System.exit(0). There are unused source candidates such as ThreadImageDecoder, SerializableCookie, and SwipeBackActivity; the README references an absent Fabric example and removed camera permission.
 
@@ -12,6 +12,8 @@ The version comparison has a concrete trigger and should be fixed before the res
 Fix this before any release changes the version format; the [Android 17 migration plan](../android-17-migration.md) release gate tracks this.
 
 **Update 2026-11-28 (S5 in the layering plan, #34):** fixed. `isNewer()` now compares the dot-separated numbers in order; a missing number counts as 0, and anything that isn't numbers and dots is not newer. Tests cover `5.1.0` against `5.0.05` and an upgrade from 5.1.0 keeping the server settings. The rest of this item is still open.
+
+**Update 2026-12-02 (re-check against `28f2dac7`):** `SwipeBackActivity` was removed with the custom swipe-back (#50). Still open: `SimpleExceptionHandler` still starts a Looper thread and sleeps two seconds, `Utils.restartActivity()` still calls `System.exit(0)`, `ThreadImageDecoder` and `SerializableCookie` are still unused, and the README still has the `fabric.properties.example` note and lists the camera permission. `AndroidBug5497Workaround` is now unused too (see [TD-48](td-48-navigation-and-keyboard-layout-depend-on-legacy-window-behavior.md)).
 
 Source: [SimpleExceptionHandler.java:20](../../hipda/src/main/java/com/lichader/hipdanext/utils/SimpleExceptionHandler.java#L20), [Utils.java:286](../../hipda/src/main/java/com/lichader/hipdanext/utils/Utils.java#L286), [README.md](../../README.md), [UpgradeMigration.kt](../../hipda/src/main/kotlin/com/lichader/hipdanext/data/UpgradeMigration.kt).
 

@@ -1,10 +1,12 @@
 # TD-48: Navigation and keyboard layout depend on legacy window behavior
 
-Category: Build, architecture, and product quality. Status: open.
+Category: Build, architecture, and product quality. Status: open, partly addressed.
 
 **P2 · Risk.** Activity Back handling uses legacy overrides, swipe-back reparents the decor and invokes hidden translucency methods while swallowing failures, and emoji/keyboard layout relies on display-height heuristics and manual content resizing. These mechanisms need explicit lifecycle and window-inset ownership on modern Android and resizable devices. The reported swipe-completion flash remains a hypothesis requiring device evidence.
 
 **Update 2026-11-29 (#50):** the navigation part is done. Back is Android's predictive back, and screens register a callback only while they catch Back. The custom swipe-back, its hidden translucency calls and the translucent app theme are removed, which fixed the [flash](../swipe-back-flash.md). The keyboard and emoji layout part remains open.
+
+**Update 2026-12-02 (re-check against `28f2dac7`):** `BaseActivity` now pads the content from the IME insets (`UIUtils.applySystemBarInsets()`), and nothing calls `AndroidBug5497Workaround.assistActivity()` any more, so that class is unused. Still open: `EmojiPopup` still works out the keyboard height from `getWindowVisibleDisplayFrame()`, the usable screen height and the status-bar height resource.
 
 Source: [BaseActivity.java:130](../../hipda/src/main/java/com/lichader/hipdanext/ui/BaseActivity.java#L130), `SwipeUtils.java` (removed in #50), [EmojiPopup.java:64](../../emoji/src/main/java/com/vanniktech/emoji/EmojiPopup.java#L64), [AndroidBug5497Workaround.java](../../hipda/src/main/java/com/lichader/hipdanext/ui/widget/swipeback/AndroidBug5497Workaround.java).
 

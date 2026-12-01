@@ -1,10 +1,22 @@
 # Technical Debt Review
 
-Reviewed on 2026-11-17 against commit `81b8010c`. Status: findings recorded; application fixes not implemented. Revised on 2026-11-25 after a source re-check: TD-07 raised to P1, TD-27 lowered to P3, and the impact of TD-06, TD-08, TD-12, and TD-46 clarified.
+Reviewed on 2026-11-17 against commit `81b8010c`. Revised on 2026-11-25 after a source re-check: TD-07 raised to P1, TD-27 lowered to P3, and the impact of TD-06, TD-08, TD-12, and TD-46 clarified. Re-checked on 2026-12-02 against commit `28f2dac7`; see [Status](#status).
 
-Each finding has its own `td-NN-summary.md` file. Priority is recorded inside each file and in the tables below, so re-prioritizing a finding does not rename its file. IDs remain stable for cross-references; all findings are open.
+Each finding has its own `td-NN-summary.md` file. Priority is recorded inside each file and in the tables below, so re-prioritizing a finding does not rename its file. IDs remain stable for cross-references. Each file's status line says whether its finding is open, partly addressed, or fixed.
 
 Source links use line numbers from commit `81b8010c`. After code changes, locate the named class or method rather than relying on the line number.
+
+## Status
+
+Re-checked on 2026-12-02 against commit `28f2dac7` by reading the source; the app was not built or run for the re-check. Each changed finding has an "Update 2026-12-02" note saying what was fixed and what remains.
+
+| Status | Count | Findings |
+| --- | --- | --- |
+| Fixed or closed | 7 | TD-06, TD-08, TD-10, TD-15, TD-24, TD-37, TD-41 |
+| Partly addressed | 13 | TD-05, TD-22, TD-25, TD-26, TD-27, TD-30, TD-38, TD-40, TD-42, TD-43, TD-44, TD-46, TD-48 |
+| Open | 28 | TD-01, TD-02, TD-03, TD-04, TD-07, TD-09, TD-11, TD-12, TD-13, TD-14, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-23, TD-28, TD-29, TD-31, TD-32, TD-33, TD-34, TD-35, TD-36, TD-39, TD-45, TD-47 |
+
+P1 findings still open: TD-01, TD-02, TD-07, TD-09, and TD-23; TD-22 and TD-40 are partly addressed. TD-12 and TD-47 moved unchanged into the `:forum` module's Kotlin parsers.
 
 ## Scope and Evidence
 
@@ -28,7 +40,7 @@ Priority indicates suggested order, not a claim that an incident has occurred:
 | P2 | Important correctness, reliability, security hardening, or compatibility work | 34 |
 | P3 | Incremental design, performance, and maintenance improvements | 4 |
 
-Existing focused documents: [Android 17 migration](../android-17-migration.md) (remaining work and release gate) and [swipe-back flash investigation](../swipe-back-flash.md). The reported flash remains **unconfirmed as to root cause**; animation overrides and hidden translucency APIs are investigation targets, not a proven diagnosis. Its dedicated device-validation checklist remains open.
+Existing focused documents: [Android 17 migration](../android-17-migration.md) (remaining work and release gate) and [swipe-back flash investigation](../swipe-back-flash.md). The reported flash was reproduced and resolved on 2026-11-29 (#50) by replacing the custom swipe-back with Android's predictive back.
 
 ## First Work Packages
 
@@ -156,4 +168,4 @@ The request probe used a fake transport, and the URL probe evaluated only the pr
 
 ## Completion and Re-review
 
-Implement work in small commits with targeted regression checks. Use the findings' verification steps as acceptance criteria, then run debug and minified release builds, lint, the automated suite, and the migration device matrix. Update each item's status as evidence changes. Revisit the previously reported swipe flash with frame capture and the toolbar-versus-custom-swipe comparison before selecting its fix.
+Implement work in small commits with targeted regression checks. Use the findings' verification steps as acceptance criteria, then run debug and minified release builds, lint, the automated suite, and the migration device matrix. Update each item's status as evidence changes.

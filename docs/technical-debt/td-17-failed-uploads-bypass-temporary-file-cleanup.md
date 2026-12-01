@@ -8,4 +8,6 @@ Source: [UploadImgHelper.java:104](../../hipda/src/main/java/com/lichader/hipdan
 
 **Improve:** Give each upload scoped temporary artifacts and cleanup covering its entire lifetime; make periodic cleanup age/ownership-aware. **Verify:** Exercise every early-return path and run cleanup while an upload is active.
 
+**Update 2026-12-02 (re-check against `28f2dac7`):** still open. `UploadImgHelper.uploadImage()` still returns early before the `finally` that deletes the temporary files, and `mCompressedFile` still survives between images. The daily cleanup moved to `TaskHelper.runDailyTask()` (Kotlin), which still calls `Utils.cleanTempUploadFiles()` to delete every file in the upload directory.
+
 [Review context, evidence definitions, and priorities](README.md).

@@ -8,4 +8,6 @@ Source: [LoginDialog.java:79](../../hipda/src/main/java/com/lichader/hipdanext/u
 
 **Improve:** Represent plain passwords versus stored protocol digests explicitly and apply the forum's required transformation consistently; do not infer representation from length. **Verify:** Verify protocol request bodies for 31-, 32-, and 33-character dummy passwords and supported legacy stored credentials.
 
+**Update 2026-12-02 (re-check against `28f2dac7`):** still open; the rule moved to the site adapter. `forumPassword()` in [LoginParser.kt](../../forum/src/main/kotlin/com/lichader/hipdanext/forum/auth/LoginParser.kt) sends any stored value of exactly 32 characters as is and hashes the rest.
+
 [Review context, evidence definitions, and priorities](README.md).
