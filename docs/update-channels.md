@@ -1,6 +1,6 @@
 # In-app updates and release channels
 
-Design for updating HiPDA Next from inside the app, with a stable channel and an alpha channel. Status: phase 1, the pipeline, is built (#93 and the rolling `alpha` release); phases 2 and 3, in the app, are not. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out. It replaces the update check removed in #21 (D2 in the [layering plan](architecture-layering-plan.md)), which downloaded from the original author's coding.net address.
+Design for updating HiPDA Next from inside the app, with a stable channel and an alpha channel. Status: phases 1 (the pipeline, #93 and #96) and 2 (checking in the app) are built; phase 3, installing in the app, is not. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out. It replaces the update check removed in #21 (D2 in the [layering plan](architecture-layering-plan.md)), which downloaded from the original author's coding.net address.
 
 ## Channels
 
@@ -86,7 +86,7 @@ Each phase is its own pull request and can be checked on its own.
    - `update.json` for both channels.
 
    Check: the files download from the fixed addresses, and a build's `versionCode` matches its commit count.
-2. **Checking:** the settings, the daily job, the manual check and its notification, without installing. Check: on the emulator, an older build is offered the newest alpha.
+2. **Checking:** the settings, the daily job, the manual check and its notification, without installing. Until phase 3, the update dialog's 前往下载 opens the release's page on GitHub in a Custom Tab. Check: on the emulator, an older build is offered the newest alpha. Built in `data/update/` (`UpdateChecker`, `UpdateSettings`), `UpdateCheckWorker` and the settings screen's 更新 group.
 3. **Installing:** download, verification and `PackageInstaller`. Check: on the emulator, an older alpha updates itself to the newest and keeps its login.
 
 ## Open points
