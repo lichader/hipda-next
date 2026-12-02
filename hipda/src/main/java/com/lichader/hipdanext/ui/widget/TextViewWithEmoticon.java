@@ -132,6 +132,10 @@ public class TextViewWithEmoticon extends AppCompatTextView {
                     URLSpan newSpan = getFragmentArgsUrlSpan(s_url);
                     b.setSpan(newSpan, b.getSpanStart(s), b.getSpanEnd(s), b.getSpanFlags(s));
                     b.removeSpan(s);
+                } else if (UIUtils.isWebUrl(s_url)) {
+                    URLSpan newSpan = getWebUrlSpan(s_url);
+                    b.setSpan(newSpan, b.getSpanStart(s), b.getSpanEnd(s), b.getSpanFlags(s));
+                    b.removeSpan(s);
                 }
             }
         }
@@ -178,6 +182,16 @@ public class TextViewWithEmoticon extends AppCompatTextView {
                         }
                     }
                 }
+            }
+        };
+    }
+
+    private URLSpan getWebUrlSpan(final String s_url) {
+        return new URLSpan(s_url) {
+            public void onClick(View view) {
+                Context context = mFragment != null && mFragment.getActivity() != null
+                        ? mFragment.getActivity() : view.getContext();
+                UIUtils.openUrlInApp(context, s_url);
             }
         };
     }
