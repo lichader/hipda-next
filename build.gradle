@@ -30,7 +30,7 @@ allprojects {
 }
 
 ext {
-    minSdkVersion = 21
+    minSdkVersion = 24
     compileSdkVersion = 37
     targetSdkVersion = 37
 }

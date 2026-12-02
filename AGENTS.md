@@ -12,7 +12,7 @@ HiPDA Next is an unofficial Android client for the HiPDA forum, built with Java,
 
 ## Build, Test, and Development Commands
 
-Use JDK 21 (pinned in `gradle/gradle-daemon-jvm.properties`; `.sdkmanrc` names the SDKMAN! build) and the Android SDK API 37 platform (compile and target SDK 37). The minimum supported Android API is 21. `scripts/bootstrap.sh` installs both on Linux or macOS and writes `sdk.dir` to the untracked `local.properties`; see `docs/local-development-setup.md` for manual steps. Run commands from the repository root:
+Use JDK 21 (pinned in `gradle/gradle-daemon-jvm.properties`; `.sdkmanrc` names the SDKMAN! build) and the Android SDK API 37 platform (compile and target SDK 37). The minimum supported Android API is 24 (Android 7.0). `scripts/bootstrap.sh` installs both on Linux or macOS and writes `sdk.dir` to the untracked `local.properties`; see `docs/local-development-setup.md` for manual steps. Run commands from the repository root:
 
 - `./gradlew :hipda:assembleDebug`: build a debug APK under `hipda/build/outputs/apk/debug/`.
 - `./gradlew :hipda:installDebug`: install on a connected device or emulator; launch the app there.
@@ -22,7 +22,7 @@ Use JDK 21 (pinned in `gradle/gradle-daemon-jvm.properties`; `.sdkmanrc` names t
 
 ## Coding Style & Naming Conventions
 
-Use four-space indentation and same-line opening braces in Java; follow surrounding XML formatting. Use `PascalCase` class names, `camelCase` methods, and `UPPER_SNAKE_CASE` constants. Preserve existing `m`-prefixed fields where used. Name Android resources in `lower_snake_case`, such as `fragment_thread_detail.xml`; prefix new emoji library resources with `emoji`. Java code may use Java 21 language features; D8 desugars them for API 21 devices. Newer Java library APIs are not desugared, so check that any `java.*` API you call exists at the minimum API level (lint flags those that do not). No standalone formatter is configured.
+Use four-space indentation and same-line opening braces in Java; follow surrounding XML formatting. Use `PascalCase` class names, `camelCase` methods, and `UPPER_SNAKE_CASE` constants. Preserve existing `m`-prefixed fields where used. Name Android resources in `lower_snake_case`, such as `fragment_thread_detail.xml`; prefix new emoji library resources with `emoji`. Java code may use Java 21 language features; D8 desugars them for API 24 devices. Newer Java library APIs are not desugared, so check that any `java.*` API you call exists at the minimum API level (lint flags those that do not). No standalone formatter is configured.
 
 ## Kotlin
 
@@ -34,7 +34,7 @@ Kotlin is compiled by AGP's built-in Kotlin support, so no `kotlin-android` plug
 
 ## Architecture
 
-The app is moving one feature at a time to layers: Fragment → ViewModel → repository → `:forum` site adapter. The plan, its rules and the migration status are in `docs/architecture-layering-plan.md`. Its "Next work" section is the project's to-do list: take work from it, update the status there, and add new findings to it. That section also sets the rules for testing with the owner's real forum account: never post, vote or message anyone else. In new code, don't call `OkHttpHelper`, Jsoup or `HiUtils.*Url` from UI classes. Add the request to a `:forum` API, put the app's policy in a repository under `data/`, and drive the screen from a `@HiltViewModel` that exposes `StateFlow` state. `:forum` has no DI of its own and is wired in `di/ForumModule.kt`. Because lint does not check its API levels, call only `java.*` APIs that exist on API 21.
+The app is moving one feature at a time to layers: Fragment → ViewModel → repository → `:forum` site adapter. The plan, its rules and the migration status are in `docs/architecture-layering-plan.md`. Its "Next work" section is the project's to-do list: take work from it, update the status there, and add new findings to it. That section also sets the rules for testing with the owner's real forum account: never post, vote or message anyone else. In new code, don't call `OkHttpHelper`, Jsoup or `HiUtils.*Url` from UI classes. Add the request to a `:forum` API, put the app's policy in a repository under `data/`, and drive the screen from a `@HiltViewModel` that exposes `StateFlow` state. `:forum` has no DI of its own and is wired in `di/ForumModule.kt`. Because lint does not check its API levels, call only `java.*` APIs that exist on API 24.
 
 ## Dependency Injection
 
