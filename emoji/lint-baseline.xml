@@ -1,0 +1,1040 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_01`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_01`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_01.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_01_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_01_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_01_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_02`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_02`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_02.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_02_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_02_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_02_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_03`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_03`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_03.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_03_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_03_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_03_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_04`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_04`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_04.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_04_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_04_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_04_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_05`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_05`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_05.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_05_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_05_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_05_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_06`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_06`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_06.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_06_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_06_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_06_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_07`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_07`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_07.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_07_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_07_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_07_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_08`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_08`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_08.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_08_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_08_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_08_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_09`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_09`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_09.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_09_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_09_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_09_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_10`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_10`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_10.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_10_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_10_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_10_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_11`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_11`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_11.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_11_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_11_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_11_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_12`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_12`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_12.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_12_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_12_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_12_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_13`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_13`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_13.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_13_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_13_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_13_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_14`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_14`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_14.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_14_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_14_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_14_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_15`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_15`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_15.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_15_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_15_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_15_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_16`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_16`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_16.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`coolmonkey_16_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiCoolmonkey_16_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/coolmonkey_16_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_biggrin`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_biggrin`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_biggrin.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_cool`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_cool`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_cool.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_cry`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_cry`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_cry.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_curse`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_curse`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_curse.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_dizzy`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_dizzy`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_dizzy.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_funk`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_funk`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_funk.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_handshake`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_handshake`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_handshake.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_huffy`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_huffy`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_huffy.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_lol`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_lol`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_lol.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_loveliness`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_loveliness`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_loveliness.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_mad`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_mad`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_mad.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_sad`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_sad`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_sad.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_shocked`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_shocked`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_shocked.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_shutup`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_shutup`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_shutup.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_shy`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_shy`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_shy.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_sleepy`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_sleepy`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_sleepy.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_smile`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_smile`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_smile.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_sweat`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_sweat`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_sweat.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_titter`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_titter`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_titter.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_tongue`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_tongue`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_tongue.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`default_victory`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefault_victory`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/default_victory.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_01`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_01`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_01.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_01_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_01_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_01_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_02`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_02`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_02.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_02_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_02_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_02_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_03`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_03`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_03.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_03_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_03_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_03_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_04`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_04`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_04.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_04_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_04_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_04_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_05`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_05`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_05.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_05_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_05_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_05_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_06`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_06`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_06.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_06_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_06_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_06_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_07`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_07`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_07.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_07_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_07_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_07_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_08`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_08`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_08.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_08_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_08_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_08_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_09`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_09`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_09.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_09_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_09_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_09_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_10`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_10`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_10.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_10_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_10_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_10_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_11`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_11`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_11.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_11_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_11_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_11_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_12`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_12`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_12.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_12_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_12_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_12_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_13`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_13`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_13.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_13_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_13_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_13_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_14`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_14`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_14.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_14_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_14_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_14_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_15`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_15`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_15.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_15_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_15_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_15_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_16`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_16`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_16.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_16_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_16_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_16_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_17`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_17`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_17.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_17_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_17_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_17_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_18`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_18`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_18.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_18_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_18_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_18_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_19`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_19`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_19.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_19_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_19_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_19_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_20`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_20`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_20.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_20_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_20_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_20_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_21`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_21`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_21.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_21_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_21_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_21_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_22`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_22`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_22.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_22_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_22_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_22_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_23`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_23`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_23.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_23_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_23_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_23_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_24`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_24`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_24.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`grapeman_24_dark`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiGrapeman_24_dark`&apos; ?">
+        <location
+            file="src/main/res/drawable-nodpi/grapeman_24_dark.png"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`define_vntfontlistpreference`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiDefine_vntfontlistpreference`&apos; ?"
+        errorLine1="    &lt;string name=&quot;define_vntfontlistpreference&quot;>year;owner&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="3"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_author`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_author`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_author&quot;>Niklas Baudy&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="4"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_libraryName`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_libraryName`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_libraryName&quot;>Emoji&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="5"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_libraryDescription`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_libraryDescription`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_libraryDescription&quot;>A simple library to add Emoji support to your Android Application.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="6"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_libraryVersion`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_libraryVersion`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_libraryVersion&quot;>0.1.0&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="7"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_libraryWebsite`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_libraryWebsite`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_libraryWebsite&quot;>https://github.com/vanniktech/Emoji&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="8"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_licenseId`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_licenseId`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_licenseId&quot;>apache_2_0&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="9"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_isOpenSource`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_isOpenSource`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_isOpenSource&quot;>true&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="10"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_repositoryLink`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_repositoryLink`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_repositoryLink&quot;>https://github.com/vanniktech/Emoji&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="11"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_owner`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_owner`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_owner&quot;>Niklas Baudy&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="13"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ResourceName"
+        message="Resource named &apos;`library_vntfontlistpreference_year`&apos; does not start with the project&apos;s resource prefix &apos;`emoji`&apos;; rename to &apos;`emojiLibrary_vntfontlistpreference_year`&apos; ?"
+        errorLine1="    &lt;string name=&quot;library_vntfontlistpreference_year&quot;>2016&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/library_emoji_strings.xml"
+            line="14"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="CustomViewStyleable"
+        message="By convention, the custom view (`EmojiEditText`) and the declare-styleable (`emoji`) should have the same name (various editor features rely on this convention)"
+        errorLine1="            final TypedArray a = getContext().obtainStyledAttributes(attrs, R.styleable.emoji);"
+        errorLine2="                                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/EmojiEditText.java"
+            line="35"
+            column="77"/>
+    </issue>
+
+    <issue
+        id="CustomViewStyleable"
+        message="By convention, the custom view (`EmojiTextView`) and the declare-styleable (`emoji`) should have the same name (various editor features rely on this convention)"
+        errorLine1="            final TypedArray a = getContext().obtainStyledAttributes(attrs, R.styleable.emoji);"
+        errorLine2="                                                                            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/EmojiTextView.java"
+            line="33"
+            column="77"/>
+    </issue>
+
+    <issue
+        id="InternalInsetResource"
+        message="Using internal inset dimension resource `status_bar_height` is not supported"
+        errorLine1="        final int resourceId = resources.getIdentifier(&quot;status_bar_height&quot;, &quot;dimen&quot;, &quot;android&quot;);"
+        errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/EmojiPopup.java"
+            line="220"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.appcompat:appcompat than 1.7.0 is available: 1.8.0"
+        errorLine1="    implementation &quot;androidx.appcompat:appcompat:1.7.0&quot;"
+        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle"
+            line="28"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="DiscouragedApi"
+        message="Use of this function is discouraged because resource reflection makes it harder to perform build optimizations and compile-time verification of code. It is much more efficient to retrieve resources by identifier (e.g. `R.foo.bar`) than by name (e.g. `getIdentifier(&quot;bar&quot;, &quot;foo&quot;, null)`)."
+        errorLine1="        final int resourceId = resources.getIdentifier(&quot;status_bar_height&quot;, &quot;dimen&quot;, &quot;android&quot;);"
+        errorLine2="                                         ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/EmojiPopup.java"
+            line="220"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="UseRequiresApi"
+        message="Use `@RequiresApi(Build.VERSION_CODES.JELLY_BEAN)` instead of `@TargetApi` to propagate the requirement to callers of `removeListener`"
+        errorLine1="    @TargetApi(Build.VERSION_CODES.JELLY_BEAN)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/EmojiPopup.java"
+            line="321"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="UseRequiresApi"
+        message="Use `@RequiresApi(Build.VERSION_CODES.JELLY_BEAN)` instead of `@TargetApi` to propagate the requirement to callers of `removeOnGlobalLayoutListener`"
+        errorLine1="    @TargetApi(Build.VERSION_CODES.JELLY_BEAN)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/Utils.java"
+            line="9"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 16"
+        errorLine1="    @TargetApi(Build.VERSION_CODES.JELLY_BEAN)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/EmojiPopup.java"
+            line="321"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `Build.VERSION.SDK_INT &lt; Build.VERSION_CODES.JELLY_BEAN` is never true here"
+        errorLine1="        if (Build.VERSION.SDK_INT &lt; Build.VERSION_CODES.JELLY_BEAN) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/EmojiPopup.java"
+            line="323"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 16"
+        errorLine1="    @TargetApi(Build.VERSION_CODES.JELLY_BEAN)"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/Utils.java"
+            line="9"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `Build.VERSION.SDK_INT &lt; Build.VERSION_CODES.JELLY_BEAN` is never true here"
+        errorLine1="        if (Build.VERSION.SDK_INT &lt; Build.VERSION_CODES.JELLY_BEAN) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/vanniktech/emoji/Utils.java"
+            line="11"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="Overdraw"
+        message="Possible overdraw: Root element paints background `?attr/emojiBackground` with a theme that also paints a background (inferred theme is `@android:style/Theme.Holo`)"
+        errorLine1="          android:background=&quot;?attr/emojiBackground&quot;"
+        errorLine2="          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/emoji_grid.xml"
+            line="6"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="IconDensities"
+        message="Missing the following drawables in `drawable-hdpi`: emoji_backspace_back_normal.png (found in drawable-xhdpi)">
+        <location
+            file="src/main/res/drawable-hdpi"/>
+    </issue>
+
+    <issue
+        id="IconDensities"
+        message="Missing the following drawables in `drawable-xhdpi`: emoji_cars.png, emoji_electronics.png, emoji_food.png, emoji_nature.png, emoji_people.png... (3 more)">
+        <location
+            file="src/main/res/drawable-xhdpi"/>
+    </issue>
+
+    <issue
+        id="IconMissingDensityFolder"
+        message="Missing density variation folders in `src/main/res`: drawable-mdpi, drawable-xxhdpi">
+        <location
+            file="src/main/res"/>
+    </issue>
+
+    <issue
+        id="ContentDescription"
+        message="Missing `contentDescription` attribute on image"
+        errorLine1="        &lt;ImageButton"
+        errorLine2="         ~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/emoji_view.xml"
+            line="15"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="ContentDescription"
+        message="Missing `contentDescription` attribute on image"
+        errorLine1="        &lt;ImageButton"
+        errorLine2="         ~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/emoji_view.xml"
+            line="23"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="ContentDescription"
+        message="Missing `contentDescription` attribute on image"
+        errorLine1="        &lt;ImageButton"
+        errorLine2="         ~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/emoji_view.xml"
+            line="31"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="ContentDescription"
+        message="Missing `contentDescription` attribute on image"
+        errorLine1="        &lt;ImageButton"
+        errorLine2="         ~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/emoji_view.xml"
+            line="39"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="ContentDescription"
+        message="Missing `contentDescription` attribute on image"
+        errorLine1="        &lt;ImageButton"
+        errorLine2="         ~~~~~~~~~~~">
+        <location
+            file="src/main/res/layout/emoji_view.xml"
+            line="47"
+            column="10"/>
+    </issue>
+
+</issues>
