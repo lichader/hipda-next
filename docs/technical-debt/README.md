@@ -1,6 +1,6 @@
 # Technical Debt Review
 
-Reviewed on 2026-11-17 against commit `81b8010c`. Revised on 2026-11-25 after a source re-check: TD-07 raised to P1, TD-27 lowered to P3, and the impact of TD-06, TD-08, TD-12, and TD-46 clarified. Re-checked on 2026-12-02 against commit `28f2dac7`; see [Status](#status).
+Reviewed on 2026-11-17 against commit `81b8010c`. Revised on 2026-11-25 after a source re-check: TD-07 raised to P1, TD-27 lowered to P3, and the impact of TD-06, TD-08, TD-12, and TD-46 clarified. Re-checked on 2026-12-02 against commit `28f2dac7` and fixed in #57–#83 the same day; see [Status](#status).
 
 Each finding has its own `td-NN-summary.md` file. Priority is recorded inside each file and in the tables below, so re-prioritizing a finding does not rename its file. IDs remain stable for cross-references. Each file's status line says whether its finding is open, partly addressed, or fixed.
 
@@ -8,16 +8,22 @@ Source links use line numbers from commit `81b8010c`. After code changes, locate
 
 ## Status
 
-Re-checked on 2026-12-02 against commit `28f2dac7` by reading the source; the app was not built or run for the re-check. Each changed finding has an "Update 2026-12-02" note saying what was fixed and what remains.
+Updated on 2026-12-02 after the fixes in #57–#83. Each finding's file has a dated note saying what was fixed, how it is tested, and what remains. A finding counts as fixed when its code and regression tests are in; device checks still to do are noted in the file. A smoke test of the debug build on the API 37 emulator found no crashes: start-up with the saved login, thread list, thread pages and images, browsing history, saving an image, and the share sheet.
 
 | Status | Count | Findings |
 | --- | --- | --- |
-| Fixed or closed | 11 | TD-02, TD-06, TD-07, TD-08, TD-09, TD-10, TD-15, TD-16, TD-24, TD-37, TD-41 |
-| Partly addressed | 10 | TD-05, TD-22, TD-26, TD-27, TD-30, TD-38, TD-40, TD-42, TD-43, TD-46 |
-| Deferred to v2 | 11 | TD-13, TD-14, TD-23, TD-25 (the rest), TD-33, TD-34, TD-35, TD-36, TD-44 (the rest), TD-45, TD-48 (the rest) |
-| Open | 16 | TD-01, TD-03, TD-04, TD-11, TD-12, TD-17, TD-18, TD-19, TD-20, TD-21, TD-28, TD-29, TD-31, TD-32, TD-39, TD-47 |
+| Fixed or closed | 32 | TD-01, TD-02, TD-03, TD-04, TD-05, TD-06, TD-07, TD-08, TD-09, TD-10, TD-11, TD-12, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-24, TD-27, TD-28, TD-29, TD-30, TD-31, TD-32, TD-37, TD-38, TD-39, TD-41, TD-47 |
+| Partly addressed | 4 | TD-40, TD-42, TD-43, TD-46 |
+| Deferred to v2 | 12 | TD-13, TD-14, TD-23, TD-25 (the rest), TD-26 (the rest), TD-33, TD-34, TD-35, TD-36, TD-44 (the rest), TD-45, TD-48 (the rest) |
+| Open | 0 | none |
 
-P1 findings still open: TD-01; TD-22 and TD-40 are partly addressed, and TD-23 is deferred to v2. TD-12 and TD-47 moved unchanged into the `:forum` module's Kotlin parsers.
+What the partly addressed findings still need:
+- **TD-40:** the device matrix and the release gate in the [Android 17 migration](../android-17-migration.md).
+- **TD-42:** narrowing the broad keep rules, which needs the minified release exercised on a device.
+- **TD-43:** dependency locking and verification metadata, which wait for the owner's decision.
+- **TD-46:** replacing the `System.exit(0)` restart after a font change.
+
+No P1 finding is open: TD-40 is partly addressed and TD-23 is deferred to v2.
 
 Decisions on 2026-12-02: findings in the View-based screens that the Compose redesign (decision D1 in the [layering plan](../architecture-layering-plan.md)) replaces are deferred to v2, and each says what the redesign should do instead. TD-23's outbox is a Backlog task in the owner's "Hi-pda next v2" project. TD-02 is fixed by raising the app's minimum to API 24 now, ahead of the redesign. Every other finding is fixed in its own pull request, with a regression test where the code allows one.
 
