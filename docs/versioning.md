@@ -19,7 +19,7 @@ MINOR runs from 0 to 999, so `versionCode` always grows with the version. The bu
 
 The Release workflow, `.github/workflows/release.yml`, makes every release and raises the version; don't edit `version.properties` by hand.
 
-1. **The release notes come from pull request titles.** Every pull request's title is a [Conventional Commits](https://www.conventionalcommits.org/) type and a Chinese description, and becomes its squash-merge commit subject (AGENTS.md). The `feat:` and `fix:` ones, the changes a user notices, are the release notes:
+1. **The release notes come from pull request titles.** Every pull request's title is a [Conventional Commits](https://www.conventionalcommits.org/) type and a Chinese description, and becomes its squash-merge commit subject (CLAUDE.md). The `feat:` and `fix:` ones, the changes a user notices, are the release notes:
    - `feat: 增加夜间模式 (#91)` becomes `+ 增加夜间模式` in the app's 更新记录, and `fix: …` becomes `X …`; features come first, then fixes, oldest first;
    - on the GitHub Release, each line links its pull request and the issues it closes (`Closes #12` in the description), with a link comparing the release to the previous one.
 

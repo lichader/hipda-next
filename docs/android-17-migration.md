@@ -6,7 +6,7 @@ Status: build migration done; device validation and some code follow-ups remain.
 
 | Area | Change |
 | --- | --- |
-| Tooling | AGP 9 and Gradle 9 (versions in `AGENTS.md`), JDK 21 pinned through the Gradle daemon JVM criteria; CI builds debug and minified release APKs, runs unit tests and lint |
+| Tooling | AGP 9 and Gradle 9 (versions in `CLAUDE.md`), JDK 21 pinned through the Gradle daemon JVM criteria; CI builds debug and minified release APKs, runs unit tests and lint |
 | AGP 8/9 DSL | Namespaces and version metadata in Gradle, `buildConfig` enabled, `proguard-android-optimize.txt`, menu `switch` on resource IDs replaced with `if` chains; release APK is `hipda-release-unsigned.apk` (the renaming hook used a removed variant API) |
 | Release shrinking | `-dontwarn` for absent optional OkHttp TLS providers and Tink's errorprone annotations |
 | Dependencies | AppCompat 1.7.0, Material 1.12.0, Preference 1.2.1, WorkManager 2.10.0 (`androidx.work`), OkHttp 4.12.0, ViewPump 2.1.0 |
@@ -16,7 +16,7 @@ Status: build migration done; device validation and some code follow-ups remain.
 | Storage | No storage permission check on API 29+ for downloads, save and share; `saveImageQ()` writes only the bytes read, closes streams, uses `IS_PENDING` and cleans up failed inserts |
 | Back navigation | Activity Back handling uses `OnBackPressedDispatcher` callbacks in `BaseActivity`, `MainFrameActivity` and `ImageViewerActivity` |
 | Edge-to-edge | On Android 15+, `BaseActivity` pads the content view with system bar, cutout and keyboard insets |
-| Tests | Robolectric smoke tests in `hipda/src/test/` (see `AGENTS.md`) |
+| Tests | Robolectric smoke tests in `hipda/src/test/` (see `CLAUDE.md`) |
 
 The application ID is `com.lichader.hipdanext`, so installs of the original `net.jejer.hipda.ng` build cannot upgrade in place. The upgrade checks below apply only to earlier `com.lichader.hipdanext` builds.
 

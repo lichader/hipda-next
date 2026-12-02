@@ -1,7 +1,7 @@
 name: PR title
 
 # A pull request's title becomes its squash-merge commit subject, and the feat: and fix: ones become the release notes
-# (AGENTS.md, docs/versioning.md#releases). This checks that the title starts with a Conventional Commits type.
+# (CLAUDE.md, docs/versioning.md#releases). This checks that the title starts with a Conventional Commits type.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
