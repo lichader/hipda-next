@@ -6,7 +6,7 @@ HiPDA Next's version is two numbers, `MAJOR.MINOR`, with the git commit added af
 
 | What | Where | Example |
 | --- | --- | --- |
-| The version | `version.properties` at the repository root, the only place to edit | `version=0.1` |
+| The version | `version.properties` at the repository root, changed by the Release workflow | `version=0.1` |
 | `versionName` | The version plus `+` and the short commit hash, added by `hipda/build.gradle` | `0.1+dbcf434` |
 | `versionCode` | `MAJOR × 1000 + MINOR`, computed by `hipda/build.gradle` | `1` |
 | `BuildConfig.GIT_COMMIT`, `BuildConfig.COMMIT_DATE` | The commit and its date, from git | `dbcf434`, `2026-11-29` |
@@ -15,27 +15,40 @@ The commit is the one checked out when the app was built, so every APK says whic
 
 MINOR runs from 0 to 999, so `versionCode` always grows with the version. The build fails on anything that isn't `MAJOR.MINOR`, on a MINOR above 999, or on `0.0`.
 
-## When to bump
-
-Change `version.properties` in the pull request that should ship as a new version:
-
-- **MINOR** for every release, fixes or features, for example `0.1` → `0.2`.
-- **MAJOR** for a big step, for example `1.0` for the first release the owner calls stable.
-
 ## Releases
 
-Tag each release commit `vMAJOR.MINOR`, matching `version.properties`. Building releases from tags with GitHub Actions is still to do (issue #6); the workflow should read the version from the same file.
+The Release workflow, `.github/workflows/release.yml`, makes every release and raises the version; don't edit `version.properties` by hand.
+
+1. **Write the release notes.** In a pull request, add a section for the new version at the top of `hipda/src/main/assets/release-notes.txt`. The app shows that file in 更新记录 and after an upgrade. Start the section with a line `vMAJOR.MINOR`, and follow the older entries' style: `+` for something new or improved, `X` for a fix. Merge the pull request and wait for its CI to pass.
+2. **Run the Release workflow** on master, from the Actions tab or with `gh workflow run release.yml -f bump=minor`. Choose:
+   - **minor** for a normal release, fixes or features: `0.1` → `0.2`;
+   - **major** for a big step: `0.4` → `1.0`, for example the first release the owner calls stable.
+
+   While `version.properties` holds a version that has never been released, the choice doesn't apply and that version is released as it is. That is how the first release, `0.1`, goes out.
+
+The workflow then:
+
+- checks that the Build workflow passed on master's current commit;
+- works out the version (`scripts/release-version.py`), checks that the release notes start with its section, and commits the new `version.properties` to master as `release vX.Y`;
+- builds the minified release APK with the release key, and checks its signature, `versionCode` and `versionName`;
+- pushes that commit and a `vX.Y` tag together, and publishes a GitHub Release `vX.Y` marked Latest. The release holds `hipda-next-X.Y.apk`, its SHA-256 checksum, the app's notes for the version, and a list of the pull requests merged since the previous release.
+
+Tick **Dry run** to do all of that except the commit, tag and release: the APK and the notes are kept as a workflow artifact for 14 days. A dry run only warns when the release notes are missing, so the build can be tried before they are written.
+
+If master gains a commit while the workflow runs, the push is refused and nothing is published; run the workflow again. If only creating the release fails, after the tag was pushed, create it from the tag by hand with `gh release create`: running the workflow again would release the next version.
+
+GitHub doesn't start workflows for a push made with a workflow's own token, so the `release vX.Y` commit gets no Build run or nightly. It changes only `version.properties`.
 
 ### Nightly builds
 
 Every push to master publishes a nightly once the build, tests and lint pass: the `nightly` job in `.github/workflows/build.yml`.
 
 - **Where:** a GitHub pre-release, with a tag of the same name, `nightly-<commit>` (for example `nightly-22672d3`), on the Releases page. It is marked pre-release, so it is never the repository's latest release.
-- **What:** the release build, minified, as `hipda-next-nightly-<commit>.apk`. Inside the app its version is the usual `0.1+<commit>`, the same commit as the tag.
-- **How many:** the job keeps the 10 newest nightlies and deletes older ones with their tags. Other tags, such as `v0.1`, are never touched.
+- **What:** the release build, minified, as `hipda-next-nightly-<commit>.apk`. Inside the app its version is the usual `0.1+<commit>`, the same commit as the tag. After a release, nightlies carry that release's version and `versionCode`, so they install over it, and the next release installs over them.
+- **How many:** the job keeps the 10 newest nightlies and deletes older ones with their tags. Other tags, such as `v0.1`, and their releases are never touched.
 - **Signing:** with the app's release key, so each nightly installs over the last and keeps the login. A debug build or an old 5.0.x build has a different signature, so it has to be uninstalled before the first nightly is installed.
 
-The release key is a PKCS12 keystore with the alias `hipda-next`, which the same password protects. CI reads it from two repository secrets:
+The release key is a PKCS12 keystore with the alias `hipda-next`, which the same password protects. The nightly and Release workflows read it from two repository secrets:
 - `RELEASE_KEYSTORE_BASE64`: the keystore, base64-encoded;
 - `RELEASE_KEYSTORE_PASSWORD`: its password.
 
