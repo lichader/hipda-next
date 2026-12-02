@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
 
-    <external-path
-        name="external_storage_root"
-        path="."/>
+    <!-- Copies of images being shared, in their own cache directory (Utils.getShareDir()). -->
+    <external-cache-path
+        name="shared_images"
+        path="share/" />
 
+    <!-- Images saved to Pictures/HiPDA before scoped storage, on API 24-28 (UIUtils). -->
     <external-path
-        name="my_images"
-        path="Android/data/${applicationId}/files/Pictures"/>
+        name="saved_images"
+        path="Pictures/HiPDA/" />
 
 </paths>

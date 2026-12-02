@@ -270,8 +270,22 @@ public class Utils {
         System.exit(0);
     }
 
+    /**
+     * Where copies of images being shared go: the only cache directory the file provider shares
+     * (provider_paths.xml, TD-04). Null if external storage is unavailable.
+     */
+    public static File getShareDir() {
+        File cache = HiApplication.getAppContext().getExternalCacheDir();
+        if (cache == null)
+            return null;
+        File share = new File(cache, "share");
+        if (!share.exists())
+            share.mkdirs();
+        return share;
+    }
+
     public static void cleanShareTempFiles() {
-        File destFile = HiApplication.getAppContext().getExternalCacheDir();
+        File destFile = getShareDir();
         if (destFile != null && destFile.exists() && destFile.isDirectory() && destFile.canWrite()) {
             File[] files = destFile.listFiles(new FilenameFilter() {
                 @Override
@@ -303,7 +317,6 @@ public class Utils {
     }
 
     public static void cleanPictures() {
-        //defined in provider_paths.xml
         try {
             File destFile = HiApplication.getAppContext().getExternalFilesDir("Pictures");
             if (destFile != null && destFile.exists() && destFile.isDirectory()) {

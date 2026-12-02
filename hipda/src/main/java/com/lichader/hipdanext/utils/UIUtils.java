@@ -241,8 +241,7 @@ public class UIUtils {
     private static void shareImage(Activity activity, final View view, ImageInfo imageInfo) {
         try {
             String filename = Utils.getImageFileName(Constants.FILE_SHARE_PREFIX, imageInfo.getMime());
-            File cacheDirectory = HiApplication.getAppContext().getExternalCacheDir();
-            File destFile = new File(cacheDirectory, filename);
+            File destFile = new File(Utils.getShareDir(), filename);
             Utils.copy(new File(imageInfo.getPath()), destFile);
 
             Uri uri;
