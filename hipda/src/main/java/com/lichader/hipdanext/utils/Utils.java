@@ -477,10 +477,12 @@ public class Utils {
     }
 
     public static void download(Context ctx, OkHttpHelper okHttpHelper, String url, String filename) {
-        String authCookie = okHttpHelper.getAuthCookie();
+        // Only the forum itself gets the login cookie (TD-01).
+        boolean forumUrl = HiUtils.isForumUrl(url);
+        String authCookie = forumUrl ? okHttpHelper.getAuthCookie(url) : null;
 
         if (TextUtils.isEmpty(url) || TextUtils.isEmpty(filename)
-                || (url.contains(HiUtils.ForumUrlPattern) && TextUtils.isEmpty(authCookie))) {
+                || (forumUrl && TextUtils.isEmpty(authCookie))) {
             UIUtils.toast("下载信息不完整，无法进行下载");
             return;
         }
@@ -493,7 +495,7 @@ public class Utils {
             DownloadManager dm = (DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
             req.addRequestHeader("User-agent", HiUtils.getUserAgent());
-            if (url.contains(HiUtils.ForumUrlPattern)) {
+            if (forumUrl) {
                 req.addRequestHeader("Cookie", "cdb_auth=" + authCookie);
             }
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);

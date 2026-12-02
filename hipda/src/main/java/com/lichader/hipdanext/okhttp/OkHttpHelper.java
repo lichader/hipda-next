@@ -7,6 +7,7 @@ import java.util.List;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 
 /**
@@ -52,9 +53,12 @@ public class OkHttpHelper {
         return false;
     }
 
-    public String getAuthCookie() {
-        List<HttpCookie> cookies = mCookiestore.getCookies();
-        for (HttpCookie cookie : cookies) {
+    /** The forum's login cookie as the store would send it to {@code url}, by its host; null if none. */
+    public String getAuthCookie(String url) {
+        HttpUrl parsed = HttpUrl.parse(url);
+        if (parsed == null)
+            return null;
+        for (HttpCookie cookie : mCookiestore.get(parsed.uri())) {
             if ("cdb_auth".equals(cookie.getName())) {
                 return cookie.getValue();
             }

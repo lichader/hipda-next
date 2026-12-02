@@ -161,7 +161,7 @@ public class AppStartupTest {
         http.getClient().cookieJar().saveFromResponse(url, Collections.singletonList(auth));
 
         assertTrue(http.hasAuthCookie());
-        assertEquals("token123", http.getAuthCookie());
+        assertEquals("token123", http.getAuthCookie(url.toString()));
 
         http.clearCookies();
         assertFalse(http.hasAuthCookie());

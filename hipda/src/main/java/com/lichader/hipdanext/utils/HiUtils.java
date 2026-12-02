@@ -14,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import okhttp3.HttpUrl;
+
 public class HiUtils {
     public static final String UserAgentPrefix = "hipda-next";
 
@@ -88,6 +90,24 @@ public class HiUtils {
         AvatarBaseUrl = ImageBaseUrl + AvatarPath;
 
         SmallImages.clear();
+    }
+
+    /**
+     * Whether {@code url} is on the forum itself: HTTPS, on the forum's domain, under {@code /forum/}.
+     * Only such addresses get the login cookie. A look-alike such as
+     * {@code https://example.invalid/.4d4y.com/forum/attachment.php} is not on the forum.
+     */
+    public static boolean isForumUrl(String url) {
+        HttpUrl parsed = url == null ? null : HttpUrl.parse(url);
+        return parsed != null
+                && parsed.isHttps()
+                && (parsed.host().equals(CookieDomain) || parsed.host().endsWith("." + CookieDomain))
+                && parsed.encodedPath().startsWith("/forum/");
+    }
+
+    /** Whether {@code url} is a forum attachment, which downloads with the login cookie. */
+    public static boolean isForumAttachmentUrl(String url) {
+        return isForumUrl(url) && HttpUrl.parse(url).encodedPath().equals("/forum/attachment.php");
     }
 
     public static String getForumNameByFid(int fid) {
