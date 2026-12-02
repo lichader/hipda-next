@@ -55,7 +55,14 @@ class LoginParserTest {
         assertEquals("5ebe2294ecd0e0f08eab7690d2a6ee69", forumPassword("secret"))
         assertEquals(md5Hex("a\\\\b\\\"c"), forumPassword("a\\b\"c"))
         assertEquals("", forumPassword(""))
-        assertEquals("0123456789abcdef0123456789abcdef", forumPassword("0123456789abcdef0123456789abcdef"))
+    }
+
+    @Test
+    fun aPasswordOf32CharactersIsHashedLikeAnyOther() {
+        // TD-47: a 32-character password used to be sent as is, as if it were a digest already.
+        for (password in listOf("a".repeat(31), "0123456789abcdef0123456789abcdef", "a".repeat(33))) {
+            assertEquals(password, md5Hex(password), forumPassword(password))
+        }
     }
 
     private fun md5Hex(s: String) = java.security.MessageDigest.getInstance("MD5")
