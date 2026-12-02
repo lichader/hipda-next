@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
@@ -81,7 +80,6 @@ import androidx.annotation.NonNull;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.AppCompatTextView;
-import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -470,15 +468,7 @@ public class ThreadDetailFragment extends BaseFragment {
         }
         if (itemId == R.id.action_open_url) {
             String url = mViewBeginPage > 1 ? mEndpoints.threadPage(mTid, mViewBeginPage, null) : mEndpoints.thread(mTid);
-            try {
-                CustomTabsIntent.Builder builder = new CustomTabsIntent.Builder();
-                builder.setStartAnimations(getActivity(), R.anim.slide_in_right, 0);
-                builder.setExitAnimations(getActivity(), 0, R.anim.slide_out_right);
-                CustomTabsIntent customTabsIntent = builder.build();
-                customTabsIntent.launchUrl(getActivity(), Uri.parse(url));
-            } catch (Exception e) {
-                UIUtils.toast("没有找到浏览器应用 : " + e.getMessage());
-            }
+            UIUtils.openUrlInApp(getActivity(), url);
             return true;
         }
         if (itemId == R.id.action_copy_url) {

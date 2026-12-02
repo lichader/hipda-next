@@ -37,6 +37,7 @@ import androidx.core.graphics.Insets;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -64,6 +65,37 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class UIUtils {
+
+    /**
+     * Opens a web page in a Custom Tab, so it shows inside the app instead of
+     * switching to the browser app. Without a browser that supports Custom Tabs,
+     * the default browser opens it as usual.
+     */
+    public static void openUrlInApp(Context context, String url) {
+        try {
+            CustomTabsIntent.Builder builder = new CustomTabsIntent.Builder();
+            builder.setShowTitle(true);
+            if (context instanceof Activity) {
+                builder.setStartAnimations(context, R.anim.slide_in_right, 0);
+                builder.setExitAnimations(context, 0, R.anim.slide_out_right);
+            }
+            CustomTabsIntent customTabsIntent = builder.build();
+            if (!(context instanceof Activity)) {
+                customTabsIntent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            customTabsIntent.launchUrl(context, Uri.parse(url));
+        } catch (Exception e) {
+            toast("没有找到浏览器应用 : " + e.getMessage());
+        }
+    }
+
+    public static boolean isWebUrl(String url) {
+        if (url == null) {
+            return false;
+        }
+        String lower = url.trim().toLowerCase(java.util.Locale.ROOT);
+        return lower.startsWith("http://") || lower.startsWith("https://");
+    }
 
     private final static String IMAGES_DIR = "HiPDA";
 
