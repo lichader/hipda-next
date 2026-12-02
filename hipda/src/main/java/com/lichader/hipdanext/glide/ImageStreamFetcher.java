@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.util.Map;
 
 import androidx.annotation.NonNull;
+import okhttp3.Call;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -29,6 +30,8 @@ public class ImageStreamFetcher implements DataFetcher<InputStream> {
     private final GlideUrl url;
     private InputStream stream;
     private ResponseBody responseBody;
+    // The request in flight, for cancel(), which Glide calls from another thread (TD-26).
+    private volatile Call call;
 
     private String stringUrl;
 
@@ -54,7 +57,8 @@ public class ImageStreamFetcher implements DataFetcher<InputStream> {
     public void loadData(Priority priority, DataCallback<? super InputStream> callback) {
         Request request = getRequest();
         try {
-            Response response = client.newCall(request).execute();
+            call = client.newCall(request);
+            Response response = call.execute();
             responseBody = response.body();
             if (!response.isSuccessful()) {
                 throw new IOException(OkHttpHelper.ERROR_CODE_PREFIX + response.code());
@@ -113,7 +117,11 @@ public class ImageStreamFetcher implements DataFetcher<InputStream> {
         }
     }
 
+    /** Stops the download when Glide no longer needs it, for example when its view went away. */
     @Override
     public void cancel() {
+        Call c = call;
+        if (c != null)
+            c.cancel();
     }
 }

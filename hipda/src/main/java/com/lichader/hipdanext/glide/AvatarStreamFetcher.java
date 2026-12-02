@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 import androidx.annotation.NonNull;
+import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -24,6 +25,8 @@ import okhttp3.ResponseBody;
 public class AvatarStreamFetcher implements DataFetcher<InputStream> {
     private final OkHttpClient client;
     private ResponseBody responseBody;
+    // The request in flight, for cancel(), which Glide calls from another thread (TD-26).
+    private volatile Call call;
     // The stream handed to Glide, which leaves closing it to cleanup() (TD-29).
     private InputStream stream;
 
@@ -56,7 +59,8 @@ public class AvatarStreamFetcher implements DataFetcher<InputStream> {
             if (refetch(f)) {
                 if (!f.exists() || f.delete()) {
                     Request request = getRequest();
-                    Response response = client.newCall(request).execute();
+                    call = client.newCall(request);
+                    Response response = call.execute();
                     responseBody = response.body();
 
                     if (!response.isSuccessful()) {
@@ -136,7 +140,11 @@ public class AvatarStreamFetcher implements DataFetcher<InputStream> {
         }
     }
 
+    /** Stops the download when Glide no longer needs it, for example when its view went away. */
     @Override
     public void cancel() {
+        Call c = call;
+        if (c != null)
+            c.cancel();
     }
 }
