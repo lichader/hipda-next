@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Backup on Android 11 and lower; data_extraction_rules.xml has the same rules for 12 and
+     higher. Settings, drafts, history and imported fonts are backed up. Not backed up (TD-03): -->
 <full-backup-content>
+    <!-- The credentials and the keysets that encrypt them: the keystore key they need stays on
+         this device, so a restored copy can't be read. The user logs in again instead. -->
     <exclude
         domain="sharedpref"
-        path="evernote_jobs.xml"/>
+        path="encrypted_shared_prefs.xml" />
+    <!-- The forum session's cookies. -->
     <exclude
-        domain="database"
-        path="evernote_jobs.db"/>
+        domain="sharedpref"
+        path="cookie.xml" />
+    <!-- Image uploads' working files, deleted when each upload ends. -->
+    <exclude
+        domain="file"
+        path="upload/" />
 </full-backup-content>
