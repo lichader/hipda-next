@@ -6,6 +6,27 @@
         android:title="@string/pref_title_about"
         android:widgetLayout="@layout/layout_preference"/>
 
+    <PreferenceCategory android:title="@string/pref_category_update">
+        <Preference
+            android:key="PERF_UPDATE_CHECK"
+            android:persistent="false"
+            android:title="@string/pref_title_update_check"/>
+
+        <ListPreference
+            android:entries="@array/pref_update_channel"
+            android:entryValues="@array/pref_update_channel_values"
+            android:key="PERF_UPDATE_CHANNEL"
+            android:negativeButtonText="@null"
+            android:positiveButtonText="@null"
+            android:title="@string/pref_title_update_channel"/>
+
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="PERF_UPDATE_AUTO_CHECK"
+            android:summary="@string/pref_summary_update_auto_check"
+            android:title="@string/pref_title_update_auto_check"/>
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/pref_category_more">
         <Preference
             android:key="nested_1"
