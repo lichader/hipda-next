@@ -12,7 +12,7 @@ Source: [hipda/build.gradle:21](../../hipda/build.gradle#L21), [proguard-rules.t
 
 **Update 2026-12-02 (fix):**
 - Lint now fails the build on new errors in both modules (`abortOnError = true`), and `checkReleaseBuilds` is on, so release builds run the fatal checks too.
-- The findings that existed are recorded in `hipda/lint-baseline.xml` (377) and `emoji/lint-baseline.xml` (133), so they don't fail the build; they are the list to work through, not to grow. `AGENTS.md` says so.
+- The findings that existed are recorded in `hipda/lint-baseline.xml` (377) and `emoji/lint-baseline.xml` (133), so they don't fail the build; they are the list to work through, not to grow. `CLAUDE.md` says so.
 - The stale Matisse and Picasso rules are gone from `proguard-rules.txt`; the minified release still builds without them.
 
 Still open: the broad keep rules for `com.lichader.hipdanext.**` and `androidx.**`. Narrowing them changes what R8 may remove, and the release has crashed at start from that before (#53), so it needs the minified release exercised on a device.

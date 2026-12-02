@@ -22,7 +22,7 @@ Source: [SimpleExceptionHandler.java:20](../../hipda/src/main/java/com/lichader/
 **Update 2026-12-02 (fix):**
 - `SimpleExceptionHandler` saves the crash log and hands the crash to the default handler at once. It no longer starts a Looper thread for a toast or waits two seconds. `CrashHandlerTest` checks both; the old handler fails it.
 - Removed after checking that nothing refers to them, ProGuard rules included: `ThreadImageDecoder`, `SerializableCookie`, `AndroidBug5497Workaround` (unused since #50), and `PostActivity`'s permission handler, whose request code nothing used after the Android 17 migration (see TD-37).
-- The README no longer has the Fabric note or the camera permission; its permission list matches the manifest, and it points developers to the setup guide. `AGENTS.md` lost its sentence about the Fabric note.
+- The README no longer has the Fabric note or the camera permission; its permission list matches the manifest, and it points developers to the setup guide. `CLAUDE.md` lost its sentence about the Fabric note.
 
 Still open: `Utils.restartActivity()` calls `System.exit(0)`. Settings use it after a font change or a cache clear, and the font is installed once per process, in `HiApplication.onCreate()` through ViewPump and Calligraphy. Replacing the exit needs that set-up to be re-run and a device check with an imported font. The Compose redesign will set fonts through its theme instead.
 
