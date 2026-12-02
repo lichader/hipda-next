@@ -370,7 +370,7 @@ public class SettingNestedFragment extends BaseSettingFragment {
                                     Exception error = null;
                                     try {
                                         mOkHttpHelper.clearCookies();
-                                        Utils.clearOkhttpCache();
+                                        Utils.clearOkhttpCache(mOkHttpHelper.getClient());
                                     } catch (Exception ex) {
                                         error = ex;
                                     }
