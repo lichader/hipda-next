@@ -10,11 +10,9 @@ public class ProfileComparator implements Comparator<String> {
         this.base = base;
     }
 
+    /** The latest login first; the key breaks ties, so a key compares equal only to itself (TD-11). */
     public int compare(String a, String b) {
-        if (base.get(a).getLastLogin() >= base.get(b).getLastLogin()) {
-            return -1;
-        } else {
-            return 1;
-        }
+        int byLogin = Long.compare(base.get(b).getLastLogin(), base.get(a).getLastLogin());
+        return byLogin != 0 ? byLogin : a.compareTo(b);
     }
 }
