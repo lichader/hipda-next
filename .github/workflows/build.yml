@@ -68,8 +68,8 @@ jobs:
       - name: Lint
         run: ./gradlew --continue :hipda:lintDebug :emoji:lintDebug
 
-      # Each push uploads these three artifacts; keep them 14 days rather than the repository's 90. Master's signed
-      # release APKs stay available as the 10 newest nightly releases (below).
+      # Each push uploads these three artifacts; keep them 14 days rather than the repository's 90. On master, the alpha
+      # job below also uploads the signed release APK.
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
@@ -102,19 +102,14 @@ jobs:
             emoji/build/reports/lint-results-debug.*
           if-no-files-found: ignore
 
-  # Each push to master publishes its signed release APK as a pre-release tagged nightly-<commit>, and keeps the 10 newest
-  # (docs/versioning.md). Only after the build, tests and lint above pass.
-  nightly:
-    name: Nightly release
+  # Each push to master uploads its signed release APK as the artifact alpha-<commit> (docs/versioning.md#alpha-builds).
+  # It isn't a release: nothing is tagged or published. Only after the build, tests and lint above pass.
+  alpha:
+    name: Alpha APK
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs: debug-apk
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
 
     steps:
       - name: Check out
@@ -136,20 +131,17 @@ jobs:
           base64 -d <<< "$RELEASE_KEYSTORE_BASE64" > "$RELEASE_KEYSTORE"
           ./gradlew :hipda:assembleRelease --stacktrace
 
-      - name: Publish nightly-<commit>
+      - name: Name it alpha-<commit>
+        id: alpha
         run: |
-          commit=$(git rev-parse --short=7 HEAD)
-          tag="nightly-$commit"
-          version=$(sed -n 's/^version=//p' version.properties)
-          apk="$RUNNER_TEMP/hipda-next-$tag.apk"
-          cp hipda/build/outputs/apk/release/hipda-release.apk "$apk"
-          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --prerelease --title "$tag" \
-            --notes "Nightly build of $GITHUB_SHA, version $version+$commit: $(git log -1 --format=%s)"
+          name="alpha-$(git rev-parse --short=7 HEAD)"
+          cp hipda/build/outputs/apk/release/hipda-release.apk "$RUNNER_TEMP/hipda-next-$name.apk"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
 
-      - name: Keep the 10 newest nightlies
-        run: |
-          gh release list --limit 200 --json tagName,createdAt \
-              --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
-            while read -r tag; do
-              gh release delete "$tag" --cleanup-tag --yes
-            done
+      - name: Upload alpha-<commit>
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.alpha.outputs.name }}
+          retention-days: 14
+          path: ${{ runner.temp }}/hipda-next-${{ steps.alpha.outputs.name }}.apk
+          if-no-files-found: error

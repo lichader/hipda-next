@@ -2,7 +2,7 @@ name: Release
 
 # Publishes a production release from master: docs/versioning.md#releases. Run it from the Actions tab, or with
 # `gh workflow run release.yml -f bump=minor`. scripts/release-version.py works out the version; the release key is
-# the nightlies' (the same two secrets).
+# the alpha builds' (the same two secrets).
 on:
   workflow_dispatch:
     inputs:
