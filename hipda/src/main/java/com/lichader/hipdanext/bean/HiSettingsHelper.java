@@ -23,6 +23,7 @@ import com.lichader.hipdanext.utils.Utils;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -494,19 +495,19 @@ public class HiSettingsHelper {
     }
 
     public void setSortByPostTime(int fid, boolean sortByPostTime) {
+        // A new set each time: the one SharedPreferences returned must not be changed (TD-20).
+        Set<String> forums = new HashSet<>(mSortByPostTimeByForum);
         if (sortByPostTime) {
-            if (!mSortByPostTimeByForum.contains(fid + ""))
-                mSortByPostTimeByForum.add(fid + "");
+            forums.add(fid + "");
         } else {
-            mSortByPostTimeByForum.remove(fid + "");
+            forums.remove(fid + "");
         }
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.remove(PERF_SORTBYPOSTTIME_BY_FORUM).apply();
-        editor.putStringSet(PERF_SORTBYPOSTTIME_BY_FORUM, mSortByPostTimeByForum).apply();
+        mSortByPostTimeByForum = forums;
+        mSharedPref.edit().putStringSet(PERF_SORTBYPOSTTIME_BY_FORUM, forums).apply();
     }
 
     private Set<String> isSortByPostTimeByForumFromPref() {
-        mSortByPostTimeByForum = mSharedPref.getStringSet(PERF_SORTBYPOSTTIME_BY_FORUM, new HashSet<String>());
+        mSortByPostTimeByForum = new HashSet<>(mSharedPref.getStringSet(PERF_SORTBYPOSTTIME_BY_FORUM, Collections.emptySet()));
         return mSortByPostTimeByForum;
     }
 
@@ -648,7 +649,7 @@ public class HiSettingsHelper {
     }
 
     public List<Integer> getForums() {
-        return mForums;
+        return Collections.unmodifiableList(mForums);
     }
 
     private List<Integer> getForumsFromPref() {
@@ -674,15 +675,13 @@ public class HiSettingsHelper {
             for (int fid : forums) {
                 sb.append(fid).append(",");
             }
-            mForums = forums;
-            SharedPreferences.Editor editor = mSharedPref.edit();
-            editor.remove(PERF_FORUMS).apply();
-            editor.putString(PERF_FORUMS, sb.toString()).apply();
+            mForums = new ArrayList<>(forums);
+            mSharedPref.edit().putString(PERF_FORUMS, sb.toString()).apply();
         }
     }
 
     public Set<String> getFreqMenus() {
-        return mFreqMenus;
+        return Collections.unmodifiableSet(mFreqMenus);
     }
 
     private Set<String> getFreqMenusFromPref() {
@@ -690,15 +689,13 @@ public class HiSettingsHelper {
         menus.add(String.valueOf(Constants.DRAWER_MYPOST));
         menus.add(String.valueOf(Constants.DRAWER_MYREPLY));
         menus.add(String.valueOf(Constants.DRAWER_FAVORITES));
-        mFreqMenus = mSharedPref.getStringSet(PERF_FREQ_MENUS, menus);
+        mFreqMenus = new HashSet<>(mSharedPref.getStringSet(PERF_FREQ_MENUS, menus));
         return mFreqMenus;
     }
 
     public void setFreqMenus(Set<String> menus) {
-        mFreqMenus = menus;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.remove(PERF_FREQ_MENUS).apply();
-        editor.putStringSet(PERF_FREQ_MENUS, menus).apply();
+        mFreqMenus = new HashSet<>(menus);
+        mSharedPref.edit().putStringSet(PERF_FREQ_MENUS, mFreqMenus).apply();
     }
 
     public boolean isEncodeUtf8() {
