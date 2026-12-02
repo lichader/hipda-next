@@ -35,6 +35,7 @@ public class UploadImgHelper {
     private final static int MAX_QUALITY = 80;
     private final static int MAX_DIMENSION = 2560;
     private static final int THUMB_SIZE = 256;
+    private static final String COMPRESSED_MIME = "image/jpeg";
 
     private int mMaxUploadSize = 2048 * 1024;
 
@@ -122,6 +123,7 @@ public class UploadImgHelper {
     private String uploadImage(Uri uri) {
         mThumb = null;
         mMessage = "";
+        mCompressedFile = null;
         mTempFile = new File(Utils.getUploadDir() + File.separator + getRandonTempFilename(uri));
         try {
             Utils.copy(uri, mTempFile);
@@ -147,9 +149,11 @@ public class UploadImgHelper {
         }
 
         ByteArrayOutputStream baos;
+        String mime;
         try {
             Bitmap bitmap;
             if (isDirectUploadable(imageFileInfo)) {
+                mime = imageFileInfo.getMime();
                 baos = readFileToStream(imageFileInfo.getFilePath());
                 bitmap = BitmapFactory.decodeFile(imageFileInfo.getFilePath());
             } else {
@@ -161,6 +165,8 @@ public class UploadImgHelper {
                             + "\n原始大小 : " + Utils.toSizeText(imageFileInfo.getFileSize());
                     return null;
                 }
+                // The compressor always writes JPEG, whatever the source was.
+                mime = COMPRESSED_MIME;
                 baos = readFileToStream(mCompressedFile.getAbsolutePath());
                 bitmap = BitmapFactory.decodeFile(mCompressedFile.getAbsolutePath());
             }
@@ -183,7 +189,7 @@ public class UploadImgHelper {
 
         String imgId = null;
         try {
-            imgId = postImage(imageFileInfo, baos);
+            imgId = postImage(mime, baos);
         } catch (Exception e) {
             Logger.e(e);
             mMessage = mErrors.format(e);
@@ -203,10 +209,11 @@ public class UploadImgHelper {
         return imgId;
     }
 
-    private String postImage(ImageFileInfo imageFileInfo, ByteArrayOutputStream baos) {
+    /** Uploads the prepared bytes, which are in the format {@code mime}. */
+    private String postImage(String mime, ByteArrayOutputStream baos) {
         SimpleDateFormat formatter = new SimpleDateFormat("yyMMdd_HHmmss", Locale.US);
-        String fileName = "Hi" + (mCompressedFile != null ? "_" : "-") + formatter.format(new Date()) + "." + Utils.getImageFileSuffix(imageFileInfo.getMime());
-        ImageUpload upload = mEditorBridge.uploadImage(mUid, mHash, fileName, imageFileInfo.getMime(), baos.toByteArray());
+        String fileName = "Hi" + (mCompressedFile != null ? "_" : "-") + formatter.format(new Date()) + "." + Utils.getImageFileSuffix(mime);
+        ImageUpload upload = mEditorBridge.uploadImage(mUid, mHash, fileName, mime, baos.toByteArray());
         if (upload instanceof ImageUpload.Uploaded) {
             return ((ImageUpload.Uploaded) upload).getImageId();
         }
