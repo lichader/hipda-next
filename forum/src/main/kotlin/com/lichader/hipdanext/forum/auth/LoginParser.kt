@@ -46,11 +46,11 @@ internal object LoginParser {
 
 /**
  * The password as the login form sends it: the MD5 hex digest of the stored password, with
- * backslashes and double quotes escaped first, as the forum's own login page does. A stored value of
- * exactly 32 characters is taken to be a digest already and sent as is (see TD-47).
+ * backslashes and double quotes escaped first, as the forum's own login page does. The app stores
+ * passwords as typed, so every one is hashed, whatever its length (TD-47).
  */
 internal fun forumPassword(stored: String): String {
-    if (stored.isEmpty() || stored.length == 32) return stored
+    if (stored.isEmpty()) return stored
     val escaped = stored.replace("\\", "\\\\").replace("\"", "\\\"")
     return MessageDigest.getInstance("MD5").digest(escaped.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
