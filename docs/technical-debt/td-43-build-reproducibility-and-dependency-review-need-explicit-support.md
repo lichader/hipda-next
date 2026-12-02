@@ -10,4 +10,10 @@ Source: [.gitignore](../../.gitignore), [build.gradle:12](../../build.gradle#L12
 
 **Update 2026-12-02 (re-check against `28f2dac7`):** `gradle.properties` is tracked (non-secret settings only), the Gradle JDK is pinned in `gradle/gradle-daemon-jvm.properties`, the `flatDir` repository is gone, and the wrapper sets `validateDistributionUrl`. Still open: JitPack is still a project repository with no content filter, the wrapper has no `distributionSha256Sum`, and there is no dependency locking or verification metadata.
 
+**Update 2026-12-02 (fix):**
+- JitPack is limited to the one group that needs it, `com.github.MasayukiSuda` (BubbleLayout), so no other dependency can be served from it. Glide's `com.github.bumptech` artifacts come from Maven Central.
+- The wrapper pins `distributionSha256Sum` to the checksum Gradle publishes for 9.6.0, so a different download is refused.
+
+Still open: dependency locking and verification metadata (`gradle/verification-metadata.xml`). Both make every dependency update regenerate a file, so they wait for the owner's decision. No CVE or licence audit was run.
+
 [Review context, evidence definitions, and priorities](README.md).
