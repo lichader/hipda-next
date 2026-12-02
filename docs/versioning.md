@@ -19,7 +19,11 @@ MINOR runs from 0 to 999, so `versionCode` always grows with the version. The bu
 
 The Release workflow, `.github/workflows/release.yml`, makes every release and raises the version; don't edit `version.properties` by hand.
 
-1. **Write the release notes.** In a pull request, add a section for the new version at the top of `hipda/src/main/assets/release-notes.txt`. The app shows that file in 更新记录 and after an upgrade. Start the section with a line `vMAJOR.MINOR`, and follow the older entries' style: `+` for something new or improved, `X` for a fix. Merge the pull request and wait for its CI to pass.
+1. **The release notes come from pull request titles.** Every pull request's title is a [Conventional Commits](https://www.conventionalcommits.org/) type and a Chinese description, and becomes its squash-merge commit subject (AGENTS.md). The `feat:` and `fix:` ones, the changes a user notices, are the release notes:
+   - `feat: 增加夜间模式 (#91)` becomes `+ 增加夜间模式` in the app's 更新记录, and `fix: …` becomes `X …`; features come first, then fixes, oldest first;
+   - on the GitHub Release, each line links its pull request and the issues it closes (`Closes #12` in the description), with a link comparing the release to the previous one.
+
+   Other types (`refactor:`, `test:`, `ci:`, `build:`, `docs:`, `chore:` and so on) stay out. To word the notes by hand, for example to drop a change that was reverted later, add a section for the new version at the top of `hipda/src/main/assets/release-notes.txt` in a pull request before releasing: a line `vMAJOR.MINOR`, then `+` and `X` lines. That section is used as it is.
 2. **Run the Release workflow** on master, from the Actions tab or with `gh workflow run release.yml -f bump=minor`. Choose:
    - **minor** for a normal release, fixes or features: `0.1` → `0.2`;
    - **major** for a big step: `0.4` → `1.0`, for example the first release the owner calls stable.
@@ -29,15 +33,15 @@ The Release workflow, `.github/workflows/release.yml`, makes every release and r
 The workflow then:
 
 - checks that the Build workflow passed on master's current commit;
-- works out the version (`scripts/release-version.py`), checks that the release notes start with its section, and commits the new `version.properties` to master as `release vX.Y`;
+- works out the version and the notes (`scripts/release-version.py`), and commits the new `version.properties` and the notes' section in `release-notes.txt` to master as `chore: 发布 vX.Y`;
 - builds the minified release APK with the release key, and checks its signature, `versionCode` and `versionName`;
-- pushes that commit and a `vX.Y` tag together, and publishes a GitHub Release `vX.Y` marked Latest. The release holds `hipda-next-X.Y.apk`, its SHA-256 checksum, the app's notes for the version, and a list of the pull requests merged since the previous release.
+- pushes that commit and a `vX.Y` tag together, and publishes a GitHub Release `vX.Y` marked Latest. The release holds `hipda-next-X.Y.apk`, its SHA-256 checksum and the notes.
 
-Tick **Dry run** to do all of that except the commit, tag and release: the APK and the notes are kept as a workflow artifact for 14 days. A dry run only warns when the release notes are missing, so the build can be tried before they are written.
+Tick **Dry run** to do all of that except the commit, tag and release: the APK and the notes are kept as a workflow artifact for 14 days, and the run's summary shows the notes. A release with no `feat:` or `fix:` pull request and no hand-written section stops, as there is nothing user-visible to ship; a dry run only warns.
 
 If master gains a commit while the workflow runs, the push is refused and nothing is published; run the workflow again. If only creating the release fails, after the tag was pushed, create it from the tag by hand with `gh release create`: running the workflow again would release the next version.
 
-GitHub doesn't start workflows for a push made with a workflow's own token, so the `release vX.Y` commit gets no Build run or alpha build. It changes only `version.properties`.
+GitHub doesn't start workflows for a push made with a workflow's own token, so the `chore: 发布 vX.Y` commit gets no Build run or alpha build. It changes only `version.properties` and `release-notes.txt`.
 
 ### Alpha builds
 

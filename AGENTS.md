@@ -45,7 +45,7 @@ The app uses Hilt (`@HiltAndroidApp` on `HiApplication`). The core services are 
 
 Never commit to `master` directly. Make every change on its own branch, created from an up-to-date `master`. Where possible, work in a separate git worktree (`git worktree add ../hipda-next-<topic> -b <branch> master`) so the main checkout stays on `master`. Merge into `master` only through a pull request.
 
-History uses short, lowercase imperative subjects, such as `fix image upload` and `improve vote ui`. Keep commits focused. PRs should describe the behavior change, link related issues, state build and validation results, and include screenshots for UI changes.
+Pull requests are squash-merged, and the PR title becomes the commit subject on `master`. Write titles and descriptions in Chinese. A title is a [Conventional Commits](https://www.conventionalcommits.org/) type, `: ` (an ASCII colon and a space) and a short description, such as `fix: 修复部分照片上传后方向错误的问题`; the `PR title` check enforces the format. The release notes are made from the `feat:` and `fix:` titles (`docs/versioning.md`), so use those two types only for changes a user notices and word them for users. Use `refactor:`, `perf:`, `test:`, `ci:`, `build:`, `docs:`, `style:`, `chore:` or `revert:` for everything else, such as `test: 修复不稳定的测试`. Keep commits focused. Descriptions should explain the behavior change, link related issues (`Closes #12`, which the release notes link too), state build and validation results, and include screenshots for UI changes.
 
 ## Security & Configuration
 
