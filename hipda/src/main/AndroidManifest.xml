@@ -17,6 +17,7 @@
     <application
         android:name=".ui.HiApplication"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_config"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
