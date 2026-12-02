@@ -27,6 +27,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -415,14 +416,28 @@ public class HiSettingsHelper {
         try {
             profiles = gson.fromJson(profilesValue, profilesType);
         } catch (Exception e) {
-            profiles = new HashMap<>();
+            profiles = null;
             Logger.e(e);
         }
-        return profiles;
+        // Keyed by the username in upper case, whatever the device's language, and without entries
+        // that are null or have no username (TD-21).
+        Map<String, Profile> byKey = new HashMap<>();
+        if (profiles != null) {
+            for (Profile profile : profiles.values()) {
+                if (profile != null && !TextUtils.isEmpty(profile.getUsername()))
+                    byKey.put(profileKey(profile.getUsername()), profile);
+            }
+        }
+        return byKey;
+    }
+
+    /** The key of a saved account: the same in every locale, so a Turkish "i" doesn't become "İ". */
+    private static String profileKey(String username) {
+        return username.toUpperCase(Locale.ROOT);
     }
 
     public Profile getProfile(String username) {
-        return getProfiles().get(username.toUpperCase());
+        return getProfiles().get(profileKey(username));
     }
 
     public void saveCurrentProfile() {
@@ -438,14 +453,14 @@ public class HiSettingsHelper {
         Type profilesType = new TypeToken<Map<String, Profile>>() {
         }.getType();
         Map<String, Profile> profiles = getProfiles();
-        profiles.put(profile.getUsername().toUpperCase(), profile);
+        profiles.put(profileKey(profile.getUsername()), profile);
         mProfiles = gson.toJson(profiles, profilesType);
         writeCredential(PERF_PROFILES, mProfiles);
     }
 
     public void removeProfile(String username) {
         Map<String, Profile> profiles = getProfiles();
-        profiles.remove(username.toUpperCase());
+        profiles.remove(profileKey(username));
 
         Gson gson = new Gson();
         Type profilesType = new TypeToken<Map<String, Profile>>() {
