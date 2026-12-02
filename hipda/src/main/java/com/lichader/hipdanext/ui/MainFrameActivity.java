@@ -69,7 +69,9 @@ import com.lichader.hipdanext.bean.ProfileComparator;
 import com.lichader.hipdanext.glide.GlideHelper;
 import com.lichader.hipdanext.okhttp.CachedDns;
 import com.lichader.hipdanext.service.NotiHelper;
+import com.lichader.hipdanext.data.update.UpdateSettings;
 import com.lichader.hipdanext.service.NotiWorker;
+import com.lichader.hipdanext.service.UpdateCheckWorker;
 import com.lichader.hipdanext.ui.widget.BottomDialog;
 import com.lichader.hipdanext.ui.widget.FABHideOnScrollBehavior;
 import com.lichader.hipdanext.ui.widget.HiProgressDialog;
@@ -107,6 +109,8 @@ public class MainFrameActivity extends BaseActivity {
     NotiHelper mNotiHelper;
     @Inject
     TaskHelper mTaskHelper;
+    @Inject
+    UpdateSettings mUpdateSettings;
 
     public final static int PERMISSIONS_REQUEST_CODE_STORAGE = 200;
     private final static int DRAG_SENSITIVITY = Utils.dpToPx(32);
@@ -187,6 +191,7 @@ public class MainFrameActivity extends BaseActivity {
 
             mTaskHelper.runDailyTask(false);
             NotiWorker.scheduleOrCancelWork(getApplicationContext(), mSettings);
+            UpdateCheckWorker.scheduleOrCancel(getApplicationContext(), mUpdateSettings.getAutoCheck());
             requestNotificationPermissionIfNeeded();
 
             if (HiApplication.isUpdated()) {

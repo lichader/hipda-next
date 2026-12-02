@@ -3,21 +3,35 @@ package com.lichader.hipdanext.ui.setting;
 import android.content.Intent;
 import android.os.Bundle;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.ActivityOptionsCompat;
+import androidx.lifecycle.ViewModelProvider;
+import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 
+import com.lichader.hipdanext.BuildConfig;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
+import com.lichader.hipdanext.data.update.UpdateCheck;
+import com.lichader.hipdanext.data.update.UpdateManifest;
+import com.lichader.hipdanext.data.update.UpdateNote;
+import com.lichader.hipdanext.data.update.UpdateSettings;
 import com.lichader.hipdanext.glide.GlideHelper;
 import com.lichader.hipdanext.service.NotiWorker;
+import com.lichader.hipdanext.service.UpdateCheckWorker;
+import com.lichader.hipdanext.ui.FlowObservers;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.ui.SettingActivity;
 import com.lichader.hipdanext.utils.Constants;
+import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
+
+import javax.inject.Inject;
 
 import dagger.hilt.android.AndroidEntryPoint;
 
@@ -27,6 +41,13 @@ import dagger.hilt.android.AndroidEntryPoint;
 @AndroidEntryPoint
 public class SettingMainFragment extends BaseSettingFragment {
 
+    /** An argument that makes the screen check for an update at once, as the update notification does. */
+    public static final String EXTRA_CHECK_UPDATE = "check_update";
+    private static final int MAX_UPDATE_NOTES_SHOWN = 20;
+
+    @Inject
+    UpdateSettings mUpdateSettings;
+    private UpdateViewModel mUpdateViewModel;
 
     private int mScreenOrietation;
     private List<Integer> mForums;
@@ -45,6 +66,7 @@ public class SettingMainFragment extends BaseSettingFragment {
         addPreferencesFromResource(R.xml.pref_main);
 
         bindPreferenceSummaryToValue();
+        bindUpdatePreferences(savedInstanceState);
 
         // "nested_#" is the <Preference android:key="nested" android:persistent="false"/>
         for (int i = 1; i <= 5; i++) {
@@ -129,6 +151,100 @@ public class SettingMainFragment extends BaseSettingFragment {
                 return true;
             }
         });
+    }
+
+    /** The 更新 group: 检查更新, 更新渠道 and 自动检查更新 (docs/update-channels.md). */
+    private void bindUpdatePreferences(Bundle savedInstanceState) {
+        mUpdateViewModel = new ViewModelProvider(this).get(UpdateViewModel.class);
+
+        ListPreference channelPref = findPreference(UpdateSettings.KEY_CHANNEL);
+        if (channelPref.getValue() == null)
+            channelPref.setValue(mUpdateSettings.getChannel().getKey());
+        channelPref.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
+
+        findPreference(UpdateSettings.KEY_AUTO_CHECK).setOnPreferenceChangeListener((preference, newValue) -> {
+            UpdateCheckWorker.scheduleOrCancel(requireContext().getApplicationContext(), (Boolean) newValue);
+            return true;
+        });
+
+        Preference checkPref = findPreference(UpdateSettings.KEY_CHECK);
+        checkPref.setOnPreferenceClickListener(preference -> {
+            mUpdateViewModel.check();
+            return true;
+        });
+        FlowObservers.collect(this, mUpdateViewModel.getChecking(), checking -> showCheckSummary(checkPref, checking));
+        FlowObservers.collect(this, mUpdateViewModel.getResults(), this::showUpdateResult);
+
+        Bundle arguments = getArguments();
+        if (savedInstanceState == null && arguments != null && arguments.getBoolean(EXTRA_CHECK_UPDATE))
+            mUpdateViewModel.check();
+    }
+
+    private void showCheckSummary(Preference checkPref, boolean checking) {
+        if (checking) {
+            checkPref.setSummary("正在检查…");
+            return;
+        }
+        String version = BuildConfig.VERSION_NAME;
+        int metadata = version.indexOf('+');
+        String summary = "当前版本 " + (metadata >= 0 ? version.substring(0, metadata) : version)
+                + " (" + BuildConfig.VERSION_CODE + ")";
+        if (BuildConfig.DEBUG) {
+            summary += " · 调试版不检查更新";
+        } else if (mUpdateSettings.getLastCheckMillis() > 0) {
+            summary += " · 上次检查 " + Utils.formatDate(new Date(mUpdateSettings.getLastCheckMillis()), "MM-dd HH:mm");
+        }
+        checkPref.setSummary(summary);
+    }
+
+    private void showUpdateResult(UpdateCheck result) {
+        if (result instanceof UpdateCheck.Available) {
+            showUpdateDialog((UpdateCheck.Available) result);
+            return;
+        }
+        String label = result.getChannel().getLabel();
+        String message;
+        if (result instanceof UpdateCheck.UpToDate) {
+            message = "已是最新版本（" + label + " " + ((UpdateCheck.UpToDate) result).getManifest().getVersion() + "）";
+        } else {
+            switch (((UpdateCheck.Unavailable) result).getReason()) {
+                case DEBUG_BUILD:
+                    message = "调试版不检查更新";
+                    break;
+                case NOT_FOUND:
+                    message = label + "暂时没有更新信息，请稍后再试";
+                    break;
+                case INVALID:
+                    message = label + "的更新信息无效，请稍后再试";
+                    break;
+                default:
+                    message = "无法连接 GitHub，请稍后再试";
+            }
+        }
+        UIUtils.toast(message);
+    }
+
+    // Phase 2 of docs/update-channels.md: the download opens the release's page; installing in the app comes next.
+    private void showUpdateDialog(UpdateCheck.Available available) {
+        UpdateManifest manifest = available.getManifest();
+        StringBuilder message = new StringBuilder()
+                .append(available.getChannel().getLabel()).append(" ").append(manifest.getVersion())
+                .append("（").append(Utils.toSizeText(manifest.getSize())).append("）");
+        List<UpdateNote> notes = available.getNotes();
+        if (!notes.isEmpty()) {
+            message.append("\n");
+            for (int i = 0; i < notes.size() && i < MAX_UPDATE_NOTES_SHOWN; i++)
+                message.append("\n").append(notes.get(i).getText());
+            if (notes.size() > MAX_UPDATE_NOTES_SHOWN)
+                message.append("\n…");
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle("发现新版本")
+                .setMessage(message)
+                .setPositiveButton("前往下载", (dialog, which) ->
+                        UIUtils.openUrlInApp(requireContext(), available.getChannel().getPageUrl()))
+                .setNegativeButton("以后再说", null)
+                .show();
     }
 
 }

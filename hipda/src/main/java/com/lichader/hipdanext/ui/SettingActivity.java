@@ -38,8 +38,9 @@ public class SettingActivity extends BaseActivity {
 
         FragmentManager fragmentManager = getSupportFragmentManager();
         if (fragmentManager.findFragmentById(R.id.main_frame_container) == null) {
-            if (arguments == null) {
+            if (arguments == null || arguments.containsKey(SettingMainFragment.EXTRA_CHECK_UPDATE)) {
                 SettingMainFragment fragment = new SettingMainFragment();
+                fragment.setArguments(arguments);
                 fragmentManager.beginTransaction()
                         .add(R.id.main_frame_container, fragment).commit();
             } else if (arguments.containsKey(AboutFragment.TAG_KEY)) {

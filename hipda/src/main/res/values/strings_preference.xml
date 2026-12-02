@@ -236,6 +236,19 @@
     <string name="pref_summary_auto_load_thumb">缩略图为论坛自动生成，一般为200KB以下，点击缩略图或者保存、分享时会加载原图</string>
     <string name="pref_summary_encode_utf8">当文字为乱码时可以尝试启用</string>
     <string name="pref_summary_error_report">显示更详细的错误信息</string>
+    <string name="pref_category_update">更新</string>
+    <string name="pref_title_update_check">检查更新</string>
+    <string name="pref_title_update_channel">更新渠道</string>
+    <string name="pref_title_update_auto_check">自动检查更新</string>
+    <string name="pref_summary_update_auto_check">每天检查一次，有新版本时通知</string>
+    <string-array name="pref_update_channel">
+        <item>正式版</item>
+        <item>测试版</item>
+    </string-array>
+    <string-array name="pref_update_channel_values">
+        <item>release</item>
+        <item>alpha</item>
+    </string-array>
     <string name="pref_crash_logs">应用错误日志</string>
     <string name="pref_summary_crash_logs">应用崩溃时自动产生的日志，请在客户端帖子中反馈给开发者</string>
 
