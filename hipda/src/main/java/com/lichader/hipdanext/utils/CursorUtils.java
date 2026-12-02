@@ -41,25 +41,29 @@ public class CursorUtils {
         return result;
     }
 
-    private static int getOrientationFromExif(String path) {
-        int orientation = -1;
+    /**
+     * The clockwise rotation, in degrees, that the image's EXIF orientation asks for and the upload
+     * compressor applies: 90, 180 or 270, else 0. Images without the tag (most PNGs, every GIF) are 0.
+     * Mirrored orientations are 0 as well: the compressor cannot flip, so only an unchanged upload,
+     * which keeps the tag, can show them the right way round.
+     */
+    static int getOrientationFromExif(String path) {
         try {
             ExifInterface exif = new ExifInterface(path);
-            String orientString = exif.getAttribute(ExifInterface.TAG_ORIENTATION);
-            orientation = orientString != null ? Integer.parseInt(orientString) : ExifInterface.ORIENTATION_NORMAL;
-
-            switch (orientation) {
+            switch (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                 case ExifInterface.ORIENTATION_ROTATE_90:
-                    orientation = 90;
+                    return 90;
                 case ExifInterface.ORIENTATION_ROTATE_180:
-                    orientation = 180;
+                    return 180;
                 case ExifInterface.ORIENTATION_ROTATE_270:
-                    orientation = 270;
+                    return 270;
+                default:
+                    return 0;
             }
         } catch (Exception e) {
             Logger.e(e);
+            return 0;
         }
-        return orientation;
     }
 
 }
