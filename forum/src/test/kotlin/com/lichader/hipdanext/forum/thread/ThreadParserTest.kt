@@ -39,6 +39,43 @@ class ThreadParserTest {
         assertEquals(listOf("1001", "1002", "1003", "1004", "1005", "1006"), page.posts.map { it.pid })
     }
 
+    /** [html] with a line break and a comment before each post and page link, as formatted markup would have. */
+    private fun formatted(html: String) = html
+        .replace("<div id=\"post_", "\n  <!-- post -->\n  <div id=\"post_")
+        .replace("<a href=\"viewthread.php?tid=3000001&amp;page=", "\n<a href=\"viewthread.php?tid=3000001&amp;page=")
+        .replace("<strong>2</strong>", "\n<strong>2</strong>\n")
+
+    private fun parseHtml(html: String, tid: String) = ThreadParser.parse(Jsoup.parse(html), tid, base)
+
+    @Test
+    fun textAndCommentsBetweenPostsAreNotPosts() {
+        val real = parse("thread-real.html", "3478387")
+        val page = parseHtml(formatted(fixture("thread/thread-real.html")), "3478387")
+
+        assertEquals(real.posts, page.posts)
+        assertEquals(listOf(1, 1, null), listOf(page.page, page.lastPage, page.postsPerPage))
+    }
+
+    @Test
+    fun textBetweenPageLinksIsNotAPageNumber() {
+        val page = parseHtml(formatted(fixture("thread/thread-synthetic.html")), "3000001")
+
+        assertEquals(listOf(2, 3, 10), listOf(page.page, page.lastPage, page.postsPerPage))
+        assertEquals(listOf("1001", "1002", "1003", "1004", "1005", "1006"), page.posts.map { it.pid })
+    }
+
+    @Test
+    fun postsPerPageOnAFirstPageCountsPostsNotNodes() {
+        // The synthetic page made the first of three.
+        val firstPage = fixture("thread/thread-synthetic.html").replace(
+            "<a href=\"viewthread.php?tid=3000001&amp;page=1\">1</a><strong>2</strong>",
+            "<strong>1</strong><a href=\"viewthread.php?tid=3000001&amp;page=2\">2</a>",
+        )
+
+        assertEquals(6, parseHtml(firstPage, "3000001").postsPerPage)
+        assertEquals(6, parseHtml(formatted(firstPage), "3000001").postsPerPage)
+    }
+
     @Test
     fun styledTextRuns() {
         val parts = parse("thread-synthetic.html").posts[0].parts

@@ -35,8 +35,9 @@ internal object ThreadParser {
         // The last page; the current one is in <strong>. A thread with one page has no div.pages.
         var lastPage = 1
         var page = 1
-        doc.select("div#wrap div.forumcontrol div.pages").firstOrNull()?.childNodes()?.forEach { n ->
-            val number = digits((n as Element).text())
+        // Elements only: text or comment nodes between the links are not page numbers (TD-12).
+        doc.select("div#wrap div.forumcontrol div.pages").firstOrNull()?.children()?.forEach { n ->
+            val number = digits(n.text())
             if (number > lastPage) lastPage = number
             if (n.nodeName() == "strong") page = number
         }
@@ -64,8 +65,9 @@ internal object ThreadParser {
         val list = lists.first()
         val posts = mutableListOf<Post>()
         var postsPerPage: Int? = null
-        for (i in 0 until list.childNodeSize()) {
-            val postE = list.child(i)
+        // Elements only: whitespace or comments between the posts are not posts (TD-12).
+        val children = list.children()
+        for ((i, postE) in children.withIndex()) {
             val id = postE.attr("id")
             if (id.length < "post_".length) continue
             val time = postE.selectFirst("table tbody tr td.postcontent div.postinfo div.posterinfo div.authorinfo em")?.text() ?: continue
@@ -75,7 +77,7 @@ internal object ThreadParser {
             // The posts per page follow the account's setting.
             if (i == 0) {
                 if (page == 1 && lastPage > 1) {
-                    postsPerPage = list.childNodeSize()
+                    postsPerPage = children.size
                 } else if (page > 1) {
                     postsPerPage = (number(floor) - 1) / (page - 1)
                 }
