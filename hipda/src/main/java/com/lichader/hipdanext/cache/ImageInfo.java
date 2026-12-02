@@ -4,6 +4,8 @@ import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.utils.Utils;
 
+import java.io.File;
+
 /**
  * store loaded image's size
  */
@@ -77,8 +79,9 @@ public class ImageInfo {
         return mFileSize;
     }
 
+    /** Downloaded, and its file is still in the disk cache, which may have evicted or cleared it (TD-31). */
     public boolean isSuccess() {
-        return mStatus == SUCCESS;
+        return mStatus == SUCCESS && mPath != null && new File(mPath).isFile();
     }
 
     public boolean isInProgress() {
@@ -129,8 +132,12 @@ public class ImageInfo {
         return mStatus;
     }
 
+    /**
+     * A downloaded image stays downloaded while its file is there, whatever other requests for the
+     * same address report. Once the file is gone, its state can change again, so it is fetched anew.
+     */
     public void setStatus(int status) {
-        if (mStatus == SUCCESS)
+        if (status != SUCCESS && isSuccess())
             return;
         mStatus = status;
     }

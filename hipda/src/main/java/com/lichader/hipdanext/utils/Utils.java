@@ -27,6 +27,7 @@ import androidx.annotation.AttrRes;
 
 import com.bumptech.glide.Glide;
 
+import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
 import com.lichader.hipdanext.ui.HiApplication;
 
@@ -365,6 +366,7 @@ public class Utils {
     public static void clearExternalCache() {
         try {
             Glide.get(HiApplication.getAppContext()).clearDiskCache();
+            ImageContainer.clear();
             File cache = HiApplication.getAppContext().getExternalCacheDir();
             if (cache != null && cache.isDirectory()) {
                 deleteDir(cache);
