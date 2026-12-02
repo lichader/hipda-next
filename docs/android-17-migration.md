@@ -1,6 +1,6 @@
 # Android 17 Migration
 
-Status: build migration done; device validation and some code follow-ups remain. The app compiles and targets API 37 (`compileSdk` and `targetSdk` 37, `minSdk` 21). Nothing has yet been checked on a device or emulator.
+Status: build migration done; device validation and some code follow-ups remain. The app compiles and targets API 37 (`compileSdk` and `targetSdk` 37, `minSdk` 24). Nothing has yet been checked on a device or emulator.
 
 ## Done
 
@@ -31,13 +31,13 @@ The application ID is `com.lichader.hipdanext`, so installs of the original `net
 - [ ] Restore keyboard visibility after rotation where the composer needs it; Android 17 no longer restores IME visibility after activity recreation.
 - [ ] Downsample in [UploadImgHelper](../hipda/src/main/java/com/lichader/hipdanext/async/UploadImgHelper.java), which decodes full-resolution images for thumbnails ([TD-32](technical-debt/td-32-image-upload-decodes-full-resolution-images-for-thumbnails.md)), and profile memory on long image-heavy threads.
 - [ ] Add parser fixtures and byte-for-byte file-copy regression tests (sizes that are not multiples of 1 KB). Keep account data and cookies out of fixtures.
-- [ ] Decide whether to raise `minSdk`. WorkManager 2.11+ and hilt-work 1.3+ need API 23; raising it to 23 would also remove the API 21–22 plaintext-credential branch and the `FLAG_IMMUTABLE` API check.
+- [x] Decide whether to raise `minSdk`: raised to 24 on 2026-12-02, ahead of the Compose redesign that needs it (D1), to remove the API 21–22 plaintext-credential branch ([TD-02](technical-debt/td-02-credential-storage-silently-falls-back-to-plaintext.md)). WorkManager 2.11+ and hilt-work 1.3+, which need API 23, can now be taken as separate upgrades.
 
 ## Release Gate
 
 Device checks, none done yet:
 
-- [ ] Test API 21 (or the agreed minimum), 31, 33, 34, 35, 36 and 37, including a tablet or foldable and both gesture and three-button navigation.
+- [ ] Test API 24 (the minimum), 31, 33, 34, 35, 36 and 37, including a tablet or foldable and both gesture and three-button navigation.
 - [ ] Cover login/logout/account switching, thread lists and details, replies, new posts and polls, messages, images and GIFs, image upload/save/share, attachment downloads, notifications, themes, fonts and emoji input.
 - [ ] Exercise denied permissions (including notifications), offline and reconnected networking, rotation, split-screen resizing, backgrounding, process death and notification launches.
 - [ ] Check login, browsing, image hosts and uploads under Android 17's default certificate-transparency enforcement, without bypassing certificate checks.

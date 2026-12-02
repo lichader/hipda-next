@@ -2,7 +2,7 @@
 // A pure Kotlin/JVM module, so it cannot use the Android SDK or app classes.
 // See docs/architecture-layering-plan.md.
 apply plugin: 'org.jetbrains.kotlin.jvm'
-// Checks the module's code against the Java APIs that Android 21, the app's minSdk, has (without
+// Checks the module's code against the Java APIs that Android 24, the app's minSdk, has (without
 // desugaring). Android lint can't check API levels in a plain JVM module (S1). Runs with `check`.
 apply plugin: 'ru.vyarus.animalsniffer'
 
@@ -22,7 +22,7 @@ animalsniffer {
 }
 
 dependencies {
-    signature 'com.toasttab.android:gummy-bears-api-21:0.16.0@signature'
+    signature 'com.toasttab.android:gummy-bears-api-24:0.16.0@signature'
 
     // Callers pass in the app's OkHttpClient and call suspend functions.
     api platform("com.squareup.okhttp3:okhttp-bom:4.12.0")

@@ -20,7 +20,7 @@ The script needs `curl`, `unzip`, `zip`, `tar` and `sed`, and installs everythin
 - SDKMAN!, if it is missing, and the JDK named in [.sdkmanrc](../.sdkmanrc). Your default JDK does not change.
 - The Android SDK command-line tools, at a pinned version whose SHA-256 is checked. On first use, their `android` CLI downloads the rest of itself (about 340 MB) into `~/.android/`.
 - The compile SDK platform (`platforms/android-37.0`) and platform tools. Installing them accepts the Android SDK licenses on your behalf.
-- With `--emulator`: the emulator, a `google_apis` system image for API 37 and one for the oldest API the app supports (21), and the virtual devices `hipda-api37` and `hipda-api21` in `~/.android/avd`. This takes about 10 GB, and each device grows by several GB once it has been started. Without `--emulator`, the SDK takes about 0.5 GB.
+- With `--emulator`: the emulator, a `google_apis` system image for API 37 and one for the oldest API the app supports (24), and the virtual devices `hipda-api37` and `hipda-api24` in `~/.android/avd`. This takes about 10 GB, and each device grows by several GB once it has been started. Without `--emulator`, the SDK takes about 0.5 GB.
 
 It then writes `sdk.dir` to `local.properties` and runs `./gradlew :hipda:assembleDebug`, which also installs the build tools. The SDK goes to `sdk.dir` from an existing `local.properties`, then `$ANDROID_HOME`, then `~/Android/Sdk` (Linux) or `~/Library/Android/sdk` (macOS); `--sdk-dir DIR` overrides all of them. `--skip-build` skips the build. Running the script again is safe: finished steps are skipped.
 
@@ -37,7 +37,7 @@ The script does not edit your shell startup files. At the end it prints the `AND
 | Target SDK | 37 | `targetSdkVersion` in [build.gradle](../build.gradle) |
 | Android SDK build tools | 36.0.0 (AGP 9.5.3 default) | Gradle installs it on first build if missing |
 | Android SDK command-line tools | 23.0 | Pinned in [scripts/bootstrap.sh](../scripts/bootstrap.sh) |
-| Minimum device API | 21 (Android 5.0) | `minSdkVersion` in [build.gradle](../build.gradle) |
+| Minimum device API | 24 (Android 7.0) | `minSdkVersion` in [build.gradle](../build.gradle) |
 | Java language level | 8 | `compileOptions` in both module `build.gradle` files |
 
 Always use the wrapper (`./gradlew`, or `gradlew.bat` on Windows) rather than a system-installed Gradle.
@@ -106,7 +106,7 @@ The first run downloads Gradle 9.6.0 and all dependencies from Maven Central, Go
 
 ## 5. Run on a Device or Emulator
 
-Use a physical device with USB debugging enabled, or an emulator running API 21 or newer. `scripts/bootstrap.sh --emulator` creates `hipda-api37` and `hipda-api21`; start one with `emulator -avd hipda-api37`, or without a window with `android emulator start --headless hipda-api37`. Android Studio's Device Manager can create others. With the SDK's `platform-tools` on your `PATH`, check that the device is visible and install:
+Use a physical device with USB debugging enabled, or an emulator running API 24 or newer. `scripts/bootstrap.sh --emulator` creates `hipda-api37` and `hipda-api24`; start one with `emulator -avd hipda-api37`, or without a window with `android emulator start --headless hipda-api37`. Android Studio's Device Manager can create others. With the SDK's `platform-tools` on your `PATH`, check that the device is visible and install:
 
 ```sh
 adb devices
