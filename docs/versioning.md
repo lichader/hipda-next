@@ -35,7 +35,7 @@ The workflow then:
 - checks that the Build workflow passed on master's current commit;
 - works out the version and the notes (`scripts/release-version.py`), and commits the new `version.properties` and the notes' section in `release-notes.txt` to master as `chore: 发布 vN`;
 - builds the minified release APK with the release key (`-PreleaseChannel=release`), and checks its signature, `versionCode` (the commit count) and `versionName`;
-- pushes that commit and a `vN` tag together, and publishes a GitHub Release `vN` marked Latest. The release holds `hipda-next-N.apk`, its SHA-256 checksum and the notes.
+- pushes that commit and a `vN` tag together, and publishes a GitHub Release `vN` marked Latest. The release holds `hipda-next-N.apk`, its SHA-256 checksum, the notes, and `update.json`, the manifest the app's 正式版 channel reads ([update channels](update-channels.md)).
 
 Tick **Dry run** to do all of that except the commit, tag and release: the APK and the notes are kept as a workflow artifact for 14 days, and the run's summary shows the notes. A release with no `feat:` or `fix:` pull request and no hand-written section stops, as there is nothing user-visible to ship; a dry run only warns.
 
@@ -45,11 +45,13 @@ GitHub doesn't start workflows for a push made with a workflow's own token, so t
 
 ### Alpha builds
 
-Every push to master uploads an alpha build once the build, tests and lint pass: the `alpha` job in `.github/workflows/build.yml`. An alpha build isn't a release: nothing is tagged, and nothing appears on the Releases page.
+Every push to master publishes an alpha build once the build, tests and lint pass: the `alpha` job in `.github/workflows/build.yml`.
 
-- **Where:** a workflow artifact named `alpha-<commit>` (for example `alpha-87a1ac4`), on that Build run's page under Actions. GitHub serves artifacts as zip files, and only to signed-in users. `gh run download -n alpha-<commit>` fetches and unzips one.
+- **Where:**
+  - the rolling `alpha` pre-release on the Releases page. There is only one: each build moves the `alpha` tag to its commit and replaces the release's `hipda-next-alpha.apk` and `update.json`, the manifest the app's 测试版 channel reads ([update channels](update-channels.md)). It is never marked Latest. Its page lists the commits since the latest release.
+  - a workflow artifact named `alpha-<commit>` (for example `alpha-87a1ac4`), on that Build run's page under Actions, for an earlier build. GitHub serves artifacts as zip files, and only to signed-in users. `gh run download -n alpha-<commit>` fetches and unzips one.
 - **What:** the release build, minified, as `hipda-next-alpha-<commit>.apk`. Inside the app its version is a build of the next release, for example `2-alpha.1360`, and the About screen says 测试版. Its `versionCode` is higher than any earlier build's, so it installs over earlier alpha builds and releases, and the next release installs over it.
-- **How long:** 14 days, like the Build workflow's other artifacts.
+- **How long:** the `alpha` release keeps only the newest build; the artifacts last 14 days, like the Build workflow's others.
 - **Signing:** with the app's release key, so each alpha build installs over the last, and over a release, and keeps the login. A debug build or an old 5.0.x build has a different signature, so it has to be uninstalled before the first alpha build is installed.
 
 The release key is a PKCS12 keystore with the alias `hipda-next`, which the same password protects. The alpha job and the Release workflow read it from two repository secrets:

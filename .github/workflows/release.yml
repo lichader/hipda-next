@@ -119,6 +119,12 @@ jobs:
           cp "$apk" "$RUNNER_TEMP/$name"
           (cd "$RUNNER_TEMP" && sha256sum "$name" > "$name.sha256")
 
+      # The manifest the app's 正式版 channel reads from releases/latest/download/update.json (docs/update-channels.md).
+      - name: Write update.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/update-manifest.py release "$RUNNER_TEMP/hipda-next-$VERSION.apk" "$RUNNER_TEMP/update.json"
+
       - name: Keep the APK (dry run)
         if: inputs.dry_run
         uses: actions/upload-artifact@v7
@@ -129,6 +135,7 @@ jobs:
             ${{ runner.temp }}/hipda-next-*.apk
             ${{ runner.temp }}/hipda-next-*.apk.sha256
             ${{ runner.temp }}/release-notes.md
+            ${{ runner.temp }}/update.json
           if-no-files-found: error
 
       # The commit and the tag are pushed together or not at all. If master moved since the run started, the push is
@@ -147,7 +154,7 @@ jobs:
               >> "$RUNNER_TEMP/release-notes.md"
           fi
           gh release create "$tag" "$RUNNER_TEMP/hipda-next-$VERSION.apk" "$RUNNER_TEMP/hipda-next-$VERSION.apk.sha256" \
-            --verify-tag --latest --title "HiPDA Next $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+            "$RUNNER_TEMP/update.json" --verify-tag --latest --title "HiPDA Next $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
 
       - name: Summary
         if: success()
