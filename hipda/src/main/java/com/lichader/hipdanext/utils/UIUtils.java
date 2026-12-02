@@ -60,6 +60,8 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class UIUtils {
 
@@ -285,34 +287,45 @@ public class UIUtils {
         }
     }
 
+    // Saves copy files, so they run here, one at a time, instead of on the main thread (TD-38).
+    static final ExecutorService SAVE_EXECUTOR = Executors.newSingleThreadExecutor();
+
     private static void saveImage(final Activity activity, final View view, final ImageInfo imageInfo) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveImageQ(activity, view, imageInfo);
-            return;
-        }
-        try {
-            String filename = Utils.getImageFileName("Hi_IMG", imageInfo.getMime());
-
-            File imagesDir = getImagesDir();
-            final File destFile = new File(imagesDir, filename);
-            Utils.copy(new File(imageInfo.getPath()), destFile);
-            MediaScannerConnection.scanFile(activity, new String[]{destFile.getPath()}, null, null);
-
-            Uri destUri;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                destUri = FileProvider.getUriForFile(activity, BuildConfig.APPLICATION_ID + ".provider", destFile);
-            } else {
-                destUri = Uri.fromFile(destFile);
+        SAVE_EXECUTOR.execute(() -> {
+            try {
+                Uri destUri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? saveImageQ(activity, imageInfo)
+                        : saveImageToPictures(activity, imageInfo);
+                view.post(() -> snackViewSaveImage(activity, view, destUri, imageInfo.getMime()));
+            } catch (Exception e) {
+                Logger.e(e);
+                view.post(() -> errorSnack(view, "保存文件时发生错误", e.getMessage()));
             }
-            snackViewSaveImage(activity, view, destUri, imageInfo.getMime());
-        } catch (Exception e) {
-            Logger.e(e);
-            errorSnack(view, "保存文件时发生错误", e.getMessage());
+        });
+    }
+
+    /** Before scoped storage: copies the image into Pictures and has the media scanner add it. */
+    private static Uri saveImageToPictures(Activity activity, ImageInfo imageInfo) throws IOException {
+        String filename = Utils.getImageFileName("Hi_IMG", imageInfo.getMime());
+
+        File imagesDir = getImagesDir();
+        final File destFile = new File(imagesDir, filename);
+        Utils.copy(new File(imageInfo.getPath()), destFile);
+        MediaScannerConnection.scanFile(activity, new String[]{destFile.getPath()}, null, null);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            return FileProvider.getUriForFile(activity, BuildConfig.APPLICATION_ID + ".provider", destFile);
+        } else {
+            return Uri.fromFile(destFile);
         }
     }
 
+    /**
+     * Adds the image to MediaStore as pending, copies its bytes, then publishes it; a failed save
+     * removes its row, so galleries never see a partial image.
+     */
     @RequiresApi(api = Build.VERSION_CODES.Q)
-    private static void saveImageQ(final Activity activity, final View view, ImageInfo imageInfo) {
+    private static Uri saveImageQ(Activity activity, ImageInfo imageInfo) throws IOException {
         ContentResolver resolver = activity.getContentResolver();
         Uri destUri = null;
         try {
@@ -340,17 +353,15 @@ public class UIUtils {
             ContentValues published = new ContentValues();
             published.put(MediaStore.MediaColumns.IS_PENDING, 0);
             resolver.update(destUri, published, null, null);
-
-            snackViewSaveImage(activity, view, destUri, imageInfo.getMime());
-        } catch (Exception e) {
-            Logger.e(e);
+            return destUri;
+        } catch (IOException | RuntimeException e) {
             if (destUri != null) {
                 try {
                     resolver.delete(destUri, null, null);
                 } catch (Exception ignored) {
                 }
             }
-            errorSnack(view, "保存文件时发生错误", e.getMessage());
+            throw e;
         }
     }
 
