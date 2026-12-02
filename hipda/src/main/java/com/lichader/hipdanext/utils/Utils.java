@@ -54,6 +54,9 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 
+import okhttp3.Cache;
+import okhttp3.OkHttpClient;
+
 /**
  * Common utils
  */
@@ -284,9 +287,14 @@ public class Utils {
         return share;
     }
 
+    /**
+     * Deletes shared copies more than a day old. The app that received one may read it long after the
+     * viewer closed, so newer copies stay (TD-39).
+     */
     public static void cleanShareTempFiles() {
         File destFile = getShareDir();
         if (destFile != null && destFile.exists() && destFile.isDirectory() && destFile.canWrite()) {
+            long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000;
             File[] files = destFile.listFiles(new FilenameFilter() {
                 @Override
                 public boolean accept(File dir, String filename) {
@@ -295,7 +303,8 @@ public class Utils {
             });
             if (files != null) {
                 for (File f : files) {
-                    f.delete();
+                    if (f.lastModified() < cutoff)
+                        f.delete();
                 }
             }
         }
@@ -371,14 +380,14 @@ public class Utils {
         }
     }
 
-    public static void clearOkhttpCache() {
-        try {
-            File cache = Glide.getPhotoCacheDir(HiApplication.getAppContext(), OkHttpHelper.CACHE_DIR_NAME);
-            if (cache != null && cache.isDirectory()) {
-                deleteDir(cache);
-            }
-        } catch (Exception ignored) {
-        }
+    /**
+     * Empties {@code client}'s HTTP cache through the cache itself, which stays usable; deleting its
+     * directory under the open cache left the client with entries whose files were gone (TD-39).
+     */
+    public static void clearOkhttpCache(OkHttpClient client) throws IOException {
+        Cache cache = client.cache();
+        if (cache != null)
+            cache.evictAll();
     }
 
     public static void clearExternalCache() {

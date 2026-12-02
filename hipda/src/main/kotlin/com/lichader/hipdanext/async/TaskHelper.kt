@@ -42,6 +42,7 @@ class TaskHelper @Inject constructor(
                 historyDao.cleanup()
                 Utils.cleanPictures()
                 Utils.cleanTempUploadFiles()
+                Utils.cleanShareTempFiles()
             }
             settings.setStringValue(HiSettingsHelper.PERF_LAST_TASK_TIME, System.currentTimeMillis().toString())
         }
