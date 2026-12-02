@@ -37,18 +37,18 @@ Tick **Dry run** to do all of that except the commit, tag and release: the APK a
 
 If master gains a commit while the workflow runs, the push is refused and nothing is published; run the workflow again. If only creating the release fails, after the tag was pushed, create it from the tag by hand with `gh release create`: running the workflow again would release the next version.
 
-GitHub doesn't start workflows for a push made with a workflow's own token, so the `release vX.Y` commit gets no Build run or nightly. It changes only `version.properties`.
+GitHub doesn't start workflows for a push made with a workflow's own token, so the `release vX.Y` commit gets no Build run or alpha build. It changes only `version.properties`.
 
-### Nightly builds
+### Alpha builds
 
-Every push to master publishes a nightly once the build, tests and lint pass: the `nightly` job in `.github/workflows/build.yml`.
+Every push to master uploads an alpha build once the build, tests and lint pass: the `alpha` job in `.github/workflows/build.yml`. An alpha build isn't a release: nothing is tagged, and nothing appears on the Releases page.
 
-- **Where:** a GitHub pre-release, with a tag of the same name, `nightly-<commit>` (for example `nightly-22672d3`), on the Releases page. It is marked pre-release, so it is never the repository's latest release.
-- **What:** the release build, minified, as `hipda-next-nightly-<commit>.apk`. Inside the app its version is the usual `0.1+<commit>`, the same commit as the tag. After a release, nightlies carry that release's version and `versionCode`, so they install over it, and the next release installs over them.
-- **How many:** the job keeps the 10 newest nightlies and deletes older ones with their tags. Other tags, such as `v0.1`, and their releases are never touched.
-- **Signing:** with the app's release key, so each nightly installs over the last and keeps the login. A debug build or an old 5.0.x build has a different signature, so it has to be uninstalled before the first nightly is installed.
+- **Where:** a workflow artifact named `alpha-<commit>` (for example `alpha-87a1ac4`), on that Build run's page under Actions. GitHub serves artifacts as zip files, and only to signed-in users. `gh run download -n alpha-<commit>` fetches and unzips one.
+- **What:** the release build, minified, as `hipda-next-alpha-<commit>.apk`. Inside the app its version is the usual `0.1+<commit>`. After a release, alpha builds carry that release's version and `versionCode`, so they install over it, and the next release installs over them.
+- **How long:** 14 days, like the Build workflow's other artifacts.
+- **Signing:** with the app's release key, so each alpha build installs over the last, and over a release, and keeps the login. A debug build or an old 5.0.x build has a different signature, so it has to be uninstalled before the first alpha build is installed.
 
-The release key is a PKCS12 keystore with the alias `hipda-next`, which the same password protects. The nightly and Release workflows read it from two repository secrets:
+The release key is a PKCS12 keystore with the alias `hipda-next`, which the same password protects. The alpha job and the Release workflow read it from two repository secrets:
 - `RELEASE_KEYSTORE_BASE64`: the keystore, base64-encoded;
 - `RELEASE_KEYSTORE_PASSWORD`: its password.
 
