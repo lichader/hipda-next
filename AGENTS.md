@@ -16,7 +16,7 @@ Use JDK 21 (pinned in `gradle/gradle-daemon-jvm.properties`; `.sdkmanrc` names t
 
 - `./gradlew :hipda:assembleDebug`: build a debug APK under `hipda/build/outputs/apk/debug/`.
 - `./gradlew :hipda:installDebug`: install on a connected device or emulator; launch the app there.
-- `./gradlew :hipda:lintDebug :emoji:lintDebug`: run Android Lint for both modules. Application lint errors currently do not fail the build, so review reports.
+- `./gradlew :hipda:lintDebug :emoji:lintDebug`: run Android Lint for both modules. Findings older than each module's `lint-baseline.xml` are listed there; a new error fails the build, release builds included. Fix findings rather than adding them to the baseline.
 - `./gradlew :hipda:testDebugUnitTest`: run the Robolectric unit tests (JVM, no device needed).
 - `./gradlew :forum:test`: run the site adapter's tests against HTML fixtures and OkHttp `MockWebServer`.
 
