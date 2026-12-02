@@ -1,0 +1,29 @@
+name: PR title
+
+# A pull request's title becomes its squash-merge commit subject, and the feat: and fix: ones become the release notes
+# (AGENTS.md, docs/versioning.md#releases). This checks that the title starts with a Conventional Commits type.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    name: PR title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|perf|refactor|test|ci|build|docs|style|chore|revert'
+          re="^($types)(\([^)]+\))?!?: [^[:space:]]"
+          if [[ "$TITLE" =~ $re ]]; then
+            echo "OK: $TITLE"
+          else
+            echo "::error::'$TITLE' should be a type, ': ' (an ASCII colon and a space) and a description, for example 'fix: 修复部分照片上传后方向错误的问题'. Types: ${types//|/, }. Only feat and fix go into the release notes."
+            exit 1
+          fi
