@@ -60,6 +60,36 @@ class DefaultPostRepositoryTest {
         assertEquals("100001 h a.png image/png 1", api.upload)
     }
 
+    @Test
+    fun aPostFromAnEditorOfAnEarlierAccountIsNotSent() {
+        val editor = runBlocking { repository.editor(EditorKind.Reply("1")) }
+        account.generation.value++
+
+        assertThrows(AccountChangedException::class.java) {
+            runBlocking { repository.submit(PostTarget.Reply("1"), PostForm(editor.formhash, "m")) }
+        }
+        assertEquals(null, api.submitted)
+    }
+
+    @Test
+    fun anUploadWithAnEditorOfAnEarlierAccountIsNotSent() {
+        val editor = runBlocking { repository.editor(EditorKind.Reply("1")) }
+        account.generation.value++
+
+        assertThrows(AccountChangedException::class.java) {
+            runBlocking { repository.uploadImage(editor.uid!!, editor.hash!!, "a.png", "image/png", byteArrayOf(1)) }
+        }
+        assertEquals(null, api.upload)
+    }
+
+    @Test
+    fun anEditorOfTheCurrentAccountPostsAndUploads() = runBlocking {
+        val editor = repository.editor(EditorKind.Reply("1"))
+
+        assertEquals(PostResult.Refused("Reply(tid=1) m"), repository.submit(PostTarget.Reply("1"), PostForm(editor.formhash, "m")))
+        assertEquals(ImageUpload.Uploaded("9000001"), repository.uploadImage(editor.uid!!, editor.hash!!, "a.png", "image/png", byteArrayOf(1)))
+    }
+
     private class FakePostApi : PostApi {
         var maxUploadSize: Int? = null
         var duringRequest: () -> Unit = {}
@@ -72,7 +102,11 @@ class DefaultPostRepositoryTest {
             upload = "$uid $hash $fileName $mimeType ${bytes.size}"
             return ImageUpload.Uploaded("9000001")
         }
-        override suspend fun submit(target: PostTarget, form: PostForm): PostResult = PostResult.Refused("$target ${form.message}")
+        var submitted: PostForm? = null
+        override suspend fun submit(target: PostTarget, form: PostForm): PostResult {
+            submitted = form
+            return PostResult.Refused("$target ${form.message}")
+        }
     }
 
     private class FakeAccount : AccountRepository {
