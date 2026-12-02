@@ -1,6 +1,6 @@
 # In-app updates and release channels
 
-Design for updating HiPDA Next from inside the app, with a stable channel and an alpha channel. Status: proposed, not built. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out. It replaces the update check removed in #21 (D2 in the [layering plan](architecture-layering-plan.md)), which downloaded from the original author's coding.net address.
+Design for updating HiPDA Next from inside the app, with a stable channel and an alpha channel. Status: phase 1, the pipeline, is built (#93 and the rolling `alpha` release); phases 2 and 3, in the app, are not. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out. It replaces the update check removed in #21 (D2 in the [layering plan](architecture-layering-plan.md)), which downloaded from the original author's coding.net address.
 
 ## Channels
 
@@ -56,7 +56,8 @@ Each channel's release carries a small `update.json` next to its APK. The app re
   - write `update.json` (channel `alpha`);
   - move the `alpha` tag to the commit, create the `alpha` pre-release the first time and edit it afterwards (title `HiPDA Next 2-alpha.240`, notes listing the commits since the latest release), and replace its two files, `hipda-next-alpha.apk` and `update.json`;
   - the job needs `contents: write` again. The workflow's existing concurrency group already cancels an older master run when a newer push arrives, so two runs never move the tag at once.
-- **Release workflow:** also attach `update.json` (channel `release`) to the new release. Release 1 is the first to have one; v0.1 has no updater to read it.
+- **Release workflow:** also attach `update.json` (channel `release`) to the new release. v1, released just before, got its `update.json` attached by hand; v0.1 has no updater to read one.
+- Both workflows write the manifest with `scripts/update-manifest.py`, which reads the version and `versionCode` from the APK itself.
 
 ## The app
 

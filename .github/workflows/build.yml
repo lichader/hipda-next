@@ -104,14 +104,17 @@ jobs:
             emoji/build/reports/lint-results-debug.*
           if-no-files-found: ignore
 
-  # Each push to master uploads its signed release APK as the artifact alpha-<commit> (docs/versioning.md#alpha-builds).
-  # It isn't a release: nothing is tagged or published. Only after the build, tests and lint above pass.
+  # Each push to master builds its signed alpha APK, uploads it as the artifact alpha-<commit>, and publishes it as the
+  # rolling `alpha` pre-release that the app's 测试版 channel reads (docs/versioning.md#alpha-builds,
+  # docs/update-channels.md). Only after the build, tests and lint above pass.
   alpha:
     name: Alpha APK
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs: debug-apk
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write # move the alpha tag and update the alpha release
 
     steps:
       - name: Check out
@@ -149,3 +152,25 @@ jobs:
           retention-days: 14
           path: ${{ runner.temp }}/hipda-next-${{ steps.alpha.outputs.name }}.apk
           if-no-files-found: error
+
+      # One pre-release, tagged alpha, moved to each new build; never marked Latest. The APK goes up before update.json,
+      # and the app checks the APK against update.json's checksum, so a client between the two uploads just tries later.
+      - name: Publish the alpha release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          apk="$RUNNER_TEMP/hipda-next-alpha.apk"
+          cp hipda/build/outputs/apk/release/hipda-release.apk "$apk"
+          python3 scripts/update-manifest.py alpha "$apk" "$RUNNER_TEMP/update.json" "$RUNNER_TEMP/alpha-notes.md"
+          title="HiPDA Next $(jq -r .version "$RUNNER_TEMP/update.json")"
+          git tag -f alpha
+          git push -f origin refs/tags/alpha
+          if gh release view alpha > /dev/null 2>&1; then
+            gh release edit alpha --title "$title" --notes-file "$RUNNER_TEMP/alpha-notes.md" --prerelease --latest=false
+            gh release upload alpha "$apk" --clobber
+            gh release upload alpha "$RUNNER_TEMP/update.json" --clobber
+          else
+            gh release create alpha "$apk" "$RUNNER_TEMP/update.json" --verify-tag --prerelease --latest=false \
+              --title "$title" --notes-file "$RUNNER_TEMP/alpha-notes.md"
+          fi
