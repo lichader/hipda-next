@@ -3,6 +3,7 @@ package com.lichader.hipdanext.okhttp;
 import com.lichader.hipdanext.utils.Logger;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 
 import okhttp3.Interceptor;
 import okhttp3.Request;
@@ -12,6 +13,7 @@ public class RetryIntercepter implements Interceptor {
 
     private final static int MAX_TRY = 3;
     private final static int MAX_TRY_SECS = 20;
+    private final static long RETRY_DELAY_MS = 500;
 
     public RetryIntercepter() {
     }
@@ -28,13 +30,16 @@ public class RetryIntercepter implements Interceptor {
         while (response == null && tryNum <= MAX_TRY) {
             if (Logger.isDebug())
                 Logger.v(url + ", try#" + tryNum);
-            try {
-                if (tryNum > 0) {
-                    try {
-                        Thread.sleep(500);
-                    } catch (Exception ignored) {
-                    }
+            // Wait only before a retry; give up at once if the caller stopped waiting.
+            if (tryNum > 1) {
+                try {
+                    Thread.sleep(RETRY_DELAY_MS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException("Interrupted before retrying " + url);
                 }
+            }
+            try {
                 response = chain.proceed(request);
                 if (Logger.isDebug())
                     Logger.v(url + ", try#" + tryNum + ", " + response.code());
@@ -43,6 +48,7 @@ public class RetryIntercepter implements Interceptor {
                         + e.getClass().getName() + " : " + e.getMessage());
                 if (tryNum == MAX_TRY
                         || !"GET".equalsIgnoreCase(request.method())
+                        || chain.call().isCanceled()
                         || (System.currentTimeMillis() - start) > 1000 * MAX_TRY_SECS) {
                     throw e;
                 }
