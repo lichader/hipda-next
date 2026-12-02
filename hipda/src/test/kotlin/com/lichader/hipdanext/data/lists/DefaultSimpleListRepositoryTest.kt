@@ -1,6 +1,5 @@
 package com.lichader.hipdanext.data.lists
 
-import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.SearchBean
@@ -25,7 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class DefaultSimpleListRepositoryTest {
@@ -94,8 +93,8 @@ class DefaultSimpleListRepositoryTest {
 
     @Test
     fun historyComesFromTheDevice() = runBlocking {
-        entry.historyDao().saveHistoryInBackground("31", "2", "主题 1", "200001", "user_1", "2026-11-28")
-        shadowOf(Looper.getMainLooper()).idle()
+        // The save runs on the history executor; wait for it rather than for the main thread.
+        entry.historyDao().saveHistoryInBackground("31", "2", "主题 1", "200001", "user_1", "2026-11-28").get(5, TimeUnit.SECONDS)
 
         val item = repository.page(SimpleListTypes.TYPE_HISTORIES, 1, null).items.first { it.tid == "31" }
 

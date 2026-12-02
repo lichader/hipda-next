@@ -10,4 +10,6 @@ Source: [hipda/build.gradle](../../hipda/build.gradle), [emoji/build.gradle](../
 
 **Update 2026-12-02 (re-check against `28f2dac7`):** fixed. `forum/src/test/` holds parser and API tests against real page fixtures and `MockWebServer`; `hipda/src/test/` holds Robolectric start-up and screen tests and ViewModel and repository tests. [build.yml](../../.github/workflows/build.yml) builds debug and release APKs, runs `:forum:check` and `:hipda:testDebugUnitTest`, and lints on every push. Not covered yet: the `emoji` module, device (instrumentation) tests, and regression tests for the findings here that are still open.
 
+**Update 2026-12-02 (coverage):** CI now records unit-test coverage and shows it in each run's job summary; no threshold is enforced. The first measurement: `:forum` 98.9% of lines, `:hipda` 42.0% (about 39% without the code Hilt and Glide generate). The weakest parts of the app are the View-based screens and widgets, which are deferred to the v2 redesign. Measuring also exposed a flaky test: `DefaultSimpleListRepositoryTest.historyComesFromTheDevice` still waited on the main thread after TD-18 moved history saves to a background executor. It now waits for the save itself.
+
 [Review context, evidence definitions, and priorities](README.md).

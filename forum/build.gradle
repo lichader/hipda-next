@@ -5,6 +5,8 @@ apply plugin: 'org.jetbrains.kotlin.jvm'
 // Checks the module's code against the Java APIs that Android 24, the app's minSdk, has (without
 // desugaring). Android lint can't check API levels in a plain JVM module (S1). Runs with `check`.
 apply plugin: 'ru.vyarus.animalsniffer'
+// Coverage of :forum:test, written by :forum:jacocoTestReport to build/reports/jacoco/test/.
+apply plugin: 'jacoco'
 
 java {
     sourceCompatibility = JavaVersion.VERSION_21
@@ -19,6 +21,12 @@ kotlin {
 
 animalsniffer {
     sourceSets = [sourceSets.main]
+}
+
+jacocoTestReport {
+    reports {
+        xml.required = true // CI reads it for the job summary
+    }
 }
 
 dependencies {

@@ -19,6 +19,7 @@ Use JDK 21 (pinned in `gradle/gradle-daemon-jvm.properties`; `.sdkmanrc` names t
 - `./gradlew :hipda:lintDebug :emoji:lintDebug`: run Android Lint for both modules. Findings older than each module's `lint-baseline.xml` are listed there; a new error fails the build, release builds included. Fix findings rather than adding them to the baseline.
 - `./gradlew :hipda:testDebugUnitTest`: run the Robolectric unit tests (JVM, no device needed).
 - `./gradlew :forum:test`: run the site adapter's tests against HTML fixtures and OkHttp `MockWebServer`.
+- `./gradlew :forum:jacocoTestReport :hipda:createDebugUnitTestCoverageReport`: run both test suites and record coverage. HTML reports land in `forum/build/reports/jacoco/test/html/` and `hipda/build/reports/coverage/test/debug/`; `python3 scripts/coverage-summary.py` prints the totals.
 
 ## Coding Style & Naming Conventions
 
@@ -48,4 +49,4 @@ History uses short, lowercase imperative subjects, such as `fix image upload` an
 
 ## Security & Configuration
 
-Keep credentials, signing keys, and machine-specific settings out of commits. `local.properties` and `fabric.properties` are ignored. The tracked `gradle.properties` holds only non-secret project settings required to build; put signing keys and passwords in `~/.gradle/gradle.properties`. CI builds debug and release APKs, runs the unit tests, and lints on every push using `.github/workflows/build.yml`.
+Keep credentials, signing keys, and machine-specific settings out of commits. `local.properties` and `fabric.properties` are ignored. The tracked `gradle.properties` holds only non-secret project settings required to build; put signing keys and passwords in `~/.gradle/gradle.properties`. CI builds debug and release APKs, runs the unit tests with coverage (shown in the job summary, not enforced), and lints on every push using `.github/workflows/build.yml`.

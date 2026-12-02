@@ -42,9 +42,11 @@ jobs:
           key: robolectric-${{ hashFiles('hipda/build.gradle') }}
           restore-keys: robolectric-
 
+      # The coverage report tasks run the unit tests (:forum:test through :forum:check, and :hipda:testDebugUnitTest)
+      # and record which code they ran. Coverage is reported, not enforced.
       - name: Unit tests
         id: unit-tests
-        run: ./gradlew :forum:check :hipda:testDebugUnitTest --stacktrace
+        run: ./gradlew :forum:check :forum:jacocoTestReport :hipda:createDebugUnitTestCoverageReport --stacktrace
 
       # Show results in the job summary and annotate failures. annotate_only needs no
       # checks: write permission, so it also works for pull requests from forks.
@@ -58,6 +60,10 @@ jobs:
           detailed_summary: true
           failed_summary_logs: true
           require_tests: true
+
+      - name: Coverage summary
+        if: ${{ steps.unit-tests.outcome == 'success' }}
+        run: python3 scripts/coverage-summary.py >> "$GITHUB_STEP_SUMMARY"
 
       - name: Lint
         run: ./gradlew --continue :hipda:lintDebug :emoji:lintDebug
@@ -77,6 +83,8 @@ jobs:
           path: |
             forum/build/reports/tests/test
             hipda/build/reports/tests/testDebugUnitTest
+            forum/build/reports/jacoco/test/html
+            hipda/build/reports/coverage/test/debug
           if-no-files-found: ignore
 
       - name: Upload lint reports
