@@ -141,9 +141,9 @@ public class GlideHelper {
             Drawable drawable = avatars.get(key);
             File file = new File(AVATAR_CACHE_DIR, key + ".png");
             if (!file.exists()) {
-                try {
+                try (FileOutputStream out = new FileOutputStream(file)) {
                     Bitmap b = drawableToBitmap(drawable);
-                    b.compress(Bitmap.CompressFormat.PNG, 100, new FileOutputStream(file));
+                    b.compress(Bitmap.CompressFormat.PNG, 100, out);
                     b.recycle();
                 } catch (Exception e) {
                     Logger.e(e);

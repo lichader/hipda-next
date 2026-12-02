@@ -24,6 +24,8 @@ import okhttp3.ResponseBody;
 public class AvatarStreamFetcher implements DataFetcher<InputStream> {
     private final OkHttpClient client;
     private ResponseBody responseBody;
+    // The stream handed to Glide, which leaves closing it to cleanup() (TD-29).
+    private InputStream stream;
 
     private String stringUrl;
 
@@ -72,19 +74,23 @@ public class AvatarStreamFetcher implements DataFetcher<InputStream> {
                 callback.onDataReady(null);
             } else if (f.length() == 0) {
                 //avatar not found, cache with zero length file
-                callback.onDataReady(new FileInputStream(GlideHelper.DEFAULT_AVATAR_FILE));
+                stream = new FileInputStream(GlideHelper.DEFAULT_AVATAR_FILE);
+                callback.onDataReady(stream);
             } else {
-                callback.onDataReady(new FileInputStream(f));
+                stream = new FileInputStream(f);
+                callback.onDataReady(stream);
             }
         } catch (Exception e) {
             callback.onLoadFailed(e);
         }
     }
 
+    /** Writes the avatar to a temporary file, then moves it into place, so no partial avatar is cached. */
     private void saveAvatar(Response response, File f) {
+        File temp = new File(f.getPath() + ".part");
         try (InputStream is = response.body().byteStream();
              BufferedInputStream input = new BufferedInputStream(is);
-             OutputStream output = new FileOutputStream(f)) {
+             OutputStream output = new FileOutputStream(temp)) {
             int count;
             byte[] data = new byte[4096];
             while ((count = input.read(data)) != -1) {
@@ -92,9 +98,11 @@ public class AvatarStreamFetcher implements DataFetcher<InputStream> {
             }
             output.flush();
         } catch (Exception e) {
-            if (f.exists())
-                f.delete();
+            temp.delete();
+            return;
         }
+        if (!temp.renameTo(f))
+            temp.delete();
     }
 
     private Request getRequest() {
@@ -117,6 +125,12 @@ public class AvatarStreamFetcher implements DataFetcher<InputStream> {
 
     @Override
     public void cleanup() {
+        if (stream != null) {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+            }
+        }
         if (responseBody != null) {
             responseBody.close();
         }
