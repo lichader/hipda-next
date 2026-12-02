@@ -112,6 +112,8 @@ public class HiSettingsHelper {
     private final Context mCtx;
     private SharedPreferences mSharedPref;
     private SharedPreferences mEncrytedSharedPref;
+    // The saved accounts, as JSON, for when there is no credential store.
+    private String mProfiles = "{}";
 
     private String mUsername = "";
     private String mPassword = "";
@@ -221,24 +223,45 @@ public class HiSettingsHelper {
     public HiSettingsHelper(@ApplicationContext Context context) {
         mCtx = context;
         mSharedPref = PreferenceManager.getDefaultSharedPreferences(mCtx);
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                String masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC);
-                mEncrytedSharedPref = EncryptedSharedPreferences.create(
-                        "encrypted_shared_prefs",
-                        masterKey,
-                        mCtx,
-                        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-                );
-            } else {
-                mEncrytedSharedPref = mSharedPref;
-            }
-        } catch (NoClassDefFoundError | Exception e) {
-            Logger.e(e.getClass().getName() + " : " + e.getMessage() + ", use default shared preference ");
-            mEncrytedSharedPref = mSharedPref;
-        }
+        mEncrytedSharedPref = openCredentialStore(mCtx);
         reload();
+    }
+
+    /**
+     * The encrypted preferences that hold the credentials, or null if they can't be opened, for
+     * example when the keystore has no usable key. Credentials are never written to the ordinary
+     * preferences instead (TD-02): without this store they live in memory for this run, and the user
+     * logs in again after a restart. The encrypted file is left alone, so a later run whose key works
+     * still finds what it saved.
+     */
+    private static SharedPreferences openCredentialStore(Context context) {
+        try {
+            String masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC);
+            return EncryptedSharedPreferences.create(
+                    "encrypted_shared_prefs",
+                    masterKey,
+                    context,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            );
+        } catch (Exception e) {
+            Logger.e(e.getClass().getName() + " : " + e.getMessage() + ", credentials are kept in memory only");
+            return null;
+        }
+    }
+
+    /** Whether credentials are saved (encrypted) for the next run; if not, they last until the app stops. */
+    public boolean isCredentialStorageAvailable() {
+        return mEncrytedSharedPref != null;
+    }
+
+    private String readCredential(String key, String current) {
+        return mEncrytedSharedPref != null ? mEncrytedSharedPref.getString(key, "") : current;
+    }
+
+    private void writeCredential(String key, String value) {
+        if (mEncrytedSharedPref != null)
+            mEncrytedSharedPref.edit().putString(key, value).apply();
     }
 
     public final static Theme[] DARK_THEMES = {
@@ -318,14 +341,13 @@ public class HiSettingsHelper {
     }
 
     private String getUsernameFromPref() {
-        mUsername = mEncrytedSharedPref.getString(PERF_USERNAME, "");
+        mUsername = readCredential(PERF_USERNAME, mUsername);
         return mUsername;
     }
 
     public void setUsername(String username) {
         mUsername = username;
-        SharedPreferences.Editor editor = mEncrytedSharedPref.edit();
-        editor.putString(PERF_USERNAME, username).apply();
+        writeCredential(PERF_USERNAME, username);
     }
 
     public String getPassword() {
@@ -333,14 +355,13 @@ public class HiSettingsHelper {
     }
 
     private String getPasswordFromPref() {
-        mPassword = mEncrytedSharedPref.getString(PERF_PASSWORD, "");
+        mPassword = readCredential(PERF_PASSWORD, mPassword);
         return mPassword;
     }
 
     public void setPassword(String password) {
         mPassword = password;
-        SharedPreferences.Editor editor = mEncrytedSharedPref.edit();
-        editor.putString(PERF_PASSWORD, password).apply();
+        writeCredential(PERF_PASSWORD, password);
     }
 
     public String getUid() {
@@ -348,14 +369,13 @@ public class HiSettingsHelper {
     }
 
     private String getUidFromPref() {
-        mUid = mEncrytedSharedPref.getString(PERF_UID, "");
+        mUid = readCredential(PERF_UID, mUid);
         return mUid;
     }
 
     public void setUid(String uid) {
         mUid = uid;
-        SharedPreferences.Editor editor = mEncrytedSharedPref.edit();
-        editor.putString(PERF_UID, uid).apply();
+        writeCredential(PERF_UID, uid);
     }
 
     public String getSecQuestion() {
@@ -363,14 +383,13 @@ public class HiSettingsHelper {
     }
 
     private String getSecQuestionFromPref() {
-        mSecQuestion = mEncrytedSharedPref.getString(PERF_SECQUESTION, "");
+        mSecQuestion = readCredential(PERF_SECQUESTION, mSecQuestion);
         return mSecQuestion;
     }
 
     public void setSecQuestion(String secQuestion) {
         mSecQuestion = secQuestion;
-        SharedPreferences.Editor editor = mEncrytedSharedPref.edit();
-        editor.putString(PERF_SECQUESTION, secQuestion).apply();
+        writeCredential(PERF_SECQUESTION, secQuestion);
     }
 
     public String getSecAnswer() {
@@ -378,18 +397,17 @@ public class HiSettingsHelper {
     }
 
     private String getSecAnswerFromPref() {
-        mSecAnswer = mEncrytedSharedPref.getString(PERF_SECANSWER, "");
+        mSecAnswer = readCredential(PERF_SECANSWER, mSecAnswer);
         return mSecAnswer;
     }
 
     public void setSecAnswer(String secAnswer) {
         mSecAnswer = secAnswer;
-        SharedPreferences.Editor editor = mEncrytedSharedPref.edit();
-        editor.putString(PERF_SECANSWER, secAnswer).apply();
+        writeCredential(PERF_SECANSWER, secAnswer);
     }
 
     public Map<String, Profile> getProfiles() {
-        String profilesValue = mEncrytedSharedPref.getString(PERF_PROFILES, "{}");
+        String profilesValue = readCredential(PERF_PROFILES, mProfiles);
         Gson gson = new Gson();
         Type profilesType = new TypeToken<Map<String, Profile>>() {
         }.getType();
@@ -421,9 +439,8 @@ public class HiSettingsHelper {
         }.getType();
         Map<String, Profile> profiles = getProfiles();
         profiles.put(profile.getUsername().toUpperCase(), profile);
-        SharedPreferences.Editor editor = mEncrytedSharedPref.edit();
-        String v = gson.toJson(profiles, profilesType);
-        editor.putString(PERF_PROFILES, v).apply();
+        mProfiles = gson.toJson(profiles, profilesType);
+        writeCredential(PERF_PROFILES, mProfiles);
     }
 
     public void removeProfile(String username) {
@@ -433,29 +450,27 @@ public class HiSettingsHelper {
         Gson gson = new Gson();
         Type profilesType = new TypeToken<Map<String, Profile>>() {
         }.getType();
-        SharedPreferences.Editor editor = mEncrytedSharedPref.edit();
-        String v = gson.toJson(profiles, profilesType);
-        editor.putString(PERF_PROFILES, v).apply();
+        mProfiles = gson.toJson(profiles, profilesType);
+        writeCredential(PERF_PROFILES, mProfiles);
     }
 
+    /** Moves credentials that older versions saved unencrypted into the credential store. */
     public void migrateEncrytSettings() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (mEncrytedSharedPref instanceof EncryptedSharedPreferences
-                    && !TextUtils.isEmpty(mSharedPref.getString(PERF_USERNAME, ""))) {
-                setUsername(mSharedPref.getString(PERF_USERNAME, ""));
-                setPassword(mSharedPref.getString(PERF_PASSWORD, ""));
-                setUid(mSharedPref.getString(PERF_UID, ""));
-                setSecQuestion(mSharedPref.getString(PERF_SECQUESTION, ""));
-                setSecAnswer(mSharedPref.getString(PERF_SECANSWER, ""));
+        if (mEncrytedSharedPref != null
+                && !TextUtils.isEmpty(mSharedPref.getString(PERF_USERNAME, ""))) {
+            setUsername(mSharedPref.getString(PERF_USERNAME, ""));
+            setPassword(mSharedPref.getString(PERF_PASSWORD, ""));
+            setUid(mSharedPref.getString(PERF_UID, ""));
+            setSecQuestion(mSharedPref.getString(PERF_SECQUESTION, ""));
+            setSecAnswer(mSharedPref.getString(PERF_SECANSWER, ""));
 
-                SharedPreferences.Editor editor = mSharedPref.edit();
-                editor.remove(PERF_USERNAME);
-                editor.remove(PERF_PASSWORD);
-                editor.remove(PERF_UID);
-                editor.remove(PERF_SECQUESTION);
-                editor.remove(PERF_SECANSWER);
-                editor.apply();
-            }
+            SharedPreferences.Editor editor = mSharedPref.edit();
+            editor.remove(PERF_USERNAME);
+            editor.remove(PERF_PASSWORD);
+            editor.remove(PERF_UID);
+            editor.remove(PERF_SECQUESTION);
+            editor.remove(PERF_SECANSWER);
+            editor.apply();
         }
     }
 
