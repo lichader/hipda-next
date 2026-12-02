@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 import com.lichader.hipdanext.R;
+import com.lichader.hipdanext.async.BackgroundTasks;
 import com.lichader.hipdanext.async.StickyEvents;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.bean.NotificationBean;
@@ -34,8 +35,6 @@ import org.jsoup.nodes.Document;
 import org.jsoup.select.Elements;
 
 import java.io.File;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -247,8 +246,7 @@ public class NotiHelper {
     }
 
     public void sendNotification(final Context context, final int threadCount, final int smsCount, final String username, final String uid, final String smsContent) {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.execute(() -> {
+        BackgroundTasks.EXECUTOR.execute(() -> {
             sendNotificationInBackground(context, threadCount, smsCount, username, uid, smsContent);
         });
     }

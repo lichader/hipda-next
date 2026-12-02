@@ -42,6 +42,7 @@ import com.mikepenz.google_material_typeface_library.GoogleMaterial;
 import com.mikepenz.iconics.IconicsDrawable;
 
 import com.lichader.hipdanext.R;
+import com.lichader.hipdanext.async.BackgroundTasks;
 import com.lichader.hipdanext.async.TaskHelper;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.glide.GlideHelper;
@@ -63,8 +64,6 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import javax.inject.Inject;
 
@@ -365,14 +364,13 @@ public class SettingNestedFragment extends BaseSettingFragment {
                             @Override
                             public void onClick(DialogInterface dialog, int which) {
                                 mProgressDialog = HiProgressDialog.show(getActivity(), "正在处理...");
-                                ExecutorService executor = Executors.newSingleThreadExecutor();
                                 Handler handler = new Handler(Looper.getMainLooper());
-                                executor.execute(() -> {
+                                BackgroundTasks.EXECUTOR.execute(() -> {
                                     SettingMainFragment.mCacheCleared = true;
                                     Exception error = null;
                                     try {
                                         mOkHttpHelper.clearCookies();
-                                        Utils.clearOkhttpCache();
+                                        Utils.clearOkhttpCache(mOkHttpHelper.getClient());
                                     } catch (Exception ex) {
                                         error = ex;
                                     }
@@ -406,9 +404,8 @@ public class SettingNestedFragment extends BaseSettingFragment {
                             @Override
                             public void onClick(DialogInterface dialog, int which) {
                                 mProgressDialog = HiProgressDialog.show(getActivity(), "正在处理...");
-                                ExecutorService executor = Executors.newSingleThreadExecutor();
                                 Handler handler = new Handler(Looper.getMainLooper());
-                                executor.execute(() -> {
+                                BackgroundTasks.EXECUTOR.execute(() -> {
                                     Exception ee = null;
                                     SettingMainFragment.mCacheCleared = true;
                                     try {
