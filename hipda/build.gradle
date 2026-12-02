@@ -67,6 +67,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Lets createDebugUnitTestCoverageReport record which code the unit tests run.
+            // Only the unit tests are instrumented, not the debug APK.
+            enableUnitTestCoverage = true
+        }
         release {
             if (releaseKeystore) {
                 signingConfig = signingConfigs.release
@@ -81,6 +86,10 @@ android {
             includeAndroidResources = true
             all {
                 maxHeapSize = "2g"
+                // Robolectric loads app classes through its own class loader, which JaCoCo skips
+                // unless told otherwise: coverage would show about 3% instead of the real figure.
+                jacoco.includeNoLocationClasses = true
+                jacoco.excludes = ['jdk.internal.*']
                 // The cookie store serializes java.net.HttpCookie with Gson reflection,
                 // which JDK 17+ blocks unless the package is opened (Android does not).
                 jvmArgs '--add-opens', 'java.base/java.net=ALL-UNNAMED'
