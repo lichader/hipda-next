@@ -16,7 +16,7 @@ import com.lichader.hipdanext.utils.ImageFileInfo;
 import com.lichader.hipdanext.utils.Logger;
 import com.lichader.hipdanext.utils.Utils;
 
-import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -56,6 +56,8 @@ public class UploadImgHelper {
     private int mTotal;
     private int mCurrent;
 
+    // This image's own directory for its copy and compressed versions, deleted when it is done.
+    private File mWorkDir;
     private File mTempFile;
     private File mCompressedFile;
 
@@ -124,8 +126,20 @@ public class UploadImgHelper {
         mThumb = null;
         mMessage = "";
         mCompressedFile = null;
-        mTempFile = new File(Utils.getUploadDir() + File.separator + getRandonTempFilename(uri));
+        // Every file this image needs goes in its own directory, removed however the upload ends (TD-17).
+        mWorkDir = new File(Utils.getUploadDir(), getRandonTempFilename(uri));
+        mTempFile = new File(mWorkDir, "source");
         try {
+            return prepareAndPost(uri);
+        } finally {
+            Utils.deleteDir(mWorkDir);
+        }
+    }
+
+    private String prepareAndPost(Uri uri) {
+        try {
+            if (!mWorkDir.mkdirs())
+                throw new IOException("Can't create " + mWorkDir);
             Utils.copy(uri, mTempFile);
         } catch (Exception e) {
             mMessage = "无法读取选择的图片文件";
@@ -148,14 +162,13 @@ public class UploadImgHelper {
             return null;
         }
 
-        ByteArrayOutputStream baos;
+        byte[] bytes;
         String mime;
         try {
-            Bitmap bitmap;
+            String uploadPath;
             if (isDirectUploadable(imageFileInfo)) {
                 mime = imageFileInfo.getMime();
-                baos = readFileToStream(imageFileInfo.getFilePath());
-                bitmap = BitmapFactory.decodeFile(imageFileInfo.getFilePath());
+                uploadPath = imageFileInfo.getFilePath();
             } else {
                 mCompressedFile = compressImageFile(imageFileInfo);
                 if (mCompressedFile == null) {
@@ -167,11 +180,16 @@ public class UploadImgHelper {
                 }
                 // The compressor always writes JPEG, whatever the source was.
                 mime = COMPRESSED_MIME;
-                baos = readFileToStream(mCompressedFile.getAbsolutePath());
-                bitmap = BitmapFactory.decodeFile(mCompressedFile.getAbsolutePath());
+                uploadPath = mCompressedFile.getAbsolutePath();
             }
-            mThumb = ThumbnailUtils.extractThumbnail(bitmap, THUMB_SIZE, THUMB_SIZE);
-            bitmap.recycle();
+            mThumb = thumbnail(uploadPath);
+            if (mThumb == null) {
+                mMessage = "无法解码图片";
+                mDetail = "\n" + uri.toString()
+                        + "\n文件类型 : " + imageFileInfo.getMime();
+                return null;
+            }
+            bytes = readFile(uploadPath);
         } catch (Exception e) {
             mMessage = "处理图片发生错误";
             mDetail = "\n" + uri.toString()
@@ -179,41 +197,48 @@ public class UploadImgHelper {
             return null;
         }
 
-        if (baos == null) {
-            if (TextUtils.isEmpty(mMessage)) {
-                mMessage = "处理图片发生错误2";
-                mDetail = "\n" + uri.toString();
-            }
-            return null;
-        }
-
         String imgId = null;
         try {
-            imgId = postImage(mime, baos);
+            imgId = postImage(mime, bytes);
         } catch (Exception e) {
             Logger.e(e);
             mMessage = mErrors.format(e);
             mDetail = "原图限制：" + Utils.toSizeText(mMaxUploadSize)
-                    + "\n实际大小：" + Utils.toSizeText(baos.size())
+                    + "\n实际大小：" + Utils.toSizeText(bytes.length)
                     + "\n" + e.getMessage();
-        } finally {
-            try {
-                baos.close();
-                if (mTempFile != null && mTempFile.exists())
-                    mTempFile.delete();
-                if (mCompressedFile != null && mCompressedFile.exists())
-                    mCompressedFile.delete();
-            } catch (IOException ignored) {
-            }
         }
         return imgId;
     }
 
+    /**
+     * The image's thumbnail, decoded at a reduced size: a photo of many megapixels is never decoded
+     * whole just to make a thumbnail (TD-32). Null if the image can't be decoded.
+     */
+    private static Bitmap thumbnail(String path) {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, options);
+        options.inSampleSize = sampleSize(options.outWidth, options.outHeight, THUMB_SIZE);
+        options.inJustDecodeBounds = false;
+        Bitmap bitmap = BitmapFactory.decodeFile(path, options);
+        if (bitmap == null)
+            return null;
+        return ThumbnailUtils.extractThumbnail(bitmap, THUMB_SIZE, THUMB_SIZE, ThumbnailUtils.OPTIONS_RECYCLE_INPUT);
+    }
+
+    /** The largest power of two that keeps both sides of the decoded image at least {@code target} pixels. */
+    static int sampleSize(int width, int height, int target) {
+        int sample = 1;
+        while (width / (sample * 2) >= target && height / (sample * 2) >= target)
+            sample *= 2;
+        return sample;
+    }
+
     /** Uploads the prepared bytes, which are in the format {@code mime}. */
-    private String postImage(String mime, ByteArrayOutputStream baos) {
+    private String postImage(String mime, byte[] bytes) {
         SimpleDateFormat formatter = new SimpleDateFormat("yyMMdd_HHmmss", Locale.US);
         String fileName = "Hi" + (mCompressedFile != null ? "_" : "-") + formatter.format(new Date()) + "." + Utils.getImageFileSuffix(mime);
-        ImageUpload upload = mEditorBridge.uploadImage(mUid, mHash, fileName, mime, baos.toByteArray());
+        ImageUpload upload = mEditorBridge.uploadImage(mUid, mHash, fileName, mime, bytes);
         if (upload instanceof ImageUpload.Uploaded) {
             return ((ImageUpload.Uploaded) upload).getImageId();
         }
@@ -226,7 +251,7 @@ public class UploadImgHelper {
             response = ((ImageUpload.Unrecognized) upload).getResponse();
         }
         mDetail = "原图限制：" + Utils.toSizeText(mMaxUploadSize)
-                + "\n实际大小：" + Utils.toSizeText(baos.size())
+                + "\n实际大小：" + Utils.toSizeText(bytes.length)
                 + "\n" + response;
         return null;
     }
@@ -234,7 +259,7 @@ public class UploadImgHelper {
     private File compressImageFile(ImageFileInfo imageFileInfo) throws Exception {
         int maxDimension = Math.max(imageFileInfo.getWidth(), imageFileInfo.getHeight());
         maxDimension = Math.min(maxDimension, MAX_DIMENSION);
-        String compressedFilename = getRandonTempFilename(Uri.fromFile(mTempFile));
+        String compressedFilename = "compressed.jpg";
         for (int i = 0; i < 5; i++) {
             int dimension = (int) (maxDimension * (5 - i) * 0.1);
             File compressedFile = new Compressor(mContext)
@@ -242,7 +267,7 @@ public class UploadImgHelper {
                     .setMaxHeight(dimension)
                     .setQuality(MAX_QUALITY)
                     .setCompressFormat(CompressFormat.JPEG)
-                    .setDestinationDirectoryPath(Utils.getUploadDir().getAbsolutePath())
+                    .setDestinationDirectoryPath(mWorkDir.getAbsolutePath())
                     .compressToFile(mTempFile, compressedFilename);
             if (compressedFile.length() <= mMaxUploadSize) {
                 return compressedFile;
@@ -271,27 +296,14 @@ public class UploadImgHelper {
                 || mime.contains("bmp"));
     }
 
-    private static ByteArrayOutputStream readFileToStream(String file) {
-        FileInputStream fileInputStream = null;
-        try {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            fileInputStream = new FileInputStream(file);
-            int readedBytes;
-            byte[] buf = new byte[1024];
-            while ((readedBytes = fileInputStream.read(buf)) > 0) {
-                bos.write(buf, 0, readedBytes);
-            }
-            return bos;
-        } catch (Exception e) {
-            return null;
-        } finally {
-            try {
-                if (fileInputStream != null)
-                    fileInputStream.close();
-            } catch (Exception ignored) {
-
-            }
+    /** The file's bytes, read once into an array of its size. */
+    private static byte[] readFile(String path) throws IOException {
+        File file = new File(path);
+        byte[] bytes = new byte[(int) file.length()];
+        try (DataInputStream in = new DataInputStream(new FileInputStream(file))) {
+            in.readFully(bytes);
         }
+        return bytes;
     }
 
 }

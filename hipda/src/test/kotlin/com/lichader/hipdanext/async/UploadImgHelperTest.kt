@@ -15,6 +15,8 @@ import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.CursorUtils
+import com.lichader.hipdanext.utils.Utils
+import com.lichader.hipdanext.forum.ForumException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,8 +47,10 @@ class UploadImgHelperTest {
 
     private class RecordingPostRepository : PostRepository {
         val sent = mutableListOf<Sent>()
+        var error: Exception? = null
         override suspend fun editor(kind: EditorKind): EditorPage = throw UnsupportedOperationException()
         override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray): ImageUpload {
+            error?.let { throw it }
             sent += Sent(fileName, mimeType, bytes)
             return ImageUpload.Uploaded("900000${sent.size}")
         }
@@ -65,13 +69,19 @@ class UploadImgHelperTest {
         return file
     }
 
-    private fun upload(original: Boolean, vararg files: File): List<String?> {
+    private fun upload(original: Boolean, vararg files: File): List<String?> = upload(original, true, *files)
+
+    /** Uploads [files]; each must be uploaded if [succeeds], else each must fail. Returns the image IDs. */
+    private val thumbnails = mutableListOf<Bitmap?>()
+
+    private fun upload(original: Boolean, succeeds: Boolean, vararg files: File): List<String?> {
         val results = mutableListOf<String?>()
         val listener = object : UploadImgHelper.UploadImgListener {
             override fun updateProgress(total: Int, current: Int, percentage: Int) = Unit
             override fun itemComplete(uri: Uri, total: Int, current: Int, message: String?, detail: String?, imgId: String?, thumbtail: Bitmap?) {
-                assertTrue("$message $detail", imgId != null)
+                assertEquals("$message $detail", succeeds, imgId != null)
                 results += imgId
+                thumbnails += thumbtail
             }
         }
         UploadImgHelper(
@@ -165,5 +175,76 @@ class UploadImgHelperTest {
         assertEquals("image/gif", sentGif.mimeType)
         assertTrue(sentGif.fileName, sentGif.fileName.startsWith("Hi-"))
         assertArrayEquals(gif.readBytes(), sentGif.bytes)
+    }
+
+    private val uploadDir get() = Utils.getUploadDir()
+
+    private fun assertNothingLeftBehind() = assertEquals(emptyList<String>(), uploadDir.list()!!.toList())
+
+    @Test
+    fun aSuccessfulUploadLeavesNoFiles() {
+        upload(original = false, image("png"), image("gif"))
+
+        assertNothingLeftBehind()
+    }
+
+    @Test
+    fun aFileThatIsNotAnImageLeavesNoFiles() {
+        upload(original = false, succeeds = false, folder.newFile("notes.txt").apply { writeText("not an image") })
+
+        assertNothingLeftBehind()
+    }
+
+    @Test
+    fun anOversizedGifLeavesNoFiles() {
+        SingletonEntryPoint.get().settings().setMaxUploadFileSize(50)
+        upload(original = false, succeeds = false, image("gif"))
+
+        assertNothingLeftBehind()
+    }
+
+    @Test
+    fun anImageThatCantBeCompressedEnoughLeavesNoFiles() {
+        SingletonEntryPoint.get().settings().setMaxUploadFileSize(50)
+        upload(original = false, succeeds = false, image("png"))
+
+        assertNothingLeftBehind()
+    }
+
+    @Test
+    fun aFailedUploadLeavesNoFiles() {
+        repository.error = ForumException.Http(413, "Too Large")
+        upload(original = false, succeeds = false, image("png"))
+
+        assertNothingLeftBehind()
+    }
+
+    @Test
+    fun theDailyCleanupKeepsWhatAnUploadInProgressJustMade() {
+        val old = File(uploadDir, "old").apply { mkdirs(); File(this, "source").writeText("x") }
+        old.setLastModified(System.currentTimeMillis() - 2 * 24 * 60 * 60 * 1000)
+        val current = File(uploadDir, "current").apply { mkdirs(); File(this, "source").writeText("x") }
+
+        Utils.cleanTempUploadFiles()
+
+        assertFalse(old.exists())
+        assertTrue(File(current, "source").exists())
+    }
+
+    @Test
+    fun thumbnailsAreDecodedAtAReducedSize() {
+        // A 4000 x 3000 photo is decoded at 1/8 for a 256-pixel thumbnail, not whole.
+        assertEquals(8, UploadImgHelper.sampleSize(4000, 3000, 256))
+        assertEquals(1, UploadImgHelper.sampleSize(256, 256, 256))
+        assertEquals(1, UploadImgHelper.sampleSize(100, 5000, 256))
+        assertEquals(2, UploadImgHelper.sampleSize(600, 520, 256))
+    }
+
+    @Test
+    fun aLargeImageStillGetsAFullSizeThumbnail() {
+        upload(original = true, image("png", width = 3000, height = 2000))
+
+        val thumb = thumbnails.single()!!
+        assertEquals(listOf(256, 256), listOf(thumb.width, thumb.height))
     }
 }

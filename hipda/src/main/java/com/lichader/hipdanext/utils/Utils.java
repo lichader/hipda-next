@@ -286,11 +286,16 @@ public class Utils {
         }
     }
 
+    /**
+     * Deletes what uploads left in the upload directory more than a day ago. An upload in progress
+     * made its files moments ago, so they stay (TD-17).
+     */
     public static void cleanTempUploadFiles() {
         try {
-            File uploadDir = Utils.getUploadDir();
-            for (File f : uploadDir.listFiles()) {
-                f.delete();
+            long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000;
+            for (File f : Utils.getUploadDir().listFiles()) {
+                if (f.lastModified() < cutoff)
+                    deleteDir(f);
             }
         } catch (Exception ignored) {
         }
@@ -326,7 +331,7 @@ public class Utils {
                 + "\nusage=" + df.format((runtime.totalMemory() - runtime.freeMemory()) * 100.0f / runtime.maxMemory()) + "%");
     }
 
-    private static boolean deleteDir(File file) {
+    public static boolean deleteDir(File file) {
         if (file != null) {
             if (file.isDirectory()) {
                 String[] children = file.list();
