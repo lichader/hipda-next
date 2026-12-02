@@ -122,7 +122,7 @@ public class TextViewWithEmoticon extends AppCompatTextView {
         }
         for (URLSpan s : b.getSpans(0, b.length(), URLSpan.class)) {
             String s_url = s.getURL();
-            if (s_url.contains(HiUtils.ForumUrlPattern + "attachment.php")) {
+            if (HiUtils.isForumAttachmentUrl(s_url)) {
                 URLSpan newSpan = getDownloadUrlSpan(s_url);
                 b.setSpan(newSpan, b.getSpanStart(s), b.getSpanEnd(s), b.getSpanFlags(s));
                 b.removeSpan(s);
