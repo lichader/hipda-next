@@ -1,0 +1,175 @@
+name: Release
+
+# Publishes a production release from master: docs/versioning.md#releases. Run it from the Actions tab, or with
+# `gh workflow run release.yml -f bump=minor`. scripts/release-version.py works out the version; the release key is
+# the nightlies' (the same two secrets).
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version to raise: minor (0.1 → 0.2) or major (0.4 → 1.0). Not used while the current version is unreleased, as 0.1 is before the first release.'
+        type: choice
+        options:
+          - minor
+          - major
+      dry_run:
+        description: 'Dry run: build and check, keep the APK as an artifact, but commit, tag and publish nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # push the version commit and tag, and create the release
+      actions: read # look up the commit's Build run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUMP: ${{ inputs.bump }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    defaults:
+      run:
+        shell: bash # adds pipefail, so a failed apksigner isn't hidden by tee
+
+    steps:
+      - name: Check the branch
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Releases are made from master, not $GITHUB_REF_NAME."
+          exit 1
+
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all vMAJOR.MINOR tags, to find the previous release
+
+      - name: Set the git author
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+      # The release ships exactly what CI built, tested and linted, plus the version change.
+      - name: Check that CI passed on this commit
+        run: |
+          result=$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --limit 1 \
+            --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+          if [ "$result" != "completed success" ]; then
+            echo "::error::The Build workflow on ${GITHUB_SHA::7} is '${result:-not found}', not 'completed success'. Wait for it to pass, or fix master first."
+            exit 1
+          fi
+
+      - name: Work out the version
+        id: version
+        run: |
+          args=("$BUMP" "$RUNNER_TEMP/release-notes.md")
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          python3 scripts/release-version.py "${args[@]}" >> "$GITHUB_OUTPUT"
+
+      # Committed before the build, so the APK's version names the commit that the tag will point to.
+      - name: Commit the version
+        if: steps.version.outputs.bumped == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: git commit -q -m "release v$VERSION" version.properties
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build the signed release APK
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          export RELEASE_KEYSTORE="$RUNNER_TEMP/release.jks"
+          base64 -d <<< "$RELEASE_KEYSTORE_BASE64" > "$RELEASE_KEYSTORE"
+          ./gradlew :hipda:assembleRelease --stacktrace
+
+      # Without the key the build quietly makes an unsigned APK, so check the signature and the version it carries.
+      - name: Check the APK
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=hipda/build/outputs/apk/release/hipda-release.apk
+          if [ ! -f "$apk" ]; then
+            echo "::error::No signed APK: check the RELEASE_KEYSTORE_BASE64 and RELEASE_KEYSTORE_PASSWORD secrets."
+            exit 1
+          fi
+          "$tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/signer.txt"
+          badging=$("$tools/aapt2" dump badging "$apk")
+          badging=${badging%%$'\n'*} # the first line, package: name=... versionCode=... versionName=...
+          echo "$badging"
+          IFS=. read -r major minor <<< "$VERSION"
+          expected="versionCode='$((major * 1000 + minor))' versionName='$VERSION+$(git rev-parse --short=7 HEAD)'"
+          if [[ "$badging" != *"$expected"* ]]; then
+            echo "::error::The APK should have $expected"
+            exit 1
+          fi
+          name="hipda-next-$VERSION.apk"
+          cp "$apk" "$RUNNER_TEMP/$name"
+          (cd "$RUNNER_TEMP" && sha256sum "$name" > "$name.sha256")
+
+      - name: Keep the APK (dry run)
+        if: inputs.dry_run
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dry-run-${{ steps.version.outputs.version }}-${{ github.run_number }}
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/hipda-next-*.apk
+            ${{ runner.temp }}/hipda-next-*.apk.sha256
+            ${{ runner.temp }}/release-notes.md
+          if-no-files-found: error
+
+      # The commit and the tag are pushed together or not at all. If master moved since the run started, the push is
+      # refused and nothing is published: run the release again.
+      - name: Tag and publish
+        if: ${{ !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
+        run: |
+          tag="v$VERSION"
+          git tag -a "$tag" -m "HiPDA Next $VERSION"
+          git push --atomic origin HEAD:refs/heads/master "refs/tags/$tag"
+          notes=(--notes-file "$RUNNER_TEMP/release-notes.md")
+          if [ -n "$PREVIOUS_TAG" ]; then
+            # Adds the pull requests merged since the previous release after the app's notes.
+            notes+=(--generate-notes --notes-start-tag "$PREVIOUS_TAG")
+          fi
+          gh release create "$tag" "$RUNNER_TEMP/hipda-next-$VERSION.apk" "$RUNNER_TEMP/hipda-next-$VERSION.apk.sha256" \
+            --verify-tag --latest --title "HiPDA Next $VERSION" "${notes[@]}"
+
+      - name: Summary
+        if: success()
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
+        run: |
+          {
+            if [ "$DRY_RUN" = true ]; then
+              echo "### Dry run of v$VERSION: nothing was committed, tagged or published"
+            else
+              echo "### Released [v$VERSION]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION)"
+            fi
+            echo
+            echo "- Previous release: ${PREVIOUS_TAG:-none}"
+            echo "- APK SHA-256: \`$(cut -d' ' -f1 "$RUNNER_TEMP/hipda-next-$VERSION.apk.sha256")\`"
+            echo "- $(grep -m1 'SHA-256' "$RUNNER_TEMP/signer.txt")"
+            echo
+            cat "$RUNNER_TEMP/release-notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"

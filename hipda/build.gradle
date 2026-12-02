@@ -28,7 +28,7 @@ def git = { List<String> args ->
 }
 def gitCommit = git(['rev-parse', '--short=7', 'HEAD'])
 def commitDate = git(['show', '-s', '--format=%cs', 'HEAD'])
-// The release key (docs/versioning.md). CI's nightly job sets these; without them the release APK is unsigned.
+// The release key (docs/versioning.md). CI's nightly and Release workflows set these; without them the release APK is unsigned.
 def releaseKeystore = System.getenv('RELEASE_KEYSTORE')
 def releaseKeystorePassword = System.getenv('RELEASE_KEYSTORE_PASSWORD')
 
