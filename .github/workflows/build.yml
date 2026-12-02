@@ -68,10 +68,13 @@ jobs:
       - name: Lint
         run: ./gradlew --continue :hipda:lintDebug :emoji:lintDebug
 
+      # Each push uploads these three artifacts; keep them 14 days rather than the repository's 90. Master's signed
+      # release APKs stay available as the 10 newest nightly releases (below).
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
           name: hipda-next-debug-${{ github.run_number }}
+          retention-days: 14
           path: hipda/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
@@ -80,6 +83,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-reports-${{ github.run_number }}
+          retention-days: 14
           path: |
             forum/build/reports/tests/test
             hipda/build/reports/tests/testDebugUnitTest
@@ -92,6 +96,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: lint-reports-${{ github.run_number }}
+          retention-days: 14
           path: |
             hipda/build/reports/lint-results-debug.*
             emoji/build/reports/lint-results-debug.*
