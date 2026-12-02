@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.lichader.hipdanext.async.LoginHelper;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
+import com.lichader.hipdanext.forum.ForumException;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.utils.Logger;
 
@@ -51,18 +52,31 @@ public class NotiWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
+        if (HiApplication.isAppVisible()
+                || !mLoginHelper.isLoggedIn()
+                || mSettings.isInSilentMode()) {
+            return Result.success();
+        }
+        mSettings.setNotiJobLastRunTime();
         try {
-            if (!HiApplication.isAppVisible()
-                    && mLoginHelper.isLoggedIn()
-                    && !mSettings.isInSilentMode()) {
-                mSettings.setNotiJobLastRunTime();
-                mNotiHelper.fetchNotification(null);
-                mNotiHelper.showNotification(getApplicationContext());
-            }
+            mNotiHelper.checkNow(getApplicationContext());
+            return Result.success();
         } catch (Exception e) {
             Logger.e(e);
+            return resultOf(e);
         }
-        return Result.success();
+    }
+
+    /**
+     * What a failed check tells WorkManager (TD-28). A network problem or a server error may pass,
+     * so WorkManager tries again with its backoff; anything else, such as an expired login or a
+     * changed page, would fail again, and the next period checks anyway.
+     */
+    static Result resultOf(Exception e) {
+        boolean temporary = e instanceof ForumException.Network
+                || e instanceof ForumException.Timeout
+                || (e instanceof ForumException.Http && ((ForumException.Http) e).getCode() >= 500);
+        return temporary ? Result.retry() : Result.failure();
     }
 
     public static void scheduleOrCancelWork(Context context, HiSettingsHelper settings) {
