@@ -1,12 +1,8 @@
 package com.lichader.hipdanext.ui;
 
-import android.Manifest;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
 
-import androidx.annotation.NonNull;
 import androidx.appcompat.widget.Toolbar;
-import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.appbar.AppBarLayout;
@@ -17,7 +13,6 @@ import dagger.hilt.android.AndroidEntryPoint;
 @AndroidEntryPoint
 public class PostActivity extends BaseActivity {
 
-    public final static int PERMISSIONS_REQUEST_CODE_STORAGE = 201;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -46,24 +41,6 @@ public class PostActivity extends BaseActivity {
     @Override
     public void finish() {
         finishWithNoSlide();
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode,
-                                           @NonNull String permissions[], @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        switch (requestCode) {
-            case PERMISSIONS_REQUEST_CODE_STORAGE: {
-                if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                        == PackageManager.PERMISSION_GRANTED) {
-                    PostFragment fragment = (PostFragment) getSupportFragmentManager().findFragmentById(R.id.main_frame_container);
-                    if (fragment != null) {
-                        fragment.showImageSelector();
-                    }
-                }
-                break;
-            }
-        }
     }
 
 }

@@ -12,13 +12,13 @@ HiPDA·NG 发布帖 https://www.4d4y.com/forum/viewthread.php?tid=1579403
 
 # 开发者注意
 
-请把 hipad/fabric.properties.example 复制为 fabric.properties ，否则编译可能失败
+本地开发环境的搭建见 [docs/local-development-setup.md](docs/local-development-setup.md)。
 
 # 权限要求说明
 - android.permission.INTERNET 必需，用于访问HiPDA论坛服务器及图片、更新服务器等。
 - android.permission.ACCESS_NETWORK_STATE 必需，用于判断不同网络环境条件实施不同图片加载策略。
-- android.permission.WRITE_EXTERNAL_STORAGE 可选，用于保存下载文件，或者选取上传文件、自定义字体等。
-- android.permission.CAMERA 可选，用于直接拍照上传图片。
+- android.permission.WRITE_EXTERNAL_STORAGE 可选，仅 Android 9 及以下保存下载文件和图片时需要。
+- android.permission.POST_NOTIFICATIONS 可选，Android 13 及以上显示新消息通知时需要。
 
 # Credits
 - HiPDA简洁版 - https://bitbucket.org/jejer/hipda/

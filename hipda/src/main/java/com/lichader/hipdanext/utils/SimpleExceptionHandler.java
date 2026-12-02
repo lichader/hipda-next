@@ -1,10 +1,9 @@
 package com.lichader.hipdanext.utils;
 
-import android.os.Looper;
-import android.widget.Toast;
-
-import com.lichader.hipdanext.ui.HiApplication;
-
+/**
+ * Saves a crash log, then hands the crash to the default handler at once (TD-46). It used to start a
+ * Looper thread for a toast and wait two seconds first.
+ */
 public class SimpleExceptionHandler implements Thread.UncaughtExceptionHandler {
 
     final private Thread.UncaughtExceptionHandler mDefaultHandler;
@@ -15,21 +14,11 @@ public class SimpleExceptionHandler implements Thread.UncaughtExceptionHandler {
 
     @Override
     public void uncaughtException(Thread t, Throwable e) {
-        Utils.saveCrashLog(e);
-        new Thread() {
-            @Override
-            public void run() {
-                Looper.prepare();
-                Toast.makeText(HiApplication.getAppContext(),
-                        "抱歉，程序发生错误，日志已保存",
-                        Toast.LENGTH_LONG).show();
-                Looper.loop();
-            }
-        }.start();
         try {
-            Thread.sleep(2000);
-        } catch (Exception ignored) {
+            Utils.saveCrashLog(e);
+        } finally {
+            if (mDefaultHandler != null)
+                mDefaultHandler.uncaughtException(t, e);
         }
-        mDefaultHandler.uncaughtException(t, e);
     }
 }

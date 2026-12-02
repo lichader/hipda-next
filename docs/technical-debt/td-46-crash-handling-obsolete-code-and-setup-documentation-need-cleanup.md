@@ -1,6 +1,6 @@
 # TD-46: Crash handling, obsolete code, and setup documentation need cleanup
 
-Category: Build, architecture, and product quality. Status: open, partly addressed.
+Category: Build, architecture, and product quality. Status: partly addressed; settings restart still exits the process.
 
 **P3 · Maintenance.** The global exception handler starts a Looper thread without shutdown and blocks for two seconds before delegating. `Utils.restartActivity()` calls System.exit(0). There are unused source candidates such as ThreadImageDecoder, SerializableCookie, and SwipeBackActivity; the README references an absent Fabric example and removed camera permission.
 
@@ -18,5 +18,12 @@ Fix this before any release changes the version format; the [Android 17 migratio
 Source: [SimpleExceptionHandler.java:20](../../hipda/src/main/java/com/lichader/hipdanext/utils/SimpleExceptionHandler.java#L20), [Utils.java:286](../../hipda/src/main/java/com/lichader/hipdanext/utils/Utils.java#L286), [README.md](../../README.md), [UpgradeMigration.kt](../../hipda/src/main/kotlin/com/lichader/hipdanext/data/UpgradeMigration.kt).
 
 **Improve:** Compare versions by version code or by numeric segments. Use minimal crash logging with reliable delegation, recreate affected activities without process exit, verify unused code/resources before removal, and update build/release documentation. **Verify:** Test version comparisons including `5.0.05`, `5.1.0`, and `5.10.0`; force a controlled crash, test settings-triggered recreation, and follow setup instructions on a fresh machine.
+
+**Update 2026-12-02 (fix):**
+- `SimpleExceptionHandler` saves the crash log and hands the crash to the default handler at once. It no longer starts a Looper thread for a toast or waits two seconds. `CrashHandlerTest` checks both; the old handler fails it.
+- Removed after checking that nothing refers to them, ProGuard rules included: `ThreadImageDecoder`, `SerializableCookie`, `AndroidBug5497Workaround` (unused since #50), and `PostActivity`'s permission handler, whose request code nothing used after the Android 17 migration (see TD-37).
+- The README no longer has the Fabric note or the camera permission; its permission list matches the manifest, and it points developers to the setup guide. `AGENTS.md` lost its sentence about the Fabric note.
+
+Still open: `Utils.restartActivity()` calls `System.exit(0)`. Settings use it after a font change or a cache clear, and the font is installed once per process, in `HiApplication.onCreate()` through ViewPump and Calligraphy. Replacing the exit needs that set-up to be re-run and a device check with an imported font. The Compose redesign will set fonts through its theme instead.
 
 [Review context, evidence definitions, and priorities](README.md).
