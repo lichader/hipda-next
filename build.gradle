@@ -25,7 +25,11 @@ allprojects {
     repositories {
         mavenCentral()
         google()
-        maven { url = 'https://jitpack.io' }
+        // Only for BubbleLayout, which is published nowhere else; nothing else is looked up there (TD-43).
+        maven {
+            url = 'https://jitpack.io'
+            content { includeGroup 'com.github.MasayukiSuda' }
+        }
     }
 }
 
