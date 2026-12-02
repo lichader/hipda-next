@@ -270,8 +270,22 @@ public class Utils {
         System.exit(0);
     }
 
+    /**
+     * Where copies of images being shared go: the only cache directory the file provider shares
+     * (provider_paths.xml, TD-04). Null if external storage is unavailable.
+     */
+    public static File getShareDir() {
+        File cache = HiApplication.getAppContext().getExternalCacheDir();
+        if (cache == null)
+            return null;
+        File share = new File(cache, "share");
+        if (!share.exists())
+            share.mkdirs();
+        return share;
+    }
+
     public static void cleanShareTempFiles() {
-        File destFile = HiApplication.getAppContext().getExternalCacheDir();
+        File destFile = getShareDir();
         if (destFile != null && destFile.exists() && destFile.isDirectory() && destFile.canWrite()) {
             File[] files = destFile.listFiles(new FilenameFilter() {
                 @Override
@@ -287,18 +301,22 @@ public class Utils {
         }
     }
 
+    /**
+     * Deletes what uploads left in the upload directory more than a day ago. An upload in progress
+     * made its files moments ago, so they stay (TD-17).
+     */
     public static void cleanTempUploadFiles() {
         try {
-            File uploadDir = Utils.getUploadDir();
-            for (File f : uploadDir.listFiles()) {
-                f.delete();
+            long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000;
+            for (File f : Utils.getUploadDir().listFiles()) {
+                if (f.lastModified() < cutoff)
+                    deleteDir(f);
             }
         } catch (Exception ignored) {
         }
     }
 
     public static void cleanPictures() {
-        //defined in provider_paths.xml
         try {
             File destFile = HiApplication.getAppContext().getExternalFilesDir("Pictures");
             if (destFile != null && destFile.exists() && destFile.isDirectory()) {
@@ -327,7 +345,7 @@ public class Utils {
                 + "\nusage=" + df.format((runtime.totalMemory() - runtime.freeMemory()) * 100.0f / runtime.maxMemory()) + "%");
     }
 
-    private static boolean deleteDir(File file) {
+    public static boolean deleteDir(File file) {
         if (file != null) {
             if (file.isDirectory()) {
                 String[] children = file.list();

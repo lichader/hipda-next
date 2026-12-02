@@ -57,11 +57,13 @@ import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import javax.inject.Inject;
 
@@ -533,6 +535,27 @@ public class SettingNestedFragment extends BaseSettingFragment {
         btnNoFont.setOnClickListener(btnClickListener);
     }
 
+    // Larger than any font people use; a bigger file is not a font worth copying.
+    private static final long MAX_FONT_BYTES = 64L * 1024 * 1024;
+
+    /**
+     * Where an imported font named {@code name} is saved: its last path segment, inside
+     * {@code fontsDir}; null if the name leaves nothing usable (TD-21).
+     */
+    static File fontDestination(File fontsDir, String name) {
+        String basename = new File(name).getName();
+        if (TextUtils.isEmpty(basename) || basename.equals(".") || basename.equals(".."))
+            return null;
+        File destination = new File(fontsDir, basename);
+        try {
+            if (!destination.getCanonicalFile().getParentFile().equals(fontsDir.getCanonicalFile()))
+                return null;
+        } catch (IOException e) {
+            return null;
+        }
+        return destination;
+    }
+
     private void importFontFile(Uri uri) {
         if (uri == null)
             return;
@@ -558,13 +581,22 @@ public class SettingNestedFragment extends BaseSettingFragment {
                 return;
             }
 
-            if (!filename.toLowerCase().endsWith(".ttf")) {
+            if (!filename.toLowerCase(Locale.ROOT).endsWith(".ttf")) {
                 UIUtils.errorSnack(getView(),
                         filename + " 不是字体文件 (支持后缀 ttf)",
                         "Uri : " + uri.toString());
                 return;
             }
-            Utils.copy(uri, new File(Utils.getFontsDir(), filename));
+            File destination = fontDestination(Utils.getFontsDir(), filename);
+            if (destination == null) {
+                UIUtils.errorSnack(getView(), "无法导入字体", "文件名 : " + filename);
+                return;
+            }
+            if (documentFile != null && documentFile.length() > MAX_FONT_BYTES) {
+                UIUtils.errorSnack(getView(), "字体文件太大", Utils.toSizeText(documentFile.length()));
+                return;
+            }
+            Utils.copy(uri, destination);
             showFontSelectDialog();
         } catch (Exception e) {
             UIUtils.errorSnack(getView(), "无法导入字体", e.getMessage());

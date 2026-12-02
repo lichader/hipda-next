@@ -48,10 +48,12 @@ final class RecentEmojiManager implements RecentEmoji {
                     final String[] parts = token.split(TIME_DELIMITER);
 
                     if (parts.length == 2) {
-                        final Emoji emoji = new Emoji(parts[0]);
-                        final long timestamp = Long.parseLong(parts[1]);
-
-                        emojiList.add(emoji, timestamp);
+                        // A damaged entry is skipped rather than failing the whole list (TD-21).
+                        try {
+                            final long timestamp = Long.parseLong(parts[1]);
+                            emojiList.add(new Emoji(parts[0]), timestamp);
+                        } catch (NumberFormatException ignored) {
+                        }
                     }
                 }
             } else {
