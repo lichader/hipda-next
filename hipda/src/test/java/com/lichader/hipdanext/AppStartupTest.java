@@ -5,10 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
-import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Context;
-import android.os.Looper;
 
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -34,6 +32,7 @@ import dagger.hilt.internal.GeneratedComponentManagerHolder;
 import org.junit.runner.RunWith;
 
 import java.util.Collections;
+import java.util.concurrent.TimeUnit;
 
 import okhttp3.Cookie;
 import okhttp3.HttpUrl;
@@ -103,11 +102,11 @@ public class AppStartupTest {
     }
 
     @Test
-    public void historyIsSavedThroughHilt() {
+    public void historyIsSavedThroughHilt() throws Exception {
         HistoryDao history = SingletonEntryPoint.get().historyDao();
         assertSame(history, SingletonEntryPoint.get().historyDao());
-        history.saveHistoryInBackground("424242", "2", "smoke", "1", "someone", "");
-        shadowOf(Looper.getMainLooper()).idle();
+        // Saved on the DAO's own thread, not the main one.
+        history.saveHistoryInBackground("424242", "2", "smoke", "1", "someone", "").get(5, TimeUnit.SECONDS);
         boolean found = false;
         for (History h : history.getHistories()) {
             if ("424242".equals(h.getTid())) found = true;

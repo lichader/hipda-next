@@ -309,7 +309,7 @@ public class PostFragment extends BaseFragment {
             new Handler().post(new Runnable() {
                 @Override
                 public void run() {
-                    mContentDao.saveContent(mSessionId, mEtContent.getText().toString());
+                    mContentDao.saveContentInBackground(mSessionId, mEtContent.getText().toString());
                 }
             });
         }
@@ -580,8 +580,13 @@ public class PostFragment extends BaseFragment {
     }
 
     private void showRestoreContentDialog() {
-        final Content[] contents = mContentDao.getSavedContents(mSessionId);
+        mContentDao.getSavedContentsInBackground(mSessionId, contents -> {
+            if (isAdded())
+                showRestoreContentDialog(contents);
+        });
+    }
 
+    private void showRestoreContentDialog(final Content[] contents) {
         if (contents == null || contents.length == 0) {
             UIUtils.toast("没有之前输入的内容");
             return;
