@@ -1,8 +1,11 @@
 package com.lichader.hipdanext.service
 
+import android.app.NotificationManager
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.ListPage
 import com.lichader.hipdanext.forum.lists.ListsApi
@@ -10,8 +13,11 @@ import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.lists.SearchQuery
 import com.lichader.hipdanext.forum.parser.PageHeader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import java.io.IOException
 
 /** The background check of new messages and notices (W11). */
 @RunWith(AndroidJUnit4::class)
@@ -63,6 +69,26 @@ class NotiHelperTest {
 
         assertEquals(3, noti.currentNotification.smsCount)
         assertEquals(4, noti.currentNotification.threadCount)
+    }
+
+    @Test
+    fun theWorkersCheckFailsWhenThePageCantBeRead() {
+        noti.currentNotification.smsCount = 3
+        api.error = ForumException.Network(IOException("offline"))
+
+        assertThrows(ForumException.Network::class.java) { noti.checkNow(ApplicationProvider.getApplicationContext()) }
+        assertEquals(3, noti.currentNotification.smsCount)
+    }
+
+    @Test
+    fun theWorkersCheckPostsTheNotificationBeforeItReturns() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val notifications = shadowOf(context.getSystemService(NotificationManager::class.java))
+        api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
+
+        noti.checkNow(context)
+
+        assertEquals(1, notifications.allNotifications.size)
     }
 
     private class FakeListsApi : ListsApi {

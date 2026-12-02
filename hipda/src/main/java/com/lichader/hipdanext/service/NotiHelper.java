@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.text.TextUtils;
 
+import androidx.annotation.WorkerThread;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
@@ -19,6 +20,7 @@ import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.StickyEvents;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.bean.NotificationBean;
+import com.lichader.hipdanext.forum.ForumException;
 import com.lichader.hipdanext.forum.lists.ListItem;
 import com.lichader.hipdanext.glide.GlideHelper;
 import com.lichader.hipdanext.ui.HiApplication;
@@ -116,6 +118,25 @@ public class NotiHelper {
             Logger.e(e);
         }
 
+        update(threadCount, smsCount, smsItem);
+    }
+
+    /**
+     * For {@link NotiWorker}: reads the new-messages page, then shows or clears the notification,
+     * all before returning, so the worker's result covers the whole check (TD-28).
+     *
+     * @throws ForumException if the page couldn't be read; the counts are left as they were
+     */
+    @WorkerThread
+    public void checkNow(Context context) throws ForumException {
+        mSettings.setLastCheckSmsTime(System.currentTimeMillis());
+        NewMessages newMessages = mNewMessagesCheck.fetch();
+        update(newMessages.getNoticeCount(), newMessages.getCount(), newMessages.getSingle());
+        showNotification(context, true);
+    }
+
+    /** Takes the counts that were read; -1 means not read. */
+    private void update(int threadCount, int smsCount, ListItem smsItem) {
         if (threadCount >= 0)
             mCurrentBean.setThreadCount(threadCount);
 
@@ -138,14 +159,28 @@ public class NotiHelper {
     }
 
     public void showNotification(Context context) {
+        showNotification(context, false);
+    }
+
+    /** @param now post the notification on this thread before returning, instead of on another one */
+    private void showNotification(Context context, boolean now) {
         if (!HiApplication.isAppVisible()) {
             if (mCurrentBean.hasNew()) {
-                sendNotification(context,
-                        mCurrentBean.getThreadCount(),
-                        mCurrentBean.getSmsCount(),
-                        mCurrentBean.getUsername(),
-                        mCurrentBean.getUid(),
-                        mCurrentBean.getContent());
+                if (now) {
+                    sendNotificationInBackground(context,
+                            mCurrentBean.getThreadCount(),
+                            mCurrentBean.getSmsCount(),
+                            mCurrentBean.getUsername(),
+                            mCurrentBean.getUid(),
+                            mCurrentBean.getContent());
+                } else {
+                    sendNotification(context,
+                            mCurrentBean.getThreadCount(),
+                            mCurrentBean.getSmsCount(),
+                            mCurrentBean.getUsername(),
+                            mCurrentBean.getUid(),
+                            mCurrentBean.getContent());
+                }
                 HiApplication.setNotified(true);
 
                 //clean count to avoid notification button on start up
