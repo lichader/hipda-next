@@ -141,9 +141,11 @@ jobs:
       - name: Name it alpha-<commit>
         id: alpha
         run: |
-          name="alpha-$(git rev-parse --short=7 HEAD)"
+          commit=$(git rev-parse --short=7 HEAD)
+          name="alpha-$commit"
           cp hipda/build/outputs/apk/release/hipda-release.apk "$RUNNER_TEMP/hipda-next-$name.apk"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       - name: Upload alpha-<commit>
         uses: actions/upload-artifact@v7
@@ -151,6 +153,16 @@ jobs:
           name: ${{ steps.alpha.outputs.name }}
           retention-days: 14
           path: ${{ runner.temp }}/hipda-next-${{ steps.alpha.outputs.name }}.apk
+          if-no-files-found: error
+
+      # R8 renames classes and methods; crash reports from this build are read back with its mapping
+      # (docs/feedback.md). Kept 90 days, the most a public repository allows.
+      - name: Upload mapping-<commit>
+        uses: actions/upload-artifact@v7
+        with:
+          name: mapping-${{ steps.alpha.outputs.commit }}
+          retention-days: 90
+          path: hipda/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
 
       # One pre-release, tagged alpha, moved to each new build; never marked Latest. The APK goes up before update.json,

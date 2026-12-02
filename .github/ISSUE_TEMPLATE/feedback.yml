@@ -1,0 +1,56 @@
+# HiPDA Next's 意见反馈 opens this form with the version and device fields filled in, through the URL's query
+# parameters named after the field ids (docs/feedback.md). Keep the ids as they are: the app depends on them.
+name: 意见反馈
+description: 报告问题或提出建议
+title: "[反馈] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        issue 是公开的：请不要填写用户名、密码、cookie 或帖子内容。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 类型
+      options:
+        - 问题
+        - 建议
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 描述
+      description: 发生了什么、怎样能重现，或者你希望怎样改进
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 关于页面中的版本，例如 2-alpha.1360+abc1234
+  - type: input
+    id: build
+    attributes:
+      label: 构建号
+      description: 关于页面括号中的数字（versionCode）
+  - type: input
+    id: channel
+    attributes:
+      label: 渠道
+      description: release（正式版）、alpha（测试版）或 dev
+  - type: input
+    id: android
+    attributes:
+      label: Android 版本
+  - type: input
+    id: device
+    attributes:
+      label: 设备型号
+  - type: textarea
+    id: log
+    attributes:
+      label: 错误日志
+      description: 可选。应用附上的最近一次崩溃日志。
+      render: text
