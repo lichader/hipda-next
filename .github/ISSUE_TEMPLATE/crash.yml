@@ -1,0 +1,50 @@
+# HiPDA Next fills this form in after a crash, through the URL's query parameters named after the field ids
+# (docs/feedback.md). Keep the ids as they are: the app depends on them.
+name: 崩溃报告
+description: HiPDA Next 意外退出后，由应用填写
+title: "[崩溃] "
+labels: ["crash"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这个表单通常由 HiPDA Next 在崩溃后自动填写。issue 是公开的：提交前请检查内容，不要填写用户名、密码、cookie 或帖子内容。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 关于页面中的版本，例如 2-alpha.1360+abc1234
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: 构建号
+      description: 关于页面括号中的数字（versionCode），例如 1360
+    validations:
+      required: true
+  - type: input
+    id: channel
+    attributes:
+      label: 渠道
+      description: release（正式版）、alpha（测试版）或 dev
+  - type: input
+    id: android
+    attributes:
+      label: Android 版本
+  - type: input
+    id: device
+    attributes:
+      label: 设备型号
+  - type: textarea
+    id: stacktrace
+    attributes:
+      label: 异常堆栈
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 崩溃前你在做什么？
+      description: 可选。例如打开了哪个版块或帖子、点了什么。

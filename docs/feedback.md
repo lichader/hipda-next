@@ -1,6 +1,6 @@
 # In-app feedback and crash reports
 
-Design for reporting crashes and feedback from inside the app as GitHub issues. Status: proposed, not built. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out.
+Design for reporting crashes and feedback from inside the app as GitHub issues. Status: phase 1 (the issue forms, labels and mapping files) is built; phases 2 and 3 are not. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out.
 
 ## Decisions
 
@@ -93,7 +93,7 @@ Many users in mainland China can't reach github.com reliably. 复制报告 copie
 
 Each phase is its own pull request.
 
-1. **GitHub:** the two issue forms, the labels, and keeping the mapping files. Check: a hand-made URL opens a filled form, and a release dry run and an alpha build each keep their mapping.
+1. **GitHub:** the two issue forms, the labels, and keeping the mapping files. Check: a hand-made URL opens a filled form, and a release dry run and an alpha build each keep their mapping. Built: `.github/ISSUE_TEMPLATE/crash.yml` and `feedback.yml`; the labels `crash` and `feedback`; `hipda-next-N-mapping.txt` on each release from 2 on (v1's mapping wasn't kept) and the `mapping-<commit>` artifact for each alpha build.
 2. **App:**
    - building the report, trimmed and scrubbed;
    - the next-launch dialog;
