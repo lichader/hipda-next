@@ -92,6 +92,8 @@ public class LoginDialog extends Dialog {
                 mSettings.setSecQuestion(mSecQuestion);
                 mSettings.setSecAnswer(mSecAnswer);
                 mSettings.setUid("");
+                if (!mSettings.isCredentialStorageAvailable())
+                    UIUtils.toast("无法加密保存登录信息，下次启动需要重新登录");
 
                 mActivity.doLoginProgress();
                 dismiss();
