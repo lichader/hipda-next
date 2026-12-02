@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Posts embed images from many sites, some still on plain HTTP, so cleartext stays allowed
+         in general... -->
+    <base-config cleartextTrafficPermitted="true" />
+    <!-- ...but never for the forum itself, which gets the login cookie. Old posts' plain-HTTP links
+         to forum images are fetched over HTTPS instead (ImageStreamFetcher, TD-05). -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">4d4y.com</domain>
+    </domain-config>
+</network-security-config>

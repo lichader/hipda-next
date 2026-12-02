@@ -101,9 +101,10 @@ public class FragmentUtils {
                     args.setType(FragmentArgs.TYPE_THREAD);
                     args.setTid(tid);
 
-                    String page = Utils.getMiddleString(url, "page=", "&");
-                    if (!TextUtils.isEmpty(page) && TextUtils.isDigitsOnly(page))
-                        args.setPage(Integer.parseInt(page));
+                    // Utils.parseInt gives 0 for a number too large for an int (TD-21).
+                    int page = Utils.parseInt(Utils.nullToText(Utils.getMiddleString(url, "page=", "&")));
+                    if (page > 0)
+                        args.setPage(page);
 
                     return args;
                 }

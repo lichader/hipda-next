@@ -3,7 +3,6 @@ package com.lichader.hipdanext.db;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.os.Handler;
 import android.text.TextUtils;
 
 import com.lichader.hipdanext.utils.HiUtils;
@@ -12,6 +11,9 @@ import com.lichader.hipdanext.utils.Utils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -22,21 +24,18 @@ public class HistoryDao {
     private final static int MAX_SIZE = 100;
 
     private final HistoryDBHelper mDbHelper;
+    // History is written here, one entry at a time, never on the main thread (TD-18).
+    private final ExecutorService mExecutor = Executors.newSingleThreadExecutor();
 
     @Inject
     public HistoryDao(HistoryDBHelper dbHelper) {
         mDbHelper = dbHelper;
     }
 
-    public synchronized void saveHistoryInBackground(
+    public Future<?> saveHistoryInBackground(
             final String tid, final String fid, final String title,
             final String uid, final String username, final String postTime) {
-        new Handler().post(new Runnable() {
-            @Override
-            public void run() {
-                saveHistory(tid, fid, title, uid, username, postTime);
-            }
-        });
+        return mExecutor.submit(() -> saveHistory(tid, fid, title, uid, username, postTime));
     }
 
     private synchronized void saveHistory(
@@ -46,10 +45,9 @@ public class HistoryDao {
         if (!HiUtils.isValidId(tid))
             return;
 
-        SQLiteDatabase db = null;
-        Cursor cursor = null;
+        // The helper keeps one connection for the app; it is not closed after each call (TD-19).
         try {
-            db = mDbHelper.getWritableDatabase();
+            SQLiteDatabase db = mDbHelper.getWritableDatabase();
             ContentValues contentValues = new ContentValues();
             contentValues.put("tid", tid);
 
@@ -66,11 +64,14 @@ public class HistoryDao {
 
             contentValues.put("visit_time", System.currentTimeMillis());
 
-            cursor = db.rawQuery(
+            boolean exists;
+            try (Cursor cursor = db.rawQuery(
                     "select tid from " + HistoryDBHelper.TABLE_NAME +
-                            " where tid=?", new String[]{tid});
+                            " where tid=?", new String[]{tid})) {
+                exists = cursor.getCount() > 0;
+            }
 
-            if (cursor.getCount() == 0) {
+            if (!exists) {
                 db.insert(HistoryDBHelper.TABLE_NAME, null, contentValues);
             } else {
                 contentValues.remove("tid");
@@ -78,43 +79,28 @@ public class HistoryDao {
             }
         } catch (Exception e) {
             Logger.e(e);
-        } finally {
-            if (cursor != null)
-                cursor.close();
-            if (db != null)
-                db.close();
         }
     }
 
     public synchronized void cleanup() {
-        SQLiteDatabase db = null;
         try {
-            db = mDbHelper.getWritableDatabase();
+            SQLiteDatabase db = mDbHelper.getWritableDatabase();
             db.execSQL("delete from " + HistoryDBHelper.TABLE_NAME
                     + " where tid not in " +
                     "(select tid from " + HistoryDBHelper.TABLE_NAME
                     + " order by visit_time desc limit " + MAX_SIZE + ")");
         } catch (Exception e) {
             Logger.e(e);
-        } finally {
-            if (db != null)
-                db.close();
         }
     }
 
-    public List<History> getHistories() {
+    public synchronized List<History> getHistories() {
         List<History> histories = new ArrayList<>();
-        SQLiteDatabase db = null;
-        Cursor cursor = null;
-
-        try {
-            db = mDbHelper.getReadableDatabase();
-            cursor = db.rawQuery(
-                    "select * from " + HistoryDBHelper.TABLE_NAME +
-                            " where title is not null and title<>''" +
-                            " order by visit_time desc limit " + MAX_SIZE,
-                    null);
-
+        try (Cursor cursor = mDbHelper.getReadableDatabase().rawQuery(
+                "select * from " + HistoryDBHelper.TABLE_NAME +
+                        " where title is not null and title<>''" +
+                        " order by visit_time desc limit " + MAX_SIZE,
+                null)) {
             while (cursor.moveToNext()) {
                 String tid = Utils.nullToText(cursor.getString(cursor.getColumnIndex("tid")));
                 String fid = Utils.nullToText(cursor.getString(cursor.getColumnIndex("fid")));
@@ -141,11 +127,6 @@ public class HistoryDao {
             }
         } catch (Exception e) {
             Logger.e(e);
-        } finally {
-            if (cursor != null)
-                cursor.close();
-            if (db != null)
-                db.close();
         }
 
         return histories;

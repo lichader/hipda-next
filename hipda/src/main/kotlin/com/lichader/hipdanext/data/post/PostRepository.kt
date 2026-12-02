@@ -24,9 +24,14 @@ interface PostRepository {
      */
     suspend fun editor(kind: EditorKind): EditorPage
 
+    /** @throws AccountChangedException if [hash] came from an editor loaded for an earlier account */
     suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray): ImageUpload
 
-    /** Sends a post, once. */
+    /**
+     * Sends a post, once.
+     *
+     * @throws AccountChangedException if the form's token came from an editor loaded for an earlier account
+     */
     suspend fun submit(target: PostTarget, form: PostForm): PostResult
 }
 
@@ -37,16 +42,43 @@ class DefaultPostRepository @Inject constructor(
     private val account: AccountRepository,
 ) : PostRepository {
 
+    // The account generation that each loaded editor's form and upload tokens belong to, newest kept.
+    private val tokenGenerations = object : LinkedHashMap<String, Int>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > MAX_TOKENS
+    }
+
     override suspend fun editor(kind: EditorKind): EditorPage {
         val generation = account.generation.value
         val page = api.editor(kind)
         if (account.generation.value != generation) throw AccountChangedException()
+        synchronized(tokenGenerations) {
+            tokenGenerations[page.formhash] = generation
+            page.hash?.let { tokenGenerations[it] = generation }
+        }
         page.maxUploadSize?.let { settings.setMaxUploadFileSize(it) }
         return page
     }
 
-    override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray) =
-        api.uploadImage(uid, hash, fileName, mimeType, bytes)
+    override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray): ImageUpload {
+        checkSameAccount(hash)
+        return api.uploadImage(uid, hash, fileName, mimeType, bytes)
+    }
 
-    override suspend fun submit(target: PostTarget, form: PostForm) = api.submit(target, form)
+    override suspend fun submit(target: PostTarget, form: PostForm): PostResult {
+        checkSameAccount(form.formhash)
+        return api.submit(target, form)
+    }
+
+    /**
+     * Refuses a token from an editor loaded for an earlier account: it would go out with the current
+     * account's session (TD-22). A token this repository didn't load is let through.
+     */
+    private fun checkSameAccount(token: String) {
+        val generation = synchronized(tokenGenerations) { tokenGenerations[token] } ?: return
+        if (generation != account.generation.value) throw AccountChangedException()
+    }
+
+    private companion object {
+        const val MAX_TOKENS = 32
+    }
 }

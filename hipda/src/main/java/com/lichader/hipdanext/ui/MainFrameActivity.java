@@ -57,6 +57,7 @@ import com.mikepenz.materialdrawer.util.DrawerImageLoader;
 import com.vanniktech.emoji.EmojiHandler;
 
 import com.lichader.hipdanext.R;
+import com.lichader.hipdanext.async.BackgroundTasks;
 import com.lichader.hipdanext.async.LoginEvent;
 import com.lichader.hipdanext.async.LoginHelper;
 import com.lichader.hipdanext.async.NetworkReady;
@@ -90,8 +91,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import dagger.hilt.android.AndroidEntryPoint;
 import javax.inject.Inject;
 
@@ -613,8 +612,7 @@ public class MainFrameActivity extends BaseActivity {
     }
 
     public void doLoginProgress() {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.execute(() -> {
+        BackgroundTasks.EXECUTOR.execute(() -> {
             mLoginHelper.login(true);
         });
     }

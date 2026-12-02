@@ -15,6 +15,7 @@ import java.util.Map;
 
 import androidx.annotation.NonNull;
 import okhttp3.Call;
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -70,9 +71,23 @@ public class ImageStreamFetcher implements DataFetcher<InputStream> {
         }
     }
 
+    /**
+     * {@code url} over HTTPS if it is on the forum, which allows no plain HTTP
+     * (network_security_config.xml); old posts still link some forum images over HTTP (TD-05).
+     */
+    static String forumOverHttps(String url) {
+        HttpUrl parsed = HttpUrl.parse(url);
+        if (parsed == null || parsed.isHttps())
+            return url;
+        String host = parsed.host();
+        if (!host.equals(HiUtils.CookieDomain) && !host.endsWith("." + HiUtils.CookieDomain))
+            return url;
+        return parsed.newBuilder().scheme("https").build().toString();
+    }
+
     private Request getRequest() {
         Request.Builder requestBuilder = new Request.Builder()
-                .url(stringUrl);
+                .url(forumOverHttps(stringUrl));
 
         for (Map.Entry<String, String> headerEntry : url.getHeaders().entrySet()) {
             String key = headerEntry.getKey();

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup and device-to-device transfer on Android 12 and higher; the same rules as
+     backup_config.xml, which covers 11 and lower (TD-03). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude
+            domain="sharedpref"
+            path="encrypted_shared_prefs.xml" />
+        <exclude
+            domain="sharedpref"
+            path="cookie.xml" />
+        <exclude
+            domain="file"
+            path="upload/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude
+            domain="sharedpref"
+            path="encrypted_shared_prefs.xml" />
+        <exclude
+            domain="sharedpref"
+            path="cookie.xml" />
+        <exclude
+            domain="file"
+            path="upload/" />
+    </device-transfer>
+</data-extraction-rules>

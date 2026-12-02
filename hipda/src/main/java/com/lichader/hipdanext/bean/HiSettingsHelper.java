@@ -23,10 +23,12 @@ import com.lichader.hipdanext.utils.Utils;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -415,14 +417,28 @@ public class HiSettingsHelper {
         try {
             profiles = gson.fromJson(profilesValue, profilesType);
         } catch (Exception e) {
-            profiles = new HashMap<>();
+            profiles = null;
             Logger.e(e);
         }
-        return profiles;
+        // Keyed by the username in upper case, whatever the device's language, and without entries
+        // that are null or have no username (TD-21).
+        Map<String, Profile> byKey = new HashMap<>();
+        if (profiles != null) {
+            for (Profile profile : profiles.values()) {
+                if (profile != null && !TextUtils.isEmpty(profile.getUsername()))
+                    byKey.put(profileKey(profile.getUsername()), profile);
+            }
+        }
+        return byKey;
+    }
+
+    /** The key of a saved account: the same in every locale, so a Turkish "i" doesn't become "İ". */
+    private static String profileKey(String username) {
+        return username.toUpperCase(Locale.ROOT);
     }
 
     public Profile getProfile(String username) {
-        return getProfiles().get(username.toUpperCase());
+        return getProfiles().get(profileKey(username));
     }
 
     public void saveCurrentProfile() {
@@ -438,14 +454,14 @@ public class HiSettingsHelper {
         Type profilesType = new TypeToken<Map<String, Profile>>() {
         }.getType();
         Map<String, Profile> profiles = getProfiles();
-        profiles.put(profile.getUsername().toUpperCase(), profile);
+        profiles.put(profileKey(profile.getUsername()), profile);
         mProfiles = gson.toJson(profiles, profilesType);
         writeCredential(PERF_PROFILES, mProfiles);
     }
 
     public void removeProfile(String username) {
         Map<String, Profile> profiles = getProfiles();
-        profiles.remove(username.toUpperCase());
+        profiles.remove(profileKey(username));
 
         Gson gson = new Gson();
         Type profilesType = new TypeToken<Map<String, Profile>>() {
@@ -509,19 +525,19 @@ public class HiSettingsHelper {
     }
 
     public void setSortByPostTime(int fid, boolean sortByPostTime) {
+        // A new set each time: the one SharedPreferences returned must not be changed (TD-20).
+        Set<String> forums = new HashSet<>(mSortByPostTimeByForum);
         if (sortByPostTime) {
-            if (!mSortByPostTimeByForum.contains(fid + ""))
-                mSortByPostTimeByForum.add(fid + "");
+            forums.add(fid + "");
         } else {
-            mSortByPostTimeByForum.remove(fid + "");
+            forums.remove(fid + "");
         }
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.remove(PERF_SORTBYPOSTTIME_BY_FORUM).apply();
-        editor.putStringSet(PERF_SORTBYPOSTTIME_BY_FORUM, mSortByPostTimeByForum).apply();
+        mSortByPostTimeByForum = forums;
+        mSharedPref.edit().putStringSet(PERF_SORTBYPOSTTIME_BY_FORUM, forums).apply();
     }
 
     private Set<String> isSortByPostTimeByForumFromPref() {
-        mSortByPostTimeByForum = mSharedPref.getStringSet(PERF_SORTBYPOSTTIME_BY_FORUM, new HashSet<String>());
+        mSortByPostTimeByForum = new HashSet<>(mSharedPref.getStringSet(PERF_SORTBYPOSTTIME_BY_FORUM, Collections.emptySet()));
         return mSortByPostTimeByForum;
     }
 
@@ -663,7 +679,7 @@ public class HiSettingsHelper {
     }
 
     public List<Integer> getForums() {
-        return mForums;
+        return Collections.unmodifiableList(mForums);
     }
 
     private List<Integer> getForumsFromPref() {
@@ -689,15 +705,13 @@ public class HiSettingsHelper {
             for (int fid : forums) {
                 sb.append(fid).append(",");
             }
-            mForums = forums;
-            SharedPreferences.Editor editor = mSharedPref.edit();
-            editor.remove(PERF_FORUMS).apply();
-            editor.putString(PERF_FORUMS, sb.toString()).apply();
+            mForums = new ArrayList<>(forums);
+            mSharedPref.edit().putString(PERF_FORUMS, sb.toString()).apply();
         }
     }
 
     public Set<String> getFreqMenus() {
-        return mFreqMenus;
+        return Collections.unmodifiableSet(mFreqMenus);
     }
 
     private Set<String> getFreqMenusFromPref() {
@@ -705,15 +719,13 @@ public class HiSettingsHelper {
         menus.add(String.valueOf(Constants.DRAWER_MYPOST));
         menus.add(String.valueOf(Constants.DRAWER_MYREPLY));
         menus.add(String.valueOf(Constants.DRAWER_FAVORITES));
-        mFreqMenus = mSharedPref.getStringSet(PERF_FREQ_MENUS, menus);
+        mFreqMenus = new HashSet<>(mSharedPref.getStringSet(PERF_FREQ_MENUS, menus));
         return mFreqMenus;
     }
 
     public void setFreqMenus(Set<String> menus) {
-        mFreqMenus = menus;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.remove(PERF_FREQ_MENUS).apply();
-        editor.putStringSet(PERF_FREQ_MENUS, menus).apply();
+        mFreqMenus = new HashSet<>(menus);
+        mSharedPref.edit().putStringSet(PERF_FREQ_MENUS, mFreqMenus).apply();
     }
 
     public boolean isEncodeUtf8() {

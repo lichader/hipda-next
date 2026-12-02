@@ -1542,7 +1542,7 @@ public class ThreadDetailFragment extends BaseFragment {
             if (event.fromQuickReply) {
                 mFooterLoading = false;
                 if (!TextUtils.isEmpty(mEtReply.getText())) {
-                    mContentDao.saveContent(mSessionId, mEtReply.getText().toString());
+                    mContentDao.saveContentInBackground(mSessionId, mEtReply.getText().toString());
                 }
                 showQuickReply();
                 mRecyclerView.setFooterState(XFooterView.STATE_ERROR);

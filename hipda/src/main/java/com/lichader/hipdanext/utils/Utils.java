@@ -54,6 +54,9 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 
+import okhttp3.Cache;
+import okhttp3.OkHttpClient;
+
 /**
  * Common utils
  */
@@ -270,9 +273,28 @@ public class Utils {
         System.exit(0);
     }
 
+    /**
+     * Where copies of images being shared go: the only cache directory the file provider shares
+     * (provider_paths.xml, TD-04). Null if external storage is unavailable.
+     */
+    public static File getShareDir() {
+        File cache = HiApplication.getAppContext().getExternalCacheDir();
+        if (cache == null)
+            return null;
+        File share = new File(cache, "share");
+        if (!share.exists())
+            share.mkdirs();
+        return share;
+    }
+
+    /**
+     * Deletes shared copies more than a day old. The app that received one may read it long after the
+     * viewer closed, so newer copies stay (TD-39).
+     */
     public static void cleanShareTempFiles() {
-        File destFile = HiApplication.getAppContext().getExternalCacheDir();
+        File destFile = getShareDir();
         if (destFile != null && destFile.exists() && destFile.isDirectory() && destFile.canWrite()) {
+            long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000;
             File[] files = destFile.listFiles(new FilenameFilter() {
                 @Override
                 public boolean accept(File dir, String filename) {
@@ -281,24 +303,29 @@ public class Utils {
             });
             if (files != null) {
                 for (File f : files) {
-                    f.delete();
+                    if (f.lastModified() < cutoff)
+                        f.delete();
                 }
             }
         }
     }
 
+    /**
+     * Deletes what uploads left in the upload directory more than a day ago. An upload in progress
+     * made its files moments ago, so they stay (TD-17).
+     */
     public static void cleanTempUploadFiles() {
         try {
-            File uploadDir = Utils.getUploadDir();
-            for (File f : uploadDir.listFiles()) {
-                f.delete();
+            long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000;
+            for (File f : Utils.getUploadDir().listFiles()) {
+                if (f.lastModified() < cutoff)
+                    deleteDir(f);
             }
         } catch (Exception ignored) {
         }
     }
 
     public static void cleanPictures() {
-        //defined in provider_paths.xml
         try {
             File destFile = HiApplication.getAppContext().getExternalFilesDir("Pictures");
             if (destFile != null && destFile.exists() && destFile.isDirectory()) {
@@ -327,7 +354,7 @@ public class Utils {
                 + "\nusage=" + df.format((runtime.totalMemory() - runtime.freeMemory()) * 100.0f / runtime.maxMemory()) + "%");
     }
 
-    private static boolean deleteDir(File file) {
+    public static boolean deleteDir(File file) {
         if (file != null) {
             if (file.isDirectory()) {
                 String[] children = file.list();
@@ -353,14 +380,14 @@ public class Utils {
         }
     }
 
-    public static void clearOkhttpCache() {
-        try {
-            File cache = Glide.getPhotoCacheDir(HiApplication.getAppContext(), OkHttpHelper.CACHE_DIR_NAME);
-            if (cache != null && cache.isDirectory()) {
-                deleteDir(cache);
-            }
-        } catch (Exception ignored) {
-        }
+    /**
+     * Empties {@code client}'s HTTP cache through the cache itself, which stays usable; deleting its
+     * directory under the open cache left the client with entries whose files were gone (TD-39).
+     */
+    public static void clearOkhttpCache(OkHttpClient client) throws IOException {
+        Cache cache = client.cache();
+        if (cache != null)
+            cache.evictAll();
     }
 
     public static void clearExternalCache() {
