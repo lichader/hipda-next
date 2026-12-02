@@ -1,18 +1,12 @@
 name: Release
 
 # Publishes a production release from master: docs/versioning.md#releases. Run it from the Actions tab, or with
-# `gh workflow run release.yml -f bump=minor`. scripts/release-version.py works out the version and writes the release
-# notes from the feat: and fix: pull requests merged since the previous release; the release key is the alpha builds'
-# (the same two secrets).
+# `gh workflow run release.yml`. Each release is the next whole number (1, 2, 3); scripts/release-version.py works it
+# out and writes the release notes from the feat: and fix: pull requests merged since the previous release. The release
+# key is the alpha builds' (the same two secrets).
 on:
   workflow_dispatch:
     inputs:
-      bump:
-        description: 'Version to raise: minor (0.1 → 0.2) or major (0.4 → 1.0). Not used while version.properties holds a version that was never released.'
-        type: choice
-        options:
-          - minor
-          - major
       dry_run:
         description: 'Dry run: build and check, keep the APK as an artifact, but commit, tag and publish nothing'
         type: boolean
@@ -38,7 +32,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BUMP: ${{ inputs.bump }}
       DRY_RUN: ${{ inputs.dry_run }}
     defaults:
       run:
@@ -54,7 +47,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # all vMAJOR.MINOR tags, to find the previous release
+          fetch-depth: 0 # the release tags, to find the previous release, and the whole history for the build number
 
       - name: Set the git author
         run: |
@@ -74,14 +67,13 @@ jobs:
       - name: Work out the version
         id: version
         run: |
-          args=("$BUMP" "$RUNNER_TEMP/release-notes.md")
+          args=("$RUNNER_TEMP/release-notes.md")
           if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
           python3 scripts/release-version.py "${args[@]}" >> "$GITHUB_OUTPUT"
 
       # Committed before the build, so the APK's version names the commit that the tag will point to, and its
       # 更新记录 has the new section.
       - name: Commit the version and notes
-        if: steps.version.outputs.changed == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -101,7 +93,7 @@ jobs:
         run: |
           export RELEASE_KEYSTORE="$RUNNER_TEMP/release.jks"
           base64 -d <<< "$RELEASE_KEYSTORE_BASE64" > "$RELEASE_KEYSTORE"
-          ./gradlew :hipda:assembleRelease --stacktrace
+          ./gradlew :hipda:assembleRelease -PreleaseChannel=release --stacktrace
 
       # Without the key the build quietly makes an unsigned APK, so check the signature and the version it carries.
       - name: Check the APK
@@ -118,8 +110,7 @@ jobs:
           badging=$("$tools/aapt2" dump badging "$apk")
           badging=${badging%%$'\n'*} # the first line, package: name=... versionCode=... versionName=...
           echo "$badging"
-          IFS=. read -r major minor <<< "$VERSION"
-          expected="versionCode='$((major * 1000 + minor))' versionName='$VERSION+$(git rev-parse --short=7 HEAD)'"
+          expected="versionCode='$(git rev-list --count HEAD)' versionName='$VERSION+$(git rev-parse --short=7 HEAD)'"
           if [[ "$badging" != *"$expected"* ]]; then
             echo "::error::The APK should have $expected"
             exit 1
