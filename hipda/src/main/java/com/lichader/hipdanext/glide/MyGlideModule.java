@@ -2,7 +2,6 @@ package com.lichader.hipdanext.glide;
 
 import android.content.Context;
 import android.os.Build;
-import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
 
@@ -25,6 +24,7 @@ import com.lichader.hipdanext.okhttp.ProgressResponseBody;
 import com.lichader.hipdanext.okhttp.RetryIntercepter;
 import com.lichader.hipdanext.utils.HiUtils;
 import com.lichader.hipdanext.utils.Logger;
+import com.lichader.hipdanext.utils.Utils;
 
 
 import java.io.IOException;
@@ -60,17 +60,21 @@ public class MyGlideModule extends AppGlideModule {
     }
 
 
+    /**
+     * The disk cache size for the setting in MB: the default when the setting isn't a usable number,
+     * and counted in a long, so a large setting doesn't overflow into a negative size (TD-21).
+     */
+    static long diskCacheBytes(String megabytes) {
+        int cacheSize = Utils.parseInt(megabytes == null ? "" : megabytes);
+        if (cacheSize < MIN_CACHE_SIZE)
+            cacheSize = DEFAULT_CACHE_SIZE;
+        return cacheSize * 1024L * 1024L;
+    }
+
     @Override
     public void applyOptions(@NonNull Context context, @NonNull GlideBuilder gb) {
         String cacheSizeStr = dependencies(context).settings().getStringValue(HiSettingsHelper.PERF_CACHE_SIZE_IN_MB, DEFAULT_CACHE_SIZE + "");
-        int cacheSize = DEFAULT_CACHE_SIZE;
-        if (TextUtils.isDigitsOnly(cacheSizeStr)) {
-            cacheSize = Integer.parseInt(cacheSizeStr);
-            if (cacheSize < MIN_CACHE_SIZE) {
-                cacheSize = DEFAULT_CACHE_SIZE;
-            }
-        }
-        gb.setDiskCache(new ExternalPreferredCacheDiskCacheFactory(context, cacheSize * 1024 * 1024));
+        gb.setDiskCache(new ExternalPreferredCacheDiskCacheFactory(context, diskCacheBytes(cacheSizeStr)));
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M)
             gb.setDefaultRequestOptions(new RequestOptions().format(DecodeFormat.PREFER_RGB_565));
 
