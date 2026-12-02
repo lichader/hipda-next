@@ -31,13 +31,16 @@ public class AboutFragment extends BaseFragment {
         final ScrollView scrollView = (ScrollView) view.findViewById(R.id.scroll_view);
 
         TextView tvAppVersion = (TextView) view.findViewById(R.id.app_version);
-        // The version, its code, and the commit it was built from (docs/versioning.md).
+        // The version, its code (the build number), the commit it was built from, and which kind of build it is
+        // (docs/versioning.md).
         String version = BuildConfig.VERSION_NAME;
         int metadata = version.indexOf('+');
+        String channel = "alpha".equals(BuildConfig.CHANNEL) ? " · 测试版" : "dev".equals(BuildConfig.CHANNEL) ? " · 开发版" : "";
         tvAppVersion.setText(
                 getResources().getString(R.string.app_name) + " " + (metadata >= 0 ? version.substring(0, metadata) : version)
                         + " (" + BuildConfig.VERSION_CODE + ")"
-                        + "\n" + BuildConfig.GIT_COMMIT + " · " + BuildConfig.COMMIT_DATE + (BuildConfig.DEBUG ? " · debug" : "")
+                        + "\n" + BuildConfig.GIT_COMMIT + " · " + BuildConfig.COMMIT_DATE + channel
+                        + (BuildConfig.DEBUG ? " · debug" : "")
                         + "\n" + getResources().getString(R.string.author));
 
         TabLayout tabLayout = (TabLayout) view.findViewById(R.id.tab_layout);

@@ -74,6 +74,27 @@ class UpgradeMigrationTest {
     }
 
     @Test
+    fun releasesWithWholeNumbersShowTheNotes() {
+        settings.installedVersion = "0.1+aaaaaaa"
+
+        assertTrue(migration.migrate("1+bbbbbbb"))
+        assertTrue(migration.migrate("2+ccccccc"))
+        assertFalse(migration.migrate("2+ddddddd"))
+    }
+
+    @Test
+    fun alphaAndDevBuildsDoNotShowTheNotes() {
+        // Their update dialog shows what changed; release-notes.txt has no section for them yet.
+        settings.installedVersion = "1+aaaaaaa"
+
+        assertFalse(migration.migrate("2-alpha.240+bbbbbbb"))
+        assertEquals("2-alpha.240+bbbbbbb", settings.installedVersion)
+        assertFalse(migration.migrate("2-alpha.241+ccccccc"))
+        assertFalse(migration.migrate("2+ddddddd"))
+        assertFalse(migration.migrate("3-dev.260+eeeeeee"))
+    }
+
+    @Test
     fun theNewNumberingNeverRedoesTheDomainMove() {
         settings.installedVersion = "0.1+aaaaaaa"
         settings.setForumServer("https://example.invalid")

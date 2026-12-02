@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history: the build number (versionCode) is the commit count
 
       # Gradle runs on JDK 21 (pinned in gradle/gradle-daemon-jvm.properties). Gradle installs the compile SDK platform and
       # build tools it needs on first use; the runner has accepted the licenses.
@@ -114,6 +116,8 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history: the build number (versionCode) is the commit count
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -129,7 +133,7 @@ jobs:
         run: |
           export RELEASE_KEYSTORE="$RUNNER_TEMP/release.jks"
           base64 -d <<< "$RELEASE_KEYSTORE_BASE64" > "$RELEASE_KEYSTORE"
-          ./gradlew :hipda:assembleRelease --stacktrace
+          ./gradlew :hipda:assembleRelease -PreleaseChannel=alpha --stacktrace
 
       - name: Name it alpha-<commit>
         id: alpha

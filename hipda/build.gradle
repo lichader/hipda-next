@@ -2,18 +2,24 @@ apply plugin: 'com.android.application'
 apply plugin: 'com.google.devtools.ksp'
 apply plugin: 'com.google.dagger.hilt.android'
 
-// The app's version (docs/versioning.md): MAJOR.MINOR from version.properties, with the git
-// commit added after "+", so every build says which commit it was cut from.
+// The app's version (docs/versioning.md). Releases are whole numbers, 1, 2, 3; version.properties holds the latest.
+// A release build is that number; every other build is labelled as a build of the next release: 2-alpha.240 on the
+// alpha channel, 2-dev.240 for local builds. The git commit follows "+", so every build says which commit it was cut
+// from. versionCode is the build number, the count of commits, so it rises with every build.
 def versionProps = new Properties()
 rootProject.file('version.properties').withInputStream { versionProps.load(it) }
 def appVersion = versionProps.getProperty('version', '')
-def versionParts = appVersion =~ /^(\d+)\.(\d+)$/
-if (!versionParts.matches()) {
-    throw new GradleException("version.properties: version must be MAJOR.MINOR, not '${appVersion}'")
+if (!(appVersion ==~ /^\d+$/)) {
+    throw new GradleException("version.properties: version must be a whole number, not '${appVersion}'")
 }
-def (major, minor) = (1..2).collect { versionParts.group(it) as int }
-if (minor > 999 || major + minor == 0) {
-    throw new GradleException("version.properties: MINOR must be 0-999 and the version above 0.0, not '${appVersion}'")
+def releaseNumber = appVersion as int
+// CI passes -PreleaseChannel=release (the Release workflow) or alpha (master builds); anything else is a dev build.
+def releaseChannel = (findProperty('releaseChannel') ?: 'dev') as String
+if (!(releaseChannel in ['release', 'alpha', 'dev'])) {
+    throw new GradleException("releaseChannel must be release, alpha or dev, not '${releaseChannel}'")
+}
+if (releaseChannel == 'release' && releaseNumber == 0) {
+    throw new GradleException("version.properties says 0: the Release workflow raises the version before building a release")
 }
 def git = { List<String> args ->
     try {
@@ -28,6 +34,12 @@ def git = { List<String> args ->
 }
 def gitCommit = git(['rev-parse', '--short=7', 'HEAD'])
 def commitDate = git(['show', '-s', '--format=%cs', 'HEAD'])
+def commitCount = git(['rev-list', '--count', 'HEAD'])
+// A shallow checkout counts only the commits it fetched, which would give a release or alpha build too low a code.
+if (releaseChannel != 'dev' && (!commitCount.isInteger() || git(['rev-parse', '--is-shallow-repository']) != 'false')) {
+    throw new GradleException("The ${releaseChannel} build needs the whole git history for its build number (fetch-depth: 0)")
+}
+def buildNumber = commitCount.isInteger() ? commitCount as int : 1
 // The release key (docs/versioning.md). CI's alpha builds and Release workflow set these; without them the release APK is unsigned.
 def releaseKeystore = System.getenv('RELEASE_KEYSTORE')
 def releaseKeystorePassword = System.getenv('RELEASE_KEYSTORE_PASSWORD')
@@ -45,10 +57,13 @@ android {
         applicationId = "com.lichader.hipdanext"
         minSdk = rootProject.ext.minSdkVersion as int
         targetSdk = rootProject.ext.targetSdkVersion as int
-        versionCode = major * 1000 + minor
-        versionName = "${appVersion}+${gitCommit}"
+        versionCode = buildNumber
+        versionName = releaseChannel == 'release'
+                ? "${releaseNumber}+${gitCommit}"
+                : "${releaseNumber + 1}-${releaseChannel}.${buildNumber}+${gitCommit}"
         buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit}\""
         buildConfigField 'String', 'COMMIT_DATE', "\"${commitDate}\""
+        buildConfigField 'String', 'CHANNEL', "\"${releaseChannel}\""
     }
 
     buildFeatures {
