@@ -35,7 +35,8 @@ public class ContentDBHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (newVersion > oldVersion) {
+        // One step per version, so a later version adds its own step instead of repeating this one (TD-19).
+        if (oldVersion < 2) {
             db.execSQL("ALTER TABLE " + TABLE_NAME + " ADD COLUMN username TEXT");
         }
     }
