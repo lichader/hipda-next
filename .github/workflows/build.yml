@@ -45,10 +45,11 @@ jobs:
           restore-keys: robolectric-
 
       # The coverage report tasks run the unit tests (:forum:test through :forum:check, and :hipda:testDebugUnitTest)
-      # and record which code they ran. Coverage is reported, not enforced.
+      # and record which code they ran. Coverage is reported, not enforced. roborazzi.test.verify makes the screenshot
+      # tests compare each screen with its approved image in hipda/src/test/screenshots (docs/screenshot-tests.md).
       - name: Unit tests
         id: unit-tests
-        run: ./gradlew :forum:check :forum:jacocoTestReport :hipda:createDebugUnitTestCoverageReport --stacktrace
+        run: ./gradlew :forum:check :forum:jacocoTestReport :hipda:createDebugUnitTestCoverageReport -Proborazzi.test.verify=true --stacktrace
 
       # Show results in the job summary and annotate failures. annotate_only needs no
       # checks: write permission, so it also works for pull requests from forks.
@@ -91,6 +92,17 @@ jobs:
             hipda/build/reports/tests/testDebugUnitTest
             forum/build/reports/jacoco/test/html
             hipda/build/reports/coverage/test/debug
+          if-no-files-found: ignore
+
+      # When a screen no longer matches its approved image, the *_compare.png files show the approved image, the
+      # differences in red and the new image side by side.
+      - name: Upload screenshot differences
+        if: ${{ failure() && steps.unit-tests.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-diffs-${{ github.run_number }}
+          retention-days: 14
+          path: hipda/build/outputs/roborazzi
           if-no-files-found: ignore
 
       - name: Upload lint reports
