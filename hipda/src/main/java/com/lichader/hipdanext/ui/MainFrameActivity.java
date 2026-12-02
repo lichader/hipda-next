@@ -66,6 +66,7 @@ import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.bean.Profile;
 import com.lichader.hipdanext.bean.ProfileComparator;
 import com.lichader.hipdanext.glide.GlideHelper;
+import com.lichader.hipdanext.okhttp.CachedDns;
 import com.lichader.hipdanext.service.NotiHelper;
 import com.lichader.hipdanext.service.NotiWorker;
 import com.lichader.hipdanext.ui.widget.BottomDialog;
@@ -97,6 +98,8 @@ import javax.inject.Inject;
 @AndroidEntryPoint
 public class MainFrameActivity extends BaseActivity {
 
+    @Inject
+    CachedDns mCachedDns;
     @Inject
     LoginHelper mLoginHelper;
     @Inject
@@ -697,6 +700,8 @@ public class MainFrameActivity extends BaseActivity {
         @Override
         public void onReceive(Context context, Intent intent) {
             HiSettingsHelper.updateMobileNetworkStatus(context);
+            // Another network may resolve the forum's hosts differently (TD-30).
+            mCachedDns.clearCache();
             mNetworkReady.send();
         }
     }
