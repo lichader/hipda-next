@@ -13,10 +13,13 @@ Re-checked on 2026-12-02 against commit `28f2dac7` by reading the source; the ap
 | Status | Count | Findings |
 | --- | --- | --- |
 | Fixed or closed | 7 | TD-06, TD-08, TD-10, TD-15, TD-24, TD-37, TD-41 |
-| Partly addressed | 13 | TD-05, TD-22, TD-25, TD-26, TD-27, TD-30, TD-38, TD-40, TD-42, TD-43, TD-44, TD-46, TD-48 |
-| Open | 28 | TD-01, TD-02, TD-03, TD-04, TD-07, TD-09, TD-11, TD-12, TD-13, TD-14, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-23, TD-28, TD-29, TD-31, TD-32, TD-33, TD-34, TD-35, TD-36, TD-39, TD-45, TD-47 |
+| Partly addressed | 10 | TD-05, TD-22, TD-26, TD-27, TD-30, TD-38, TD-40, TD-42, TD-43, TD-46 |
+| Deferred to v2 | 11 | TD-13, TD-14, TD-23, TD-25 (the rest), TD-33, TD-34, TD-35, TD-36, TD-44 (the rest), TD-45, TD-48 (the rest) |
+| Open | 20 | TD-01, TD-02, TD-03, TD-04, TD-07, TD-09, TD-11, TD-12, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-28, TD-29, TD-31, TD-32, TD-39, TD-47 |
 
-P1 findings still open: TD-01, TD-02, TD-07, TD-09, and TD-23; TD-22 and TD-40 are partly addressed. TD-12 and TD-47 moved unchanged into the `:forum` module's Kotlin parsers.
+P1 findings still open: TD-01, TD-02, TD-07, and TD-09; TD-22 and TD-40 are partly addressed, and TD-23 is deferred to v2. TD-12 and TD-47 moved unchanged into the `:forum` module's Kotlin parsers.
+
+Decisions on 2026-12-02: findings in the View-based screens that the Compose redesign (decision D1 in the [layering plan](../architecture-layering-plan.md)) replaces are deferred to v2, and each says what the redesign should do instead. TD-23's outbox is a Backlog task in the owner's "Hi-pda next v2" project. TD-02 is fixed by raising the app's minimum to API 24 now, ahead of the redesign. Every other finding is fixed in its own pull request, with a regression test where the code allows one.
 
 ## Scope and Evidence
 

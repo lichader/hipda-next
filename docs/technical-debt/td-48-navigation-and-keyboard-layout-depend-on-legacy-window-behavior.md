@@ -1,6 +1,6 @@
 # TD-48: Navigation and keyboard layout depend on legacy window behavior
 
-Category: Build, architecture, and product quality. Status: open, partly addressed.
+Category: Build, architecture, and product quality. Status: partly addressed; the rest deferred to v2.
 
 **P2 · Risk.** Activity Back handling uses legacy overrides, swipe-back reparents the decor and invokes hidden translucency methods while swallowing failures, and emoji/keyboard layout relies on display-height heuristics and manual content resizing. These mechanisms need explicit lifecycle and window-inset ownership on modern Android and resizable devices. The reported swipe-completion flash remains a hypothesis requiring device evidence.
 
@@ -11,5 +11,7 @@ Category: Build, architecture, and product quality. Status: open, partly address
 Source: [BaseActivity.java:130](../../hipda/src/main/java/com/lichader/hipdanext/ui/BaseActivity.java#L130), `SwipeUtils.java` (removed in #50), [EmojiPopup.java:64](../../emoji/src/main/java/com/vanniktech/emoji/EmojiPopup.java#L64), [AndroidBug5497Workaround.java](../../hipda/src/main/java/com/lichader/hipdanext/ui/widget/swipeback/AndroidBug5497Workaround.java).
 
 **Improve:** Centralize navigation callbacks, use supported transition/translucency APIs, and size the composer/emoji popup from current window and IME insets. Follow the separate [flash investigation](../swipe-back-flash.md) before selecting a flash-specific patch. **Verify:** Completed/canceled swipes, system/toolbar Back, draft confirmation, IME restoration, rotation, split screen, and folded/unfolded displays.
+
+**Decision 2026-12-02:** the rest is deferred to v2. What is left is `EmojiPopup`'s keyboard-height guessing, in the composer that the Compose redesign (decision D1) replaces; the owner decided not to fix it there. The Compose composer should size itself from the IME insets.
 
 [Review context, evidence definitions, and priorities](README.md).
