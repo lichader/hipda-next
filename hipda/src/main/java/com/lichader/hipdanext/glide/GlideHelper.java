@@ -21,6 +21,7 @@ import com.bumptech.glide.request.transition.Transition;
 import com.mikepenz.google_material_typeface_library.GoogleMaterial;
 import com.mikepenz.iconics.IconicsDrawable;
 
+import com.lichader.hipdanext.async.BackgroundTasks;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.ui.BaseFragment;
 import com.lichader.hipdanext.ui.HiApplication;
@@ -36,6 +37,7 @@ import java.io.FileOutputStream;
 import java.util.HashMap;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.WorkerThread;
 import androidx.fragment.app.Fragment;
 
 public class GlideHelper {
@@ -129,28 +131,16 @@ public class GlideHelper {
         return fragment != null && fragment.getActivity() != null && !fragment.isDetached();
     }
 
+    /**
+     * Sets the default avatars for the circle-avatar setting. Their files are written in the background if missing:
+     * compressing the images on the main thread would hold up the screen.
+     */
     public static void initDefaultFiles(HiSettingsHelper settings) {
         AVATAR_CACHE_DIR = Glide.getPhotoCacheDir(HiApplication.getAppContext(), "avatar");
+        File dir = AVATAR_CACHE_DIR;
+        BackgroundTasks.EXECUTOR.execute(() -> writeDefaultFiles(dir));
 
-        HashMap<String, Drawable> avatars = new HashMap<>();
-        avatars.put("circle", new IconicsDrawable(HiApplication.getAppContext(), GoogleMaterial.Icon.gmd_account_circle).color(Color.LTGRAY).sizeDp(64));
-        avatars.put("default", new IconicsDrawable(HiApplication.getAppContext(), GoogleMaterial.Icon.gmd_account_box).color(Color.LTGRAY).sizeDp(64));
-        avatars.put("system", new IconicsDrawable(HiApplication.getAppContext(), GoogleMaterial.Icon.gmd_info_outline).color(Color.LTGRAY).sizeDp(64));
-
-        for (String key : avatars.keySet()) {
-            Drawable drawable = avatars.get(key);
-            File file = new File(AVATAR_CACHE_DIR, key + ".png");
-            if (!file.exists()) {
-                try (FileOutputStream out = new FileOutputStream(file)) {
-                    Bitmap b = drawableToBitmap(drawable);
-                    b.compress(Bitmap.CompressFormat.PNG, 100, out);
-                    b.recycle();
-                } catch (Exception e) {
-                    Logger.e(e);
-                }
-            }
-        }
-
+        HashMap<String, Drawable> avatars = defaultAvatars();
         if (settings.isCircleAvatar()) {
             DEFAULT_USER_ICON = avatars.get("circle");
             DEFAULT_AVATAR_FILE = new File(AVATAR_CACHE_DIR, "circle.png");
@@ -159,6 +149,37 @@ public class GlideHelper {
             DEFAULT_AVATAR_FILE = new File(AVATAR_CACHE_DIR, "default.png");
         }
         SYSTEM_AVATAR_FILE = new File(AVATAR_CACHE_DIR, "system.png");
+    }
+
+    private static HashMap<String, Drawable> defaultAvatars() {
+        HashMap<String, Drawable> avatars = new HashMap<>();
+        avatars.put("circle", new IconicsDrawable(HiApplication.getAppContext(), GoogleMaterial.Icon.gmd_account_circle).color(Color.LTGRAY).sizeDp(64));
+        avatars.put("default", new IconicsDrawable(HiApplication.getAppContext(), GoogleMaterial.Icon.gmd_account_box).color(Color.LTGRAY).sizeDp(64));
+        avatars.put("system", new IconicsDrawable(HiApplication.getAppContext(), GoogleMaterial.Icon.gmd_info_outline).color(Color.LTGRAY).sizeDp(64));
+        return avatars;
+    }
+
+    // Draws its own copies of the avatars: drawing changes a drawable's bounds, and the screen may be drawing
+    // DEFAULT_USER_ICON. Each file is renamed into place once whole, so a reader never gets part of one.
+    @WorkerThread
+    private static synchronized void writeDefaultFiles(File dir) {
+        HashMap<String, Drawable> avatars = defaultAvatars();
+        for (String key : avatars.keySet()) {
+            File file = new File(dir, key + ".png");
+            if (file.exists())
+                continue;
+            File part = new File(dir, key + ".png.part");
+            try (FileOutputStream out = new FileOutputStream(part)) {
+                Bitmap b = drawableToBitmap(avatars.get(key));
+                b.compress(Bitmap.CompressFormat.PNG, 100, out);
+                b.recycle();
+            } catch (Exception e) {
+                Logger.e(e);
+                continue;
+            }
+            if (!part.renameTo(file))
+                part.delete();
+        }
     }
 
     private static Bitmap drawableToBitmap(Drawable drawable) {
