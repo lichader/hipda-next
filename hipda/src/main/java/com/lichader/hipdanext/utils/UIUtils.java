@@ -189,7 +189,7 @@ public class UIUtils {
             releaseNotes = e.getMessage();
         }
 
-        String info = "问题反馈请到 “设置-客户端发布帖”，务必提供系统版本和客户端版本信息。\n崩溃日志在“设置-其它-应用错误日志”中。\n\n";
+        String info = "问题和建议请在“设置-意见反馈”提交。\n崩溃日志在“设置-其它-应用错误日志”中。\n\n";
 
         showMessageDialog(activity, "更新记录", info + releaseNotes, false);
     }

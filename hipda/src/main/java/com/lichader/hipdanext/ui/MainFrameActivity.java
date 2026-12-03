@@ -66,12 +66,14 @@ import com.lichader.hipdanext.bean.Forum;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.bean.Profile;
 import com.lichader.hipdanext.bean.ProfileComparator;
+import com.lichader.hipdanext.data.feedback.CrashLogs;
 import com.lichader.hipdanext.glide.GlideHelper;
 import com.lichader.hipdanext.okhttp.CachedDns;
 import com.lichader.hipdanext.service.NotiHelper;
 import com.lichader.hipdanext.data.update.UpdateSettings;
 import com.lichader.hipdanext.service.NotiWorker;
 import com.lichader.hipdanext.service.UpdateCheckWorker;
+import com.lichader.hipdanext.ui.feedback.FeedbackDialogs;
 import com.lichader.hipdanext.ui.widget.BottomDialog;
 import com.lichader.hipdanext.ui.widget.FABHideOnScrollBehavior;
 import com.lichader.hipdanext.ui.widget.HiProgressDialog;
@@ -87,6 +89,7 @@ import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -111,6 +114,8 @@ public class MainFrameActivity extends BaseActivity {
     TaskHelper mTaskHelper;
     @Inject
     UpdateSettings mUpdateSettings;
+    @Inject
+    CrashLogs mCrashLogs;
 
     public final static int PERMISSIONS_REQUEST_CODE_STORAGE = 200;
     private final static int DRAG_SENSITIVITY = Utils.dpToPx(32);
@@ -198,6 +203,10 @@ public class MainFrameActivity extends BaseActivity {
                 HiApplication.setUpdated(false);
                 UIUtils.showReleaseNotesDialog(this);
             }
+
+            File crash = mCrashLogs.unasked();
+            if (crash != null)
+                FeedbackDialogs.askAboutCrash(this, mCrashLogs, crash);
         }
     }
 

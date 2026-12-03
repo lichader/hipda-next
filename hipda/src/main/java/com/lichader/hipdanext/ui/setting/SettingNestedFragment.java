@@ -2,6 +2,8 @@ package com.lichader.hipdanext.ui.setting;
 
 import android.Manifest;
 import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -45,9 +47,11 @@ import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.BackgroundTasks;
 import com.lichader.hipdanext.async.TaskHelper;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
+import com.lichader.hipdanext.data.feedback.CrashReport;
 import com.lichader.hipdanext.glide.GlideHelper;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
 import com.lichader.hipdanext.ui.SettingActivity;
+import com.lichader.hipdanext.ui.feedback.FeedbackDialogs;
 import com.lichader.hipdanext.ui.adapter.BaseRvAdapter;
 import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener;
 import com.lichader.hipdanext.ui.widget.HiProgressDialog;
@@ -689,8 +693,7 @@ public class SettingNestedFragment extends BaseSettingFragment {
                         super.onItemClick(view, position);
                         try {
                             File logFile = logs.get(position);
-                            String content = Utils.readFileContent(logFile);
-                            UIUtils.showMessageDialog(getContext(), logFile.getName(), content, true);
+                            showCrashLog(logFile.getName(), Utils.readFileContent(logFile));
                         } catch (Exception e) {
                             UIUtils.toast("不能打开文件 : " + e.getMessage());
                         }
@@ -746,6 +749,21 @@ public class SettingNestedFragment extends BaseSettingFragment {
 
         AlertDialog dialog = builder.create();
         dialog.show();
+    }
+
+    /** Shows a crash log, with 报告 for a crash the dialog at launch didn't offer (docs/feedback.md). */
+    private void showCrashLog(String name, String content) {
+        Context context = requireContext();
+        UIUtils.getMessageDialogBuilder(context, name, content)
+                .setPositiveButton("报告", (dialog, which) ->
+                        FeedbackDialogs.report(context, CrashReport.parse(content)))
+                .setNeutralButton(R.string.action_copy, (dialog, which) -> {
+                    ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(ClipData.newPlainText("HiPDA Next 错误日志", content));
+                    UIUtils.toast("内容已复制");
+                })
+                .setNegativeButton(R.string.action_close, null)
+                .show();
     }
 
     private static class LogsAdapter extends BaseRvAdapter<File> {
