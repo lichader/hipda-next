@@ -14,21 +14,22 @@ class CrashReportTest {
 
     private fun frames(prefix: String, count: Int) = (1..count).joinToString("\n") { "\tat $prefix.m$it(SourceFile:$it)" }
 
-    private val log = """
-        设备名称 : Pixel 11 Pro Fold
-        内存限制 : 512 MB
-        系统版本 : 17
-        客户端版本 : 2-alpha.1360+abc1234
-        构建号 : 1360
-        渠道 : alpha
-
-        java.lang.IllegalStateException: 打开 https://www.4d4y.com/forum/viewthread.php?tid=3123456&page=2 失败，uid 123456
-        ${frames("androidx.fragment.app.Fragment", 3)}
-        ${frames("com.lichader.hipdanext.ui.ThreadDetailFragment", 2)}
-        Caused by: java.io.IOException: closed
-        ${frames("okhttp3.internal.Http", 2)}
-        	... 5 more
-    """.trimIndent()
+    private val log = listOf(
+        "设备名称 : Pixel 11 Pro Fold",
+        "内存限制 : 512 MB",
+        "系统版本 : 17",
+        "客户端版本 : 2-alpha.1360+abc1234",
+        "构建号 : 1360",
+        "渠道 : alpha",
+        "",
+        "java.lang.IllegalStateException: 打开 https://www.4d4y.com/forum/viewthread.php?tid=3123456&page=2 失败，uid 123456",
+        frames("androidx.fragment.app.Fragment", 3),
+        frames("com.lichader.hipdanext.ui.ThreadDetailFragment", 2),
+        "Caused by: java.io.IOException: closed",
+        frames("okhttp3.internal.Http", 2),
+        "\t... 5 more",
+        "",
+    ).joinToString("\n")
 
     /** The query parameters of [url], decoded. */
     private fun params(url: String): Map<String, String> = URI(url).rawQuery.split("&").associate { pair ->
