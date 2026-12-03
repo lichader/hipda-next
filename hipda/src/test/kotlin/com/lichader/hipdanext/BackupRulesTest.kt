@@ -15,7 +15,7 @@ class BackupRulesTest {
 
     private val expected = setOf(
         "sharedpref:encrypted_shared_prefs.xml",
-        "sharedpref:cookie.xml",
+        "sharedpref:encrypted_cookies.xml",
         "file:upload/",
     )
 
@@ -40,7 +40,8 @@ class BackupRulesTest {
     @Test
     fun theRulesNameTheFilesTheAppUses() {
         assertTrue(source("bean/HiSettingsHelper.java").contains("\"encrypted_shared_prefs\""))
-        assertTrue(source("di/NetworkModule.java").contains("new SharedPreferencesCookieStore(context, \"cookie\")"))
+        assertTrue(File("src/main/kotlin/com/lichader/hipdanext/okhttp/PersistentCookieStore.kt").readText()
+            .contains("FILE = \"encrypted_cookies\""))
         assertTrue(source("utils/Utils.java").contains("getFilesSubDir(\"upload\")"))
     }
 

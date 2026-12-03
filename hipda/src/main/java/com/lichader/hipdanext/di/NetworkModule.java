@@ -6,10 +6,10 @@ import com.bumptech.glide.Glide;
 import com.lichader.hipdanext.okhttp.CachedDns;
 import com.lichader.hipdanext.okhttp.LoggingInterceptor;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
+import com.lichader.hipdanext.okhttp.PersistentCookieStore;
 import com.lichader.hipdanext.okhttp.RetryIntercepter;
 import com.lichader.hipdanext.utils.Logger;
 
-import net.gotev.cookiestore.SharedPreferencesCookieStore;
 import net.gotev.cookiestore.okhttp.JavaNetCookieJar;
 
 import java.net.CookieManager;
@@ -42,7 +42,7 @@ public final class NetworkModule {
     @Provides
     @Singleton
     static CookieStore provideCookieStore(@ApplicationContext Context context) {
-        return new SharedPreferencesCookieStore(context, "cookie");
+        return PersistentCookieStore.open(context);
     }
 
     @Provides
