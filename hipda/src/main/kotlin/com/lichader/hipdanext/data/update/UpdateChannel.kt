@@ -9,9 +9,12 @@ private const val RELEASES = "https://github.com/lichader/hipda-next/releases"
  * from a fixed address that GitHub redirects to the right release. The addresses live here and nowhere else, so a
  * mirror can be added later.
  */
-enum class UpdateChannel(val key: String, val label: String, val manifestUrl: String, val pageUrl: String) {
-    RELEASE("release", "正式版", "$RELEASES/latest/download/update.json", "$RELEASES/latest"),
-    ALPHA("alpha", "测试版", "$RELEASES/download/alpha/update.json", "$RELEASES/tag/alpha");
+enum class UpdateChannel(val key: String, val label: String, val manifestUrl: String) {
+    RELEASE("release", "正式版", "$RELEASES/latest/download/update.json"),
+    ALPHA("alpha", "测试版", "$RELEASES/download/alpha/update.json");
+
+    /** The address of [apk], a file in the same release as update.json. */
+    fun apkUrl(apk: String): String = manifestUrl.substringBeforeLast('/') + "/" + apk
 
     companion object {
         /** The channel stored as [key], or, if there is none, the channel this build came from. */
