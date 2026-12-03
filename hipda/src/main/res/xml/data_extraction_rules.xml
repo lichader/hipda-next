@@ -8,7 +8,7 @@
             path="encrypted_shared_prefs.xml" />
         <exclude
             domain="sharedpref"
-            path="cookie.xml" />
+            path="encrypted_cookies.xml" />
         <exclude
             domain="file"
             path="upload/" />
@@ -19,7 +19,7 @@
             path="encrypted_shared_prefs.xml" />
         <exclude
             domain="sharedpref"
-            path="cookie.xml" />
+            path="encrypted_cookies.xml" />
         <exclude
             domain="file"
             path="upload/" />

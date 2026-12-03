@@ -10,7 +10,7 @@
     <!-- The forum session's cookies. -->
     <exclude
         domain="sharedpref"
-        path="cookie.xml" />
+        path="encrypted_cookies.xml" />
     <!-- Image uploads' working files, deleted when each upload ends. -->
     <exclude
         domain="file"
