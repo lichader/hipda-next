@@ -88,7 +88,8 @@ class UpdateViewModelTest {
         val failure = runBlocking { withTimeout(10_000) { viewModel.installFailures.first() } }
         assertEquals(UpdateInstallException.Reason.MISMATCH, failure)
         assertEquals("/hipda-next-alpha.apk", server.takeRequest().path)
-        assertNull(viewModel.download.value)
+        // The download finishes on another thread, which may clear the progress just after the failure arrives.
+        assertNull(runBlocking { withTimeout(10_000) { viewModel.download.first { it == null } } })
     }
 
     @Test
