@@ -83,7 +83,7 @@ Many users in mainland China can't reach github.com reliably. 复制报告 copie
 - **Crash triage workflow** (`.github/workflows/crash-triage.yml`), when a `crash` issue is opened or edited:
   1. Read the build from the form's 版本: `N+commit` for a release, `N-alpha.B+commit` for an alpha build. Dev builds aren't released and are skipped.
   2. Fetch that build's mapping: the release's asset for a release, or the `mapping-<commit>` artifact for an alpha build.
-  3. Run R8's `retrace` from the runner's Android SDK on the stack trace, and comment with the readable trace. If the mapping has expired or can't be found, the comment says so.
+  3. Run `retrace` on the stack trace, and comment with the readable trace. It comes from the R8 version that wrote the mapping (its `compiler_version`), fetched from Google's Maven repository: the runner's Android SDK has an older one, which can miss what newer R8 records. If the mapping has expired or can't be found, the comment says so.
   4. Work out a signature from the innermost exception's type and the first three app frames, counting from the innermost exception outwards. Line numbers are left out, so the same crash in another build has the same signature. A trace without an app frame gets none. If an older open `crash` issue has the same signature, the comment says 「与 #N 是同一个崩溃」 and the issue gets the `duplicate` label; the owner closes duplicates.
   5. Add the `alpha` or `release` label.
 

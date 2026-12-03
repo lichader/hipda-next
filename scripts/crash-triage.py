@@ -7,7 +7,8 @@ The crash triage workflow runs it when an issue labelled crash is opened or edit
 ($GITHUB_EVENT_PATH) and works on $GITHUB_REPOSITORY through gh, which uses $GH_TOKEN. It:
 - reads the build from the form's 版本 field, such as 2-alpha.1360+abc1234 or 2+abc1234; dev builds are skipped;
 - fetches that build's R8 mapping: an alpha build's mapping-<commit> artifact, or a release's
-  hipda-next-<N>-mapping.txt, and reads the stack trace back with retrace from $ANDROID_HOME/cmdline-tools;
+  hipda-next-<N>-mapping.txt, and reads the stack trace back with retrace from the R8 version that wrote the
+  mapping (its compiler_version), fetched from Google's Maven repository;
 - works out the crash's signature: the innermost exception's type and the first three app frames, from the
   innermost exception outwards, without line numbers;
 - comments with the readable trace and the signature, and edits that comment, rather than adding another, when the
@@ -25,6 +26,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.request
 import zipfile
 
 BOT = "github-actions[bot]"
@@ -39,6 +41,9 @@ MARKER = re.compile(r"^<!-- crash-triage signature=([0-9a-f]{12}|none) -->$")
 FRAME = re.compile(r"^\s+at ([^\s(]+)\(")
 EXCEPTION = re.compile(r"^(?:Caused by: )?([\w$.]+)(?::|$)")
 MAX_TRACE = 60000  # a comment holds at most 65,536 characters
+# The SDK's retrace can be older than the R8 that wrote a mapping, and miss what newer R8 records, so use the same R8.
+R8_VERSION = re.compile(r"^# compiler_version: ([0-9][\w.-]*)$", re.M)
+R8_JAR = "https://dl.google.com/android/maven2/com/android/tools/r8/{0}/r8-{0}.jar"
 
 
 def fail(message):
@@ -125,14 +130,16 @@ def mapping(repo, build, directory):
 
 
 def retrace(mapping_file, trace, directory):
-    sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or fail("ANDROID_HOME isn't set")
-    tool = os.path.join(sdk, "cmdline-tools", "latest", "bin", "retrace")
-    if not os.path.exists(tool):
-        fail(f"no retrace at {tool}")
+    with open(mapping_file, encoding="utf-8") as mapping:
+        header = "".join(line for line, _ in zip(mapping, range(20)))
+    version = R8_VERSION.search(header) or fail(f"{os.path.basename(mapping_file)} doesn't name its R8 version")
+    jar = os.path.join(directory, "r8.jar")
+    urllib.request.urlretrieve(R8_JAR.format(version.group(1)), jar)
     trace_file = os.path.join(directory, "trace.txt")
     with open(trace_file, "w", encoding="utf-8") as out:
         out.write(trace + "\n")
-    result = subprocess.run([tool, mapping_file, trace_file], capture_output=True, text=True)
+    result = subprocess.run(["java", "-cp", jar, "com.android.tools.r8.retrace.Retrace", mapping_file, trace_file],
+                            capture_output=True, text=True)
     if result.returncode != 0:
         fail(f"retrace failed: {result.stderr}")
     return result.stdout.rstrip("\n")

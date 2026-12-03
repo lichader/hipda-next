@@ -31,7 +31,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # retrace comes from the runner's Android SDK (cmdline-tools).
+      # The script runs retrace from the R8 that wrote the build's mapping, which needs Java.
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Triage
         env:
           GH_TOKEN: ${{ github.token }}
