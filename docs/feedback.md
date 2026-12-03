@@ -1,6 +1,6 @@
 # In-app feedback and crash reports
 
-Design for reporting crashes and feedback from inside the app as GitHub issues. Status: phase 1 (the issue forms, labels and mapping files) is built; phases 2 and 3 are not. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out.
+Design for reporting crashes and feedback from inside the app as GitHub issues. Status: phases 1 (the issue forms, labels and mapping files) and 2 (reporting from the app) are built; phase 3, the triage workflow, is not. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out.
 
 ## Decisions
 
@@ -10,7 +10,7 @@ Design for reporting crashes and feedback from inside the app as GitHub issues. 
 
 ## What exists
 
-- `SimpleExceptionHandler` saves every crash to `files/logs/crash-<time>.log`, with the device, Android version, app version and stack trace (`Utils.saveCrashLog`), then hands the crash on. Settings has a screen, 错误日志, that lists and shows these logs. Nothing leaves the device.
+- `SimpleExceptionHandler` saves every crash to `files/logs/crash-<time>.log`, with the device, Android version, app version, build number, channel and stack trace (`Utils.saveCrashLog`), then hands the crash on. Settings has a screen, 错误日志, that lists and shows these logs. Nothing leaves the device unless the user reports it.
 - Release and alpha builds are minified by R8. Class and method names are renamed, while file names and line numbers are kept (`-keepattributes SourceFile,LineNumberTable`), so a stack trace from those builds can only be read with that build's `mapping.txt`. CI doesn't keep the mapping files yet.
 
 ## Issue forms
@@ -35,12 +35,12 @@ A user who isn't signed in is asked to sign in first, then GitHub returns to the
 ### After a crash
 
 1. The crash handler works as it does now, with the channel and `versionCode` added to the log. It does nothing more: the process is dying, so it can't open dialogs or use the network.
-2. On the next launch, if there is a crash log newer than the last one handled, the app asks: 「HiPDA Next 上次意外退出，报告这个问题可以帮助修复它。」 It offers three buttons:
+2. On the next launch, if there is a crash log from the last seven days newer than the last one handled, the app asks: 「HiPDA Next 上次意外退出，报告这个问题可以帮助修复它。」 It offers three buttons:
    - 报告, which opens the browser at the filled crash form;
    - 复制报告, which copies the same text;
    - 不用了.
 
-   Any answer marks the crash as handled. The log stays in 错误日志.
+   Any answer marks the crash as handled; so does dismissing the question, which is asked once. The log stays in 错误日志. Older crashes are not offered, so an upgrade doesn't bring up a crash from long ago.
 3. In the browser, the user sees the whole report in the form, can edit it, and submits it or not.
 4. The 错误日志 screen gets a 报告 button on each log, for a crash the dialog didn't catch. That includes a crash at every start, which the next-launch dialog can't show; it does need the app to get as far as settings.
 
@@ -100,7 +100,7 @@ Each phase is its own pull request.
    - 报告 in 错误日志;
    - the 意见反馈 entry.
 
-   Check: on the emulator, crash a debug build on purpose, then follow 报告 to the filled form, without submitting it.
+   Check: on the emulator, crash a debug build on purpose, then follow 报告 to the filled form, without submitting it. Built in `data/feedback/` (`CrashReport`, which reads, scrubs and trims a log and builds both forms' addresses, and `CrashLogs`), `ui/feedback/FeedbackDialogs`, and the 意见反馈 entry under 关于HiPDA Next.
 3. **Triage workflow.** Check: a test issue holding a crash from an alpha build gets the readable trace, and a second one is marked as a duplicate.
 
 ## Open points

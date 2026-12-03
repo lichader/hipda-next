@@ -6,6 +6,12 @@
         android:title="@string/pref_title_about"
         android:widgetLayout="@layout/layout_preference"/>
 
+    <Preference
+        android:key="PERF_FEEDBACK"
+        android:persistent="false"
+        android:summary="@string/pref_summary_feedback"
+        android:title="@string/pref_title_feedback"/>
+
     <PreferenceCategory android:title="@string/pref_category_update">
         <Preference
             android:key="PERF_UPDATE_CHECK"

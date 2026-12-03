@@ -21,6 +21,7 @@ import androidx.preference.Preference;
 import com.lichader.hipdanext.BuildConfig;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
+import com.lichader.hipdanext.data.feedback.CrashLogs;
 import com.lichader.hipdanext.data.update.UpdateCheck;
 import com.lichader.hipdanext.data.update.UpdateInstallException;
 import com.lichader.hipdanext.data.update.UpdateManifest;
@@ -32,6 +33,7 @@ import com.lichader.hipdanext.service.UpdateCheckWorker;
 import com.lichader.hipdanext.ui.FlowObservers;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.ui.SettingActivity;
+import com.lichader.hipdanext.ui.feedback.FeedbackDialogs;
 import com.lichader.hipdanext.utils.Constants;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
@@ -54,8 +56,13 @@ public class SettingMainFragment extends BaseSettingFragment {
     public static final String EXTRA_CHECK_UPDATE = "check_update";
     private static final int MAX_UPDATE_NOTES_SHOWN = 20;
 
+    /** The 意见反馈 entry (docs/feedback.md). */
+    static final String KEY_FEEDBACK = "PERF_FEEDBACK";
+
     @Inject
     UpdateSettings mUpdateSettings;
+    @Inject
+    CrashLogs mCrashLogs;
     private UpdateViewModel mUpdateViewModel;
     private AlertDialog mDownloadDialog;
     // Returns from the system setting that lets HiPDA Next install apps.
@@ -86,6 +93,10 @@ public class SettingMainFragment extends BaseSettingFragment {
 
         bindPreferenceSummaryToValue();
         bindUpdatePreferences(savedInstanceState);
+        findPreference(KEY_FEEDBACK).setOnPreferenceClickListener(preference -> {
+            FeedbackDialogs.giveFeedback(requireContext(), mCrashLogs);
+            return true;
+        });
 
         // "nested_#" is the <Preference android:key="nested" android:persistent="false"/>
         for (int i = 1; i <= 5; i++) {

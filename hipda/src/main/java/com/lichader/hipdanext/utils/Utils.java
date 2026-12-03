@@ -27,6 +27,7 @@ import androidx.annotation.AttrRes;
 
 import com.bumptech.glide.Glide;
 
+import com.lichader.hipdanext.BuildConfig;
 import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
 import com.lichader.hipdanext.ui.HiApplication;
@@ -694,7 +695,11 @@ public class Utils {
             String dateTime = Utils.formatDate(new Date(), "yyyyMMdd-HHmmss");
             File logFile = new File(getLogsDir(), "crash-" + dateTime + ".log");
             FileWriter writer = new FileWriter(logFile);
-            writer.write(Utils.getDeviceInfo() + System.lineSeparator() + getStackTrace(t));
+            // CrashReport.parse reads these header lines back to fill in the crash form (docs/feedback.md).
+            writer.write(Utils.getDeviceInfo()
+                    + "构建号 : " + BuildConfig.VERSION_CODE + "\n"
+                    + "渠道 : " + BuildConfig.CHANNEL + "\n"
+                    + System.lineSeparator() + getStackTrace(t));
             writer.close();
         } catch (Exception e) {
             Logger.e(e);
