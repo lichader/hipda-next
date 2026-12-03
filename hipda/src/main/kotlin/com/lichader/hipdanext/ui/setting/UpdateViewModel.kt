@@ -4,8 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.data.update.UpdateCheck
 import com.lichader.hipdanext.data.update.UpdateChecker
+import com.lichader.hipdanext.data.update.UpdateDownloader
+import com.lichader.hipdanext.data.update.UpdateInstallException
+import com.lichader.hipdanext.data.update.UpdateInstaller
 import com.lichader.hipdanext.data.update.UpdateSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,11 +19,19 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** The settings screen's 检查更新: one check at a time, its result delivered once. */
+/** An update being downloaded: how much of its APK has arrived. */
+data class UpdateDownload(val version: String, val received: Long, val size: Long)
+
+/**
+ * The settings screen's 检查更新 (docs/update-channels.md): one check at a time, its result delivered once, and
+ * installing the update it found.
+ */
 @HiltViewModel
 class UpdateViewModel @Inject constructor(
     private val checker: UpdateChecker,
     private val settings: UpdateSettings,
+    private val downloader: UpdateDownloader,
+    private val installer: UpdateInstaller,
 ) : ViewModel() {
 
     private val _checking = MutableStateFlow(false)
@@ -27,6 +39,19 @@ class UpdateViewModel @Inject constructor(
 
     private val _results = Channel<UpdateCheck>(Channel.BUFFERED)
     val results: Flow<UpdateCheck> = _results.receiveAsFlow()
+
+    private val _download = MutableStateFlow<UpdateDownload?>(null)
+
+    /** The download under way, or null. */
+    val download: StateFlow<UpdateDownload?> = _download.asStateFlow()
+
+    private val _installFailures = Channel<UpdateInstallException.Reason>(Channel.BUFFERED)
+
+    /** Why an install stopped before Android's installer took over. */
+    val installFailures: Flow<UpdateInstallException.Reason> = _installFailures.receiveAsFlow()
+
+    private var installJob: Job? = null
+    private var awaitingPermission: UpdateCheck.Available? = null
 
     fun check() {
         if (_checking.value) return
@@ -40,5 +65,47 @@ class UpdateViewModel @Inject constructor(
                 _checking.value = false
             }
         }
+    }
+
+    /** Whether the user lets HiPDA Next install apps, which updating needs. */
+    fun canInstall(): Boolean = installer.canInstall()
+
+    /**
+     * Downloads, checks and installs [update]. Returns false, and keeps [update] for [resumeInstall], if the user
+     * must first let HiPDA Next install apps.
+     */
+    fun install(update: UpdateCheck.Available): Boolean {
+        if (!installer.canInstall()) {
+            awaitingPermission = update
+            return false
+        }
+        if (installJob?.isActive == true) return true
+        val manifest = update.manifest
+        _download.value = UpdateDownload(manifest.version, 0, manifest.size)
+        installJob = viewModelScope.launch {
+            try {
+                val apk = downloader.download(update.channel, manifest) { received ->
+                    _download.value = UpdateDownload(manifest.version, received, manifest.size)
+                }
+                installer.verify(apk, manifest)
+                installer.install(apk)
+            } catch (e: UpdateInstallException) {
+                _installFailures.send(e.reason)
+            } finally {
+                _download.value = null
+            }
+        }
+        return true
+    }
+
+    /** Installs the update that waited for the user to let HiPDA Next install apps, if there is one. */
+    fun resumeInstall() {
+        val update = awaitingPermission ?: return
+        awaitingPermission = null
+        install(update)
+    }
+
+    fun cancelInstall() {
+        installJob?.cancel()
     }
 }

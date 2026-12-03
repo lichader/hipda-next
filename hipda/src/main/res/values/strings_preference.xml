@@ -241,6 +241,7 @@
     <string name="pref_title_update_channel">更新渠道</string>
     <string name="pref_title_update_auto_check">自动检查更新</string>
     <string name="pref_summary_update_auto_check">每天检查一次，有新版本时通知</string>
+    <string name="update_download_progress">%1$s / %2$s</string>
     <string-array name="pref_update_channel">
         <item>正式版</item>
         <item>测试版</item>
