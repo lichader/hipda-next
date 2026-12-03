@@ -72,7 +72,8 @@ public class HiApplication extends Application
         UIUtils.setLightDarkThemeMode(mSettings.get());
         updated = mUpgradeMigration.get().migrate();
 
-        if (!mSettings.get().isLoginInfoValid()) {
+        // No password is saved (#4): a stored username and the session cookie keep the account logged in.
+        if (TextUtils.isEmpty(mSettings.get().getUsername())) {
             mOkHttpHelper.get().clearCookies();
         }
 

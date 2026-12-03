@@ -69,6 +69,7 @@ class DefaultMessageRepositoryTest {
     private class FakeAccount : AccountRepository {
         override val generation = MutableStateFlow(0)
         override fun isLoggedIn() = true
+        override fun hasAccount() = true
         override fun hasStoredCredentials() = true
         override suspend fun login(manual: Boolean) = LoginOutcome.Success
         override fun logout() {}

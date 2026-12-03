@@ -46,12 +46,37 @@ class LoginHelperTest {
     }
 
     @Test
-    fun automaticLoginWithoutCredentialsAnnouncesNothing() {
+    fun automaticLoginWithoutAnAccountAnnouncesNothing() {
         account.hasCredentials = false
+        account.hasAccount = false
 
         assertEquals(Constants.STATUS_FAIL_ABORT, helper.login())
         assertEquals(emptyList<String>(), events)
         assertFalse(account.loginCalled)
+    }
+
+    /** #4: no password is kept, so when the session of a stored account ends, the user is asked to log in, once. */
+    @Test
+    fun anEndedSessionAsksForALoginOnce() {
+        account.hasCredentials = false
+
+        assertEquals(Constants.STATUS_FAIL_ABORT, helper.login())
+        assertEquals(Constants.STATUS_FAIL_ABORT, helper.login())
+        assertEquals(listOf("${Constants.STATUS_FAIL_RELOGIN} false 登录已过期，请重新登录"), events)
+        assertFalse(account.loginCalled)
+    }
+
+    @Test
+    fun aLoginLetsTheNextEndedSessionAskAgain() {
+        account.hasCredentials = false
+        helper.login()
+        account.hasCredentials = true
+        loginWith(LoginOutcome.Success)
+        account.hasCredentials = false
+        events.clear()
+
+        helper.login()
+        assertEquals(listOf("${Constants.STATUS_FAIL_RELOGIN} false 登录已过期，请重新登录"), events)
     }
 
     @Test
@@ -96,10 +121,12 @@ class LoginHelperTest {
     private inner class FakeAccount : AccountRepository {
         var outcome: LoginOutcome = LoginOutcome.Success
         var hasCredentials = true
+        var hasAccount = true
         var loginCalled = false
         var progressSeenBeforeLogin = false
         override val generation: StateFlow<Int> = MutableStateFlow(0)
         override fun isLoggedIn() = false
+        override fun hasAccount() = hasAccount
         override fun hasStoredCredentials() = hasCredentials
         override suspend fun login(manual: Boolean): LoginOutcome {
             loginCalled = true

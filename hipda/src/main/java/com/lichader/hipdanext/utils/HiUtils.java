@@ -8,7 +8,6 @@ import com.mikepenz.iconics.typeface.IIcon;
 import com.lichader.hipdanext.bean.Forum;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.cache.SmallImages;
-import com.lichader.hipdanext.ui.HiApplication;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,8 +31,6 @@ public class HiUtils {
     public static String BaseUrl;
 
 
-
-    private static String userAgent;
 
     public static String ImageBaseUrl;
     public static String AvatarBaseUrl;
@@ -168,10 +165,12 @@ public class HiUtils {
         return !TextUtils.isEmpty(id) && Utils.parseInt(id) > 0;
     }
 
+    /**
+     * The same for every version (#4): the forum binds its login cookie to the User-Agent, so a User-Agent that
+     * changed with each build ended the session at every update, and only the saved password hid that.
+     */
     public static String getUserAgent() {
-        if (userAgent == null)
-            userAgent = UserAgentPrefix + " " + HiApplication.getAppVersion();
-        return userAgent;
+        return UserAgentPrefix;
     }
 
     public static String getForumsSummary(HiSettingsHelper settings) {

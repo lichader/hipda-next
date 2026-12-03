@@ -26,11 +26,17 @@ class LoginHelper @Inject constructor(
     /** Each login in progress, then its result. */
     val events = StickyEvents<LoginEvent>()
 
+    /** Whether the user was told that the session ended; told again only after a login or logout. */
+    @Volatile
+    private var expiryAnnounced = false
+
     fun login(): Int = login(false)
 
     /**
-     * Logs in with the stored credentials, and reports the attempt and its result as [LoginEvent]s,
-     * except when an automatic login has no credentials to try. Blocks; call it off the main thread.
+     * Logs in with the stored credentials, and reports the attempt and its result as [LoginEvent]s.
+     * An automatic login without credentials sends nothing; if an account is stored, its session has
+     * ended, and the first such login reports `STATUS_FAIL_RELOGIN` so the user logs in again (#4).
+     * Blocks; call it off the main thread.
      *
      * @return `Constants.STATUS_SUCCESS`, `STATUS_FAIL_ABORT` (refused, or nothing to try) or
      * `STATUS_FAIL` (the request failed)
@@ -39,7 +45,13 @@ class LoginHelper @Inject constructor(
 
     /** [login] for coroutines, such as the site adapter's session renewal. Main-safe. */
     suspend fun loginAndAnnounce(manual: Boolean): Int {
-        if (!manual && !account.hasStoredCredentials()) return Constants.STATUS_FAIL_ABORT
+        if (!manual && !account.hasStoredCredentials()) {
+            if (account.hasAccount() && !expiryAnnounced) {
+                expiryAnnounced = true
+                post(false, Constants.STATUS_FAIL_RELOGIN, "登录已过期，请重新登录")
+            }
+            return Constants.STATUS_FAIL_ABORT
+        }
 
         post(manual, Constants.STATUS_IN_PROGRESS, "")
         val outcome = account.login(manual)
@@ -57,13 +69,17 @@ class LoginHelper @Inject constructor(
             }
             is LoginOutcome.SubmitFailed -> Constants.STATUS_FAIL to "登录失败 : " + errors.format(outcome.error)
         }
+        if (status == Constants.STATUS_SUCCESS) expiryAnnounced = false
         post(manual, status, message)
         return status
     }
 
     fun isLoggedIn(): Boolean = account.isLoggedIn()
 
-    fun logout() = account.logout()
+    fun logout() {
+        expiryAnnounced = false
+        account.logout()
+    }
 
     private fun post(manual: Boolean, status: Int, message: String) {
         val event = LoginEvent()

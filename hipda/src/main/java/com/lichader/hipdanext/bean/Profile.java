@@ -1,29 +1,25 @@
 package com.lichader.hipdanext.bean;
 
+/**
+ * A saved account, for switching accounts. It holds no password or security answer (#4): Gson ignores the ones
+ * that older versions saved, and saving the accounts again leaves them out.
+ */
 public class Profile {
 
     private String username;
-    private String password;
     private String uid;
     private String secQuestion;
-    private String secAnswer;
     private long lastLogin;
 
-    public Profile(String username, String password, String uid, String secQuestion, String secAnswer) {
+    public Profile(String username, String uid, String secQuestion) {
         this.username = username;
-        this.password = password;
         this.uid = uid;
         this.secQuestion = secQuestion;
-        this.secAnswer = secAnswer;
         lastLogin = System.currentTimeMillis();
     }
 
     public String getUsername() {
         return username;
-    }
-
-    public String getPassword() {
-        return password;
     }
 
     public String getUid() {
@@ -32,10 +28,6 @@ public class Profile {
 
     public String getSecQuestion() {
         return secQuestion;
-    }
-
-    public String getSecAnswer() {
-        return secAnswer;
     }
 
     public long getLastLogin() {
