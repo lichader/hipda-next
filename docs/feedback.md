@@ -1,6 +1,6 @@
 # In-app feedback and crash reports
 
-Design for reporting crashes and feedback from inside the app as GitHub issues. Status: phases 1 (the issue forms, labels and mapping files) and 2 (reporting from the app) are built; phase 3, the triage workflow, is not. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out.
+Design for reporting crashes and feedback from inside the app as GitHub issues. Status: all three phases are built: the issue forms, labels and mapping files; reporting from the app; and the triage workflow. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out.
 
 ## Decisions
 
@@ -11,7 +11,7 @@ Design for reporting crashes and feedback from inside the app as GitHub issues. 
 ## What exists
 
 - `SimpleExceptionHandler` saves every crash to `files/logs/crash-<time>.log`, with the device, Android version, app version, build number, channel and stack trace (`Utils.saveCrashLog`), then hands the crash on. Settings has a screen, 错误日志, that lists and shows these logs. Nothing leaves the device unless the user reports it.
-- Release and alpha builds are minified by R8. Class and method names are renamed, while file names and line numbers are kept (`-keepattributes SourceFile,LineNumberTable`), so a stack trace from those builds can only be read with that build's `mapping.txt`. CI doesn't keep the mapping files yet.
+- Release and alpha builds are minified by R8. Class and method names are renamed, while file names and line numbers are kept (`-keepattributes SourceFile,LineNumberTable`), so a stack trace from those builds can only be read with that build's `mapping.txt`, which CI keeps (below).
 
 ## Issue forms
 
@@ -81,13 +81,15 @@ Many users in mainland China can't reach github.com reliably. 复制报告 copie
 
   The file is about 25 MB. Publishing it reveals nothing the open source code doesn't.
 - **Crash triage workflow** (`.github/workflows/crash-triage.yml`), when a `crash` issue is opened or edited:
-  1. Read the build from the form: `versionCode`, commit and channel.
-  2. Fetch that build's mapping: the release's asset for a release, or the `mapping-<commit>` artifact for an alpha build. Dev builds aren't released and are skipped.
-  3. Run R8's `retrace` from the runner's Android SDK on the stack trace, and comment with the readable trace. If the mapping has expired or can't be found, the comment says so.
-  4. Work out a signature from the exception type and the top three app frames of the readable trace. If an open `crash` issue has the same signature, comment 「与 #N 是同一个崩溃」 and add the `duplicate` label; the owner closes duplicates.
+  1. Read the build from the form's 版本: `N+commit` for a release, `N-alpha.B+commit` for an alpha build. Dev builds aren't released and are skipped.
+  2. Fetch that build's mapping: the release's asset for a release, or the `mapping-<commit>` artifact for an alpha build.
+  3. Run `retrace` on the stack trace, and comment with the readable trace. It comes from the R8 version that wrote the mapping (its `compiler_version`), fetched from Google's Maven repository: the runner's Android SDK has an older one, which can miss what newer R8 records. If the mapping has expired or can't be found, the comment says so.
+  4. Work out a signature from the innermost exception's type and the first three app frames, counting from the innermost exception outwards. Line numbers are left out, so the same crash in another build has the same signature. A trace without an app frame gets none. If an older open `crash` issue has the same signature, the comment says 「与 #N 是同一个崩溃」 and the issue gets the `duplicate` label; the owner closes duplicates.
   5. Add the `alpha` or `release` label.
 
-  The workflow treats the issue's text as untrusted data. It reads the text only through environment variables and files, never puts it into shell commands, and checks out no code from the issue. Its token can write issues and read contents and artifacts, nothing more.
+  The comment's first line holds the signature, which later issues are compared with. Editing the issue runs the workflow again, and it edits its comment rather than adding another. The app's own classes keep their names in R8 builds (`proguard-rules.txt`), so a trace that can't be read back still gets a signature.
+
+  The workflow treats the issue's text as untrusted data. It reads the text only from the event file, never puts it into shell commands, quotes it in its comment only inside code blocks, and checks out no code from the issue. It reads signatures only from the first line of `github-actions[bot]`'s own comments, so text in an issue or another comment can't pose as one. Its token can write issues and read contents and artifacts, nothing more.
 
 ## Phases
 
@@ -101,7 +103,7 @@ Each phase is its own pull request.
    - the 意见反馈 entry.
 
    Check: on the emulator, crash a debug build on purpose, then follow 报告 to the filled form, without submitting it. Built in `data/feedback/` (`CrashReport`, which reads, scrubs and trims a log and builds both forms' addresses, and `CrashLogs`), `ui/feedback/FeedbackDialogs`, and the 意见反馈 entry under 关于HiPDA Next.
-3. **Triage workflow.** Check: a test issue holding a crash from an alpha build gets the readable trace, and a second one is marked as a duplicate.
+3. **Triage workflow.** Check: a test issue holding a crash from an alpha build gets the readable trace, and a second one is marked as a duplicate. Built in `.github/workflows/crash-triage.yml` and `scripts/crash-triage.py`. Checked without opening issues: a crash in the published 2-alpha.1358, run through the script with a stand-in `gh` that read the real mapping and recorded, rather than made, the comments and labels. The first crash issue is the workflow's first run on GitHub.
 
 ## Open points
 
