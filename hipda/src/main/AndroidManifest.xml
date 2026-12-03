@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Installs the app's own updates (docs/update-channels.md); the user allows it and confirms each install. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Only needed for public-storage writes before scoped storage (API 28 and lower). -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -104,6 +106,11 @@
         <activity
             android:name=".ui.SimpleListActivity"
             android:launchMode="singleTask" />
+
+        <!-- Hears from Android's installer about an update the app is installing. -->
+        <receiver
+            android:name=".service.UpdateInstallReceiver"
+            android:exported="false" />
 
     </application>
 

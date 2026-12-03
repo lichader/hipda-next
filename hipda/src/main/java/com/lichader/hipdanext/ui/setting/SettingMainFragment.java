@@ -1,8 +1,16 @@
 package com.lichader.hipdanext.ui.setting;
 
 import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.ActivityOptionsCompat;
@@ -15,6 +23,7 @@ import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.data.feedback.CrashLogs;
 import com.lichader.hipdanext.data.update.UpdateCheck;
+import com.lichader.hipdanext.data.update.UpdateInstallException;
 import com.lichader.hipdanext.data.update.UpdateManifest;
 import com.lichader.hipdanext.data.update.UpdateNote;
 import com.lichader.hipdanext.data.update.UpdateSettings;
@@ -55,6 +64,16 @@ public class SettingMainFragment extends BaseSettingFragment {
     @Inject
     CrashLogs mCrashLogs;
     private UpdateViewModel mUpdateViewModel;
+    private AlertDialog mDownloadDialog;
+    // Returns from the system setting that lets HiPDA Next install apps.
+    private final ActivityResultLauncher<Intent> mInstallPermission = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (mUpdateViewModel.canInstall()) {
+                    mUpdateViewModel.resumeInstall();
+                } else {
+                    UIUtils.toast("没有允许 HiPDA Next 安装应用，无法更新");
+                }
+            });
 
     private int mScreenOrietation;
     private List<Integer> mForums;
@@ -124,6 +143,15 @@ public class SettingMainFragment extends BaseSettingFragment {
         }
     }
 
+    @Override
+    public void onDestroyView() {
+        // The recreated screen shows the download again from the ViewModel.
+        if (mDownloadDialog != null)
+            mDownloadDialog.dismiss();
+        mDownloadDialog = null;
+        super.onDestroyView();
+    }
+
     private void updateSettingStatus() {
         mSettings.reload();
 
@@ -185,6 +213,8 @@ public class SettingMainFragment extends BaseSettingFragment {
         });
         FlowObservers.collect(this, mUpdateViewModel.getChecking(), checking -> showCheckSummary(checkPref, checking));
         FlowObservers.collect(this, mUpdateViewModel.getResults(), this::showUpdateResult);
+        FlowObservers.collect(this, mUpdateViewModel.getDownload(), this::showDownload);
+        FlowObservers.collect(this, mUpdateViewModel.getInstallFailures(), this::showInstallFailure);
 
         Bundle arguments = getArguments();
         if (savedInstanceState == null && arguments != null && arguments.getBoolean(EXTRA_CHECK_UPDATE))
@@ -235,7 +265,6 @@ public class SettingMainFragment extends BaseSettingFragment {
         UIUtils.toast(message);
     }
 
-    // Phase 2 of docs/update-channels.md: the download opens the release's page; installing in the app comes next.
     private void showUpdateDialog(UpdateCheck.Available available) {
         UpdateManifest manifest = available.getManifest();
         StringBuilder message = new StringBuilder()
@@ -252,10 +281,60 @@ public class SettingMainFragment extends BaseSettingFragment {
         new AlertDialog.Builder(requireContext())
                 .setTitle("发现新版本")
                 .setMessage(message)
-                .setPositiveButton("前往下载", (dialog, which) ->
-                        UIUtils.openUrlInApp(requireContext(), available.getChannel().getPageUrl()))
+                .setPositiveButton("下载并安装", (dialog, which) -> install(available))
                 .setNegativeButton("以后再说", null)
                 .show();
+    }
+
+    private void install(UpdateCheck.Available available) {
+        if (mUpdateViewModel.install(available) || Build.VERSION.SDK_INT < Build.VERSION_CODES.O)
+            return;
+        // Android asks once whether HiPDA Next may install apps; the install carries on when the user comes back.
+        UIUtils.toast("请允许 HiPDA Next 安装应用，然后返回");
+        mInstallPermission.launch(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + requireContext().getPackageName())));
+    }
+
+    private void showDownload(UpdateDownload download) {
+        if (download == null) {
+            if (mDownloadDialog != null)
+                mDownloadDialog.dismiss();
+            mDownloadDialog = null;
+            return;
+        }
+        if (mDownloadDialog == null) {
+            View view = getLayoutInflater().inflate(R.layout.dialog_update_download, null);
+            mDownloadDialog = new AlertDialog.Builder(requireContext())
+                    .setTitle("正在下载 " + download.getVersion())
+                    .setView(view)
+                    .setCancelable(false)
+                    .setNegativeButton("取消", (dialog, which) -> mUpdateViewModel.cancelInstall())
+                    .show();
+        }
+        ProgressBar progress = mDownloadDialog.findViewById(R.id.update_download_progress);
+        TextView text = mDownloadDialog.findViewById(R.id.update_download_text);
+        progress.setProgress((int) (download.getReceived() * 100 / download.getSize()));
+        text.setText(getString(R.string.update_download_progress,
+                Utils.toSizeText(download.getReceived()), Utils.toSizeText(download.getSize())));
+    }
+
+    private void showInstallFailure(UpdateInstallException.Reason reason) {
+        switch (reason) {
+            case MISMATCH:
+                UIUtils.toast("下载的文件和更新信息不符，请稍后再试");
+                break;
+            case SIGNER:
+                UIUtils.toast("更新的签名和已安装的应用不同，无法安装");
+                break;
+            case INSTALLER:
+                UIUtils.toast("系统安装程序出错，请稍后再试");
+                break;
+            case NOT_FOUND:
+                UIUtils.toast("更新文件暂时不在，请稍后再试");
+                break;
+            default:
+                UIUtils.toast("下载失败，请稍后再试");
+        }
     }
 
 }

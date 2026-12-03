@@ -1,6 +1,6 @@
 # In-app updates and release channels
 
-Design for updating HiPDA Next from inside the app, with a stable channel and an alpha channel. Status: phases 1 (the pipeline, #93 and #96) and 2 (checking in the app) are built; phase 3, installing in the app, is not. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out. It replaces the update check removed in #21 (D2 in the [layering plan](architecture-layering-plan.md)), which downloaded from the original author's coding.net address.
+Design for updating HiPDA Next from inside the app, with a stable channel and an alpha channel. Status: all three phases are built: the pipeline (#93 and #96), checking in the app (#98), and installing in the app. The owner's decisions of 2026-12-02 are marked **Decided**; the rest is the proposed way to carry them out. It replaces the update check removed in #21 (D2 in the [layering plan](architecture-layering-plan.md)), which downloaded from the original author's coding.net address.
 
 ## Channels
 
@@ -71,6 +71,8 @@ Each channel's release carries a small `update.json` next to its APK. The app re
   2. Download the APK with a plain OkHttp client (no forum cookies) into the app's cache.
   3. Check its size and SHA-256 against the manifest, and that it is `com.lichader.hipdanext` signed with the app's own certificate. Android refuses an update signed with another key anyway; checking first gives a clear error.
   4. Install it through a `PackageInstaller` session. This needs the `REQUEST_INSTALL_PACKAGES` permission. If the user hasn't allowed HiPDA Next to install apps (`canRequestPackageInstalls()`), the app opens that system setting first. Android asks the user to confirm each install. From Android 12, an app that installed its own last update can ask to skip that confirmation; that can come later.
+
+  A missing APK, a network error, or a file that doesn't match update.json stops the install with a message to try again later; nothing is installed. The downloaded APK is deleted once the installer has it.
 - **Switching channels:**
   - from release to alpha, the next check offers the newest alpha;
   - from alpha to release, the app waits for a release with a higher `versionCode` than the installed alpha. Android wouldn't install an older build anyway, and an older build could leave a database newer than its code understands.
@@ -86,8 +88,8 @@ Each phase is its own pull request and can be checked on its own.
    - `update.json` for both channels.
 
    Check: the files download from the fixed addresses, and a build's `versionCode` matches its commit count.
-2. **Checking:** the settings, the daily job, the manual check and its notification, without installing. Until phase 3, the update dialog's 前往下载 opens the release's page on GitHub in a Custom Tab. Check: on the emulator, an older build is offered the newest alpha. Built in `data/update/` (`UpdateChecker`, `UpdateSettings`), `UpdateCheckWorker` and the settings screen's 更新 group.
-3. **Installing:** download, verification and `PackageInstaller`. Check: on the emulator, an older alpha updates itself to the newest and keeps its login.
+2. **Checking:** the settings, the daily job, the manual check and its notification, without installing. Until phase 3, the update dialog's 前往下载 opened the release's page on GitHub in a Custom Tab. Check: on the emulator, an older build is offered the newest alpha. Built in `data/update/` (`UpdateChecker`, `UpdateSettings`), `UpdateCheckWorker` and the settings screen's 更新 group.
+3. **Installing:** download, verification and `PackageInstaller`. Check: on the emulator, an older alpha updates itself to the newest and keeps its data. Built in `data/update/` (`UpdateDownloader`, `UpdateInstaller`), `UpdateInstallReceiver` and the update dialog's 下载并安装.
 
 ## Open points
 
