@@ -102,13 +102,13 @@ public class HistoryDao {
                         " order by visit_time desc limit " + MAX_SIZE,
                 null)) {
             while (cursor.moveToNext()) {
-                String tid = Utils.nullToText(cursor.getString(cursor.getColumnIndex("tid")));
-                String fid = Utils.nullToText(cursor.getString(cursor.getColumnIndex("fid")));
-                String title = Utils.nullToText(cursor.getString(cursor.getColumnIndex("title")));
-                String uid = Utils.nullToText(cursor.getString(cursor.getColumnIndex("uid")));
-                String username = Utils.nullToText(cursor.getString(cursor.getColumnIndex("username")));
-                String post_time = Utils.nullToText(cursor.getString(cursor.getColumnIndex("post_time")));
-                long visit_time = cursor.getLong(cursor.getColumnIndex("visit_time"));
+                String tid = Utils.nullToText(cursor.getString(cursor.getColumnIndexOrThrow("tid")));
+                String fid = Utils.nullToText(cursor.getString(cursor.getColumnIndexOrThrow("fid")));
+                String title = Utils.nullToText(cursor.getString(cursor.getColumnIndexOrThrow("title")));
+                String uid = Utils.nullToText(cursor.getString(cursor.getColumnIndexOrThrow("uid")));
+                String username = Utils.nullToText(cursor.getString(cursor.getColumnIndexOrThrow("username")));
+                String post_time = Utils.nullToText(cursor.getString(cursor.getColumnIndexOrThrow("post_time")));
+                long visit_time = cursor.getLong(cursor.getColumnIndexOrThrow("visit_time"));
 
                 //remove time info, only keep date
                 if (post_time.contains("-") && post_time.contains(" "))

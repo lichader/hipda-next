@@ -106,10 +106,10 @@ public class ContentDao {
             )) {
                 LinkedHashSet<Content> cnts = new LinkedHashSet<>();
                 while (cursor.moveToNext()) {
-                    String username = cursor.getString(cursor.getColumnIndex("username"));
-                    long time = cursor.getLong(cursor.getColumnIndex("time"));
-                    String sessionId = cursor.getString(cursor.getColumnIndex("session_id"));
-                    String content = cursor.getString(cursor.getColumnIndex("content"));
+                    String username = cursor.getString(cursor.getColumnIndexOrThrow("username"));
+                    long time = cursor.getLong(cursor.getColumnIndexOrThrow("time"));
+                    String sessionId = cursor.getString(cursor.getColumnIndexOrThrow("session_id"));
+                    String content = cursor.getString(cursor.getColumnIndexOrThrow("content"));
 
                     cnts.add(new Content(sessionId, username, content, time));
                 }

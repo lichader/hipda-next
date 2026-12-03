@@ -75,7 +75,7 @@
                 android:layout_height="18dp"
                 android:layout_gravity="center_vertical"
                 android:src="@drawable/ic_mail_white_24dp"
-                android:tint="@color/red"/>
+                app:tint="@color/red"/>
 
             <TextView
                 android:id="@+id/tv_time"
