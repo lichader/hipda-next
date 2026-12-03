@@ -1,0 +1,38 @@
+name: Crash triage
+
+# When a crash issue is opened or edited, scripts/crash-triage.py reads its stack trace back with the build's R8 mapping,
+# labels it alpha or release, and marks a repeat of an open crash as a duplicate (docs/feedback.md#on-github).
+# The issue's text is untrusted: the script reads it from the event file, never through an expression in this file,
+# and the job runs master's code, nothing from the issue.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions: {}
+
+concurrency:
+  group: crash-triage-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    name: Triage
+    if: contains(github.event.issue.labels.*.name, 'crash')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # the script, and a release's mapping
+      actions: read # an alpha build's mapping artifact
+      issues: write # the comment and the labels
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # retrace comes from the runner's Android SDK (cmdline-tools).
+      - name: Triage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/crash-triage.py
