@@ -15,6 +15,7 @@ import com.lichader.hipdanext.data.UpgradeMigration;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.okhttp.CachedDns;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
+import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.utils.HiUtils;
 import com.lichader.hipdanext.utils.Logger;
 import com.lichader.hipdanext.utils.SimpleExceptionHandler;
@@ -176,6 +177,8 @@ public class HiApplication extends Application
     public void onActivityDestroyed(Activity activity) {
         if (activity instanceof MainFrameActivity) {
             mainActivityCount--;
+            mCachedDns.get().clearCache();
+        } else if (activity instanceof MainScreenActivity) {
             mCachedDns.get().clearCache();
         }
     }

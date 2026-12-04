@@ -34,7 +34,6 @@ import com.lichader.hipdanext.ui.FlowObservers;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.ui.SettingActivity;
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs;
-import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.utils.Constants;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
@@ -59,7 +58,6 @@ public class SettingMainFragment extends BaseSettingFragment {
 
     /** The 意见反馈 entry (docs/feedback.md). */
     static final String KEY_FEEDBACK = "PERF_FEEDBACK";
-    static final String KEY_NEW_UI_PREVIEW = "PERF_NEW_UI_PREVIEW";
 
     @Inject
     UpdateSettings mUpdateSettings;
@@ -84,6 +82,7 @@ public class SettingMainFragment extends BaseSettingFragment {
     static boolean mCacheCleared;
     private String mForumServer;
     private boolean mCircleAvatar;
+    private boolean mNewMainScreen;
     private boolean mNotiTaskEnabled;
 
     private boolean mFirstResume = true;
@@ -99,8 +98,9 @@ public class SettingMainFragment extends BaseSettingFragment {
             FeedbackDialogs.giveFeedback(requireContext(), mCrashLogs);
             return true;
         });
-        findPreference(KEY_NEW_UI_PREVIEW).setOnPreferenceClickListener(preference -> {
-            startActivity(new Intent(requireContext(), MainScreenActivity.class));
+        // The main screen restarts as the one chosen when the user goes back to it.
+        findPreference(HiSettingsHelper.PERF_NEW_MAIN_SCREEN).setOnPreferenceChangeListener((preference, newValue) -> {
+            HiApplication.setSettingStatus(HiApplication.RESTART);
             return true;
         });
 
@@ -134,6 +134,7 @@ public class SettingMainFragment extends BaseSettingFragment {
         mFont = mSettings.getFont();
         mForumServer = mSettings.getForumServer();
         mCircleAvatar = mSettings.isCircleAvatar();
+        mNewMainScreen = mSettings.isNewMainScreen();
         mNotiTaskEnabled = mSettings.isNotiTaskEnabled();
 
         setActionBarTitle(R.string.title_fragment_settings);
@@ -169,7 +170,8 @@ public class SettingMainFragment extends BaseSettingFragment {
         }
 
         if (mCacheCleared
-                || !mSettings.getFont().equals(mFont)) {
+                || !mSettings.getFont().equals(mFont)
+                || mSettings.isNewMainScreen() != mNewMainScreen) {
             HiApplication.setSettingStatus(HiApplication.RESTART);
         } else if (mSettings.getScreenOrietation() != mScreenOrietation
                 || !mSettings.getForums().equals(mForums)

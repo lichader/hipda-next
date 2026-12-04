@@ -1,6 +1,5 @@
 package com.lichader.hipdanext.ui.main
 
-import android.content.Intent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -13,23 +12,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.preference.Preference
-import androidx.test.core.app.ActivityScenario
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
-import com.lichader.hipdanext.ui.SettingActivity
-import com.lichader.hipdanext.ui.setting.SettingMainFragment
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowLooper
 
 /** The redesigned main screen, drawn from a state, and what it asks for when the user taps. */
 @RunWith(AndroidJUnit4::class)
@@ -189,18 +179,4 @@ class MainScreenTest {
         assertEquals("", initial(""))
     }
 
-    @Test
-    fun theSettingsOpenThePreview() {
-        val intent = Intent(ApplicationProvider.getApplicationContext(), SettingActivity::class.java)
-        ActivityScenario.launch<SettingActivity>(intent).use { scenario ->
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                val fragment = activity.supportFragmentManager.findFragmentById(R.id.main_frame_container) as SettingMainFragment
-                fragment.findPreference<Preference>("PERF_NEW_UI_PREVIEW")!!.performClick()
-                val started = shadowOf(activity).nextStartedActivity
-                assertEquals(MainScreenActivity::class.java.name, started.component?.className)
-                assertFalse(activity.isFinishing)
-            }
-        }
-    }
 }

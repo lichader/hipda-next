@@ -1,19 +1,12 @@
 package com.lichader.hipdanext.ui;
 
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import androidx.activity.OnBackPressedCallback;
-import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.activity.result.ActivityResultLauncher;
-import android.os.Build;
-import android.Manifest;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
-import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -54,26 +47,19 @@ import com.mikepenz.materialdrawer.model.interfaces.IDrawerItem;
 import com.mikepenz.materialdrawer.model.interfaces.IProfile;
 import com.mikepenz.materialdrawer.util.AbstractDrawerImageLoader;
 import com.mikepenz.materialdrawer.util.DrawerImageLoader;
-import com.vanniktech.emoji.EmojiHandler;
 
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.BackgroundTasks;
 import com.lichader.hipdanext.async.LoginEvent;
 import com.lichader.hipdanext.async.LoginHelper;
-import com.lichader.hipdanext.async.NetworkReady;
 import com.lichader.hipdanext.async.TaskHelper;
 import com.lichader.hipdanext.bean.Forum;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.bean.Profile;
 import com.lichader.hipdanext.bean.ProfileComparator;
-import com.lichader.hipdanext.data.feedback.CrashLogs;
 import com.lichader.hipdanext.glide.GlideHelper;
-import com.lichader.hipdanext.okhttp.CachedDns;
 import com.lichader.hipdanext.service.NotiHelper;
-import com.lichader.hipdanext.data.update.UpdateSettings;
-import com.lichader.hipdanext.service.NotiWorker;
-import com.lichader.hipdanext.service.UpdateCheckWorker;
-import com.lichader.hipdanext.ui.feedback.FeedbackDialogs;
+import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.ui.widget.BottomDialog;
 import com.lichader.hipdanext.ui.widget.FABHideOnScrollBehavior;
 import com.lichader.hipdanext.ui.widget.HiProgressDialog;
@@ -89,7 +75,6 @@ import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -103,19 +88,13 @@ import javax.inject.Inject;
 public class MainFrameActivity extends BaseActivity {
 
     @Inject
-    CachedDns mCachedDns;
-    @Inject
     LoginHelper mLoginHelper;
-    @Inject
-    NetworkReady mNetworkReady;
     @Inject
     NotiHelper mNotiHelper;
     @Inject
     TaskHelper mTaskHelper;
     @Inject
-    UpdateSettings mUpdateSettings;
-    @Inject
-    CrashLogs mCrashLogs;
+    MainScreenStartup mStartup;
 
     public final static int PERMISSIONS_REQUEST_CODE_STORAGE = 200;
     private final static int DRAG_SENSITIVITY = Utils.dpToPx(32);
@@ -126,21 +105,17 @@ public class MainFrameActivity extends BaseActivity {
     private Drawer mDrawer;
     private AccountHeader mAccountHeader;
 
-    private NetworkStateReceiver mNetworkReceiver;
     private LoginDialog mLoginDialog;
     private HiProgressDialog mLoginProgressDialog;
 
-    // Asked at most once per process; the system stops showing the prompt after repeated denials.
-    private static boolean sNotiPermissionAsked;
-    private final ActivityResultLauncher<String> mRequestNotiPermission =
-            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
-                if (!Boolean.TRUE.equals(granted))
-                    UIUtils.toast("未授予通知权限，将无法显示新消息提醒");
-            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (mSettings.isNewMainScreen()) {
+            openNewMainScreen();
+            return;
+        }
 
         setContentView(R.layout.activity_main_frame);
         mRootView = findViewById(R.id.main_activity_root_view);
@@ -149,11 +124,6 @@ public class MainFrameActivity extends BaseActivity {
 
         mToolbar = findViewById(R.id.toolbar);
         setSupportActionBar(mToolbar);
-
-        GlideHelper.initDefaultFiles(mSettings);
-        GlideHelper.refreshUserIcon(MainFrameActivity.this, mSettings);
-        EmojiHandler.init(UIUtils.isInLightThemeMode(MainFrameActivity.this));
-        mNotiHelper.initNotificationChannel();
 
         FlowObservers.collect(this, mLoginHelper.getEvents().getEvents(), this::onLoginEvent);
         setupDrawer();
@@ -175,13 +145,9 @@ public class MainFrameActivity extends BaseActivity {
 
         updateFabGravity();
 
-        mNetworkReceiver = new NetworkStateReceiver();
-        registerReceiver(mNetworkReceiver,
-                new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
+        mStartup.onCreate(this, savedInstanceState == null);
 
         if (savedInstanceState == null) {
-            mTaskHelper.updateImageHost();
-
             int fid = mSettings.getLastForumId();
             FragmentArgs args = FragmentUtils.parse(getIntent());
             if (args != null && args.getType() == FragmentArgs.TYPE_FORUM) {
@@ -196,21 +162,19 @@ public class MainFrameActivity extends BaseActivity {
                     args.setParentId(mSessionId);
                 FragmentUtils.show(this, args);
             }
-
-            mTaskHelper.runDailyTask(false);
-            NotiWorker.scheduleOrCancelWork(getApplicationContext(), mSettings);
-            UpdateCheckWorker.scheduleOrCancel(getApplicationContext(), mUpdateSettings.getAutoCheck());
-            requestNotificationPermissionIfNeeded();
-
-            if (HiApplication.isUpdated()) {
-                HiApplication.setUpdated(false);
-                UIUtils.showReleaseNotesDialog(this);
-            }
-
-            File crash = mCrashLogs.unasked();
-            if (crash != null)
-                FeedbackDialogs.askAboutCrash(this, mCrashLogs, crash);
         }
+    }
+
+    /** The user chose the redesigned main screen: it gets this launch, link or notification instead. */
+    private void openNewMainScreen() {
+        Intent intent = new Intent(this, MainScreenActivity.class);
+        intent.setAction(getIntent().getAction());
+        intent.setData(getIntent().getData());
+        if (getIntent().getExtras() != null)
+            intent.putExtras(getIntent().getExtras());
+        startActivity(intent);
+        overridePendingTransition(0, 0);
+        finish();
     }
 
     @Override
@@ -486,8 +450,6 @@ public class MainFrameActivity extends BaseActivity {
 
     @Override
     public void onDestroy() {
-        if (mNetworkReceiver != null)
-            unregisterReceiver(mNetworkReceiver);
         dismissLoginDialog();
         super.onDestroy();
     }
@@ -702,15 +664,6 @@ public class MainFrameActivity extends BaseActivity {
         }, 1000);
     }
 
-    private class NetworkStateReceiver extends BroadcastReceiver {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            HiSettingsHelper.updateMobileNetworkStatus(context);
-            // Another network may resolve the forum's hosts differently (TD-30).
-            mCachedDns.clearCache();
-            mNetworkReady.send();
-        }
-    }
 
     public void updateDrawerBadge() {
         int smsCount = mNotiHelper.getCurrentNotification().getSmsCount();
@@ -852,16 +805,6 @@ public class MainFrameActivity extends BaseActivity {
         }
     }
 
-    private void requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && !sNotiPermissionAsked
-                && mSettings.isNotiTaskEnabled()
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            sNotiPermissionAsked = true;
-            mRequestNotiPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
-        }
-    }
 
     public void showLoginDialog() {
         showLoginDialog("", "");

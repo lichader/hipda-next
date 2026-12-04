@@ -58,6 +58,7 @@ public class HiSettingsHelper {
     public static final String PERF_TAILTEXT = "PERF_TAILTEXT";
     public static final String PERF_TAILURL = "PERF_TAILURL";
     public static final String PERF_THEME_MODE = "PERF_THEME";
+    public static final String PERF_NEW_MAIN_SCREEN = "PERF_NEW_MAIN_SCREEN";
     public static final String PERF_DARK_THEME = "PERF_NIGHT_THEME";
     public static final String PERF_LIGHT_THEME = "PERF_DAY_THEME";
     public static final String PERF_NAVBAR_COLORED = "PERF_NAVBAR_COLORED";
@@ -592,6 +593,11 @@ public class HiSettingsHelper {
             }
         }
         return tailStr;
+    }
+
+    /** Whether the user chose the redesigned main screen, which is still being built. */
+    public boolean isNewMainScreen() {
+        return mSharedPref.getBoolean(PERF_NEW_MAIN_SCREEN, false);
     }
 
     public String getTheme() {

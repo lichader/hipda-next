@@ -205,8 +205,8 @@
     <string name="pref_title_about">关于HiPDA Next</string>
     <string name="pref_title_feedback">意见反馈</string>
     <string name="pref_summary_feedback">在 GitHub 报告问题或提出建议</string>
-    <string name="pref_title_new_ui_preview">预览新界面</string>
-    <string name="pref_summary_new_ui_preview">正在开发的新设计，目前有帖子列表</string>
+    <string name="pref_title_new_main_screen">使用新界面</string>
+    <string name="pref_summary_new_main_screen">正在开发的新设计，目前有帖子列表；关闭后回到原界面</string>
     <string name="pref_title_clear_cache">清除网络缓存</string>
     <string name="pref_title_clear_image_cache">清除图片缓存</string>
     <string name="pref_summary_clear_cache">遇到发帖502错误时可以尝试使用</string>
