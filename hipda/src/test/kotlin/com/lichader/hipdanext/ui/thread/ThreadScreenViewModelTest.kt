@@ -108,6 +108,16 @@ class ThreadScreenViewModelTest {
     }
 
     @Test
+    fun openedAtAPostOnlyThatPostsPageLoads() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false, pid = "2-1")
+        advanceUntilIdle()
+        assertEquals(listOf("post 2-1"), repository.calls)
+        assertEquals(2, vm.state.value.page)
+        assertEquals(ScrollTarget.Post("2-1"), vm.state.value.scrollTo)
+    }
+
+    @Test
     fun aPostOnThePageScrollsAndAnotherLoadsItsPage() = runTest(dispatcher) {
         val vm = viewModel()
         vm.open("100", "标题", page = 1, atLastPost = false)

@@ -27,6 +27,7 @@ import com.lichader.hipdanext.bean.ContentImg
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
+import com.lichader.hipdanext.db.HistoryDao
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Post
@@ -35,6 +36,7 @@ import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.okhttp.OkHttpHelper
 import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.ImageViewerActivity
+import com.lichader.hipdanext.ui.ThreadDetailFragment
 import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.utils.Constants
@@ -42,6 +44,8 @@ import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
@@ -58,6 +62,7 @@ class ThreadScreenActivity : AppCompatActivity() {
     @Inject lateinit var postSender: PostSender
     @Inject lateinit var okHttpHelper: OkHttpHelper
     @Inject lateinit var favorites: FavoriteHelper
+    @Inject lateinit var history: HistoryDao
 
     private val viewModel: ThreadScreenViewModel by viewModels()
     private val snackbar = SnackbarHostState()
@@ -68,15 +73,18 @@ class ThreadScreenActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         sessionId = savedInstanceState?.getString(STATE_SESSION) ?: UUID.randomUUID().toString()
+        val tid = intent.getStringExtra(EXTRA_TID).orEmpty()
+        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        val pid = intent.getStringExtra(EXTRA_PID)
         viewModel.open(
-            tid = intent.getStringExtra(EXTRA_TID).orEmpty(),
-            title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
+            tid, title,
             page = intent.getIntExtra(EXTRA_PAGE, 1),
             atLastPost = intent.getBooleanExtra(EXTRA_LAST_POST, false),
+            pid = pid.takeIf { HiUtils.isValidId(it) },
         )
-        val forumId = intent.getIntExtra(EXTRA_FID, 0)
+        val intentForum = intent.getIntExtra(EXTRA_FID, 0)
         val extras = ThreadScreenExtras(
-            forumName = HiUtils.getForumByFid(forumId)?.name.orEmpty(),
+            forumName = HiUtils.getForumByFid(intentForum)?.name.orEmpty(),
             starterUid = intent.getStringExtra(EXTRA_STARTER).orEmpty(),
             ownUid = settings.uid.orEmpty(),
             ownName = settings.username.orEmpty(),
@@ -90,14 +98,23 @@ class ThreadScreenActivity : AppCompatActivity() {
                 // With posts on screen, a failed load is a message; without, the screen says so itself.
                 if (state.error != null && state.posts.isNotEmpty()) snackbar.showSnackbar(state.error!!)
             }
+            // Opened from a link, the thread's forum is known once its page is.
+            val shown = if (extras.forumName.isEmpty() && state.fid > 0) {
+                extras.copy(forumName = HiUtils.getForumByFid(state.fid)?.name.orEmpty())
+            } else extras
             HiPdaTheme(black = settings.darkTheme == HiSettingsHelper.THEME_BLACK, wallpaperColors = settings.isWallpaperColors) {
-                ThreadScreen(state, extras, snackbar, viewModel::scrolled, saved, ::onAction)
+                ThreadScreen(state, shown, snackbar, viewModel::scrolled, saved, ::onAction)
             }
         }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 postSender.events.events.collect(::onPostEvent)
+            }
+        }
+        lifecycleScope.launch {
+            viewModel.state.map { it.page to it.posts.firstOrNull() }.distinctUntilChanged().collect { (page, first) ->
+                if (first != null) saveHistory(page, first)
             }
         }
     }
@@ -192,6 +209,20 @@ class ThreadScreenActivity : AppCompatActivity() {
             link.type == FragmentArgs.TYPE_THREAD && link.tid == tid && !link.postId.isNullOrEmpty() -> viewModel.openPost(link.postId, tid)
             else -> FragmentUtils.show(this, link)
         }
+    }
+
+    private var historySaved = false
+
+    /**
+     * Records the thread in 浏览记录 once a page shows, as the current thread screen does; again whenever page 1
+     * shows, which tells who started it and when.
+     */
+    private fun saveHistory(page: Int, first: Post) {
+        if (historySaved && page != 1) return
+        historySaved = true
+        val state = viewModel.state.value
+        val starter = first.takeIf { page == 1 }
+        history.saveHistoryInBackground(state.tid, state.fid.toString(), state.title, starter?.uid, starter?.author, starter?.time?.removePrefix("发表于")?.trim())
     }
 
     /** Replies to or quotes [post], as the current thread screen does: the editor gets its author and words. */
@@ -312,6 +343,7 @@ class ThreadScreenActivity : AppCompatActivity() {
         private const val EXTRA_LAST_POST = "last_post"
         private const val EXTRA_FID = "fid"
         private const val EXTRA_STARTER = "starter"
+        private const val EXTRA_PID = "pid"
         private const val STATE_SESSION = "session"
 
         /** Opens thread [tid] of forum [fid], started by [starterUid], at its first page or at its last post. */
@@ -323,5 +355,21 @@ class ThreadScreenActivity : AppCompatActivity() {
                 .putExtra(EXTRA_STARTER, starterUid)
                 .putExtra(EXTRA_PAGE, if (atLastPost) -1 else 1)
                 .putExtra(EXTRA_LAST_POST, atLastPost)
+
+        /**
+         * Opens thread [tid] as `FragmentUtils.showThreadActivity` asks: at [page] (from 1; -1 for the first,
+         * [ThreadDetailFragment.LAST_PAGE] for the last), at the page's last post if [floor] says so, or at post [pid].
+         */
+        @JvmStatic
+        fun intent(context: Context, tid: String, title: String?, page: Int, floor: Int, pid: String?): Intent {
+            val lastPage = page == ThreadDetailFragment.LAST_PAGE
+            val lastPost = floor == ThreadDetailFragment.LAST_FLOOR_OF_PAGE || lastPage
+            return Intent(context, ThreadScreenActivity::class.java)
+                .putExtra(EXTRA_TID, tid)
+                .putExtra(EXTRA_TITLE, title.orEmpty())
+                .putExtra(EXTRA_PAGE, if (lastPage) -1 else page.coerceAtLeast(1))
+                .putExtra(EXTRA_LAST_POST, lastPost)
+                .putExtra(EXTRA_PID, pid)
+        }
     }
 }
