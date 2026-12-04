@@ -46,7 +46,7 @@ class CredentialStorageTest {
         assertEquals("someone", settings.getUsername())
         assertEquals("secret-password", settings.getPassword())
         assertEquals("secret-answer", settings.getSecAnswer())
-        assertEquals("secret-password", settings.getProfile("someone").password)
+        assertEquals("1", settings.getProfile("someone").secQuestion)
     }
 
     @Test

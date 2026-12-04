@@ -40,6 +40,12 @@ public class LoginDialog extends Dialog {
         mLoginHelper = loginHelper;
     }
 
+    /** Fills in the account to log in to: its username and security question. */
+    public void setAccount(String username, String secQuestion) {
+        mUsername = username != null ? username : "";
+        mSecQuestion = secQuestion != null ? secQuestion : "";
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         LayoutInflater inflater = (LayoutInflater) getContext().getSystemService(

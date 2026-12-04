@@ -589,20 +589,11 @@ public class MainFrameActivity extends BaseActivity {
                 if (mLoginHelper.isLoggedIn()) {
                     UIUtils.toast("长按头像退出登录");
                 } else {
-                    showLoginDialog();
+                    showLoginDialog(mSettings.getUsername(), mSettings.getSecQuestion());
                 }
             } else if (profile != null) {
-                mLoginHelper.logout();
-                if (mNotiificationFab != null)
-                    mNotiificationFab.hide();
-
-                mSettings.setUsername(profile.getUsername());
-                mSettings.setPassword(profile.getPassword());
-                mSettings.setSecQuestion(profile.getSecQuestion());
-                mSettings.setSecAnswer(profile.getSecAnswer());
-                mSettings.setUid("");
-
-                doLoginProgress();
+                // No password is saved (#4), so switching asks for it; the current account stays until the login.
+                showLoginDialog(profile.getUsername(), profile.getSecQuestion());
             }
             closeDrawer();
             expandAppBar();
@@ -819,6 +810,11 @@ public class MainFrameActivity extends BaseActivity {
                 mLoginProgressDialog.dismiss();
             }
             mTaskHelper.runDailyTask(true);
+        } else if (event.mStatus == Constants.STATUS_FAIL_RELOGIN) {
+            // The session ended and no password is kept (#4).
+            updateAccountHeader();
+            UIUtils.toast(event.mMessage);
+            showLoginDialog(mSettings.getUsername(), mSettings.getSecQuestion());
         } else {
             String username = mSettings.getUsername();
             if (event.mStatus == Constants.STATUS_FAIL_ABORT) {
@@ -865,8 +861,14 @@ public class MainFrameActivity extends BaseActivity {
     }
 
     public void showLoginDialog() {
+        showLoginDialog("", "");
+    }
+
+    /** The login dialog, with {@code username} and its security question filled in. */
+    public void showLoginDialog(String username, String secQuestion) {
         if (mLoginDialog == null || !mLoginDialog.isShowing()) {
             mLoginDialog = new LoginDialog(this, mSettings, mLoginHelper);
+            mLoginDialog.setAccount(username, secQuestion);
             mLoginDialog.setTitle("用户登录");
             mLoginDialog.show();
         }

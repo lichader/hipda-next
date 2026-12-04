@@ -7,6 +7,8 @@ import android.os.Build;
 import android.preference.PreferenceManager;
 import android.text.TextUtils;
 
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKeys;
 
@@ -201,10 +203,19 @@ public class HiSettingsHelper {
 
     @Inject
     public HiSettingsHelper(@ApplicationContext Context context) {
+        this(context, openCredentialStore(context));
+    }
+
+    /** With {@code credentialStore} in place of the encrypted one: Robolectric has no keystore. */
+    @VisibleForTesting
+    HiSettingsHelper(Context context, @Nullable SharedPreferences credentialStore) {
         mCtx = context;
         mSharedPref = PreferenceManager.getDefaultSharedPreferences(mCtx);
-        mEncrytedSharedPref = openCredentialStore(mCtx);
+        mEncrytedSharedPref = credentialStore;
         reload();
+        // Only a password an older version saved, for one last automatic login (see setPassword).
+        mPassword = readCredential(PERF_PASSWORD, "");
+        mSecAnswer = readCredential(PERF_SECANSWER, "");
     }
 
     /**
@@ -279,10 +290,8 @@ public class HiSettingsHelper {
 
     public void reload() {
         getUsernameFromPref();
-        getPasswordFromPref();
         getUidFromPref();
         getSecQuestionFromPref();
-        getSecAnswerFromPref();
         isShowStickThreadsFromPref();
         getAvatarLoadTypeFromPref();
         isSortByPostTimeByForumFromPref();
@@ -312,6 +321,7 @@ public class HiSettingsHelper {
         updateMobileNetworkStatus(mCtx);
     }
 
+    /** Whether a username and password are at hand for a login. */
     public boolean isLoginInfoValid() {
         return (!mUsername.isEmpty() && !mPassword.isEmpty());
     }
@@ -334,14 +344,12 @@ public class HiSettingsHelper {
         return mPassword;
     }
 
-    private String getPasswordFromPref() {
-        mPassword = readCredential(PERF_PASSWORD, mPassword);
-        return mPassword;
-    }
-
+    /**
+     * The password for the login it was typed for. It is kept in memory only and never saved (#4): the forum's
+     * session cookie keeps the account logged in, and when the session ends the user logs in again.
+     */
     public void setPassword(String password) {
         mPassword = password;
-        writeCredential(PERF_PASSWORD, password);
     }
 
     public String getUid() {
@@ -376,14 +384,26 @@ public class HiSettingsHelper {
         return mSecAnswer;
     }
 
-    private String getSecAnswerFromPref() {
-        mSecAnswer = readCredential(PERF_SECANSWER, mSecAnswer);
-        return mSecAnswer;
-    }
-
+    /** The security answer for one login, kept in memory only, like the password. */
     public void setSecAnswer(String secAnswer) {
         mSecAnswer = secAnswer;
-        writeCredential(PERF_SECANSWER, secAnswer);
+    }
+
+    /**
+     * Forgets the password and security answer: in memory, the ones an older version saved, and the ones in
+     * saved accounts (#4).
+     */
+    public void forgetSavedPassword() {
+        mPassword = "";
+        mSecAnswer = "";
+        if (mEncrytedSharedPref == null)
+            return;
+        if (mEncrytedSharedPref.contains(PERF_PASSWORD) || mEncrytedSharedPref.contains(PERF_SECANSWER))
+            mEncrytedSharedPref.edit().remove(PERF_PASSWORD).remove(PERF_SECANSWER).apply();
+        String profiles = mEncrytedSharedPref.getString(PERF_PROFILES, "");
+        // Profile no longer has these fields, so saving the accounts again leaves them out.
+        if (profiles.contains("\"password\"") || profiles.contains("\"secAnswer\""))
+            saveProfiles(getProfiles());
     }
 
     public Map<String, Profile> getProfiles() {
@@ -422,29 +442,22 @@ public class HiSettingsHelper {
     public void saveCurrentProfile() {
         if (TextUtils.isEmpty(getUsername()))
             return;
-        Profile profile = new Profile(getUsername(),
-                getPassword(),
-                getUid(),
-                getSecQuestion(),
-                getSecAnswer());
-
-        Gson gson = new Gson();
-        Type profilesType = new TypeToken<Map<String, Profile>>() {
-        }.getType();
+        Profile profile = new Profile(getUsername(), getUid(), getSecQuestion());
         Map<String, Profile> profiles = getProfiles();
         profiles.put(profileKey(profile.getUsername()), profile);
-        mProfiles = gson.toJson(profiles, profilesType);
-        writeCredential(PERF_PROFILES, mProfiles);
+        saveProfiles(profiles);
     }
 
     public void removeProfile(String username) {
         Map<String, Profile> profiles = getProfiles();
         profiles.remove(profileKey(username));
+        saveProfiles(profiles);
+    }
 
-        Gson gson = new Gson();
+    private void saveProfiles(Map<String, Profile> profiles) {
         Type profilesType = new TypeToken<Map<String, Profile>>() {
         }.getType();
-        mProfiles = gson.toJson(profiles, profilesType);
+        mProfiles = new Gson().toJson(profiles, profilesType);
         writeCredential(PERF_PROFILES, mProfiles);
     }
 

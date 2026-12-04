@@ -29,7 +29,7 @@ sealed interface LoginOutcome {
 
     object Success : LoginOutcome
 
-    /** An automatic login was not tried, because no username or password is stored. */
+    /** An automatic login was not tried, because no username or password is at hand. */
     object NoCredentials : LoginOutcome
 
     /** The stored login details are incomplete. */
@@ -60,7 +60,13 @@ interface AccountRepository {
     /** Whether a username is stored and the forum's session cookie is present. */
     fun isLoggedIn(): Boolean
 
-    /** Whether a username and password are stored, so an automatic login can be tried. */
+    /** Whether a username is stored: someone logged in and didn't log out, whether or not the session lasts. */
+    fun hasAccount(): Boolean
+
+    /**
+     * Whether a username and password are at hand, so an automatic login can be tried. No password is saved (#4),
+     * so this is only one that an older version saved, until its one last login.
+     */
     fun hasStoredCredentials(): Boolean
 
     /**
@@ -93,7 +99,9 @@ class DefaultAccountRepository @Inject constructor(
     @Volatile
     private var logins = 0
 
-    override fun isLoggedIn(): Boolean = !settings.username.isNullOrEmpty() && config.sessionKey != null
+    override fun isLoggedIn(): Boolean = hasAccount() && config.sessionKey != null
+
+    override fun hasAccount(): Boolean = !settings.username.isNullOrEmpty()
 
     override fun hasStoredCredentials(): Boolean =
         !settings.username.isNullOrEmpty() && !settings.password.isNullOrEmpty()
@@ -129,6 +137,8 @@ class DefaultAccountRepository @Inject constructor(
                 lastError = e
                 return@repeat
             }
+            // Used once (#4): the session cookie keeps the account logged in from here.
+            settings.forgetSavedPassword()
             if (result != LoginResult.Success) return LoginOutcome.Refused(result)
             logins++
             if (manual) _generation.update { it + 1 }
@@ -139,9 +149,8 @@ class DefaultAccountRepository @Inject constructor(
 
     override fun logout() {
         settings.setUsername("")
-        settings.setPassword("")
+        settings.forgetSavedPassword()
         settings.setSecQuestion("")
-        settings.setSecAnswer("")
         settings.setUid("")
         notiHelper.clearNotification()
         cookieStore.removeAll()

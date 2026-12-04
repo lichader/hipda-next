@@ -139,9 +139,42 @@ class AccountRepositoryTest {
     fun aManualLoginAlwaysRuns() = runBlocking {
         api.onSuccess = { cookies.add(URI.create("https://www.4d4y.com/forum/"), HttpCookie("cdb_auth", "auth")) }
         account.login(manual = false)
+        // The password is used once (#4); the login dialog sets the one typed for the manual login.
+        settings.setPassword("typed")
         account.login(manual = true)
 
         assertEquals(2, api.calls.count { it.startsWith("submit") })
+    }
+
+    /** #4: the password is used for one login, then forgotten; the session cookie keeps the account logged in. */
+    @Test
+    fun aLoginUsesThePasswordOnce() = runBlocking {
+        assertEquals(LoginOutcome.Success, account.login(manual = true))
+
+        assertEquals("", settings.password)
+        assertEquals("", settings.secAnswer)
+        assertTrue(account.hasAccount())
+        assertFalse(account.hasStoredCredentials())
+        assertEquals(LoginOutcome.NoCredentials, account.login(manual = false))
+    }
+
+    @Test
+    fun aRefusedPasswordIsForgottenToo() = runBlocking {
+        api.result = LoginResult.Rejected("密码错误")
+
+        account.login(manual = true)
+
+        assertEquals("", settings.password)
+    }
+
+    @Test
+    fun aNetworkFailureKeepsThePasswordForAnotherTry() = runBlocking {
+        api.submitErrors += List(3) { ForumException.Timeout(SocketTimeoutException()) }
+
+        account.login(manual = true)
+
+        assertEquals("secret", settings.password)
+        assertTrue(account.hasStoredCredentials())
     }
 
     @Test
@@ -161,7 +194,9 @@ class AccountRepositoryTest {
 
         assertEquals("", settings.username)
         assertEquals("", settings.password)
+        assertEquals("", settings.secAnswer)
         assertEquals("", settings.uid)
+        assertFalse(account.hasAccount())
         assertTrue(cookies.cookies.isEmpty())
         assertFalse(account.isLoggedIn())
         assertEquals(before + 1, account.generation.value)

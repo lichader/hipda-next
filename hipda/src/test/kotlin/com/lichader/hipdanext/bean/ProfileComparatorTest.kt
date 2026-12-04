@@ -7,7 +7,7 @@ import java.util.TreeMap
 /** TD-11: the account list's order is a valid comparator: newest login first, then by name. */
 class ProfileComparatorTest {
 
-    private fun profile(name: String, lastLogin: Long) = Profile(name, "", "", "", "").also {
+    private fun profile(name: String, lastLogin: Long) = Profile(name, "", "").also {
         Profile::class.java.getDeclaredField("lastLogin").apply { isAccessible = true }.setLong(it, lastLogin)
     }
 
