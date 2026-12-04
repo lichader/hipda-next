@@ -99,7 +99,15 @@ sealed interface ThreadAction {
     data class UserInfo(val uid: String, val name: String) : ThreadAction
     data class Warnings(val uid: String) : ThreadAction
     data object CloseWarnings : ThreadAction
+    data object Refresh : ThreadAction
+    data object ToggleFavorite : ThreadAction
+    data object ToggleAttention : ThreadAction
+    data object OpenInBrowser : ThreadAction
+    data object CopyAddress : ThreadAction
 }
+
+/** Whether the thread is in the user's 收藏 and 关注 lists, for the 更多 menu's wording. */
+data class SavedState(val favorite: Boolean = false, val attention: Boolean = false)
 
 /**
  * The redesigned thread screen on a phone: the title, then the page's posts as a segmented list, and a floating
@@ -112,6 +120,7 @@ fun ThreadScreen(
     extras: ThreadScreenExtras,
     snackbar: SnackbarHostState,
     onScrolled: () -> Unit,
+    saved: SavedState = SavedState(),
     onAction: (ThreadAction) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -141,7 +150,7 @@ fun ThreadScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { TopBar(state, onAction) },
+        topBar = { TopBar(state, saved, onAction) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(
@@ -209,7 +218,7 @@ fun ThreadScreen(
 private const val HEADER_ITEMS = 1
 
 @Composable
-private fun TopBar(state: ThreadScreenViewModel.UiState, onAction: (ThreadAction) -> Unit) {
+private fun TopBar(state: ThreadScreenViewModel.UiState, saved: SavedState, onAction: (ThreadAction) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -233,6 +242,7 @@ private fun TopBar(state: ThreadScreenViewModel.UiState, onAction: (ThreadAction
                 IconButton(onClick = { onAction(ThreadAction.Share) }) {
                     Icon(painterResource(R.drawable.ic_share), contentDescription = "分享")
                 }
+                ThreadMenu(saved, onAction)
             }
         }
     }
@@ -352,6 +362,32 @@ private fun PostCard(
 
 /** The forum's "发表于 2026-12-4 08:29", as short as the thread list's times: "今天 08:29". */
 internal fun postTime(time: String): String = Utils.shortyTime(time.removePrefix("发表于").trim())
+
+/** 更多 on the thread, the current thread screen's other actions. */
+@Composable
+private fun ThreadMenu(saved: SavedState, onAction: (ThreadAction) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val choose = { action: ThreadAction ->
+        open = false
+        onAction(action)
+    }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "帖子更多操作") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("刷新") }, onClick = { choose(ThreadAction.Refresh) })
+            DropdownMenuItem(
+                text = { Text(if (saved.favorite) "取消收藏" else "添加收藏") },
+                onClick = { choose(ThreadAction.ToggleFavorite) },
+            )
+            DropdownMenuItem(
+                text = { Text(if (saved.attention) "取消关注" else "添加关注") },
+                onClick = { choose(ThreadAction.ToggleAttention) },
+            )
+            DropdownMenuItem(text = { Text("浏览器打开") }, onClick = { choose(ThreadAction.OpenInBrowser) })
+            DropdownMenuItem(text = { Text("复制帖子地址") }, onClick = { choose(ThreadAction.CopyAddress) })
+        }
+    }
+}
 
 /** 更多 on a post: reply to it, quote, share or copy it; the user's own posts can be edited and deleted. */
 @Composable

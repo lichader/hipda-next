@@ -218,6 +218,22 @@ class ThreadScreenTest {
     }
 
     @Test
+    fun theThreadMenuSaysWhetherTheThreadIsSaved() {
+        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, posts = listOf(post("10", 1, "1", "a")))
+        compose.setContent {
+            HiPdaTheme {
+                ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, SavedState(favorite = true, attention = false)) { actions += it }
+            }
+        }
+        compose.onNodeWithContentDescription("帖子更多操作").performClick()
+        compose.onNodeWithText("添加关注").assertIsDisplayed()
+        compose.onNodeWithText("取消收藏").performClick()
+        compose.onNodeWithContentDescription("帖子更多操作").performClick()
+        compose.onNodeWithText("复制帖子地址").performClick()
+        assertEquals(listOf(ThreadAction.ToggleFavorite, ThreadAction.CopyAddress), actions)
+    }
+
+    @Test
     fun spacesAsABrowserShowsThem() {
         assertEquals("a b", collapse("a \n\t b", atLineStart = false))
         assertEquals("a b", collapse("   a  b", atLineStart = true))

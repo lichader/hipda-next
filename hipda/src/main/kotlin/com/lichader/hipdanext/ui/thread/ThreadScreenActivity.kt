@@ -12,12 +12,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.lichader.hipdanext.async.FavoriteHelper
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.bean.ContentImg
@@ -54,10 +57,12 @@ class ThreadScreenActivity : AppCompatActivity() {
     @Inject lateinit var endpoints: HiPdaEndpoints
     @Inject lateinit var postSender: PostSender
     @Inject lateinit var okHttpHelper: OkHttpHelper
+    @Inject lateinit var favorites: FavoriteHelper
 
     private val viewModel: ThreadScreenViewModel by viewModels()
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
+    private var saved by mutableStateOf(SavedState())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -86,7 +91,7 @@ class ThreadScreenActivity : AppCompatActivity() {
                 if (state.error != null && state.posts.isNotEmpty()) snackbar.showSnackbar(state.error!!)
             }
             HiPdaTheme(black = settings.darkTheme == HiSettingsHelper.THEME_BLACK, wallpaperColors = settings.isWallpaperColors) {
-                ThreadScreen(state, extras, snackbar, viewModel::scrolled, ::onAction)
+                ThreadScreen(state, extras, snackbar, viewModel::scrolled, saved, ::onAction)
             }
         }
 
@@ -95,6 +100,17 @@ class ThreadScreenActivity : AppCompatActivity() {
                 postSender.events.events.collect(::onPostEvent)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateSaved()
+    }
+
+    /** Whether the thread is in 收藏 and 关注, which the lists' screens change too. */
+    private fun updateSaved() {
+        val tid = viewModel.state.value.tid
+        saved = SavedState(favorites.isInFavorite(tid), favorites.isInAttention(tid))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -142,6 +158,25 @@ class ThreadScreenActivity : AppCompatActivity() {
             is ThreadAction.UserInfo -> FragmentUtils.showUserInfoActivity(this, false, action.uid, action.name)
             is ThreadAction.Warnings -> viewModel.showWarnings(action.uid)
             ThreadAction.CloseWarnings -> viewModel.closeWarnings()
+            ThreadAction.Refresh -> viewModel.refresh()
+            // As the current thread screen does: the helper sends it and says how it went.
+            ThreadAction.ToggleFavorite -> {
+                if (saved.favorite) favorites.removeFavorite(FavoriteHelper.TYPE_FAVORITE, state.tid)
+                else favorites.addFavorite(FavoriteHelper.TYPE_FAVORITE, state.tid)
+                saved = saved.copy(favorite = !saved.favorite)
+            }
+            ThreadAction.ToggleAttention -> {
+                if (saved.attention) favorites.removeFavorite(FavoriteHelper.TYPE_ATTENTION, state.tid)
+                else favorites.addFavorite(FavoriteHelper.TYPE_ATTENTION, state.tid)
+                saved = saved.copy(attention = !saved.attention)
+            }
+            ThreadAction.OpenInBrowser -> UIUtils.openUrlInApp(
+                this, if (state.page > 1) endpoints.threadPage(state.tid, state.page, null) else endpoints.thread(state.tid),
+            )
+            ThreadAction.CopyAddress -> {
+                getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("THREAD URL FROM HiPDA", endpoints.thread(state.tid)))
+                UIUtils.toast("帖子地址已经复制到粘贴板")
+            }
         }
     }
 
