@@ -1,6 +1,9 @@
 package com.lichader.hipdanext.ui.main
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -242,6 +245,23 @@ class MainScreenTest {
         compose.onNodeWithText("外观与字号").performClick()
         compose.onNodeWithText("主题").assertIsDisplayed()
         compose.onNodeWithText("使用壁纸颜色").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAddressOpensOnlyWhenTheAppCanOpenIt() {
+        var current by mutableStateOf(state())
+        compose.setContent { HiPdaTheme { MainScreen(current, SnackbarHostState()) { actions += it } } }
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("打开站内地址").performClick()
+        assertEquals(listOf(MainAction.AskForUrl), taps)
+
+        actions.clear()
+        current = state().copy(urlDialog = UrlDialog("https://example.invalid/", valid = false))
+        compose.onNodeWithText("打开").assertIsNotEnabled()
+
+        current = state().copy(urlDialog = UrlDialog("https://www.4d4y.com/forum/viewthread.php?tid=1", valid = true))
+        compose.onNodeWithText("打开").performClick()
+        assertEquals(listOf(MainAction.OpenUrl("https://www.4d4y.com/forum/viewthread.php?tid=1")), taps)
     }
 
     @Test

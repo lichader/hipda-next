@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.ui.main
 
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -87,6 +88,7 @@ class MainScreenActivity : AppCompatActivity() {
     private var sortByPostTime by mutableStateOf(false)
     private var showSticky by mutableStateOf(true)
     private var visited by mutableStateOf(emptySet<String>())
+    private var urlDialog by mutableStateOf<UrlDialog?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -124,6 +126,7 @@ class MainScreenActivity : AppCompatActivity() {
                 sortByPostTime = sortByPostTime,
                 showSticky = showSticky,
                 visited = visited,
+                urlDialog = urlDialog,
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 MainScreen(state, snackbar, ::onAction)
@@ -253,9 +256,29 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.Settings -> startActivity(Intent(this, SettingActivity::class.java))
             MainAction.Login -> showLogin()
             is MainAction.ChangeAppearance -> changeAppearance(action.appearance)
+            MainAction.AskForUrl -> urlDialog = urlDialogFor(suggestedUrl())
+            is MainAction.EditUrl -> urlDialog = urlDialogFor(action.text)
+            is MainAction.OpenUrl -> {
+                urlDialog = null
+                FragmentUtils.parseUrl(action.text.cleanUrl())?.let { link ->
+                    if (link.type == FragmentArgs.TYPE_FORUM) selectForum(link.fid) else open(link)
+                }
+            }
+            MainAction.CloseUrlDialog -> urlDialog = null
             is MainAction.Logout -> logout(action.forget)
         }
     }
+
+    private fun urlDialogFor(text: String) = UrlDialog(text, FragmentUtils.parseUrl(text.cleanUrl()) != null)
+
+    /** As the current list does: a forum address on the clipboard, or else the start of a forum's address. */
+    private fun suggestedUrl(): String {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        val clip = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.cleanUrl()
+        return clip?.takeIf { FragmentUtils.parseUrl(it) != null } ?: endpoints.forumPrefix()
+    }
+
+    private fun String.cleanUrl() = replace("\n", "").trim()
 
     private fun readAppearance() = Appearance(
         themeMode = settings.theme,
