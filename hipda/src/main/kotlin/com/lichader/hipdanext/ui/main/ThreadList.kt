@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -122,8 +123,9 @@ private fun Threads(state: MainScreenState, onAction: (MainAction) -> Unit) {
             }
             return@LazyColumn
         }
-        if (sticky.isNotEmpty()) segment("置顶", sticky, state.avatars, onAction)
-        segment("最新", latest, state.avatars, onAction)
+        val titleSize = state.appearance.titleSizeAdjust
+        if (sticky.isNotEmpty()) segment("置顶", sticky, state.avatars, titleSize, onAction)
+        segment("最新", latest, state.avatars, titleSize, onAction)
         if (state.loading) {
             item(key = "loading") {
                 Box(
@@ -206,6 +208,7 @@ private fun LazyListScope.segment(
     label: String,
     threads: List<ThreadSummary>,
     avatars: AvatarSource?,
+    titleSizeAdjust: Int,
     onAction: (MainAction) -> Unit,
 ) {
     item(key = "label-$label") {
@@ -223,6 +226,7 @@ private fun LazyListScope.segment(
             thread,
             RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
             avatars,
+            titleSizeAdjust,
             onClick = { onAction(MainAction.OpenThread(thread)) },
             modifier = Modifier.padding(bottom = if (index == threads.lastIndex) 0.dp else 2.dp),
         )
@@ -235,6 +239,7 @@ internal fun ThreadRow(
     thread: ThreadSummary,
     shape: Shape,
     avatars: AvatarSource?,
+    titleSizeAdjust: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -264,7 +269,7 @@ internal fun ThreadRow(
                 }
                 Text(
                     thread.title,
-                    style = if (thread.isNew) MaterialTheme.typography.bodyLargeEmphasized else MaterialTheme.typography.bodyLarge,
+                    style = titleStyle(thread.isNew, titleSizeAdjust),
                     color = thread.titleColor?.let(::parseColor) ?: colors.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -289,6 +294,15 @@ internal fun ThreadRow(
             }
         }
     }
+}
+
+/** Thread titles: body large, emphasized when new, and as much larger or smaller as the title size setting asks. */
+@Composable
+private fun titleStyle(new: Boolean, sizeAdjust: Int): TextStyle {
+    val base = if (new) MaterialTheme.typography.bodyLargeEmphasized else MaterialTheme.typography.bodyLarge
+    if (sizeAdjust == 0) return base
+    val size = base.fontSize.value + sizeAdjust
+    return base.copy(fontSize = size.sp, lineHeight = (size * base.lineHeight.value / base.fontSize.value).sp)
 }
 
 @Composable

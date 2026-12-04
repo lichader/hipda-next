@@ -59,6 +59,7 @@ public class HiSettingsHelper {
     public static final String PERF_TAILURL = "PERF_TAILURL";
     public static final String PERF_THEME_MODE = "PERF_THEME";
     public static final String PERF_NEW_MAIN_SCREEN = "PERF_NEW_MAIN_SCREEN";
+    public static final String PERF_WALLPAPER_COLORS = "PERF_WALLPAPER_COLORS";
     public static final String PERF_DARK_THEME = "PERF_NIGHT_THEME";
     public static final String PERF_LIGHT_THEME = "PERF_DAY_THEME";
     public static final String PERF_NAVBAR_COLORED = "PERF_NAVBAR_COLORED";
@@ -102,6 +103,7 @@ public class HiSettingsHelper {
     public static final String THEME_MODE_AUTO = "auto";
     public static final String THEME_MODE_LIGHT = "light";
     public static final String THEME_MODE_DARK = "dark";
+    public static final String THEME_DARK = "dark";
     public static final String THEME_BLACK = "black";
     public static final String THEME_WHITE = "white";
     public static final int MAX_TAIL_TEXT_LENGTH = 12;
@@ -257,7 +259,7 @@ public class HiSettingsHelper {
     }
 
     public final static Theme[] DARK_THEMES = {
-            new Theme("dark", R.style.ThemeDark, R.color.theme_dark, R.color.white),
+            new Theme(THEME_DARK, R.style.ThemeDark, R.color.theme_dark, R.color.white),
             new Theme("black", R.style.ThemeBlack, R.color.theme_black, R.color.white)
     };
 
@@ -598,6 +600,15 @@ public class HiSettingsHelper {
     /** Whether the user chose the redesigned main screen, which is still being built. */
     public boolean isNewMainScreen() {
         return mSharedPref.getBoolean(PERF_NEW_MAIN_SCREEN, false);
+    }
+
+    /** Whether the redesigned screens take their colours from the wallpaper, on Android 12 and later. */
+    public boolean isWallpaperColors() {
+        return mSharedPref.getBoolean(PERF_WALLPAPER_COLORS, false);
+    }
+
+    public void setWallpaperColors(boolean wallpaperColors) {
+        mSharedPref.edit().putBoolean(PERF_WALLPAPER_COLORS, wallpaperColors).apply();
     }
 
     public String getTheme() {
