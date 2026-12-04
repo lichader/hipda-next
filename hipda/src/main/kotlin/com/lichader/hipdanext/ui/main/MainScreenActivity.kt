@@ -39,6 +39,7 @@ import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.ThreadDetailFragment
 import com.lichader.hipdanext.ui.ThreadListViewModel
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
 import com.lichader.hipdanext.ui.widget.HiProgressDialog
 import com.lichader.hipdanext.ui.widget.LoginDialog
 import com.lichader.hipdanext.utils.Constants
@@ -339,7 +340,11 @@ class MainScreenActivity : AppCompatActivity() {
             page = if (replies != null && perPage > 0) ceil((replies + 1).toDouble() / perPage).toInt() else 1
             floor = ThreadDetailFragment.LAST_FLOOR_OF_PAGE
         }
-        FragmentUtils.showThreadActivity(this, false, thread.tid, thread.title, page, floor, null, thread.maxPage)
+        if (settings.isNewThreadScreen) {
+            startActivity(ThreadScreenActivity.intent(this, thread.tid, thread.title, forumId, thread.authorId, atLastPage))
+        } else {
+            FragmentUtils.showThreadActivity(this, false, thread.tid, thread.title, page, floor, null, thread.maxPage)
+        }
         visited = visited + thread.tid
         history.saveHistoryInBackground(thread.tid, forumId.toString(), thread.title, thread.authorId, thread.author, thread.timeCreate)
     }

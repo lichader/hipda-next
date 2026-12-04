@@ -21,6 +21,7 @@ import com.lichader.hipdanext.ui.BaseActivity;
 import com.lichader.hipdanext.ui.BaseFragment;
 import com.lichader.hipdanext.ui.MainFrameActivity;
 import com.lichader.hipdanext.ui.main.MainScreenActivity;
+import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
 import com.lichader.hipdanext.ui.PostActivity;
 import com.lichader.hipdanext.ui.PostFragment;
 import com.lichader.hipdanext.ui.SettingActivity;
@@ -128,6 +129,11 @@ public class ActivityLaunchTest {
     @Test
     public void mainScreenPreview() {
         assertLaunches(new Intent(context(), MainScreenActivity.class));
+    }
+
+    @Test
+    public void threadScreenPreview() {
+        assertLaunches(ThreadScreenActivity.Companion.intent(context(), "3000001", "主题", 2, "200001", false));
     }
 
     @Test

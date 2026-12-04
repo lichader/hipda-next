@@ -1,0 +1,358 @@
+package com.lichader.hipdanext.ui.thread
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lichader.hipdanext.R
+import com.lichader.hipdanext.forum.thread.Post
+import com.lichader.hipdanext.ui.main.Avatar
+import com.lichader.hipdanext.ui.main.AvatarSource
+import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
+import com.lichader.hipdanext.utils.Utils
+
+/** What the thread screen shows besides the view model's state. */
+data class ThreadScreenExtras(
+    /** The forum's name, for the chip above the title; empty if unknown. */
+    val forumName: String = "",
+    /** The thread's starter, who gets the 楼主 tag on every page. */
+    val starterUid: String = "",
+    val avatars: AvatarSource? = null,
+    /** Post text, with the reader's size and line spacing settings applied. */
+    val postStyle: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
+)
+
+sealed interface ThreadAction {
+    data object Back : ThreadAction
+    data object AuthorOnly : ThreadAction
+    data object Share : ThreadAction
+    data object Reply : ThreadAction
+    data class GoTo(val page: Int) : ThreadAction
+    data object Retry : ThreadAction
+    data object Login : ThreadAction
+    data class Tap(val tap: PostTap) : ThreadAction
+}
+
+/**
+ * The redesigned thread screen on a phone: the title, then the page's posts as a segmented list, and a floating
+ * toolbar for paging with reply as its button. The toolbar folds away to the button while the reader scrolls down.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ThreadScreen(
+    state: ThreadScreenViewModel.UiState,
+    extras: ThreadScreenExtras,
+    snackbar: SnackbarHostState,
+    onScrolled: () -> Unit,
+    onAction: (ThreadAction) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    var jumping by rememberSaveable { mutableStateOf(false) }
+
+    // Folds the toolbar while scrolling down, opens it again on the way up.
+    LaunchedEffect(listState) {
+        var last = 0
+        snapshotFlow { listState.firstVisibleItemIndex * 10_000 + listState.firstVisibleItemScrollOffset }.collect {
+            if (it > last + 24) expanded = false else if (it < last - 24) expanded = true
+            last = it
+        }
+    }
+    // Brings the post the page was opened for into view: the first post, the last one or one a link pointed at.
+    LaunchedEffect(state.scrollTo, state.posts) {
+        if (state.posts.isEmpty()) return@LaunchedEffect
+        when (val target = state.scrollTo) {
+            ScrollTarget.Top -> return@LaunchedEffect
+            ScrollTarget.LastPost -> listState.scrollToItem(HEADER_ITEMS + state.posts.lastIndex)
+            is ScrollTarget.Post -> state.posts.indexOfFirst { it.pid == target.pid }
+                .takeIf { it >= 0 }?.let { listState.scrollToItem(HEADER_ITEMS + it) }
+        }
+        onScrolled()
+    }
+    LaunchedEffect(state.page) { if (state.scrollTo == ScrollTarget.Top) listState.scrollToItem(0) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        topBar = { TopBar(state, onAction) },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = padding.calculateTopPadding()),
+        ) {
+            when {
+                state.loggedOut -> Message("未登录", "登录后查看帖子", "登录") { onAction(ThreadAction.Login) }
+                state.posts.isEmpty() && state.error != null -> Message("加载失败", state.error, "重试") { onAction(ThreadAction.Retry) }
+                state.posts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
+                else -> Posts(state, extras, listState, onAction)
+            }
+            if (state.loading && state.posts.isNotEmpty()) {
+                LoadingIndicator(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp),
+                )
+            }
+            if (state.lastPage > 0) {
+                HorizontalFloatingToolbar(
+                    expanded = expanded,
+                    floatingActionButton = {
+                        FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = { onAction(ThreadAction.Reply) }) {
+                            Icon(painterResource(R.drawable.ic_reply), contentDescription = "回复")
+                        }
+                    },
+                    colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, bottom = 16.dp),
+                ) {
+                    PageButton(R.drawable.ic_first_page, "第一页", state.page > 1) { onAction(ThreadAction.GoTo(1)) }
+                    PageButton(R.drawable.ic_chevron_left, "上一页", state.page > 1) { onAction(ThreadAction.GoTo(state.page - 1)) }
+                    TextButton(
+                        onClick = { jumping = true },
+                        enabled = state.lastPage > 1,
+                        modifier = Modifier.semantics { contentDescription = "第 ${state.page} 页，共 ${state.lastPage} 页，跳页" },
+                    ) { Text("${state.page} / ${state.lastPage}", fontWeight = FontWeight(650)) }
+                    PageButton(R.drawable.ic_chevron_right, "下一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.page + 1)) }
+                    PageButton(R.drawable.ic_last_page, "最后一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.lastPage)) }
+                }
+            }
+        }
+    }
+    if (jumping) {
+        JumpDialog(state.page, state.lastPage, onDismiss = { jumping = false }) {
+            jumping = false
+            onAction(ThreadAction.GoTo(it))
+        }
+    }
+}
+
+/** The forum chip, title and floor count above the posts. */
+private const val HEADER_ITEMS = 1
+
+@Composable
+private fun TopBar(state: ThreadScreenViewModel.UiState, onAction: (ThreadAction) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .statusBarsPadding()
+            .fillMaxWidth()
+            .height(64.dp)
+            .padding(start = 12.dp, end = 8.dp),
+    ) {
+        Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLowest) {
+            IconButton(onClick = { onAction(ThreadAction.Back) }) {
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "返回")
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLowest) {
+            Row {
+                IconToggleButton(checked = state.authorOnly != null, onCheckedChange = { onAction(ThreadAction.AuthorOnly) }) {
+                    Icon(painterResource(R.drawable.ic_person), contentDescription = "只看楼主")
+                }
+                IconButton(onClick = { onAction(ThreadAction.Share) }) {
+                    Icon(painterResource(R.drawable.ic_share), contentDescription = "分享")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Posts(
+    state: ThreadScreenViewModel.UiState,
+    extras: ThreadScreenExtras,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    onAction: (ThreadAction) -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        // Room at the end for the toolbar, so it never covers the last post.
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(key = "header") { Header(state, extras) }
+        itemsIndexed(state.posts, key = { _, post -> post.pid }) { index, post ->
+            val top = if (index == 0) 24.dp else 6.dp
+            val bottom = if (index == state.posts.lastIndex) 24.dp else 6.dp
+            PostCard(
+                post,
+                starter = post.uid == extras.starterUid || (state.page == 1 && index == 0 && post.floor == 1),
+                extras,
+                RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                onAction,
+                Modifier.padding(bottom = if (index == state.posts.lastIndex) 0.dp else 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Header(state: ThreadScreenViewModel.UiState, extras: ThreadScreenExtras) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (extras.forumName.isNotEmpty()) {
+            Text(
+                extras.forumName,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = colors.onSecondaryContainer,
+                modifier = Modifier
+                    .background(colors.secondaryContainer, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+        Text(state.title, style = MaterialTheme.typography.headlineMediumEmphasized)
+        if (state.authorOnly != null) {
+            Text("只看楼主", style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+        }
+    }
+}
+
+/** A post: who wrote it, when and on which floor, then its content. */
+@Composable
+private fun PostCard(
+    post: Post,
+    starter: Boolean,
+    extras: ThreadScreenExtras,
+    shape: androidx.compose.ui.graphics.Shape,
+    onAction: (ThreadAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = shape, color = colors.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Avatar(post.uid, post.author, 40.dp, extras.avatars)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(post.author, style = MaterialTheme.typography.titleSmallEmphasized, color = colors.primary)
+                        if (starter) {
+                            Text(
+                                "楼主",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight(650),
+                                color = colors.onTertiaryContainer,
+                                modifier = Modifier
+                                    .background(colors.tertiaryContainer, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Text(postTime(post.time), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                Text(
+                    "#${post.floor}",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .background(colors.surfaceContainerLow, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+            PostBody(post.parts, extras.postStyle) { onAction(ThreadAction.Tap(it)) }
+            post.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+        }
+    }
+}
+
+/** The forum's "发表于 2026-12-4 08:29", as short as the thread list's times: "今天 08:29". */
+internal fun postTime(time: String): String = Utils.shortyTime(time.removePrefix("发表于").trim())
+
+@Composable
+private fun PageButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) { Icon(painterResource(icon), contentDescription = description) }
+}
+
+/** 跳页: a slider over the thread's pages. */
+@Composable
+private fun JumpDialog(page: Int, lastPage: Int, onDismiss: () -> Unit, onGo: (Int) -> Unit) {
+    var value by remember { mutableFloatStateOf(page.toFloat()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("跳到第 ${value.toInt()} 页") },
+        text = {
+            Slider(
+                value = value,
+                onValueChange = { value = it },
+                valueRange = 1f..lastPage.toFloat(),
+                steps = (lastPage - 2).coerceAtLeast(0),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onGo(value.toInt()) }) { Text("跳转") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun Message(title: String, text: String, button: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
+        )
+        Button(onClick = onClick) { Text(button) }
+    }
+}
