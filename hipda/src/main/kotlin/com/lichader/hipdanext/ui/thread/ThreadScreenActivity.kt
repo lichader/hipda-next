@@ -18,16 +18,21 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.async.PostSender
+import com.lichader.hipdanext.bean.ContentImg
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.forum.HiPdaEndpoints
+import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.ui.FragmentArgs
+import com.lichader.hipdanext.okhttp.OkHttpHelper
 import com.lichader.hipdanext.ui.FragmentUtils
+import com.lichader.hipdanext.ui.ImageViewerActivity
 import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
+import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -43,6 +48,7 @@ class ThreadScreenActivity : AppCompatActivity() {
     @Inject lateinit var settings: HiSettingsHelper
     @Inject lateinit var endpoints: HiPdaEndpoints
     @Inject lateinit var postSender: PostSender
+    @Inject lateinit var okHttpHelper: OkHttpHelper
 
     private val viewModel: ThreadScreenViewModel by viewModels()
     private val snackbar = SnackbarHostState()
@@ -111,17 +117,59 @@ class ThreadScreenActivity : AppCompatActivity() {
             is ThreadAction.Tap -> when (val tap = action.tap) {
                 is PostTap.Post -> viewModel.openPost(tap.pid, tap.tid.ifEmpty { state.tid })
                 is PostTap.Link -> openLink(tap.url, state.tid)
+                is PostTap.Image -> openPictures(state, tap.url)
+                is PostTap.Attachment -> download(tap.url, tap.title)
             }
         }
     }
 
-    /** A forum address opens in the app, a post of this thread in place; anything else in the in-app browser. */
+    /**
+     * A forum address opens in the app, a post of this thread in place, an attachment downloads; anything else opens
+     * in the in-app browser.
+     */
     private fun openLink(url: String, tid: String) {
         val link = FragmentUtils.parseUrl(url)
         when {
+            HiUtils.isForumAttachmentUrl(url) -> download(url, "")
             link == null -> UIUtils.openUrlInApp(this, url)
             link.type == FragmentArgs.TYPE_THREAD && link.tid == tid && !link.postId.isNullOrEmpty() -> viewModel.openPost(link.postId, tid)
             else -> FragmentUtils.show(this, link)
+        }
+    }
+
+    /** The page's pictures in the viewer, at the one tapped, as the current thread screen shows them. */
+    private fun openPictures(state: ThreadScreenViewModel.UiState, url: String) {
+        val pictures = ArrayList<ContentImg>()
+        for (post in state.posts) {
+            for (part in post.parts) {
+                val picture = when (part) {
+                    is Part.AttachedImage -> ContentImg(part.url, part.size, part.thumbUrl)
+                    is Part.ExternalImage -> ContentImg(part.src, 0, "")
+                    is Part.UnknownImage -> ContentImg(part.src, 0, "")
+                    else -> continue
+                }
+                // The viewer labels each picture with its post.
+                picture.floor = post.floor
+                picture.author = post.author
+                picture.indexInPage = pictures.size
+                pictures += picture
+            }
+        }
+        val index = pictures.indexOfFirst { it.content == url }.coerceAtLeast(0)
+        startActivity(
+            Intent(this, ImageViewerActivity::class.java)
+                .putExtra(ImageViewerActivity.KEY_IMAGE_INDEX, index)
+                .putParcelableArrayListExtra(ImageViewerActivity.KEY_IMAGES, pictures),
+        )
+    }
+
+    /** As the current thread screen downloads an attachment: with the forum's login, which only the forum gets. */
+    private fun download(url: String, title: String) {
+        try {
+            UIUtils.toast("开始下载 $title ...")
+            Utils.download(this, okHttpHelper, url, title)
+        } catch (e: Exception) {
+            UIUtils.toast("下载出现错误，请使用浏览器下载\n" + e.message)
         }
     }
 

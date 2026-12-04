@@ -1,9 +1,14 @@
 package com.lichader.hipdanext.ui.thread
 
+import android.widget.ImageView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,7 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -32,15 +41,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.core.graphics.toColorInt
 import androidx.core.text.HtmlCompat
+import com.bumptech.glide.Glide
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.RunStyle
+import com.vanniktech.emoji.EmojiHandler
 
 /** What a tap in a post asks for. */
 sealed interface PostTap {
     data class Link(val url: String) : PostTap
     /** A floor link or a quote: the post it points at. */
     data class Post(val pid: String, val tid: String) : PostTap
+    /** A picture, by its full-size address: the page's pictures open at it in the viewer. */
+    data class Image(val url: String) : PostTap
+    data class Attachment(val url: String, val title: String) : PostTap
 }
 
 /**
@@ -95,8 +109,32 @@ private fun List<Part>.trimBreaks() = dropWhile { it == Part.LineBreak }.dropLas
 @Composable
 private fun Paragraph(parts: List<Part>, style: TextStyle, onTap: (PostTap) -> Unit) {
     val linkStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary))
-    Text(paragraph(parts, linkStyle, onTap), style = style, color = MaterialTheme.colorScheme.onSurface)
+    Text(
+        paragraph(parts, linkStyle, onTap),
+        style = style,
+        color = MaterialTheme.colorScheme.onSurface,
+        inlineContent = smilies(parts),
+    )
 }
+
+/** The paragraph's smilies, drawn from the app's own emoji, a line high; keyed by the forum's address. */
+private fun smilies(parts: List<Part>): Map<String, InlineTextContent> =
+    parts.filterIsInstance<Part.Smiley>().map { it.src }.distinct()
+        .mapNotNull { src -> smileyRes(src).takeIf { it != 0 }?.let { src to it } }
+        .associate { (src, res) ->
+            src to InlineTextContent(Placeholder(1.25.em, 1.25.em, PlaceholderVerticalAlign.TextCenter)) {
+                Image(painterResource(res), contentDescription = null, modifier = Modifier.fillMaxSize())
+            }
+        }
+
+/** The app's emoji for a forum smiley, as the current thread screen finds it; 0 if it has none. */
+internal fun smileyRes(src: String): Int {
+    val start = src.indexOf(SMILIES_PATH).takeIf { it >= 0 }?.plus(SMILIES_PATH.length) ?: return 0
+    val end = src.lastIndexOf('.').takeIf { it > start } ?: return 0
+    return EmojiHandler.getDrawableResId(src.substring(start, end).replace('/', '_'))
+}
+
+private const val SMILIES_PATH = "/forum/images/smilies/"
 
 /** The paragraph's text, without the spaces the forum leaves around it. */
 private fun paragraph(parts: List<Part>, linkStyle: TextLinkStyles, onTap: (PostTap) -> Unit): AnnotatedString =
@@ -127,8 +165,8 @@ private fun rawParagraph(parts: List<Part>, linkStyle: TextLinkStyles, onTap: (P
                 is Part.FloorLink -> withLink(LinkAnnotation.Clickable(part.pid, linkStyle) { onTap(PostTap.Post(part.pid, part.tid)) }) {
                     add(part.text)
                 }
-                // Smilies are drawn in a later step.
-                is Part.Smiley -> add("[表情]")
+                // Drawn from the app's emoji where it has one; the alternate text otherwise.
+                is Part.Smiley -> if (smileyRes(part.src) != 0) appendInlineContent(part.src, "[表情]").also { lineStart = false } else add("[表情]")
                 Part.LineBreak -> add("\n")
                 Part.Space -> if (!lineStart) add(" ")
                 else -> Unit
@@ -169,9 +207,10 @@ private fun SingleBlock(part: Part, style: TextStyle, onTap: (PostTap) -> Unit) 
         Part.Missing -> Notice("帖子内容已缺失")
         is Part.Unparsed -> Text(plain(part.html), style = style, color = colors.onSurface)
         is Part.PollSummary -> Notice(part.info + "\n" + part.rows.joinToString("\n"))
-        // Pictures and attachments are drawn in a later step.
-        is Part.AttachedImage, is Part.ExternalImage, is Part.UnknownImage -> Notice("[图片]")
-        is Part.Attachment -> Notice("[附件] " + part.title)
+        is Part.AttachedImage -> Picture(part.thumbUrl.ifEmpty { part.url }) { onTap(PostTap.Image(part.url)) }
+        is Part.ExternalImage -> Picture(part.src) { onTap(PostTap.Image(part.src)) }
+        is Part.UnknownImage -> Picture(part.src) { onTap(PostTap.Image(part.src)) }
+        is Part.Attachment -> Attachment(part) { onTap(PostTap.Attachment(part.url, part.title)) }
         else -> Unit
     }
 }
@@ -203,6 +242,58 @@ private fun Quote(quote: Part.Quote, onTap: (PostTap) -> Unit) {
                 }
             }
             Text(plain(quote.html), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+        }
+    }
+}
+
+/**
+ * A picture in a post: the forum's thumbnail where there is one, on any network, as the current thread screen
+ * shows it; tapping opens the full size. It is as wide as the post and as tall as it needs.
+ */
+@Composable
+private fun Picture(url: String, onClick: () -> Unit) {
+    if (LocalInspectionMode.current) return
+    AndroidView(
+        factory = { context ->
+            ImageView(context).apply {
+                adjustViewBounds = true
+                scaleType = ImageView.ScaleType.FIT_START
+                contentDescription = "图片"
+            }
+        },
+        update = { view ->
+            if (view.tag != url) {
+                view.tag = url
+                Glide.with(view).load(url).into(view)
+            }
+            view.setOnClickListener { onClick() }
+        },
+        onReset = { view ->
+            view.tag = null
+            Glide.with(view).clear(view)
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** An attachment: its name and the forum's note on it, such as its size; tapping downloads it. */
+@Composable
+private fun Attachment(attachment: Part.Attachment, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_attachment), contentDescription = null, tint = colors.primary)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(attachment.title, style = MaterialTheme.typography.bodyLarge, color = colors.primary)
+                attachment.description?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
         }
     }
 }

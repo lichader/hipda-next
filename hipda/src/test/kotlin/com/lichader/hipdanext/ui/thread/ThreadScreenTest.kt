@@ -12,6 +12,7 @@ import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.RunStyle
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.vanniktech.emoji.EmojiHandler
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -71,6 +72,27 @@ class ThreadScreenTest {
             listOf(ThreadAction.GoTo(2), ThreadAction.GoTo(3), ThreadAction.Reply, ThreadAction.AuthorOnly),
             actions,
         )
+    }
+
+    @Test
+    fun anAttachmentDownloadsAndASmileyIsTheAppsEmoji() {
+        EmojiHandler.init(true)
+        show(
+            listOf(
+                post(
+                    "10", 1, "1", "骑行老张",
+                    Part.Text("好", RunStyle()),
+                    Part.Smiley("https://www.4d4y.com/forum/images/smilies/default/smile.gif"),
+                    Part.Attachment("https://www.4d4y.com/forum/attachment.php?aid=1", "说明书.pdf", "(1.2 MB)"),
+                ),
+            ),
+        )
+        compose.onNodeWithText("(1.2 MB)").assertIsDisplayed()
+        compose.onNodeWithText("说明书.pdf").performClick()
+        assertEquals(listOf(ThreadAction.Tap(PostTap.Attachment("https://www.4d4y.com/forum/attachment.php?aid=1", "说明书.pdf"))), actions)
+
+        assertEquals(com.vanniktech.emoji.R.drawable.default_smile, smileyRes("https://www.4d4y.com/forum/images/smilies/default/smile.gif"))
+        assertEquals(0, smileyRes("https://example.invalid/smile.gif"))
     }
 
     @Test
