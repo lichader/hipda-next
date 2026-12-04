@@ -249,6 +249,11 @@
 
     <style name="AppTheme.Launcher" parent="Base.AppTheme.Launcher" />
 
+    <!-- Screens drawn in Compose with HiPdaTheme. The window shows the screen's background until the first frame. -->
+    <style name="Theme.HiPda.Compose" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/compose_window_background</item>
+    </style>
+
     <style name="Popup.Matisse" parent="Widget.AppCompat.ListPopupWindow">
         <item name="android:popupBackground">@color/md_grey_100</item>
     </style>

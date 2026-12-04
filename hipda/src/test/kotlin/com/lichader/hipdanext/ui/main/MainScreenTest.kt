@@ -1,0 +1,165 @@
+package com.lichader.hipdanext.ui.main
+
+import android.content.Intent
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.preference.Preference
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.R
+import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.ui.SettingActivity
+import com.lichader.hipdanext.ui.setting.SettingMainFragment
+import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowLooper
+
+/** The redesigned main screen, drawn from a state, and what it asks for when the user taps. */
+@RunWith(AndroidJUnit4::class)
+class MainScreenTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val actions = mutableListOf<MainAction>()
+
+    // A list whose end is on screen asks for the next page at once (on a tablet the first page may fit), so the taps
+    // are checked apart from that.
+    private val taps get() = actions.filterNot { it == MainAction.LoadMore }
+    private val discovery = ForumEntry(2, "Discovery")
+    private val buyAndSell = ForumEntry(6, "Buy & Sell")
+
+    private fun thread(tid: String, title: String = "帖子 $tid", sticky: Boolean = false, isNew: Boolean = false) = ThreadSummary(
+        tid = tid, title = title, titleColor = null, type = null, isNew = isNew, sticky = sticky, poll = false,
+        author = "骑行老张", authorId = "100001", timeCreate = "2020-1-2 09:41", timeUpdate = null,
+        replyCount = "23", viewCount = "1200", lastPost = "", withPictures = false, maxPage = 1,
+    )
+
+    private fun state(
+        threads: List<ThreadSummary> = listOf(thread("1")),
+        loading: Boolean = false,
+        loggedOut: Boolean = false,
+        unread: Int = 0,
+    ) = MainScreenState(
+        forums = listOf(discovery, buyAndSell), forum = discovery, threads = threads, loading = loading,
+        loggedOut = loggedOut, account = AccountEntry("lichader", "123456"), unreadMessages = unread,
+    )
+
+    private fun show(state: MainScreenState) {
+        compose.setContent { HiPdaTheme { MainScreen(state, SnackbarHostState()) { actions += it } } }
+    }
+
+    @Test
+    fun aThreadShowsItsStarterTitleAndCounts() {
+        show(state(listOf(thread("1", title = "周末去哪里骑车？", isNew = true))))
+        compose.onNodeWithText("周末去哪里骑车？").assertIsDisplayed()
+        compose.onNodeWithText("骑行老张").assertIsDisplayed()
+        compose.onNodeWithText("23 回复 · 1200 浏览").assertIsDisplayed()
+        compose.onNodeWithContentDescription("有新回复").assertIsDisplayed()
+        compose.onNodeWithText("最新").assertIsDisplayed()
+        compose.onNodeWithText("置顶").assertDoesNotExist()
+    }
+
+    @Test
+    fun stickyThreadsComeFirstUnderTheirOwnLabel() {
+        show(state(listOf(thread("1"), thread("2", sticky = true))))
+        compose.onNodeWithText("置顶").assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingAThreadOpensIt() {
+        val thread = thread("7", title = "旧电脑改成下载机")
+        show(state(listOf(thread)))
+        compose.onNodeWithText("旧电脑改成下载机").performClick()
+        assertEquals(listOf(MainAction.OpenThread(thread)), taps)
+    }
+
+    @Test
+    fun theSearchBarSearchesThisForum() {
+        show(state())
+        compose.onNodeWithText("在 Discovery 中搜索").performClick()
+        assertEquals(listOf(MainAction.Search), taps)
+    }
+
+    @Test
+    fun theNavigationBarOpensTheOtherDestinations() {
+        show(state(unread = 3))
+        compose.onNode(hasText("论坛") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+        compose.onNodeWithText("收藏").performClick()
+        compose.onNodeWithText("3").assertIsDisplayed()
+        assertEquals("论坛 is this screen", listOf(MainAction.Open(Destination.Favorites)), taps)
+    }
+
+    @Test
+    fun theDrawerSwitchesForums() {
+        show(state())
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("Buy & Sell").performClick()
+        assertEquals(listOf(MainAction.SelectForum(buyAndSell)), taps)
+    }
+
+    @Test
+    fun theAccountMenuOpensTheUsersOwnThreads() {
+        show(state())
+        compose.onNodeWithContentDescription("我的账号").performClick()
+        compose.onNodeWithText("我的回复").performClick()
+        assertEquals(listOf(MainAction.MyReplies), taps)
+    }
+
+    @Test
+    fun loggedOutItSendsTheUserBackToLogIn() {
+        show(state(threads = emptyList(), loggedOut = true))
+        compose.onNodeWithText("发帖").assertDoesNotExist()
+        compose.onNodeWithText("返回原界面").performClick()
+        assertEquals(listOf(MainAction.BackToClassic), taps)
+    }
+
+    @Test
+    fun theNextPageLoadsOnceNearTheEnd() {
+        val threads = (1..30).map { thread("$it") }
+        show(state(threads))
+        assertEquals("not near the end yet", emptyList<MainAction>(), actions)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(threads.size)
+        compose.waitForIdle()
+        assertEquals(listOf(MainAction.LoadMore), actions)
+    }
+
+    @Test
+    fun anInitialIsAWholeCharacter() {
+        assertEquals("骑", initial("骑行老张"))
+        assertEquals("L", initial("lichader"))
+        assertEquals("😀", initial("😀abc"))
+        assertEquals("", initial(""))
+    }
+
+    @Test
+    fun theSettingsOpenThePreview() {
+        val intent = Intent(ApplicationProvider.getApplicationContext(), SettingActivity::class.java)
+        ActivityScenario.launch<SettingActivity>(intent).use { scenario ->
+            ShadowLooper.idleMainLooper()
+            scenario.onActivity { activity ->
+                val fragment = activity.supportFragmentManager.findFragmentById(R.id.main_frame_container) as SettingMainFragment
+                fragment.findPreference<Preference>("PERF_NEW_UI_PREVIEW")!!.performClick()
+                val started = shadowOf(activity).nextStartedActivity
+                assertEquals(MainScreenActivity::class.java.name, started.component?.className)
+                assertFalse(activity.isFinishing)
+            }
+        }
+    }
+}

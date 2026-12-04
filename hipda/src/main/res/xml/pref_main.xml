@@ -12,6 +12,12 @@
         android:summary="@string/pref_summary_feedback"
         android:title="@string/pref_title_feedback"/>
 
+    <Preference
+        android:key="PERF_NEW_UI_PREVIEW"
+        android:persistent="false"
+        android:summary="@string/pref_summary_new_ui_preview"
+        android:title="@string/pref_title_new_ui_preview"/>
+
     <PreferenceCategory android:title="@string/pref_category_update">
         <Preference
             android:key="PERF_UPDATE_CHECK"

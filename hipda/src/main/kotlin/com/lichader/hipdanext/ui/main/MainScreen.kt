@@ -1,0 +1,267 @@
+package com.lichader.hipdanext.ui.main
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.lichader.hipdanext.R
+import com.lichader.hipdanext.forum.threads.ThreadSummary
+import kotlinx.coroutines.launch
+
+/** A forum the user follows, as the drawer lists it. */
+data class ForumEntry(val fid: Int, val name: String)
+
+/** The signed-in account. */
+data class AccountEntry(val username: String, val uid: String)
+
+/** The navigation bar's destinations. 论坛 is this screen; the others open their screens. */
+enum class Destination(val label: String, @param:DrawableRes val icon: Int) {
+    Forums("论坛", R.drawable.ic_forum),
+    NewPosts("新帖", R.drawable.ic_bolt),
+    Messages("消息", R.drawable.ic_mail),
+    Favorites("收藏", R.drawable.ic_bookmark),
+    History("历史", R.drawable.ic_history),
+}
+
+/** What the main screen shows. */
+data class MainScreenState(
+    val forums: List<ForumEntry>,
+    val forum: ForumEntry,
+    val threads: List<ThreadSummary>,
+    val loading: Boolean,
+    /** The forum said the session is gone. */
+    val loggedOut: Boolean,
+    val account: AccountEntry?,
+    /** Unread private messages and thread notifications, for the 消息 badge. */
+    val unreadMessages: Int,
+)
+
+/** What the user asked the main screen to do. */
+sealed interface MainAction {
+    data class SelectForum(val forum: ForumEntry) : MainAction
+    data object Refresh : MainAction
+    data object LoadMore : MainAction
+    data class OpenThread(val thread: ThreadSummary) : MainAction
+    data object NewThread : MainAction
+    data object Search : MainAction
+    data class Open(val destination: Destination) : MainAction
+    data object MyThreads : MainAction
+    data object MyReplies : MainAction
+    data object ThreadNotifications : MainAction
+    data object Settings : MainAction
+    /** Leave the preview for the current main screen, where the user can log in. */
+    data object BackToClassic : MainAction
+}
+
+/**
+ * The redesigned main screen on a phone: a search app bar, the forum's threads, a navigation bar and the forums in a
+ * modal drawer.
+ */
+@Composable
+fun MainScreen(state: MainScreenState, snackbar: SnackbarHostState, onAction: (MainAction) -> Unit) {
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ForumsDrawer(state) { action ->
+                scope.launch { drawerState.close() }
+                onAction(action)
+            }
+        },
+    ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            topBar = { SearchAppBar(state, onMenu = { scope.launch { drawerState.open() } }, onAction = onAction) },
+            bottomBar = { MainNavigationBar(state.unreadMessages, onAction) },
+            floatingActionButton = {
+                if (!state.loggedOut) {
+                    ExtendedFloatingActionButton(
+                        onClick = { onAction(MainAction.NewThread) },
+                        icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
+                        text = { Text("发帖") },
+                    )
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            ThreadList(state, padding, onAction)
+        }
+    }
+}
+
+/** A search field shaped bar: the forums button, a tap target that opens search in this forum, and the account. */
+@Composable
+private fun SearchAppBar(state: MainScreenState, onMenu: () -> Unit, onAction: (MainAction) -> Unit) {
+    Surface(
+        onClick = { onAction(MainAction.Search) },
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier
+            .statusBarsPadding()
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+            .fillMaxWidth()
+            .height(56.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+            IconButton(onClick = onMenu) {
+                Icon(painterResource(R.drawable.ic_menu), contentDescription = "论坛列表")
+            }
+            Text(
+                "在 ${state.forum.name} 中搜索",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 4.dp),
+            )
+            AccountButton(state.account, onAction)
+        }
+    }
+}
+
+@Composable
+private fun AccountButton(account: AccountEntry?, onAction: (MainAction) -> Unit) {
+    if (account == null) {
+        IconButton(onClick = { onAction(MainAction.BackToClassic) }) {
+            Icon(painterResource(R.drawable.ic_person), contentDescription = "登录")
+        }
+        return
+    }
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) {
+            LetterAvatar(account.uid, account.username, 32.dp, contentDescription = "我的账号")
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("我的帖子") }, onClick = { menu = false; onAction(MainAction.MyThreads) })
+            DropdownMenuItem(text = { Text("我的回复") }, onClick = { menu = false; onAction(MainAction.MyReplies) })
+        }
+    }
+}
+
+@Composable
+private fun MainNavigationBar(unreadMessages: Int, onAction: (MainAction) -> Unit) {
+    ShortNavigationBar {
+        Destination.entries.forEach { destination ->
+            ShortNavigationBarItem(
+                selected = destination == Destination.Forums,
+                onClick = { if (destination != Destination.Forums) onAction(MainAction.Open(destination)) },
+                icon = {
+                    BadgedBox(badge = {
+                        if (destination == Destination.Messages && unreadMessages > 0) Badge { Text("$unreadMessages") }
+                    }) {
+                        Icon(painterResource(destination.icon), contentDescription = null)
+                    }
+                },
+                label = { Text(destination.label) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ForumsDrawer(state: MainScreenState, onAction: (MainAction) -> Unit) {
+    ModalDrawerSheet {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(12.dp),
+        ) {
+            Text(
+                "HiPDA Next",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp),
+            )
+            state.account?.let { account ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+                ) {
+                    LetterAvatar(account.uid, account.username, 40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(account.username, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "UID ${account.uid}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Text(
+                "论坛",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 8.dp),
+            )
+            state.forums.forEach { forum ->
+                NavigationDrawerItem(
+                    label = { Text(forum.name) },
+                    selected = forum.fid == state.forum.fid,
+                    icon = { Icon(painterResource(R.drawable.ic_forum), contentDescription = null) },
+                    onClick = { onAction(MainAction.SelectForum(forum)) },
+                )
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            DrawerLink("信息提醒", R.drawable.ic_notifications) { onAction(MainAction.ThreadNotifications) }
+            DrawerLink("设置", R.drawable.ic_settings) { onAction(MainAction.Settings) }
+        }
+    }
+}
+
+@Composable
+private fun DrawerLink(label: String, @DrawableRes icon: Int, onClick: () -> Unit) {
+    NavigationDrawerItem(
+        label = { Text(label) },
+        selected = false,
+        icon = { Icon(painterResource(icon), contentDescription = null) },
+        onClick = onClick,
+    )
+}
