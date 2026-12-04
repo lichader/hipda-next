@@ -3,15 +3,31 @@ package com.lichader.hipdanext.ui.main
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -25,8 +41,8 @@ import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.db.HistoryDao
-import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.HiPdaEndpoints
+import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.service.NotiHelper
 import com.lichader.hipdanext.ui.FragmentArgs
@@ -39,20 +55,25 @@ import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.ThreadDetailFragment
 import com.lichader.hipdanext.ui.ThreadListViewModel
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.WindowLayout
+import com.lichader.hipdanext.ui.theme.currentWindowLayout
+import com.lichader.hipdanext.ui.thread.ThreadPane
+import com.lichader.hipdanext.ui.thread.ThreadRequest
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
+import com.lichader.hipdanext.ui.thread.ThreadServices
 import com.lichader.hipdanext.ui.widget.HiProgressDialog
 import com.lichader.hipdanext.ui.widget.LoginDialog
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.UUID
+import javax.inject.Inject
+import kotlin.math.ceil
+import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
-import kotlin.math.ceil
-import kotlin.system.exitProcess
-import javax.inject.Inject
 
 /**
  * The redesigned main screen, which the user can choose in the settings while it is built: the current main screen
@@ -71,6 +92,7 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var taskHelper: TaskHelper
     @Inject lateinit var startup: MainScreenStartup
     @Inject lateinit var history: HistoryDao
+    @Inject lateinit var threadServices: ThreadServices
 
     private val threadList: ThreadListViewModel by viewModels()
     private val snackbar = SnackbarHostState()
@@ -90,6 +112,10 @@ class MainScreenActivity : AppCompatActivity() {
     private var showSticky by mutableStateOf(true)
     private var visited by mutableStateOf(emptySet<String>())
     private var urlDialog by mutableStateOf<UrlDialog?>(null)
+    /** The thread open beside the list, on a wide window. */
+    private var openThread by mutableStateOf<ThreadRequest?>(null)
+    /** Whether the window is wide enough for the thread beside the list, as last laid out. */
+    private var twoPanes = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -102,6 +128,14 @@ class MainScreenActivity : AppCompatActivity() {
         // As the current main screen does, the forum shown is the one the app opens next time.
         settings.setLastForumId(forumId)
         typeId = savedInstanceState?.getString(STATE_TYPE).orEmpty()
+        openThread = savedInstanceState?.getString(STATE_THREAD)?.let { tid ->
+            ThreadRequest(
+                tid,
+                savedInstanceState.getString(STATE_THREAD_TITLE).orEmpty(),
+                savedInstanceState.getInt(STATE_THREAD_FORUM),
+                savedInstanceState.getString(STATE_THREAD_STARTER).orEmpty(),
+            )
+        }
         threadList.setForum(forumId)
         threadList.setType(typeId)
         threadList.start()
@@ -130,7 +164,19 @@ class MainScreenActivity : AppCompatActivity() {
                 urlDialog = urlDialog,
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
-                MainScreen(state, snackbar, ::onAction)
+                val layout = currentWindowLayout()
+                val wide = layout == WindowLayout.Expanded || layout == WindowLayout.Large
+                SideEffect { twoPanes = wide }
+                if (wide) {
+                    ListAndThread(state.copy(selected = openThread?.tid), layout)
+                } else {
+                    // Narrowed, as when a foldable folds, with a thread beside the list: the thread goes on alone.
+                    LaunchedEffect(Unit) {
+                        openThread?.let { startActivity(ThreadScreenActivity.intent(this@MainScreenActivity, it)) }
+                        openThread = null
+                    }
+                    MainScreen(state, snackbar, onAction = ::onAction)
+                }
             }
         }
 
@@ -219,6 +265,51 @@ class MainScreenActivity : AppCompatActivity() {
         outState.putString(STATE_SESSION, sessionId)
         outState.putInt(STATE_FORUM, forumId)
         outState.putString(STATE_TYPE, typeId)
+        openThread?.let {
+            outState.putString(STATE_THREAD, it.tid)
+            outState.putString(STATE_THREAD_TITLE, it.title)
+            outState.putInt(STATE_THREAD_FORUM, it.fid)
+            outState.putString(STATE_THREAD_STARTER, it.starterUid)
+        }
+    }
+
+    /**
+     * On a wide window, as the design's unfolded and tablet layouts: a rail or a drawer that stays open, the list,
+     * and the thread open beside it.
+     */
+    @Composable
+    private fun ListAndThread(state: MainScreenState, layout: WindowLayout) {
+        // Back closes the thread first; the drawer's and the sheets' own Back, composed later, come before it.
+        BackHandler(enabled = openThread != null) { openThread = null }
+        val rail = layout == WindowLayout.Expanded
+        MainScreen(state, snackbar, navigation = if (rail) MainNavigation.Rail else MainNavigation.Drawer, onAction = ::onAction, detail = {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(start = if (rail) 24.dp else 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .clip(RoundedCornerShape(if (rail) 28.dp else 24.dp)),
+            ) {
+                val request = openThread
+                if (request == null) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("选择一个帖子", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    ThreadPane(
+                        request, threadServices, appearance,
+                        onAppearance = ::changeAppearance,
+                        onClose = { openThread = null },
+                        showBack = false,
+                    )
+                }
+            }
+        })
     }
 
     private fun onAction(action: MainAction) {
@@ -322,7 +413,8 @@ class MainScreenActivity : AppCompatActivity() {
             floor = ThreadDetailFragment.LAST_FLOOR_OF_PAGE
         }
         if (settings.isNewThreadScreen) {
-            startActivity(ThreadScreenActivity.intent(this, thread.tid, thread.title, forumId, thread.authorId, atLastPage))
+            val request = ThreadRequest(thread.tid, thread.title, forumId, thread.authorId, if (atLastPage) -1 else 1, atLastPage)
+            if (twoPanes) openThread = request else startActivity(ThreadScreenActivity.intent(this, request))
         } else {
             FragmentUtils.showThreadActivity(this, false, thread.tid, thread.title, page, floor, null, thread.maxPage)
         }
@@ -454,5 +546,9 @@ class MainScreenActivity : AppCompatActivity() {
         const val STATE_SESSION = "session"
         const val STATE_FORUM = "forum"
         const val STATE_TYPE = "type"
+        const val STATE_THREAD = "thread"
+        const val STATE_THREAD_TITLE = "thread_title"
+        const val STATE_THREAD_FORUM = "thread_forum"
+        const val STATE_THREAD_STARTER = "thread_starter"
     }
 }
