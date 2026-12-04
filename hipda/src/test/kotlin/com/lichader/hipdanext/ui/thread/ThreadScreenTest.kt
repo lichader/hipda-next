@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.forum.thread.Part
+import com.lichader.hipdanext.forum.thread.Poll
+import com.lichader.hipdanext.forum.thread.PollOption
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.RunStyle
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
@@ -17,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** The redesigned thread screen, drawn from a state, and what it asks for when the reader taps. */
 @RunWith(AndroidJUnit4::class)
@@ -93,6 +96,65 @@ class ThreadScreenTest {
 
         assertEquals(com.vanniktech.emoji.R.drawable.default_smile, smileyRes("https://www.4d4y.com/forum/images/smilies/default/smile.gif"))
         assertEquals(0, smileyRes("https://example.invalid/smile.gif"))
+    }
+
+    // A phone's screen, so the poll fits above the floating toolbar.
+    private companion object {
+        const val PHONE = "w411dp-h891dp"
+    }
+
+    private fun pollPost(poll: Poll) = post("10", 1, "1", "绿皮怪兽", Part.Text("大家用什么系统？", RunStyle())).copy(poll = poll)
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aSingleChoiceVote() {
+        show(
+            listOf(
+                pollPost(
+                    Poll(
+                        titleHtml = "", formhash = "abc", maxAnswer = null, footer = null,
+                        options = listOf(PollOption("1", "Android", "91 (58%)"), PollOption("2", "iOS", "55 (35%)")),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithText("单选投票").assertIsDisplayed()
+        compose.onNodeWithText("58% · 91 票").assertIsDisplayed()
+        compose.onNodeWithText("投票").assertIsNotEnabled()
+        compose.onNodeWithText("Android").performClick()
+        compose.onNodeWithText("iOS").performClick()
+        compose.onNodeWithText("投票").performClick()
+        assertEquals("one choice: the last tapped", listOf(ThreadAction.Vote(listOf("2"))), actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aMultipleChoiceVoteUpToItsMaximum() {
+        show(
+            listOf(
+                pollPost(
+                    Poll(
+                        titleHtml = "", formhash = "abc", maxAnswer = 2, footer = "投票后结果可见",
+                        options = listOf(PollOption("1", "甲", null), PollOption("2", "乙", null), PollOption("3", "丙", null)),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithText("多选投票，最多 2 项").assertIsDisplayed()
+        compose.onNodeWithText("投票后结果可见").assertIsDisplayed()
+        listOf("甲", "乙", "丙").forEach { compose.onNodeWithText(it).performClick() }
+        compose.onNodeWithText("投票").performClick()
+        assertEquals(listOf(ThreadAction.Vote(listOf("1", "2"))), actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPollTheUserCannotVoteInShowsResultsOnly() {
+        show(listOf(pollPost(Poll("", null, null, listOf(PollOption(null, "Android", "91 (58%)")), null))))
+        compose.onNodeWithText("58% · 91 票").assertIsDisplayed()
+        compose.onNodeWithText("投票").assertDoesNotExist()
+        assertEquals(PollRate(6, 50f), pollRate(" 6 (50%) "))
+        assertEquals(null, pollRate("投票后可见"))
     }
 
     @Test
