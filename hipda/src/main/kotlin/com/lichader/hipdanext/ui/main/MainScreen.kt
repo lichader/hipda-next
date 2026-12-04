@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
@@ -64,6 +65,9 @@ fun interface AvatarSource {
     fun url(uid: String): String?
 }
 
+/** 打开站内地址: the address typed so far, and whether the app can open it. */
+data class UrlDialog(val text: String, val valid: Boolean)
+
 /** The navigation bar's destinations. 论坛 is this screen; the others open their screens. */
 enum class Destination(val label: String, @param:DrawableRes val icon: Int) {
     Forums("论坛", R.drawable.ic_forum),
@@ -99,6 +103,8 @@ data class MainScreenState(
     val showSticky: Boolean = true,
     /** The threads the user has opened, by ID: their rows are a shade darker. */
     val visited: Set<String> = emptySet(),
+    /** 打开站内地址, while it is open. */
+    val urlDialog: UrlDialog? = null,
 )
 
 /** What the user asked the main screen to do. */
@@ -120,6 +126,11 @@ sealed interface MainAction {
     data object Settings : MainAction
     data object Login : MainAction
     data class ChangeAppearance(val appearance: Appearance) : MainAction
+    /** 打开站内地址: ask for an address, as typed, to open. */
+    data object AskForUrl : MainAction
+    data class EditUrl(val text: String) : MainAction
+    data class OpenUrl(val text: String) : MainAction
+    data object CloseUrlDialog : MainAction
     /** Log out; [forget] also forgets the account, as 退出并清除登录信息 does. */
     data class Logout(val forget: Boolean) : MainAction
 }
@@ -164,6 +175,7 @@ fun MainScreen(state: MainScreenState, snackbar: SnackbarHostState, onAction: (M
             ThreadList(state, padding, onAction)
         }
     }
+    state.urlDialog?.let { OpenUrlDialog(it, onAction) }
     if (appearanceSheet) {
         AppearanceSheet(
             state.appearance,
@@ -231,6 +243,28 @@ private fun AccountButton(account: AccountEntry?, avatars: AvatarSource?, onActi
             onAction(MainAction.Logout(forget))
         }
     }
+}
+
+/** 打开站内地址: an address on the forum, such as a thread's, opened in the app. */
+@Composable
+private fun OpenUrlDialog(dialog: UrlDialog, onAction: (MainAction) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onAction(MainAction.CloseUrlDialog) },
+        title = { Text("打开站内地址") },
+        text = {
+            OutlinedTextField(
+                value = dialog.text,
+                onValueChange = { onAction(MainAction.EditUrl(it)) },
+                label = { Text("地址") },
+                singleLine = true,
+                isError = dialog.text.isNotBlank() && !dialog.valid,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onAction(MainAction.OpenUrl(dialog.text)) }, enabled = dialog.valid) { Text("打开") }
+        },
+        dismissButton = { TextButton(onClick = { onAction(MainAction.CloseUrlDialog) }) { Text("取消") } },
+    )
 }
 
 /** 退出登录, and whether to forget the account too, as the current main screen asks. */
@@ -318,6 +352,7 @@ private fun ForumsDrawer(state: MainScreenState, onAppearance: () -> Unit, onAct
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             DrawerLink("信息提醒", R.drawable.ic_notifications) { onAction(MainAction.ThreadNotifications) }
             DrawerLink("外观与字号", R.drawable.ic_text_format, onAppearance)
+            DrawerLink("打开站内地址", R.drawable.ic_link) { onAction(MainAction.AskForUrl) }
             DrawerLink("设置", R.drawable.ic_settings) { onAction(MainAction.Settings) }
         }
     }
