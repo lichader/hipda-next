@@ -207,8 +207,8 @@
     <string name="pref_summary_feedback">在 GitHub 报告问题或提出建议</string>
     <string name="pref_title_new_main_screen">使用新界面</string>
     <string name="pref_summary_new_main_screen">新设计的主界面；关闭后使用原来的主界面</string>
-    <string name="pref_title_new_thread_screen">预览新帖子页</string>
-    <string name="pref_summary_new_thread_screen">正在开发的新帖子页，从新主界面打开帖子时使用</string>
+    <string name="pref_title_new_thread_screen">使用新帖子页</string>
+    <string name="pref_summary_new_thread_screen">新设计的帖子页；关闭后使用原来的帖子页</string>
     <string name="pref_title_clear_cache">清除网络缓存</string>
     <string name="pref_title_clear_image_cache">清除图片缓存</string>
     <string name="pref_summary_clear_cache">遇到发帖502错误时可以尝试使用</string>

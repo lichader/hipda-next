@@ -55,8 +55,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * The redesigned thread screen, previewed from the redesigned main screen while it is built (设置 → 预览新帖子页).
- * The current thread screen still opens from everywhere else.
+ * The redesigned thread screen. With the redesigned main screen, threads open here from everywhere; the user can go
+ * back to the current thread screen (设置 → 使用新帖子页).
  */
 @AndroidEntryPoint
 class ThreadScreenActivity : AppCompatActivity() {
