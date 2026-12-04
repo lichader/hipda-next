@@ -281,8 +281,6 @@ public class SettingNestedFragment extends BaseSettingFragment {
                 setActionBarTitle(R.string.pref_category_network);
                 addPreferencesFromResource(R.xml.pref_network);
                 bindPreferenceSummaryToValue(findPreference(HiSettingsHelper.PERF_CACHE_SIZE_IN_MB));
-                bindPreferenceSummaryToValue(findPreference(HiSettingsHelper.PERF_WIFI_IMAGE_POLICY));
-                bindPreferenceSummaryToValue(findPreference(HiSettingsHelper.PERF_MOBILE_IMAGE_POLICY));
 
                 break;
 
