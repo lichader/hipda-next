@@ -588,9 +588,9 @@ public class HiSettingsHelper {
         return mSharedPref.getBoolean(PERF_NEW_MAIN_SCREEN, true);
     }
 
-    /** Whether the redesigned main screen opens threads in the redesigned thread screen, a preview while it is built. */
+    /** Whether threads open in the redesigned thread screen, the default with the redesigned main screen; the user can go back to the current one. */
     public boolean isNewThreadScreen() {
-        return mSharedPref.getBoolean(PERF_NEW_THREAD_SCREEN, false);
+        return mSharedPref.getBoolean(PERF_NEW_THREAD_SCREEN, true);
     }
 
     /** Whether the redesigned screens take their colours from the wallpaper, on Android 12 and later. */

@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 
-/** With the thread screen previewed, a thread opens in it from anywhere: search, links, notifications, lists. */
+/** With the new thread screen, the default, a thread opens in it from anywhere: search, links, notifications, lists. */
 @RunWith(AndroidJUnit4::class)
 class ThreadScreenRoutingTest {
 
@@ -42,9 +42,7 @@ class ThreadScreenRoutingTest {
     }
 
     @Test
-    fun previewedTheThreadOpensInTheNewScreen() {
-        prefs.edit().putBoolean(HiSettingsHelper.PERF_NEW_THREAD_SCREEN, true).commit()
-
+    fun theThreadOpensInTheNewScreen() {
         val first = open(-1, -1, null)
         assertEquals(ThreadScreenActivity::class.java.name, first.component?.className)
         assertEquals("3000001", first.getStringExtra("tid"))
@@ -64,7 +62,8 @@ class ThreadScreenRoutingTest {
 
     @Test
     fun otherwiseTheCurrentThreadScreen() {
-        assertEquals("not previewed", ThreadDetailActivity::class.java.name, open(-1, -1, null).component?.className)
+        prefs.edit().putBoolean(HiSettingsHelper.PERF_NEW_THREAD_SCREEN, false).commit()
+        assertEquals("turned off", ThreadDetailActivity::class.java.name, open(-1, -1, null).component?.className)
 
         prefs.edit().putBoolean(HiSettingsHelper.PERF_NEW_THREAD_SCREEN, true).putBoolean(HiSettingsHelper.PERF_NEW_MAIN_SCREEN, false).commit()
         assertEquals("only with the new main screen", ThreadDetailActivity::class.java.name, open(-1, -1, null).component?.className)

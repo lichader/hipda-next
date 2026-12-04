@@ -200,7 +200,7 @@ public class FragmentUtils {
     }
 
     public static void showThreadActivity(Activity activity, boolean skipEnterAnim, String tid, String title, int page, int floor, String pid, int maxPage) {
-        // The redesigned thread screen, while it is previewed with the redesigned main screen.
+        // The redesigned thread screen goes with the redesigned main screen, unless the user turned it off.
         HiSettingsHelper settings = SingletonEntryPoint.get().settings();
         if (settings.isNewMainScreen() && settings.isNewThreadScreen()) {
             ActivityCompat.startActivity(activity, ThreadScreenActivity.intent(activity, tid, title, page, floor, pid),
