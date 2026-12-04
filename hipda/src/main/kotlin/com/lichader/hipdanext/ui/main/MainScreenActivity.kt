@@ -198,7 +198,7 @@ class MainScreenActivity : AppCompatActivity() {
         super.onResume()
         updateAccount()
         updateUnread()
-        appearance = readAppearance()
+        appearance = readAppearance(settings)
         sortByPostTime = settings.isSortByPostTime(forumId)
         showSticky = settings.isShowStickThreads
         // Threads opened anywhere, such as from search or a notification, count too.
@@ -281,28 +281,9 @@ class MainScreenActivity : AppCompatActivity() {
 
     private fun String.cleanUrl() = replace("\n", "").trim()
 
-    private fun readAppearance() = Appearance(
-        themeMode = settings.theme,
-        black = settings.darkTheme == HiSettingsHelper.THEME_BLACK,
-        wallpaperColors = settings.isWallpaperColors,
-        titleSizeAdjust = settings.titleTextSizeAdj,
-        postSizeAdjust = settings.postTextSizeAdj,
-        postLineSpacing = settings.postLineSpacing,
-    )
-
-    /** Saves the settings 外观与字号 changed. A new light or dark mode recreates the app's screens, as it does now. */
     private fun changeAppearance(new: Appearance) {
-        val old = appearance
+        saveAppearance(settings, appearance, new)
         appearance = new
-        settings.setDarkTheme(if (new.black) HiSettingsHelper.THEME_BLACK else HiSettingsHelper.THEME_DARK)
-        settings.setWallpaperColors(new.wallpaperColors)
-        settings.setTitleTextSizeAdj(new.titleSizeAdjust)
-        settings.setPostTextSizeAdj(new.postSizeAdjust)
-        settings.setPostLineSpacing(new.postLineSpacing)
-        if (new.themeMode != old.themeMode) {
-            settings.setTheme(new.themeMode)
-            UIUtils.setLightDarkThemeMode(settings)
-        }
     }
 
     private fun selectForum(fid: Int) {

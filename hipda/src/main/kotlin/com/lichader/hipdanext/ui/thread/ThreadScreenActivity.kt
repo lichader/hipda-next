@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
@@ -32,23 +33,26 @@ import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.job.PostEvent
-import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.okhttp.OkHttpHelper
+import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.ImageViewerActivity
 import com.lichader.hipdanext.ui.ThreadDetailFragment
+import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.AvatarSource
+import com.lichader.hipdanext.ui.main.readAppearance
+import com.lichader.hipdanext.ui.main.saveAppearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.UUID
+import javax.inject.Inject
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.util.UUID
-import javax.inject.Inject
 
 /**
  * The redesigned thread screen, previewed from the redesigned main screen while it is built (设置 → 预览新帖子页).
@@ -68,6 +72,7 @@ class ThreadScreenActivity : AppCompatActivity() {
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
     private var saved by mutableStateOf(SavedState())
+    private var appearance by mutableStateOf(Appearance())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -89,8 +94,8 @@ class ThreadScreenActivity : AppCompatActivity() {
             ownUid = settings.uid.orEmpty(),
             ownName = settings.username.orEmpty(),
             avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null,
-            postStyle = postStyle(),
         )
+        appearance = readAppearance(settings)
 
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
@@ -99,10 +104,11 @@ class ThreadScreenActivity : AppCompatActivity() {
                 if (state.error != null && state.posts.isNotEmpty()) snackbar.showSnackbar(state.error!!)
             }
             // Opened from a link, the thread's forum is known once its page is.
-            val shown = if (extras.forumName.isEmpty() && state.fid > 0) {
-                extras.copy(forumName = HiUtils.getForumByFid(state.fid)?.name.orEmpty())
-            } else extras
-            HiPdaTheme(black = settings.darkTheme == HiSettingsHelper.THEME_BLACK, wallpaperColors = settings.isWallpaperColors) {
+            val forumName = extras.forumName.ifEmpty { HiUtils.getForumByFid(state.fid)?.name.orEmpty() }
+            // The text settings can change while the thread shows.
+            val postStyle = remember(appearance) { postStyle() }
+            val shown = extras.copy(forumName = forumName, postStyle = postStyle, appearance = appearance)
+            HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 ThreadScreen(state, shown, snackbar, viewModel::scrolled, saved, ::onAction)
             }
         }
@@ -122,6 +128,7 @@ class ThreadScreenActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateSaved()
+        appearance = readAppearance(settings)
     }
 
     /** Whether the thread is in 收藏 and 关注, which the lists' screens change too. */
@@ -176,6 +183,10 @@ class ThreadScreenActivity : AppCompatActivity() {
             is ThreadAction.Warnings -> viewModel.showWarnings(action.uid)
             ThreadAction.CloseWarnings -> viewModel.closeWarnings()
             ThreadAction.Refresh -> viewModel.refresh()
+            is ThreadAction.ChangeAppearance -> {
+                saveAppearance(settings, appearance, action.appearance)
+                appearance = action.appearance
+            }
             // As the current thread screen does: the helper sends it and says how it went.
             ThreadAction.ToggleFavorite -> {
                 if (saved.favorite) favorites.removeFavorite(FavoriteHelper.TYPE_FAVORITE, state.tid)

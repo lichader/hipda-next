@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.utils.UIUtils
 
 /** How the app looks and the size of its text: the settings 外观与字号 changes. */
 data class Appearance(
@@ -43,6 +44,29 @@ data class Appearance(
     val postSizeAdjust: Int = 0,
     val postLineSpacing: Int = 0,
 )
+
+/** The 外观与字号 settings as they are saved. */
+internal fun readAppearance(settings: HiSettingsHelper) = Appearance(
+    themeMode = settings.theme,
+    black = settings.darkTheme == HiSettingsHelper.THEME_BLACK,
+    wallpaperColors = settings.isWallpaperColors,
+    titleSizeAdjust = settings.titleTextSizeAdj,
+    postSizeAdjust = settings.postTextSizeAdj,
+    postLineSpacing = settings.postLineSpacing,
+)
+
+/** Saves the settings 外观与字号 changed from [old]. A new light or dark mode recreates the app's screens, as it does now. */
+internal fun saveAppearance(settings: HiSettingsHelper, old: Appearance, new: Appearance) {
+    settings.setDarkTheme(if (new.black) HiSettingsHelper.THEME_BLACK else HiSettingsHelper.THEME_DARK)
+    settings.setWallpaperColors(new.wallpaperColors)
+    settings.setTitleTextSizeAdj(new.titleSizeAdjust)
+    settings.setPostTextSizeAdj(new.postSizeAdjust)
+    settings.setPostLineSpacing(new.postLineSpacing)
+    if (new.themeMode != old.themeMode) {
+        settings.setTheme(new.themeMode)
+        UIUtils.setLightDarkThemeMode(settings)
+    }
+}
 
 private val ThemeModes = listOf(
     HiSettingsHelper.THEME_MODE_AUTO to "跟随系统",
