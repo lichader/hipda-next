@@ -263,9 +263,10 @@ private fun LazyListScope.segment(
 }
 
 /**
- * A thread: who started it and when, its title (bold with a dot when it has new posts), its type and counts. A thread
- * the user has opened is a shade darker, between the unopened rows and the page; the one open beside the list is
- * in the secondary container colour.
+ * A thread: who started it and when, its title, its type and counts. A thread the forum marks as having new posts
+ * has a bold title and a dot until the user opens it; the forum keeps the mark after that, since it means new posts
+ * since the user's last visit to the forum. A thread the user has opened is a shade darker, between the unopened
+ * rows and the page; the one open beside the list is in the secondary container colour.
  */
 @Composable
 internal fun ThreadRow(
@@ -280,6 +281,7 @@ internal fun ThreadRow(
     selected: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val unread = thread.isNew && !visited
     Surface(
         shape = shape,
         color = when {
@@ -310,7 +312,7 @@ internal fun ThreadRow(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(Utils.shortyTime(thread.timeCreate), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    if (thread.isNew) {
+                    if (unread) {
                         Box(
                             Modifier
                                 .size(8.dp)
@@ -321,7 +323,7 @@ internal fun ThreadRow(
                 }
                 Text(
                     thread.title,
-                    style = titleStyle(thread.isNew, titleSizeAdjust),
+                    style = titleStyle(unread, titleSizeAdjust),
                     color = thread.titleColor?.let(::parseColor) ?: colors.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

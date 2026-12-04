@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -127,6 +128,13 @@ class MainScreenTest {
         compose.onNodeWithContentDescription("有新回复").assertIsDisplayed()
         compose.onNodeWithText("最新").assertIsDisplayed()
         compose.onNodeWithText("置顶").assertDoesNotExist()
+    }
+
+    @Test
+    fun aThreadWithNewPostsLosesItsDotOnceOpened() {
+        show(state(listOf(thread("1", title = "看过的", isNew = true), thread("2", title = "没看过的", isNew = true))).copy(visited = setOf("1")))
+        compose.onAllNodesWithContentDescription("有新回复").assertCountEquals(1)
+        compose.onNode(hasText("没看过的") and hasContentDescription("有新回复")).assertExists()
     }
 
     @Test
