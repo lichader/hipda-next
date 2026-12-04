@@ -27,7 +27,7 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowLooper
 
-/** The setting that makes the redesigned main screen the app's main screen while it is built. */
+/** The setting that makes the redesigned main screen the app's main screen: on unless the user turns it off. */
 @RunWith(AndroidJUnit4::class)
 class NewMainScreenSwitchTest {
 
@@ -43,13 +43,12 @@ class NewMainScreenSwitchTest {
 
     @After
     fun tearDown() {
-        choose(false)
+        PreferenceManager.getDefaultSharedPreferences(context).edit().remove(HiSettingsHelper.PERF_NEW_MAIN_SCREEN).commit()
         HiApplication.setSettingStatus(HiApplication.IDLE)
     }
 
     @Test
-    fun chosenTheCurrentMainScreenHandsItsLaunchToTheNewOne() {
-        choose(true)
+    fun byDefaultTheCurrentMainScreenHandsItsLaunchToTheNewOne() {
         val link = Intent(context, MainFrameActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .setData(Uri.parse("https://www.4d4y.com/forum/forumdisplay.php?fid=6"))
@@ -68,7 +67,8 @@ class NewMainScreenSwitchTest {
     }
 
     @Test
-    fun notChosenTheCurrentMainScreenStays() {
+    fun turnedOffTheCurrentMainScreenStays() {
+        choose(false)
         Robolectric.buildActivity(MainFrameActivity::class.java).use { controller ->
             val activity = controller.create().get()
 
@@ -97,9 +97,9 @@ class NewMainScreenSwitchTest {
             scenario.onActivity { activity ->
                 val fragment = activity.supportFragmentManager.findFragmentById(R.id.main_frame_container) as SettingMainFragment
                 val switch = fragment.findPreference<SwitchPreference>(HiSettingsHelper.PERF_NEW_MAIN_SCREEN)!!
-                assertFalse(switch.isChecked)
+                assertTrue("on by default", switch.isChecked)
                 switch.performClick()
-                assertTrue(PreferenceManager.getDefaultSharedPreferences(context).getBoolean(HiSettingsHelper.PERF_NEW_MAIN_SCREEN, false))
+                assertFalse(PreferenceManager.getDefaultSharedPreferences(context).getBoolean(HiSettingsHelper.PERF_NEW_MAIN_SCREEN, true))
                 assertEquals(HiApplication.RESTART, HiApplication.getSettingStatus())
             }
         }

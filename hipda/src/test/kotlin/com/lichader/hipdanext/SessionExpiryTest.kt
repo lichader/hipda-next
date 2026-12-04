@@ -28,6 +28,7 @@ class SessionExpiryTest {
     @Before
     fun setUp() {
         TestSetup.initWorkManager()
+        TestSetup.useClassicMainScreen()
         services.settings().setUsername("someone")
         services.settings().setSecQuestion("")
         services.settings().forgetSavedPassword()

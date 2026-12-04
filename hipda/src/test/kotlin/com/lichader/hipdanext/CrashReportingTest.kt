@@ -33,7 +33,10 @@ class CrashReportingTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
 
     @Before
-    fun setUp() = TestSetup.initWorkManager()
+    fun setUp() {
+        TestSetup.initWorkManager()
+        TestSetup.useClassicMainScreen()
+    }
 
     private fun writeCrashLog() = File(File(context.filesDir, "logs").apply { mkdirs() }, "crash-20261203-120000.log").writeText(
         """

@@ -79,6 +79,10 @@ public class ThemeSettingDialog extends BottomDialog {
         SwitchCompat swNavbarColored = view.findViewById(R.id.switch_navbar_colored);
         AppCompatButton btnApply = view.findViewById(R.id.btn_apply);
 
+        // White is the only light theme now (HiSettingsHelper.LIGHT_THEMES), so there is no colour to choose.
+        lightThemeLabel.setVisibility(View.GONE);
+        lightColorsLayout.setVisibility(View.GONE);
+
         if (UIUtils.isInLightThemeMode(getContext())) {
             lightThemeLabel.setTypeface(null, Typeface.BOLD_ITALIC);
         } else {

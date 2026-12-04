@@ -263,28 +263,13 @@ public class HiSettingsHelper {
             new Theme("black", R.style.ThemeBlack, R.color.theme_black, R.color.white)
     };
 
+    /**
+     * The light themes of the screens not yet redesigned: white with the HiPDA blue accent only. The redesign has one
+     * brand colour, so the colours to choose from went when its main screen became the default; a saved colour
+     * falls back to white.
+     */
     public final static Theme[] LIGHT_THEMES = {
-            new Theme("white", R.style.ThemeLight_White, R.color.md_grey_200, R.color.black),
-            new Theme("red", R.style.ThemeLight_Red, R.color.md_red_700, R.color.white),
-            new Theme("pink", R.style.ThemeLight_Pink, R.color.md_pink_700, R.color.white),
-            new Theme("purple", R.style.ThemeLight_Purple, R.color.md_purple_700, R.color.white),
-            new Theme("deep_purple", R.style.ThemeLight_DeepPurple, R.color.md_deep_purple_700, R.color.white),
-            new Theme("indigo", R.style.ThemeLight_Orange, R.color.md_indigo_700, R.color.white),
-            new Theme("blue", R.style.ThemeLight_Blue, R.color.md_blue_700, R.color.white),
-            new Theme("light_blue", R.style.ThemeLight_LightBlue, R.color.md_light_blue_700, R.color.white),
-            new Theme("cyan", R.style.ThemeLight_Cyan, R.color.md_cyan_700, R.color.white),
-            new Theme("teal", R.style.ThemeLight_Teal, R.color.md_teal_700, R.color.white),
-            new Theme("green", R.style.ThemeLight_Green, R.color.md_green_700, R.color.white),
-            new Theme("light_green", R.style.ThemeLight_LightGreen, R.color.md_light_green_700, R.color.white),
-            new Theme("lime", R.style.ThemeLight_Lime, R.color.md_lime_700, R.color.white),
-            new Theme("yellow", R.style.ThemeLight_Yellow, R.color.md_yellow_700, R.color.white),
-            new Theme("amber", R.style.ThemeLight_Amber, R.color.md_amber_700, R.color.white),
-            new Theme("orange", R.style.ThemeLight_Orange, R.color.md_orange_700, R.color.white),
-            new Theme("deep_orange", R.style.ThemeLight_DeepOrange, R.color.md_deep_orange_700, R.color.white),
-            new Theme("brown", R.style.ThemeLight_Brown, R.color.md_brown_700, R.color.white),
-            new Theme("grey", R.style.ThemeLight_Grey, R.color.md_grey_700, R.color.white),
-            new Theme("blue_grey", R.style.ThemeLight_BlueGrey, R.color.md_blue_grey_700, R.color.white),
-            new Theme("black", R.style.ThemeLight_Black, R.color.md_black_1000, R.color.white),
+            new Theme(THEME_WHITE, R.style.ThemeLight_White, R.color.md_grey_200, R.color.black),
     };
 
     public SharedPreferences getSharedPref() {
@@ -597,9 +582,9 @@ public class HiSettingsHelper {
         return tailStr;
     }
 
-    /** Whether the user chose the redesigned main screen, which is still being built. */
+    /** Whether the main screen is the redesigned one, the default; the user can go back to the current one. */
     public boolean isNewMainScreen() {
-        return mSharedPref.getBoolean(PERF_NEW_MAIN_SCREEN, false);
+        return mSharedPref.getBoolean(PERF_NEW_MAIN_SCREEN, true);
     }
 
     /** Whether the redesigned screens take their colours from the wallpaper, on Android 12 and later. */
