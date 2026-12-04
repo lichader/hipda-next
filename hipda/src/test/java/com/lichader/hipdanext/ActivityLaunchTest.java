@@ -58,6 +58,7 @@ public class ActivityLaunchTest {
     @Before
     public void setUp() {
         TestSetup.initWorkManager();
+        TestSetup.useClassicMainScreen();
     }
 
     private static Context context() {

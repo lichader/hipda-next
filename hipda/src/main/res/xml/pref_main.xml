@@ -13,7 +13,7 @@
         android:title="@string/pref_title_feedback"/>
 
     <SwitchPreference
-        android:defaultValue="false"
+        android:defaultValue="true"
         android:key="PERF_NEW_MAIN_SCREEN"
         android:summary="@string/pref_summary_new_main_screen"
         android:title="@string/pref_title_new_main_screen"/>

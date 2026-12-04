@@ -28,6 +28,7 @@ class AccountSwitchingHiddenTest {
     @Before
     fun setUp() {
         TestSetup.initWorkManager()
+        TestSetup.useClassicMainScreen()
         settings.setUsername("other")
         settings.setUid("100002")
         settings.saveCurrentProfile()
