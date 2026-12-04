@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +29,15 @@ class DatabaseTest {
         history.saveHistoryInBackground("3000001", "2", "主题 1", "200001", "user_1", "2026-12-02 10:00").get(5, TimeUnit.SECONDS)
 
         assertEquals(listOf("3000001"), history.histories.map { it.tid })
+    }
+
+    @Test
+    fun theOpenedThreadsAreKnownByTheirIds() {
+        history.saveHistoryInBackground("3000011", "2", "主题 11", "", "", "").get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground("3000012", "6", "主题 12", "", "", "").get(5, TimeUnit.SECONDS)
+
+        assertTrue(history.tids.containsAll(setOf("3000011", "3000012")))
+        assertFalse(history.tids.contains("3000013"))
     }
 
     @Test

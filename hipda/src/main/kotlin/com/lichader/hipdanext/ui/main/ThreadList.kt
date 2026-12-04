@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.ui.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -52,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,9 +126,24 @@ private fun Threads(state: MainScreenState, onAction: (MainAction) -> Unit) {
             }
             return@LazyColumn
         }
-        val titleSize = state.appearance.titleSizeAdjust
-        if (sticky.isNotEmpty()) segment("置顶", sticky, state.avatars, titleSize, onAction)
-        segment("最新", latest, state.avatars, titleSize, onAction)
+        val rows = RowLook(state.avatars, state.appearance.titleSizeAdjust, state.visited)
+        if (state.showSticky && sticky.isNotEmpty()) {
+            segment("置顶", sticky, rows, onAction) {
+                TextButton(onClick = { onAction(MainAction.ShowSticky(false)) }) { Text("隐藏") }
+            }
+        }
+        if (!state.showSticky) {
+            item(key = "show-sticky") {
+                TextButton(onClick = { onAction(MainAction.ShowSticky(true)) }) { Text("显示置顶帖") }
+            }
+        }
+        segment("最新", latest, rows, onAction) {
+            TextButton(onClick = { onAction(MainAction.SortByPostTime(!state.sortByPostTime)) }) {
+                Icon(painterResource(R.drawable.ic_sort), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(if (state.sortByPostTime) "按发表时间" else "按回复时间")
+            }
+        }
         if (state.loading) {
             item(key = "loading") {
                 Box(
@@ -203,21 +221,28 @@ private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (St
     }
 }
 
+/** What the rows share: avatar pictures, the title size setting, and which threads the user has opened. */
+private class RowLook(val avatars: AvatarSource?, val titleSizeAdjust: Int, val visited: Set<String>)
+
 /** A labelled segmented list: rows 2 dp apart, 24 dp corners at its ends and 6 dp between rows. */
 private fun LazyListScope.segment(
     label: String,
     threads: List<ThreadSummary>,
-    avatars: AvatarSource?,
-    titleSizeAdjust: Int,
+    look: RowLook,
     onAction: (MainAction) -> Unit,
+    labelAction: @Composable () -> Unit = {},
 ) {
     item(key = "label-$label") {
-        Text(
-            label,
-            style = MaterialTheme.typography.titleSmallEmphasized,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp),
-        )
+        // The label's action follows it on the left, clear of the FAB at the bottom right.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmallEmphasized,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            )
+            labelAction()
+        }
     }
     itemsIndexed(threads, key = { _, thread -> thread.tid }) { index, thread ->
         val top = if (index == 0) 24.dp else 6.dp
@@ -225,26 +250,42 @@ private fun LazyListScope.segment(
         ThreadRow(
             thread,
             RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-            avatars,
-            titleSizeAdjust,
+            look.avatars,
+            look.titleSizeAdjust,
+            visited = thread.tid in look.visited,
             onClick = { onAction(MainAction.OpenThread(thread)) },
+            onLongClick = { onAction(MainAction.OpenThread(thread, atLastPage = true)) },
             modifier = Modifier.padding(bottom = if (index == threads.lastIndex) 0.dp else 2.dp),
         )
     }
 }
 
-/** A thread: who started it and when, its title (bold with a dot when it has new posts), its type and counts. */
+/**
+ * A thread: who started it and when, its title (bold with a dot when it has new posts), its type and counts. A thread
+ * the user has opened is a shade darker, between the unopened rows and the page.
+ */
 @Composable
 internal fun ThreadRow(
     thread: ThreadSummary,
     shape: Shape,
     avatars: AvatarSource?,
     titleSizeAdjust: Int,
+    visited: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, shape = shape, color = colors.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
+    Surface(
+        shape = shape,
+        color = if (visited) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "打开最后一页")
+            // The shade alone doesn't reach screen readers.
+            .semantics { if (visited) stateDescription = "已浏览" },
+    ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Avatar(thread.authorId, thread.author, 40.dp, avatars)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

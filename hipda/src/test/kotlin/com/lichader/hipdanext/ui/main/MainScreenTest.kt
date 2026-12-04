@@ -8,6 +8,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -105,6 +109,37 @@ class MainScreenTest {
         show(state(listOf(thread("1", title = "周末去哪里骑车？")), loading = true, types = types, typeId = "9", reloading = true))
         compose.onNodeWithText("聚会").assertIsDisplayed()
         compose.onNodeWithText("周末去哪里骑车？").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLongPressOpensTheLastPage() {
+        val thread = thread("8", title = "路由器每天半夜自动重启")
+        show(state(listOf(thread)))
+        compose.onNodeWithText("路由器每天半夜自动重启").performTouchInput { longClick() }
+        assertEquals(listOf(MainAction.OpenThread(thread, atLastPage = true)), taps)
+    }
+
+    @Test
+    fun anOpenedThreadIsMarked() {
+        show(state(listOf(thread("1", title = "看过的"), thread("2", title = "没看过的"))).copy(visited = setOf("1")))
+        compose.onNode(hasText("看过的") and hasAnyAncestor(hasStateDescription("已浏览")), useUnmergedTree = true).assertExists()
+        compose.onNode(hasText("没看过的") and hasAnyAncestor(hasStateDescription("已浏览")), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theOrderAndPinnedThreadsCanBeSwitched() {
+        show(state(listOf(thread("1"), thread("2", sticky = true))))
+        compose.onNodeWithText("按回复时间").performClick()
+        compose.onNodeWithText("隐藏").performClick()
+        assertEquals(listOf(MainAction.SortByPostTime(true), MainAction.ShowSticky(false)), taps)
+    }
+
+    @Test
+    fun hiddenPinnedThreadsCanBeShownAgain() {
+        show(state().copy(showSticky = false, sortByPostTime = true))
+        compose.onNodeWithText("按发表时间").assertIsDisplayed()
+        compose.onNodeWithText("显示置顶帖").performClick()
+        assertEquals(listOf(MainAction.ShowSticky(true)), taps)
     }
 
     @Test
