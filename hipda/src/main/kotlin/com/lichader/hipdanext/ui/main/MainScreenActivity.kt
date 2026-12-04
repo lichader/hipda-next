@@ -20,6 +20,7 @@ import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.thread.ThreadUpdates
+import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.service.NotiHelper
 import com.lichader.hipdanext.ui.FragmentUtils
@@ -47,6 +48,7 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var threadUpdates: ThreadUpdates
     @Inject lateinit var networkReady: NetworkReady
     @Inject lateinit var notiHelper: NotiHelper
+    @Inject lateinit var endpoints: HiPdaEndpoints
 
     private val threadList: ThreadListViewModel by viewModels()
     private val snackbar = SnackbarHostState()
@@ -58,6 +60,7 @@ class MainScreenActivity : AppCompatActivity() {
     private var loggedOut by mutableStateOf(false)
     private var account by mutableStateOf<AccountEntry?>(null)
     private var unreadMessages by mutableIntStateOf(0)
+    private var avatars by mutableStateOf<AvatarSource?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -83,6 +86,7 @@ class MainScreenActivity : AppCompatActivity() {
                 loggedOut = loggedOut,
                 account = account,
                 unreadMessages = unreadMessages,
+                avatars = avatars,
             )
             HiPdaTheme(black = settings.darkTheme == HiSettingsHelper.THEME_BLACK) {
                 MainScreen(state, snackbar, ::onAction)
@@ -117,6 +121,8 @@ class MainScreenActivity : AppCompatActivity() {
         super.onResume()
         updateAccount()
         updateUnread()
+        // The avatar setting can ask for pictures on Wi-Fi only, so the network decides each time.
+        avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

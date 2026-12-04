@@ -163,6 +163,14 @@ class MainScreenTest {
     }
 
     @Test
+    fun avatarPicturesAreAskedForByUserIdOverTheInitial() {
+        val asked = mutableSetOf<String>()
+        show(state().copy(avatars = AvatarSource { uid -> asked += uid; null }))
+        compose.onNodeWithText("骑").assertIsDisplayed()
+        assertEquals(setOf("100001", "123456"), asked)
+    }
+
+    @Test
     fun anInitialIsAWholeCharacter() {
         assertEquals("骑", initial("骑行老张"))
         assertEquals("L", initial("lichader"))

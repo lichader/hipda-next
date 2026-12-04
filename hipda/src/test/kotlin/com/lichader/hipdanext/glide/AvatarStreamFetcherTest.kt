@@ -14,7 +14,9 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +53,44 @@ class AvatarStreamFetcherTest {
             override fun onLoadFailed(e: Exception) = throw AssertionError(e)
         })
         return fetcher to data
+    }
+
+    @Test
+    fun aUserWithoutAnAvatarGetsTheDefaultPicture() {
+        // initDefaultFiles writes the picture in the background; it appears whole, renamed from a .part file.
+        val picture = GlideHelper.DEFAULT_AVATAR_FILE!!
+        repeat(50) { if (!picture.exists()) Thread.sleep(100) }
+        server.enqueue(MockResponse().setResponseCode(404))
+        val (fetcher, stream) = load(url(3))
+
+        assertArrayEquals(picture.readBytes(), stream!!.readBytes())
+        fetcher.cleanup()
+    }
+
+    @Test
+    fun orNoPictureForAScreenThatDrawsItsOwn() {
+        server.enqueue(MockResponse().setResponseCode(404))
+        val failures = mutableListOf<Exception>()
+        AvatarStreamFetcher(OkHttpClient(), AvatarModel(url(4), false)).loadData(
+            Priority.NORMAL,
+            object : DataFetcher.DataCallback<InputStream> {
+                override fun onDataReady(d: InputStream?) = throw AssertionError("no data expected")
+                override fun onLoadFailed(e: Exception) {
+                    failures += e
+                }
+            },
+        )
+
+        assertEquals(1, failures.size)
+        assertTrue(failures.single() is java.io.FileNotFoundException)
+        assertEquals("the missing avatar is still remembered", 0L, GlideHelper.getAvatarFile(url(4))!!.length())
+    }
+
+    @Test
+    fun theTwoKindsOfRequestAreCachedApart() {
+        assertNotEquals(AvatarModel(url(5)), AvatarModel(url(5), false))
+        assertNotEquals(AvatarModel(url(5)).toString(), AvatarModel(url(5), false).toString())
+        assertEquals(AvatarModel(url(5), false), AvatarModel(url(5), false))
     }
 
     @Test
