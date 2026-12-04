@@ -12,7 +12,7 @@ HiPDA Next is an unofficial Android client for the HiPDA forum, built with Java,
 
 ## Build, Test, and Development Commands
 
-Use JDK 21 (pinned in `gradle/gradle-daemon-jvm.properties`; `.sdkmanrc` names the SDKMAN! build) and the Android SDK API 37 platform (compile and target SDK 37). The minimum supported Android API is 24 (Android 7.0). `scripts/bootstrap.sh` installs both on Linux or macOS and writes `sdk.dir` to the untracked `local.properties`; see `docs/local-development-setup.md` for manual steps. Run commands from the repository root:
+Use JDK 21 (pinned in `gradle/gradle-daemon-jvm.properties`; `.sdkmanrc` names the SDKMAN! build) and the Android SDK API 37.1 platform (compile SDK 37.1, target SDK 37). The minimum supported Android API is 24 (Android 7.0). `scripts/bootstrap.sh` installs both on Linux or macOS and writes `sdk.dir` to the untracked `local.properties`; see `docs/local-development-setup.md` for manual steps. Run commands from the repository root:
 
 - `./gradlew :hipda:assembleDebug`: build a debug APK under `hipda/build/outputs/apk/debug/`.
 - `./gradlew :hipda:installDebug`: install on a connected device or emulator; launch the app there.

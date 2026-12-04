@@ -19,7 +19,7 @@ The script needs `curl`, `unzip`, `zip`, `tar` and `sed`, and installs everythin
 
 - SDKMAN!, if it is missing, and the JDK named in [.sdkmanrc](../.sdkmanrc). Your default JDK does not change.
 - The Android SDK command-line tools, at a pinned version whose SHA-256 is checked. On first use, their `android` CLI downloads the rest of itself (about 340 MB) into `~/.android/`.
-- The compile SDK platform (`platforms/android-37.0`) and platform tools. Installing them accepts the Android SDK licenses on your behalf.
+- The compile SDK platform (`platforms/android-37.1`) and platform tools. Installing them accepts the Android SDK licenses on your behalf.
 - With `--emulator`: the emulator, a `google_apis` system image for API 37 and one for the oldest API the app supports (24), and the virtual devices `hipda-api37` and `hipda-api24` in `~/.android/avd`. This takes about 10 GB, and each device grows by several GB once it has been started. Without `--emulator`, the SDK takes about 0.5 GB.
 
 It then writes `sdk.dir` to `local.properties` and runs `./gradlew :hipda:assembleDebug`, which also installs the build tools. The SDK goes to `sdk.dir` from an existing `local.properties`, then `$ANDROID_HOME`, then `~/Android/Sdk` (Linux) or `~/Library/Android/sdk` (macOS); `--sdk-dir DIR` overrides all of them. `--skip-build` skips the build. Running the script again is safe: finished steps are skipped.
@@ -33,7 +33,7 @@ The script does not edit your shell startup files. At the end it prints the `AND
 | JDK | 21 | Pinned in [gradle/gradle-daemon-jvm.properties](../gradle/gradle-daemon-jvm.properties); [.sdkmanrc](../.sdkmanrc) names a Temurin 21 build for SDKMAN! users; CI uses Temurin 21 |
 | Gradle | 9.6.0 (via wrapper) | [gradle/wrapper/gradle-wrapper.properties](../gradle/wrapper/gradle-wrapper.properties) |
 | Android Gradle plugin (AGP) | 9.5.3 | [build.gradle](../build.gradle) |
-| Android SDK platform | API 37 (Android 17), package `platforms;android-37.0` | `compileSdkVersion` in [build.gradle](../build.gradle) |
+| Android SDK platform | API 37.1 (Android 17), package `platforms;android-37.1` | `compileSdkVersion` and `compileSdkMinorVersion` in [build.gradle](../build.gradle) |
 | Target SDK | 37 | `targetSdkVersion` in [build.gradle](../build.gradle) |
 | Android SDK build tools | 36.0.0 (AGP 9.5.3 default) | Gradle installs it on first build if missing |
 | Android SDK command-line tools | 23.0 | Pinned in [scripts/bootstrap.sh](../scripts/bootstrap.sh) |
@@ -71,10 +71,10 @@ You need the SDK platform, build tools, and platform tools (for `adb`). SDKMAN! 
 ```sh
 export ANDROID_HOME=/path/to/android-sdk
 "$ANDROID_HOME/cmdline-tools/latest/bin/android" sdk list --all 'platforms/android-37*'
-"$ANDROID_HOME/cmdline-tools/latest/bin/android" sdk install platforms/android-37.0 platform-tools
+"$ANDROID_HOME/cmdline-tools/latest/bin/android" sdk install platforms/android-37.1 platform-tools
 ```
 
-From command-line tools 23.0, the `android` CLI replaces `sdkmanager` and writes package names with `/` instead of `;`. The API 37 platform is published as `android-37.0`; `android-37.1` and later are minor releases this project does not need. `sdk install` accepts each package's license, so Gradle can then install other missing SDK packages (such as build tools) itself. With older command-line tools, use `sdkmanager --licenses` and `sdkmanager "platforms;android-37.0" "platform-tools"` instead.
+From command-line tools 23.0, the `android` CLI replaces `sdkmanager` and writes package names with `/` instead of `;`. The API 37 platform is published as `android-37.0`, with minor releases such as `android-37.1`; the project compiles against `android-37.1`, which Compose 1.13 needs. The minor release changes no runtime behaviour, and the target SDK stays 37. `sdk install` accepts each package's license, so Gradle can then install other missing SDK packages (such as build tools) itself. With older command-line tools, use `sdkmanager --licenses` and `sdkmanager "platforms;android-37.1" "platform-tools"` instead.
 
 ## 3. Clone and Configure the Project
 
@@ -151,7 +151,7 @@ The repository does not track `.idea/`; Android Studio rebuilds it from the Grad
 | --- | --- |
 | Gradle cannot find a Java 21 toolchain for the daemon | Install JDK 21, or point `org.gradle.java.installations.paths` in `~/.gradle/gradle.properties` at it. |
 | `SDK location not found` | Create `local.properties` with `sdk.dir`, or set `ANDROID_HOME`. |
-| `Failed to find target` for API 37, or missing build tools | Install `platforms/android-37.0` (see step 2) so its license is accepted and Gradle can install build tools. |
+| `Failed to find target` for API 37.1, or missing build tools | Install `platforms/android-37.1` (see step 2) so its license is accepted and Gradle can install build tools. |
 | `adb server version (...) doesn't match this client` | Two different `adb` binaries are on your `PATH`, such as a system package and the SDK's `platform-tools`. Keep one first on your `PATH`. |
 | Dependency resolution fails for `com.github.*` artifacts | JitPack (`jitpack.io`) is unreachable; check network or proxy settings. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | A differently signed copy of the app is installed. Uninstall it, then reinstall. |
