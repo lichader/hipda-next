@@ -236,7 +236,9 @@
         <item name="android:textColor">@color/textColorPrimary</item>
     </style>
 
-    <style name="AppTheme.Launcher" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <!-- The splash while the app starts: the app icon on its background colour. Android 12 and later draw it
+         themselves, with the animated icon in values-v31. -->
+    <style name="Base.AppTheme.Launcher" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@drawable/splash_screen</item>
         <item name="colorPrimaryDark">@color/splash_background</item>
 
@@ -244,6 +246,8 @@
         <item name="windowNoTitle">true</item>
         <item name="android:navigationBarColor">@color/splash_background</item>
     </style>
+
+    <style name="AppTheme.Launcher" parent="Base.AppTheme.Launcher" />
 
     <style name="Popup.Matisse" parent="Widget.AppCompat.ListPopupWindow">
         <item name="android:popupBackground">@color/md_grey_100</item>
