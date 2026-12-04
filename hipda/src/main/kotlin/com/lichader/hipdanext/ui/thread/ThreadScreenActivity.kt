@@ -20,6 +20,8 @@ import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.bean.ContentImg
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.bean.PostBean
+import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.job.PostEvent
@@ -120,6 +122,7 @@ class ThreadScreenActivity : AppCompatActivity() {
                 is PostTap.Image -> openPictures(state, tap.url)
                 is PostTap.Attachment -> download(tap.url, tap.title)
             }
+            is ThreadAction.Vote -> vote(state, action.answers)
         }
     }
 
@@ -135,6 +138,18 @@ class ThreadScreenActivity : AppCompatActivity() {
             link.type == FragmentArgs.TYPE_THREAD && link.tid == tid && !link.postId.isNullOrEmpty() -> viewModel.openPost(link.postId, tid)
             else -> FragmentUtils.show(this, link)
         }
+    }
+
+    /** As the current thread screen votes: the chosen options with the poll's form hash, sent as a post. */
+    private fun vote(state: ThreadScreenViewModel.UiState, answers: List<String>) {
+        val poll = state.posts.firstNotNullOfOrNull { it.poll } ?: return
+        val post = PostBean().apply {
+            fid = state.fid
+            tid = state.tid
+            pollAnswers = answers
+        }
+        val info = PrePostInfoBean().apply { formhash = poll.formhash }
+        postSender.send(sessionId, PostHelper.MODE_VOTE_POLL, info, post, false)
     }
 
     /** The page's pictures in the viewer, at the one tapped, as the current thread screen shows them. */
@@ -192,7 +207,8 @@ class ThreadScreenActivity : AppCompatActivity() {
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
                 showMessage(event.mMessage)
-                viewModel.openLatest()
+                // A vote shows its result on the first page; a reply is on the last.
+                if (event.mMode == PostHelper.MODE_VOTE_POLL) viewModel.goTo(1) else viewModel.openLatest()
             }
             else -> showMessage(event.mMessage)
         }

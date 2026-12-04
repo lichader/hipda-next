@@ -81,6 +81,8 @@ sealed interface ThreadAction {
     data object Retry : ThreadAction
     data object Login : ThreadAction
     data class Tap(val tap: PostTap) : ThreadAction
+    /** Votes in the thread's poll for the options with these IDs. */
+    data class Vote(val answers: List<String>) : ThreadAction
 }
 
 /**
@@ -304,6 +306,7 @@ private fun PostCard(
                 )
             }
             PostBody(post.parts, extras.postStyle) { onAction(ThreadAction.Tap(it)) }
+            post.poll?.let { poll -> PollView(poll) { onAction(ThreadAction.Vote(it)) } }
             post.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
         }
     }
