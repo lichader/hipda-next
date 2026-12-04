@@ -375,10 +375,17 @@ private fun SmallIcon(icon: Int, description: String) {
  * when [avatars] is null.
  */
 @Composable
-internal fun Avatar(uid: String, name: String, size: Dp, avatars: AvatarSource?, contentDescription: String? = null) {
+internal fun Avatar(
+    uid: String,
+    name: String,
+    size: Dp,
+    avatars: AvatarSource?,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
     val url = avatars?.url(uid)
     Box(
-        Modifier
+        modifier
             .size(size)
             .clip(avatarShape(uid)),
     ) {

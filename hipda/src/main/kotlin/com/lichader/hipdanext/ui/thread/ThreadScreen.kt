@@ -2,6 +2,8 @@ package com.lichader.hipdanext.ui.thread
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,14 +23,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -36,20 +44,29 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +77,7 @@ import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import com.lichader.hipdanext.utils.Utils
+import kotlinx.coroutines.launch
 
 /** What the thread screen shows besides the view model's state. */
 data class ThreadScreenExtras(
@@ -67,6 +85,9 @@ data class ThreadScreenExtras(
     val forumName: String = "",
     /** The thread's starter, who gets the 楼主 tag on every page. */
     val starterUid: String = "",
+    /** The user's own uid and name: their posts can be edited and deleted. */
+    val ownUid: String = "",
+    val ownName: String = "",
     val avatars: AvatarSource? = null,
     /** Post text, with the reader's size and line spacing settings applied. */
     val postStyle: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
@@ -83,7 +104,25 @@ sealed interface ThreadAction {
     data class Tap(val tap: PostTap) : ThreadAction
     /** Votes in the thread's poll for the options with these IDs. */
     data class Vote(val answers: List<String>) : ThreadAction
+    data class ReplyTo(val post: Post) : ThreadAction
+    data class Quote(val post: Post) : ThreadAction
+    data class SharePost(val post: Post) : ThreadAction
+    data class Copy(val post: Post) : ThreadAction
+    data class Edit(val post: Post) : ThreadAction
+    /** Deletes [post], or empties it where the forum doesn't allow deleting; the user confirmed it. */
+    data class Delete(val post: Post) : ThreadAction
+    data class UserInfo(val uid: String, val name: String) : ThreadAction
+    data class Warnings(val uid: String) : ThreadAction
+    data object CloseWarnings : ThreadAction
+    data object Refresh : ThreadAction
+    data object ToggleFavorite : ThreadAction
+    data object ToggleAttention : ThreadAction
+    data object OpenInBrowser : ThreadAction
+    data object CopyAddress : ThreadAction
 }
+
+/** Whether the thread is in the user's 收藏 and 关注 lists, for the 更多 menu's wording. */
+data class SavedState(val favorite: Boolean = false, val attention: Boolean = false)
 
 /**
  * The redesigned thread screen on a phone: the title, then the page's posts as a segmented list, and a floating
@@ -96,6 +135,7 @@ fun ThreadScreen(
     extras: ThreadScreenExtras,
     snackbar: SnackbarHostState,
     onScrolled: () -> Unit,
+    saved: SavedState = SavedState(),
     onAction: (ThreadAction) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -125,7 +165,7 @@ fun ThreadScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { TopBar(state, onAction) },
+        topBar = { TopBar(state, saved, onAction) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(
@@ -173,6 +213,14 @@ fun ThreadScreen(
             }
         }
     }
+    state.warnings?.let { warnings ->
+        AlertDialog(
+            onDismissRequest = { onAction(ThreadAction.CloseWarnings) },
+            title = { Text(warnings.title) },
+            text = { Text(warnings.text) },
+            confirmButton = { TextButton(onClick = { onAction(ThreadAction.CloseWarnings) }) { Text("关闭") } },
+        )
+    }
     if (jumping) {
         JumpDialog(state.page, state.lastPage, onDismiss = { jumping = false }) {
             jumping = false
@@ -185,7 +233,7 @@ fun ThreadScreen(
 private const val HEADER_ITEMS = 1
 
 @Composable
-private fun TopBar(state: ThreadScreenViewModel.UiState, onAction: (ThreadAction) -> Unit) {
+private fun TopBar(state: ThreadScreenViewModel.UiState, saved: SavedState, onAction: (ThreadAction) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -209,6 +257,7 @@ private fun TopBar(state: ThreadScreenViewModel.UiState, onAction: (ThreadAction
                 IconButton(onClick = { onAction(ThreadAction.Share) }) {
                     Icon(painterResource(R.drawable.ic_share), contentDescription = "分享")
                 }
+                ThreadMenu(saved, onAction)
             }
         }
     }
@@ -275,11 +324,39 @@ private fun PostCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = shape, color = colors.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
+    var showActions by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    // As on the current thread screen, a long press on a post offers what can be done with it.
+    Surface(
+        shape = shape,
+        color = colors.surfaceContainerLowest,
+        modifier = modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectTapGestures(onLongPress = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    showActions = true
+                })
+            }
+            .semantics {
+                onLongClick(label = "帖子操作") {
+                    showActions = true
+                    true
+                }
+            },
+    ) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Avatar(post.uid, post.author, 40.dp, extras.avatars)
-                Column(Modifier.weight(1f)) {
+                Avatar(
+                    post.uid, post.author, 40.dp, extras.avatars,
+                    modifier = Modifier.clickable(onClickLabel = "查看用户信息") { onAction(ThreadAction.UserInfo(post.uid, post.author)) },
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clickable(onClickLabel = "查看用户信息") { onAction(ThreadAction.UserInfo(post.uid, post.author)) },
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(post.author, style = MaterialTheme.typography.titleSmallEmphasized, color = colors.primary)
                         if (starter) {
@@ -296,12 +373,21 @@ private fun PostCard(
                     }
                     Text(postTime(post.time), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
+                // A warned post's floor shows in the error colours, and opens the warnings, as on the current screen.
                 Text(
                     "#${post.floor}",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = colors.onSurfaceVariant,
+                    color = if (post.warned) colors.onErrorContainer else colors.onSurfaceVariant,
                     modifier = Modifier
-                        .background(colors.surfaceContainerLow, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (post.warned) colors.errorContainer else colors.surfaceContainerLow)
+                        .then(
+                            if (post.warned) {
+                                Modifier
+                                    .semantics { stateDescription = "已被警告" }
+                                    .clickable(onClickLabel = "查看警告") { onAction(ThreadAction.Warnings(post.uid)) }
+                            } else Modifier,
+                        )
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
@@ -310,10 +396,95 @@ private fun PostCard(
             post.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
         }
     }
+    if (showActions) {
+        val own = (extras.ownUid.isNotEmpty() && post.uid == extras.ownUid) ||
+            (extras.ownName.isNotEmpty() && post.author.equals(extras.ownName, ignoreCase = true))
+        PostActions(post, own, onDismiss = { showActions = false }, onDelete = { confirmDelete = true }, onAction = onAction)
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除本帖？") },
+            text = { Text("确认删除发表的内容吗？\n\n注意：此操作不可恢复。\n\n如帖子可以删除，则进行删除，否则清空帖子内容以及图片和附件。") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onAction(ThreadAction.Delete(post)) }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        )
+    }
 }
 
 /** The forum's "发表于 2026-12-4 08:29", as short as the thread list's times: "今天 08:29". */
 internal fun postTime(time: String): String = Utils.shortyTime(time.removePrefix("发表于").trim())
+
+/** 更多 on the thread, the current thread screen's other actions. */
+@Composable
+private fun ThreadMenu(saved: SavedState, onAction: (ThreadAction) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val choose = { action: ThreadAction ->
+        open = false
+        onAction(action)
+    }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "更多") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("刷新") }, onClick = { choose(ThreadAction.Refresh) })
+            DropdownMenuItem(
+                text = { Text(if (saved.favorite) "取消收藏" else "添加收藏") },
+                onClick = { choose(ThreadAction.ToggleFavorite) },
+            )
+            DropdownMenuItem(
+                text = { Text(if (saved.attention) "取消关注" else "添加关注") },
+                onClick = { choose(ThreadAction.ToggleAttention) },
+            )
+            DropdownMenuItem(text = { Text("浏览器打开") }, onClick = { choose(ThreadAction.OpenInBrowser) })
+            DropdownMenuItem(text = { Text("复制帖子地址") }, onClick = { choose(ThreadAction.CopyAddress) })
+        }
+    }
+}
+
+/** A post's actions: reply to it, quote, share or copy it; the user's own posts can be edited and deleted ([onDelete] asks first). */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PostActions(post: Post, own: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit, onAction: (ThreadAction) -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // The sheet slides away before what was chosen happens.
+    val choose = { then: () -> Unit ->
+        scope.launch { sheet.hide() }.invokeOnCompletion {
+            onDismiss()
+            then()
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(Modifier.padding(bottom = 16.dp)) {
+            Text(
+                "#${post.floor} · ${post.author}",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+            )
+            val item = @Composable { label: String, then: () -> Unit ->
+                ListItem(
+                    headlineContent = { Text(label) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .clickable { choose(then) }
+                        .padding(horizontal = 8.dp),
+                )
+            }
+            item("回复") { onAction(ThreadAction.ReplyTo(post)) }
+            item("引用") { onAction(ThreadAction.Quote(post)) }
+            item("分享") { onAction(ThreadAction.SharePost(post)) }
+            item("复制文字") { onAction(ThreadAction.Copy(post)) }
+            if (own) {
+                item("编辑") { onAction(ThreadAction.Edit(post)) }
+                item("快速删除", onDelete)
+            }
+        }
+    }
+}
 
 @Composable
 private fun PageButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {

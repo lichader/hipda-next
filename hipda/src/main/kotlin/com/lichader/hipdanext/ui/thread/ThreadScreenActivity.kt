@@ -1,5 +1,7 @@
 package com.lichader.hipdanext.ui.thread
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -10,12 +12,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.lichader.hipdanext.async.FavoriteHelper
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.bean.ContentImg
@@ -24,6 +29,7 @@ import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.forum.thread.Part
+import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.okhttp.OkHttpHelper
@@ -51,10 +57,12 @@ class ThreadScreenActivity : AppCompatActivity() {
     @Inject lateinit var endpoints: HiPdaEndpoints
     @Inject lateinit var postSender: PostSender
     @Inject lateinit var okHttpHelper: OkHttpHelper
+    @Inject lateinit var favorites: FavoriteHelper
 
     private val viewModel: ThreadScreenViewModel by viewModels()
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
+    private var saved by mutableStateOf(SavedState())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -70,6 +78,8 @@ class ThreadScreenActivity : AppCompatActivity() {
         val extras = ThreadScreenExtras(
             forumName = HiUtils.getForumByFid(forumId)?.name.orEmpty(),
             starterUid = intent.getStringExtra(EXTRA_STARTER).orEmpty(),
+            ownUid = settings.uid.orEmpty(),
+            ownName = settings.username.orEmpty(),
             avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null,
             postStyle = postStyle(),
         )
@@ -81,7 +91,7 @@ class ThreadScreenActivity : AppCompatActivity() {
                 if (state.error != null && state.posts.isNotEmpty()) snackbar.showSnackbar(state.error!!)
             }
             HiPdaTheme(black = settings.darkTheme == HiSettingsHelper.THEME_BLACK, wallpaperColors = settings.isWallpaperColors) {
-                ThreadScreen(state, extras, snackbar, viewModel::scrolled, ::onAction)
+                ThreadScreen(state, extras, snackbar, viewModel::scrolled, saved, ::onAction)
             }
         }
 
@@ -90,6 +100,17 @@ class ThreadScreenActivity : AppCompatActivity() {
                 postSender.events.events.collect(::onPostEvent)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateSaved()
+    }
+
+    /** Whether the thread is in 收藏 and 关注, which the lists' screens change too. */
+    private fun updateSaved() {
+        val tid = viewModel.state.value.tid
+        saved = SavedState(favorites.isInFavorite(tid), favorites.isInAttention(tid))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -123,6 +144,39 @@ class ThreadScreenActivity : AppCompatActivity() {
                 is PostTap.Attachment -> download(tap.url, tap.title)
             }
             is ThreadAction.Vote -> vote(state, action.answers)
+            is ThreadAction.ReplyTo -> writeAbout(PostHelper.MODE_REPLY_POST, state, action.post)
+            is ThreadAction.Quote -> writeAbout(PostHelper.MODE_QUOTE_POST, state, action.post)
+            is ThreadAction.Edit -> FragmentUtils.showPostActivity(
+                this, PostHelper.MODE_EDIT_POST, sessionId, state.fid, state.tid, state.page, action.post.pid, action.post.floor, null, null, null,
+            )
+            is ThreadAction.Delete -> delete(state, action.post)
+            is ThreadAction.SharePost -> sharePost(state, action.post)
+            is ThreadAction.Copy -> {
+                getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("帖子", postText(action.post.parts)))
+                UIUtils.toast("已复制")
+            }
+            is ThreadAction.UserInfo -> FragmentUtils.showUserInfoActivity(this, false, action.uid, action.name)
+            is ThreadAction.Warnings -> viewModel.showWarnings(action.uid)
+            ThreadAction.CloseWarnings -> viewModel.closeWarnings()
+            ThreadAction.Refresh -> viewModel.refresh()
+            // As the current thread screen does: the helper sends it and says how it went.
+            ThreadAction.ToggleFavorite -> {
+                if (saved.favorite) favorites.removeFavorite(FavoriteHelper.TYPE_FAVORITE, state.tid)
+                else favorites.addFavorite(FavoriteHelper.TYPE_FAVORITE, state.tid)
+                saved = saved.copy(favorite = !saved.favorite)
+            }
+            ThreadAction.ToggleAttention -> {
+                if (saved.attention) favorites.removeFavorite(FavoriteHelper.TYPE_ATTENTION, state.tid)
+                else favorites.addFavorite(FavoriteHelper.TYPE_ATTENTION, state.tid)
+                saved = saved.copy(attention = !saved.attention)
+            }
+            ThreadAction.OpenInBrowser -> UIUtils.openUrlInApp(
+                this, if (state.page > 1) endpoints.threadPage(state.tid, state.page, null) else endpoints.thread(state.tid),
+            )
+            ThreadAction.CopyAddress -> {
+                getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("THREAD URL FROM HiPDA", endpoints.thread(state.tid)))
+                UIUtils.toast("帖子地址已经复制到粘贴板")
+            }
         }
     }
 
@@ -138,6 +192,33 @@ class ThreadScreenActivity : AppCompatActivity() {
             link.type == FragmentArgs.TYPE_THREAD && link.tid == tid && !link.postId.isNullOrEmpty() -> viewModel.openPost(link.postId, tid)
             else -> FragmentUtils.show(this, link)
         }
+    }
+
+    /** Replies to or quotes [post], as the current thread screen does: the editor gets its author and words. */
+    private fun writeAbout(mode: Int, state: ThreadScreenViewModel.UiState, post: Post) {
+        FragmentUtils.showPostActivity(
+            this, mode, sessionId, state.fid, state.tid, -1, post.pid, post.floor, post.author, null, postText(post.parts),
+        )
+    }
+
+    /** As the current thread screen deletes a post: the forum deletes it if it can, or else the post is emptied. */
+    private fun delete(state: ThreadScreenViewModel.UiState, post: Post) {
+        val bean = PostBean().apply {
+            fid = state.fid
+            tid = state.tid
+            pid = post.pid
+            floor = post.floor
+            content = postText(post.parts)
+            if (post.floor == 1) subject = state.title
+        }
+        postSender.send(sessionId, PostHelper.MODE_QUICK_DELETE, null, bean, false)
+    }
+
+    /** A post's words to share, headed as the current thread screen heads them. */
+    private fun sharePost(state: ThreadScreenViewModel.UiState, post: Post) {
+        val text = (if (post.floor == 1) "主题 ：" else "回帖 ：") + state.title + "\n" +
+            post.floor + "#  作者 ：" + post.author + "\n" + postText(post.parts) + "\n\n" + endpoints.thread(state.tid)
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "分享文字内容"))
     }
 
     /** As the current thread screen votes: the chosen options with the poll's form hash, sent as a post. */
@@ -207,8 +288,13 @@ class ThreadScreenActivity : AppCompatActivity() {
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
                 showMessage(event.mMessage)
-                // A vote shows its result on the first page; a reply is on the last.
-                if (event.mMode == PostHelper.MODE_VOTE_POLL) viewModel.goTo(1) else viewModel.openLatest()
+                // A vote shows its result on the first page, an edit or deletion on its page; a reply is on the last.
+                when (event.mMode) {
+                    PostHelper.MODE_VOTE_POLL -> viewModel.goTo(1)
+                    PostHelper.MODE_EDIT_POST, PostHelper.MODE_QUICK_DELETE ->
+                        if (event.mPostResult?.isDelete == true && event.mPostResult?.floor == 1) finish() else viewModel.refresh()
+                    else -> viewModel.openLatest()
+                }
             }
             else -> showMessage(event.mMessage)
         }

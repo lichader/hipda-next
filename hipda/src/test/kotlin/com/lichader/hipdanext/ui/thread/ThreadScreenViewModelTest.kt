@@ -150,6 +150,18 @@ class ThreadScreenViewModelTest {
         assertTrue(vm.state.value.loggedOut)
     }
 
+    @Test
+    fun warningsAreShownAndClosed() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.showWarnings("300")
+        advanceUntilIdle()
+        assertEquals(ThreadScreenViewModel.WarningsText("警告", "一次\n\n\n说明"), vm.state.value.warnings)
+        vm.closeWarnings()
+        assertNull(vm.state.value.warnings)
+    }
+
     /** Thread 100 in forum 2: three pages of two posts each, floors 1 to 6, started by user 200001. */
     private class FakeThreadRepository : ThreadRepository {
         val calls = mutableListOf<String>()
@@ -190,6 +202,6 @@ class ThreadScreenViewModelTest {
 
         override suspend fun read(html: String, tid: String?): ThreadPage = throw UnsupportedOperationException()
 
-        override suspend fun warnings(tid: String, uid: String): Warnings = throw UnsupportedOperationException()
+        override suspend fun warnings(tid: String, uid: String): Warnings = Warnings("警告", listOf("一次"), "说明")
     }
 }

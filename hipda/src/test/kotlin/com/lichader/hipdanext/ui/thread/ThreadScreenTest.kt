@@ -4,6 +4,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,11 +41,20 @@ class ThreadScreenTest {
         status = null, signature = null, poll = null, parts = parts.toList(),
     )
 
-    private fun show(posts: List<Post>, page: Int = 1, lastPage: Int = 3) {
-        val state = ThreadScreenViewModel.UiState(tid = "100", title = "周末去哪里骑车？", fid = 2, page = page, lastPage = lastPage, posts = posts)
+    private fun show(
+        posts: List<Post>,
+        page: Int = 1,
+        lastPage: Int = 3,
+        warnings: ThreadScreenViewModel.WarningsText? = null,
+    ) {
+        val state = ThreadScreenViewModel.UiState(
+            tid = "100", title = "周末去哪里骑车？", fid = 2, page = page, lastPage = lastPage, posts = posts, warnings = warnings,
+        )
         compose.setContent {
             HiPdaTheme {
-                ThreadScreen(state, ThreadScreenExtras(forumName = "Discovery", starterUid = "1"), SnackbarHostState(), {}) { actions += it }
+                ThreadScreen(state, ThreadScreenExtras(forumName = "Discovery", starterUid = "1", ownUid = "2"), SnackbarHostState(), {}) {
+                    actions += it
+                }
             }
         }
     }
@@ -155,6 +170,81 @@ class ThreadScreenTest {
         compose.onNodeWithText("投票").assertDoesNotExist()
         assertEquals(PollRate(6, 50f), pollRate(" 6 (50%) "))
         assertEquals(null, pollRate("投票后可见"))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun anotherUsersPostCanBeRepliedToButNotEdited() {
+        val post = post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))
+        show(listOf(post))
+        compose.onNodeWithText("一").performTouchInput { longClick() }
+        compose.onNodeWithText("#1 · 骑行老张").assertIsDisplayed()
+        compose.onNodeWithText("编辑").assertDoesNotExist()
+        compose.onNodeWithText("回复").performClick()
+        compose.onNodeWithText("骑行老张").performClick()
+        assertEquals(listOf(ThreadAction.ReplyTo(post), ThreadAction.UserInfo("1", "骑行老张")), actions)
+    }
+
+    @Test
+    fun aScreenReaderOpensAPostsActions() {
+        show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))))
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithText("引用").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theUsersOwnPostIsDeletedOnlyOnceConfirmed() {
+        val post = post("11", 2, "2", "lichader", Part.Text("二", RunStyle()))
+        show(listOf(post))
+        compose.onNodeWithText("二").performTouchInput { longClick() }
+        compose.onNodeWithText("编辑").assertIsDisplayed()
+        compose.onNodeWithText("快速删除").performClick()
+        assertEquals(emptyList<ThreadAction>(), actions)
+        compose.onNodeWithText("删除").performClick()
+        assertEquals(listOf(ThreadAction.Delete(post)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aWarnedPostShowsTheWarnings() {
+        show(listOf(post("12", 3, "3", "mosquito", Part.Text("三", RunStyle())).copy(warned = true)))
+        compose.onNodeWithText("#3").assertTextEquals("#3").performClick()
+        assertEquals(listOf(ThreadAction.Warnings("3")), actions)
+    }
+
+    @Test
+    fun theWarningsDialogCloses() {
+        show(listOf(post("12", 3, "3", "mosquito")), warnings = ThreadScreenViewModel.WarningsText("mosquito 的警告记录", "第一次警告\n"))
+        compose.onNodeWithText("mosquito 的警告记录").assertIsDisplayed()
+        compose.onNodeWithText("关闭").performClick()
+        assertEquals(listOf(ThreadAction.CloseWarnings), actions)
+    }
+
+    @Test
+    fun aPostsWordsAsPlainText() {
+        val parts = listOf(
+            Part.Text("  看图 ", RunStyle()), Part.Link("链接", "https://example.invalid", false), Part.LineBreak,
+            Part.Quote("引用的话", "someone", "100", "9"), Part.AttachedImage("https://img.invalid/1.jpg", 1, ""),
+            Part.LineBreak, Part.LineBreak, Part.LineBreak, Part.Text("完", RunStyle()),
+        )
+        assertEquals("看图 链接\n[图片]\n\n完", postText(parts))
+    }
+
+    @Test
+    fun theThreadMenuSaysWhetherTheThreadIsSaved() {
+        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, posts = listOf(post("10", 1, "1", "a")))
+        compose.setContent {
+            HiPdaTheme {
+                ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, SavedState(favorite = true, attention = false)) { actions += it }
+            }
+        }
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("添加关注").assertIsDisplayed()
+        compose.onNodeWithText("取消收藏").performClick()
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("复制帖子地址").performClick()
+        assertEquals(listOf(ThreadAction.ToggleFavorite, ThreadAction.CopyAddress), actions)
     }
 
     @Test
