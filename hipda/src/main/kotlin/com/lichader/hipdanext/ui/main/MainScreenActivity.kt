@@ -23,6 +23,8 @@ import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.thread.ThreadUpdates
+import com.lichader.hipdanext.db.HistoryDao
+import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.service.NotiHelper
@@ -33,6 +35,7 @@ import com.lichader.hipdanext.ui.MainFrameActivity
 import com.lichader.hipdanext.ui.MainScreenStartup
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SimpleListTypes
+import com.lichader.hipdanext.ui.ThreadDetailFragment
 import com.lichader.hipdanext.ui.ThreadListViewModel
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.widget.HiProgressDialog
@@ -41,8 +44,11 @@ import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlin.math.ceil
 import kotlin.system.exitProcess
 import javax.inject.Inject
 
@@ -62,6 +68,7 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var endpoints: HiPdaEndpoints
     @Inject lateinit var taskHelper: TaskHelper
     @Inject lateinit var startup: MainScreenStartup
+    @Inject lateinit var history: HistoryDao
 
     private val threadList: ThreadListViewModel by viewModels()
     private val snackbar = SnackbarHostState()
@@ -77,6 +84,9 @@ class MainScreenActivity : AppCompatActivity() {
     private var unreadMessages by mutableIntStateOf(0)
     private var avatars by mutableStateOf<AvatarSource?>(null)
     private var appearance by mutableStateOf(Appearance())
+    private var sortByPostTime by mutableStateOf(false)
+    private var showSticky by mutableStateOf(true)
+    private var visited by mutableStateOf(emptySet<String>())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -111,6 +121,9 @@ class MainScreenActivity : AppCompatActivity() {
                 unreadMessages = unreadMessages,
                 avatars = avatars,
                 appearance = appearance,
+                sortByPostTime = sortByPostTime,
+                showSticky = showSticky,
+                visited = visited,
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 MainScreen(state, snackbar, ::onAction)
@@ -182,6 +195,10 @@ class MainScreenActivity : AppCompatActivity() {
         updateAccount()
         updateUnread()
         appearance = readAppearance()
+        sortByPostTime = settings.isSortByPostTime(forumId)
+        showSticky = settings.isShowStickThreads
+        // Threads opened anywhere, such as from search or a notification, count too.
+        lifecycleScope.launch { visited = withContext(Dispatchers.IO) { history.tids } }
         // The avatar setting can ask for pictures on Wi-Fi only, so the network decides each time.
         avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null
     }
@@ -206,8 +223,16 @@ class MainScreenActivity : AppCompatActivity() {
             is MainAction.SelectType -> selectType(action.typeId)
             MainAction.Refresh -> threadList.refresh()
             MainAction.LoadMore -> threadList.loadMore()
-            is MainAction.OpenThread -> with(action.thread) {
-                FragmentUtils.showThreadActivity(this@MainScreenActivity, false, tid, title, -1, -1, null, maxPage)
+            is MainAction.OpenThread -> openThread(action.thread, action.atLastPage)
+            is MainAction.SortByPostTime -> {
+                settings.setSortByPostTime(forumId, action.byPostTime)
+                sortByPostTime = action.byPostTime
+                reload()
+            }
+            is MainAction.ShowSticky -> {
+                settings.setShowStickThreads(action.show)
+                showSticky = action.show
+                reload()
             }
             MainAction.NewThread -> FragmentUtils.showNewPostActivity(this, forumId, sessionId)
             MainAction.Search -> FragmentUtils.showSearchActivity(this, false, forumId, "")
@@ -261,6 +286,7 @@ class MainScreenActivity : AppCompatActivity() {
         forumId = fid
         typeId = ""
         settings.setLastForumId(fid)
+        sortByPostTime = settings.isSortByPostTime(fid)
         loggedOut = false
         threadList.clear()
         threadList.setForum(fid)
@@ -270,9 +296,29 @@ class MainScreenActivity : AppCompatActivity() {
 
     private fun selectType(id: String) {
         typeId = id
-        reloading = true
         threadList.setType(id)
+        reload()
+    }
+
+    /** Loads the list again from its first page, its rows giving way to a loading indicator meanwhile. */
+    private fun reload() {
+        reloading = true
         threadList.refresh()
+    }
+
+    /** Opens [thread], at its last reply if [atLastPage], and records it in 浏览记录, as the current list does. */
+    private fun openThread(thread: ThreadSummary, atLastPage: Boolean) {
+        var page = -1
+        var floor = -1
+        if (atLastPage) {
+            val replies = thread.replyCount.toIntOrNull()
+            val perPage = settings.maxPostsInPage
+            page = if (replies != null && perPage > 0) ceil((replies + 1).toDouble() / perPage).toInt() else 1
+            floor = ThreadDetailFragment.LAST_FLOOR_OF_PAGE
+        }
+        FragmentUtils.showThreadActivity(this, false, thread.tid, thread.title, page, floor, null, thread.maxPage)
+        visited = visited + thread.tid
+        history.saveHistoryInBackground(thread.tid, forumId.toString(), thread.title, thread.authorId, thread.author, thread.timeCreate)
     }
 
     private fun showList(type: Int) = FragmentUtils.showSimpleListActivity(this, false, type)

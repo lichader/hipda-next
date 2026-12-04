@@ -93,6 +93,12 @@ data class MainScreenState(
     /** Avatar pictures, or null to show the letter avatars only, as the avatar setting may ask on mobile data. */
     val avatars: AvatarSource? = null,
     val appearance: Appearance = Appearance(),
+    /** The forum's threads are in the order they were started rather than of their latest reply. */
+    val sortByPostTime: Boolean = false,
+    /** Pinned threads are listed; the user can hide them. */
+    val showSticky: Boolean = true,
+    /** The threads the user has opened, by ID: their rows are a shade darker. */
+    val visited: Set<String> = emptySet(),
 )
 
 /** What the user asked the main screen to do. */
@@ -101,7 +107,10 @@ sealed interface MainAction {
     data class SelectType(val typeId: String) : MainAction
     data object Refresh : MainAction
     data object LoadMore : MainAction
-    data class OpenThread(val thread: ThreadSummary) : MainAction
+    /** Opens [thread], at its last reply if [atLastPage]. */
+    data class OpenThread(val thread: ThreadSummary, val atLastPage: Boolean = false) : MainAction
+    data class SortByPostTime(val byPostTime: Boolean) : MainAction
+    data class ShowSticky(val show: Boolean) : MainAction
     data object NewThread : MainAction
     data object Search : MainAction
     data class Open(val destination: Destination) : MainAction

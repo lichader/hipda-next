@@ -10,7 +10,9 @@ import com.lichader.hipdanext.utils.Logger;
 import com.lichader.hipdanext.utils.Utils;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -92,6 +94,19 @@ public class HistoryDao {
         } catch (Exception e) {
             Logger.e(e);
         }
+    }
+
+    /** The threads in the history, as their IDs: the threads the user has opened. Not on the main thread. */
+    public synchronized Set<String> getTids() {
+        Set<String> tids = new HashSet<>();
+        try (Cursor cursor = mDbHelper.getReadableDatabase().rawQuery(
+                "select tid from " + HistoryDBHelper.TABLE_NAME, null)) {
+            while (cursor.moveToNext())
+                tids.add(cursor.getString(0));
+        } catch (Exception e) {
+            Logger.e(e);
+        }
+        return tids;
     }
 
     public synchronized List<History> getHistories() {
