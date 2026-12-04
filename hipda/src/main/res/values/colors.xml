@@ -36,7 +36,7 @@
 
     <color name="nearly_black">#080808</color>
 
-    <color name="splash_background">@color/md_grey_800</color>
+    <color name="splash_background">@color/ic_launcher_background</color>
 
     <color name="theme_dark">#2A2A2A</color>
     <color name="theme_black">#1A1A1A</color>
