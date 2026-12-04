@@ -108,10 +108,12 @@ esac
 # Project settings, read from the build so the script follows SDK and JDK bumps.
 gradle_property() { sed -n "s/^ *$1 *= *\([0-9][0-9]*\).*/\1/p" build.gradle | head -n 1; }
 compile_sdk="$(gradle_property compileSdkVersion)"
+compile_sdk_minor="$(gradle_property compileSdkMinorVersion)"
 min_sdk="$(gradle_property minSdkVersion)"
 java_major="$(sed -n 's/^toolchainVersion=//p' gradle/gradle-daemon-jvm.properties)"
 java_version="$(sed -n 's/^java=//p' .sdkmanrc)"
-[[ -n "$compile_sdk" && -n "$min_sdk" ]] || die "could not read compileSdkVersion and minSdkVersion from build.gradle"
+[[ -n "$compile_sdk" && -n "$compile_sdk_minor" && -n "$min_sdk" ]] ||
+    die "could not read compileSdkVersion, compileSdkMinorVersion and minSdkVersion from build.gradle"
 [[ -n "$java_major" ]] || die "could not read toolchainVersion from gradle/gradle-daemon-jvm.properties"
 [[ -n "$java_version" ]] || die "could not read the java version from .sdkmanrc"
 
@@ -240,7 +242,7 @@ android_cli() { "$android_bin" --sdk="$sdk_dir" "$@" </dev/null; }
 # Package paths matching a pattern (`*` wildcards), installed or available.
 sdk_list() { android_cli sdk list --all "$1" 2>/dev/null | awk '$1 ~ /\// { print $1 }' | sort -u || true; }
 
-# The package for a whole API level: "android-36" up to API 36, "android-37.0" from
+# The system image for a whole API level: "android-36" up to API 36, "android-37.0" from
 # API 37 on. Minor releases (37.1) and previews (37.2-beta1) are skipped.
 api_package() {
     local prefix="$1" api="$2" suffix="${3:-}"
@@ -249,9 +251,10 @@ api_package() {
 }
 
 step "Installing Android SDK packages"
-platform_package="$(api_package platforms/ "$compile_sdk")"
-[[ -n "$platform_package" ]] ||
-    die "no SDK platform for API $compile_sdk found; check your network connection, or run: $android_bin sdk list --all 'platforms/*'"
+# The compile SDK is a minor release of the platform, such as android-37.1 (compileSdkMinorVersion).
+platform_package="platforms/android-${compile_sdk}.${compile_sdk_minor}"
+[[ -n "$(sdk_list "$platform_package")" ]] ||
+    die "no SDK platform $platform_package found; check your network connection, or run: $android_bin sdk list --all 'platforms/*'"
 android_cli sdk install "$platform_package" platform-tools
 info "installed $platform_package and platform-tools"
 

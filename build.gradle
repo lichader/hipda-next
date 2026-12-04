@@ -3,8 +3,8 @@ buildscript {
     ext.hilt_version = '2.60.1'
     ext.kotlin_version = '2.4.10'
     ext.ksp_version = '2.3.14'
-    // Matches the version the app's AndroidX dependencies already resolve to.
-    ext.coroutines_version = '1.7.3'
+    // Matches the version the app's AndroidX and Compose dependencies already resolve to.
+    ext.coroutines_version = '1.9.0'
     repositories {
         mavenCentral()
         google()
@@ -15,6 +15,8 @@ buildscript {
         // AGP 9 compiles Kotlin itself (built-in Kotlin); this pins the Kotlin compiler
         // version it uses instead of the older one AGP depends on.
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+        // The Compose compiler ships with Kotlin, so it takes the same version.
+        classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlin_version"
         classpath "com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:$ksp_version"
         // Checks :forum against the Android API the app supports (S1).
         classpath 'ru.vyarus:gradle-animalsniffer-plugin:2.0.1'
@@ -36,5 +38,7 @@ allprojects {
 ext {
     minSdkVersion = 24
     compileSdkVersion = 37
+    // The platform's minor release: Compose 1.13 needs android-37.1 to compile against. It changes no runtime behaviour.
+    compileSdkMinorVersion = 1
     targetSdkVersion = 37
 }
