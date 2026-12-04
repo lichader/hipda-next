@@ -29,7 +29,7 @@ class ThreadListParserTest {
         assertEquals(
             ThreadSummary(
                 tid = "3057651", title = "主题 1", titleColor = "#EE1B2E", type = null, isNew = false,
-                sticky = false, poll = false, author = "user_1", authorId = "200001", timeCreate = "2022-6-13",
+                sticky = true, poll = false, author = "user_1", authorId = "200001", timeCreate = "2022-6-13",
                 timeUpdate = "2022-6-13 22:57", replyCount = "0", viewCount = "110740", lastPost = "user_1",
                 withPictures = false, maxPage = 1,
             ),
@@ -45,6 +45,21 @@ class ThreadListParserTest {
         assertEquals("459", threads.getValue("2602293").replyCount)
         assertEquals(true, threads.getValue("3478334").withPictures)
         assertEquals(true, threads.getValue("3478334").isNew)
+    }
+
+    @Test
+    fun closedPinnedThreadsAboveTheSeparatorArePinned() {
+        // Discovery's two pinned threads are closed, so their icon is a lock, not a pin.
+        val threads = ThreadListParser.parse(realPage)
+
+        assertEquals(listOf("3057651", "2602293"), threads.filter { it.sticky }.map { it.tid })
+    }
+
+    @Test
+    fun withoutTheSeparatorOnlyPinIconsMarkPinnedThreads() {
+        val thread = ThreadListParser.parse(Jsoup.parse(row(folder = "<img src=\"images/default/folder_lock.gif\" />"))).single()
+
+        assertEquals(false, thread.sticky)
     }
 
     @Test
