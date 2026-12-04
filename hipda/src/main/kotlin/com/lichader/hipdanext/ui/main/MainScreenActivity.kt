@@ -26,7 +26,11 @@ import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.service.NotiHelper
+import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.ui.FragmentUtils
+import com.lichader.hipdanext.ui.HiApplication
+import com.lichader.hipdanext.ui.MainFrameActivity
+import com.lichader.hipdanext.ui.MainScreenStartup
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.ThreadListViewModel
@@ -39,11 +43,12 @@ import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.system.exitProcess
 import javax.inject.Inject
 
 /**
- * The redesigned main screen, opened as a preview from the settings while it is built. The current main screen,
- * underneath, still does the app's start-up work; screens without a new design open as they are.
+ * The redesigned main screen, which the user can choose in the settings while it is built: the current main screen
+ * then hands it every launch, link and notification. Screens without a new design open as they are.
  */
 @AndroidEntryPoint
 class MainScreenActivity : AppCompatActivity() {
@@ -56,6 +61,7 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var notiHelper: NotiHelper
     @Inject lateinit var endpoints: HiPdaEndpoints
     @Inject lateinit var taskHelper: TaskHelper
+    @Inject lateinit var startup: MainScreenStartup
 
     private val threadList: ThreadListViewModel by viewModels()
     private val snackbar = SnackbarHostState()
@@ -75,11 +81,18 @@ class MainScreenActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         sessionId = savedInstanceState?.getString(STATE_SESSION) ?: UUID.randomUUID().toString()
-        forumId = savedInstanceState?.getInt(STATE_FORUM) ?: settings.lastForumId
+        val link = if (savedInstanceState == null) FragmentUtils.parse(intent) else null
+        forumId = savedInstanceState?.getInt(STATE_FORUM)
+            ?: link?.takeIf { it.type == FragmentArgs.TYPE_FORUM }?.fid
+            ?: settings.lastForumId
+        // As the current main screen does, the forum shown is the one the app opens next time.
+        settings.setLastForumId(forumId)
         typeId = savedInstanceState?.getString(STATE_TYPE).orEmpty()
         threadList.setForum(forumId)
         threadList.setType(typeId)
         threadList.start()
+        startup.onCreate(this, firstStart = savedInstanceState == null)
+        if (link != null && link.type != FragmentArgs.TYPE_FORUM) open(link)
 
         setContent {
             val list by threadList.state.collectAsStateWithLifecycle()
@@ -124,6 +137,41 @@ class MainScreenActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        FragmentUtils.parse(intent)?.let { link ->
+            notiHelper.holdFetchNotify()
+            if (link.type == FragmentArgs.TYPE_FORUM) selectForum(link.fid) else open(link)
+        }
+    }
+
+    /** A link or notification for another screen, such as a thread or a message, opens it over this one. */
+    private fun open(link: FragmentArgs) {
+        link.isSkipEnterAnim = true
+        link.fid = forumId
+        if (link.type == FragmentArgs.TYPE_NEW_THREAD) link.parentId = sessionId
+        FragmentUtils.show(this, link)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        // Settings that change how the app starts or looks ask for a restart or a new screen on the way back.
+        when (HiApplication.getSettingStatus()) {
+            HiApplication.RESTART -> {
+                HiApplication.setSettingStatus(HiApplication.IDLE)
+                // The current main screen decides which main screen the app starts with.
+                startActivity(Intent(this, MainFrameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                finish()
+                exitProcess(0)
+            }
+            HiApplication.RECREATE -> {
+                HiApplication.setSettingStatus(HiApplication.IDLE)
+                recreate()
+            }
+            HiApplication.RELOAD -> HiApplication.setSettingStatus(HiApplication.IDLE)
         }
     }
 
