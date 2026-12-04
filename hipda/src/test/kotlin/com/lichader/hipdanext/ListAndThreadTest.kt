@@ -93,12 +93,25 @@ class ListAndThreadTest {
             scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
             compose.onNode(hasText("主题 3") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
             compose.onNodeWithContentDescription("返回").assertDoesNotExist()
+            // An unfolded foldable's width: a rail beside the list.
+            compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
 
             scenario.recreate()
             waitFor("内容 1")
 
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("选择一个帖子").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1300dp-h900dp")
+    fun onATabletTheDrawerStaysOpenBesideTheListAndTheThread() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use {
+            waitFor("主题 3")
+            compose.onNodeWithText("浏览记录").assertIsDisplayed()
+            compose.onNodeWithText("主题 3").performClick()
+            waitFor("内容 1")
         }
     }
 

@@ -10,12 +10,9 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -171,14 +168,14 @@ class MainScreenActivity : AppCompatActivity() {
                 val wide = layout == WindowLayout.Expanded || layout == WindowLayout.Large
                 SideEffect { twoPanes = wide }
                 if (wide) {
-                    ListAndThread(state.copy(selected = openThread?.tid))
+                    ListAndThread(state.copy(selected = openThread?.tid), layout)
                 } else {
                     // Narrowed, as when a foldable folds, with a thread beside the list: the thread goes on alone.
                     LaunchedEffect(Unit) {
                         openThread?.let { startActivity(ThreadScreenActivity.intent(this@MainScreenActivity, it)) }
                         openThread = null
                     }
-                    MainScreen(state, snackbar, ::onAction)
+                    MainScreen(state, snackbar, onAction = ::onAction)
                 }
             }
         }
@@ -276,28 +273,22 @@ class MainScreenActivity : AppCompatActivity() {
         }
     }
 
-    /** On a wide window, as the design's unfolded and tablet layouts: the list, and the thread open beside it. */
+    /**
+     * On a wide window, as the design's unfolded and tablet layouts: a rail or a drawer that stays open, the list,
+     * and the thread open beside it.
+     */
     @Composable
-    private fun ListAndThread(state: MainScreenState) {
+    private fun ListAndThread(state: MainScreenState, layout: WindowLayout) {
         // Back closes the thread first; the drawer's and the sheets' own Back, composed later, come before it.
         BackHandler(enabled = openThread != null) { openThread = null }
-        Row(
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
-        ) {
+        val rail = layout == WindowLayout.Expanded
+        MainScreen(state, snackbar, navigation = if (rail) MainNavigation.Rail else MainNavigation.Drawer, onAction = ::onAction, detail = {
             Box(
                 Modifier
-                    .width(400.dp)
-                    .fillMaxHeight(),
-            ) { MainScreen(state, snackbar, ::onAction) }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                    .fillMaxSize()
                     .safeDrawingPadding()
-                    .padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
-                    .clip(RoundedCornerShape(24.dp)),
+                    .padding(start = if (rail) 24.dp else 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .clip(RoundedCornerShape(if (rail) 28.dp else 24.dp)),
             ) {
                 val request = openThread
                 if (request == null) {
@@ -318,7 +309,7 @@ class MainScreenActivity : AppCompatActivity() {
                     )
                 }
             }
-        }
+        })
     }
 
     private fun onAction(action: MainAction) {

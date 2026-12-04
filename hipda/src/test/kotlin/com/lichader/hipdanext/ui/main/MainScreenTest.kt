@@ -1,27 +1,29 @@
 package com.lichader.hipdanext.ui.main
 
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.forum.threads.ThreadSummary
@@ -70,8 +72,50 @@ class MainScreenTest {
 
     private val types = listOf(ThreadType("", "全部"), ThreadType("9", "聚会"), ThreadType("33", "汽车"))
 
-    private fun show(state: MainScreenState) {
-        compose.setContent { HiPdaTheme { MainScreen(state, SnackbarHostState()) { actions += it } } }
+    private fun show(state: MainScreenState, navigation: MainNavigation = MainNavigation.Bar) {
+        compose.setContent { HiPdaTheme { MainScreen(state, SnackbarHostState(), navigation) { actions += it } } }
+    }
+
+    @Test
+    fun theNewThreadButtonTellsAScreenReaderWhatItDoes() {
+        show(state())
+        compose.onNodeWithContentDescription("发帖").performClick()
+        assertEquals(listOf(MainAction.NewThread), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAnUnfoldedPhoneTheRailHasTheDestinationsAndTheForums() {
+        show(state(unread = 3), MainNavigation.Rail)
+        // The rail's labelled items leave their icons, and so the badge, out of what a screen reader hears.
+        compose.onNode(hasText("消息") and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 条新消息")).assertIsDisplayed()
+        compose.onNodeWithText("消息").performClick()
+        compose.onNodeWithContentDescription("发帖").performClick()
+        assertEquals(listOf(MainAction.Open(Destination.Messages), MainAction.NewThread), taps)
+        // The search bar has no menu button; the rail's opens the forums.
+        compose.onAllNodesWithContentDescription("论坛列表").assertCountEquals(1)
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("Buy & Sell").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1300dp-h900dp")
+    fun onATabletTheDrawerStaysOpen() {
+        show(state(unread = 3), MainNavigation.Drawer)
+        compose.onNodeWithContentDescription("论坛列表").assertDoesNotExist()
+        compose.onNodeWithText("Buy & Sell").performClick()
+        compose.onNodeWithText("浏览记录").performClick()
+        compose.onNodeWithText("今日新帖").performClick()
+        compose.onNodeWithContentDescription("发帖").performClick()
+        assertEquals(
+            listOf(
+                MainAction.SelectForum(buyAndSell),
+                MainAction.Open(Destination.History),
+                MainAction.Open(Destination.NewPosts),
+                MainAction.NewThread,
+            ),
+            taps,
+        )
     }
 
     @Test
@@ -180,7 +224,7 @@ class MainScreenTest {
     @Test
     fun loggedOutItAsksTheUserToLogIn() {
         show(state(threads = emptyList(), loggedOut = true).copy(account = null))
-        compose.onNodeWithText("发帖").assertDoesNotExist()
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
         compose.onNodeWithText("登录").performClick()
         compose.onNodeWithContentDescription("登录").performClick()
         assertEquals(listOf(MainAction.Login, MainAction.Login), taps)
