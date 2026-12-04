@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -73,9 +76,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Post
-import com.lichader.hipdanext.ui.main.Avatar
-import com.lichader.hipdanext.ui.main.AppearanceSheet
 import com.lichader.hipdanext.ui.main.Appearance
+import com.lichader.hipdanext.ui.main.AppearanceSheet
+import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import com.lichader.hipdanext.utils.Utils
@@ -95,6 +98,8 @@ data class ThreadScreenExtras(
     val postStyle: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
     /** The 外观与字号 settings, which can be changed while reading. */
     val appearance: Appearance = Appearance(),
+    /** Whether an author is on the user's blacklist; as on the current thread screen, their posts are hidden. */
+    val blacklisted: (String) -> Boolean = { false },
 )
 
 sealed interface ThreadAction {
@@ -293,6 +298,14 @@ private fun Posts(
         itemsIndexed(state.posts, key = { _, post -> post.pid }) { index, post ->
             val top = if (index == 0) 24.dp else 6.dp
             val bottom = if (index == state.posts.lastIndex) 24.dp else 6.dp
+            if (extras.blacklisted(post.author)) {
+                HiddenPost(
+                    post.floor,
+                    RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                    Modifier.padding(bottom = if (index == state.posts.lastIndex) 0.dp else 2.dp),
+                )
+                return@itemsIndexed
+            }
             PostCard(
                 post,
                 starter = post.uid == extras.starterUid || (state.page == 1 && index == 0 && post.floor == 1),
@@ -326,6 +339,25 @@ private fun Header(state: ThreadScreenViewModel.UiState, extras: ThreadScreenExt
     }
 }
 
+/** A blacklisted user's post: only its floor shows. */
+@Composable
+private fun HiddenPost(floor: Int, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = shape, color = colors.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("黑名单用户的帖子已隐藏", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(
+                "#$floor",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = colors.onSurfaceVariant,
+                modifier = Modifier
+                    .background(colors.surfaceContainerLow, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
 /** A post: who wrote it, when and on which floor, then its content. */
 @Composable
 private fun PostCard(
@@ -339,6 +371,7 @@ private fun PostCard(
     val colors = MaterialTheme.colorScheme
     var showActions by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     // As on the current thread screen, a long press on a post offers what can be done with it.
     Surface(
@@ -412,7 +445,26 @@ private fun PostCard(
     if (showActions) {
         val own = (extras.ownUid.isNotEmpty() && post.uid == extras.ownUid) ||
             (extras.ownName.isNotEmpty() && post.author.equals(extras.ownName, ignoreCase = true))
-        PostActions(post, own, onDismiss = { showActions = false }, onDelete = { confirmDelete = true }, onAction = onAction)
+        PostActions(
+            post, own,
+            onDismiss = { showActions = false },
+            onDelete = { confirmDelete = true },
+            onSelect = { selecting = true },
+            onAction = onAction,
+        )
+    }
+    // As 文字选择 on the current thread screen: any part of the post's words can be selected and copied.
+    if (selecting) {
+        AlertDialog(
+            onDismissRequest = { selecting = false },
+            title = { Text("选择文字") },
+            text = {
+                SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(postText(post.parts), style = MaterialTheme.typography.bodyLarge)
+                }
+            },
+            confirmButton = { TextButton(onClick = { selecting = false }) { Text("关闭") } },
+        )
     }
     if (confirmDelete) {
         AlertDialog(
@@ -468,7 +520,14 @@ private fun ThreadMenu(saved: SavedState, onAppearance: () -> Unit, onAction: (T
 /** A post's actions: reply to it, quote, share or copy it; the user's own posts can be edited and deleted ([onDelete] asks first). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PostActions(post: Post, own: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit, onAction: (ThreadAction) -> Unit) {
+private fun PostActions(
+    post: Post,
+    own: Boolean,
+    onDismiss: () -> Unit,
+    onDelete: () -> Unit,
+    onSelect: () -> Unit,
+    onAction: (ThreadAction) -> Unit,
+) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     // The sheet slides away before what was chosen happens.
@@ -498,6 +557,7 @@ private fun PostActions(post: Post, own: Boolean, onDismiss: () -> Unit, onDelet
             item("引用") { onAction(ThreadAction.Quote(post)) }
             item("分享") { onAction(ThreadAction.SharePost(post)) }
             item("复制文字") { onAction(ThreadAction.Copy(post)) }
+            item("选择文字", onSelect)
             if (own) {
                 item("编辑") { onAction(ThreadAction.Edit(post)) }
                 item("快速删除", onDelete)

@@ -3,11 +3,13 @@ package com.lichader.hipdanext.ui.thread
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Poll
 import com.lichader.hipdanext.forum.thread.PollOption
@@ -22,6 +25,7 @@ import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.RunStyle
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.utils.HiUtils
 import com.vanniktech.emoji.EmojiHandler
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -262,6 +266,48 @@ class ThreadScreenTest {
         compose.onNodeWithText("外观与字号").performClick()
         compose.onNodeWithContentDescription("增大帖子字号").performScrollTo().performClick()
         assertEquals(listOf(ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 1, postLineSpacing = 1))), actions)
+    }
+
+    @Test
+    fun aBlacklistedUsersPostIsHidden() {
+        val state = ThreadScreenViewModel.UiState(
+            tid = "100", title = "标题", page = 1, lastPage = 1,
+            posts = listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle())), post("12", 2, "3", "mosquito", Part.Text("三", RunStyle()))),
+        )
+        compose.setContent {
+            HiPdaTheme {
+                ThreadScreen(state, ThreadScreenExtras(blacklisted = { it == "mosquito" }), SnackbarHostState(), {}) { actions += it }
+            }
+        }
+        compose.onNodeWithText("一").assertIsDisplayed()
+        compose.onNodeWithText("黑名单用户的帖子已隐藏").assertIsDisplayed()
+        compose.onNodeWithText("#2").assertIsDisplayed()
+        compose.onNodeWithText("mosquito").assertDoesNotExist()
+        compose.onNodeWithText("三").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun partOfAPostsWordsCanBeSelected() {
+        show(listOf(post("10", 1, "1", "骑行老张", Part.Text("要复制的一句话", RunStyle()))))
+        compose.onNodeWithText("要复制的一句话").performTouchInput { longClick() }
+        compose.onNodeWithText("选择文字").performClick()
+        compose.onAllNodesWithText("要复制的一句话").assertCountEquals(2)
+        compose.onNodeWithText("关闭").performClick()
+        compose.onAllNodesWithText("要复制的一句话").assertCountEquals(1)
+        assertEquals(emptyList<ThreadAction>(), actions)
+    }
+
+    @Test
+    fun aSmallPictureStaysSmall() {
+        assertEquals("an icon", 48, pictureWidth(48, 1000))
+        assertEquals("wider than half the column", 1000, pictureWidth(600, 1000))
+        assertEquals("not loaded yet", 1000, pictureWidth(0, 1000))
+    }
+
+    @Test
+    fun thePicturesTheAppHasAreItsOwn() {
+        assertEquals(R.drawable.win, smileyRes(HiUtils.BaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png"))
     }
 
     @Test
