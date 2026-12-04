@@ -4,6 +4,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -171,7 +177,8 @@ class ThreadScreenTest {
     fun anotherUsersPostCanBeRepliedToButNotEdited() {
         val post = post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))
         show(listOf(post))
-        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("一").performTouchInput { longClick() }
+        compose.onNodeWithText("#1 · 骑行老张").assertIsDisplayed()
         compose.onNodeWithText("编辑").assertDoesNotExist()
         compose.onNodeWithText("回复").performClick()
         compose.onNodeWithText("骑行老张").performClick()
@@ -179,11 +186,18 @@ class ThreadScreenTest {
     }
 
     @Test
+    fun aScreenReaderOpensAPostsActions() {
+        show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))))
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithText("引用").assertIsDisplayed()
+    }
+
+    @Test
     @Config(qualifiers = PHONE)
     fun theUsersOwnPostIsDeletedOnlyOnceConfirmed() {
         val post = post("11", 2, "2", "lichader", Part.Text("二", RunStyle()))
         show(listOf(post))
-        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("二").performTouchInput { longClick() }
         compose.onNodeWithText("编辑").assertIsDisplayed()
         compose.onNodeWithText("快速删除").performClick()
         assertEquals(emptyList<ThreadAction>(), actions)
@@ -195,7 +209,7 @@ class ThreadScreenTest {
     @Config(qualifiers = PHONE)
     fun aWarnedPostShowsTheWarnings() {
         show(listOf(post("12", 3, "3", "mosquito", Part.Text("三", RunStyle())).copy(warned = true)))
-        compose.onNodeWithContentDescription("警告").performClick()
+        compose.onNodeWithText("#3").assertTextEquals("#3").performClick()
         assertEquals(listOf(ThreadAction.Warnings("3")), actions)
     }
 
@@ -225,10 +239,10 @@ class ThreadScreenTest {
                 ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, SavedState(favorite = true, attention = false)) { actions += it }
             }
         }
-        compose.onNodeWithContentDescription("帖子更多操作").performClick()
+        compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("添加关注").assertIsDisplayed()
         compose.onNodeWithText("取消收藏").performClick()
-        compose.onNodeWithContentDescription("帖子更多操作").performClick()
+        compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("复制帖子地址").performClick()
         assertEquals(listOf(ThreadAction.ToggleFavorite, ThreadAction.CopyAddress), actions)
     }
