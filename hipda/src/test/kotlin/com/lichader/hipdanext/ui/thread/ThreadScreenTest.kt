@@ -3,11 +3,13 @@ package com.lichader.hipdanext.ui.thread
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -262,6 +264,36 @@ class ThreadScreenTest {
         compose.onNodeWithText("外观与字号").performClick()
         compose.onNodeWithContentDescription("增大帖子字号").performScrollTo().performClick()
         assertEquals(listOf(ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 1, postLineSpacing = 1))), actions)
+    }
+
+    @Test
+    fun aBlacklistedUsersPostIsHidden() {
+        val state = ThreadScreenViewModel.UiState(
+            tid = "100", title = "标题", page = 1, lastPage = 1,
+            posts = listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle())), post("12", 2, "3", "mosquito", Part.Text("三", RunStyle()))),
+        )
+        compose.setContent {
+            HiPdaTheme {
+                ThreadScreen(state, ThreadScreenExtras(blacklisted = { it == "mosquito" }), SnackbarHostState(), {}) { actions += it }
+            }
+        }
+        compose.onNodeWithText("一").assertIsDisplayed()
+        compose.onNodeWithText("黑名单用户的帖子已隐藏").assertIsDisplayed()
+        compose.onNodeWithText("#2").assertIsDisplayed()
+        compose.onNodeWithText("mosquito").assertDoesNotExist()
+        compose.onNodeWithText("三").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun partOfAPostsWordsCanBeSelected() {
+        show(listOf(post("10", 1, "1", "骑行老张", Part.Text("要复制的一句话", RunStyle()))))
+        compose.onNodeWithText("要复制的一句话").performTouchInput { longClick() }
+        compose.onNodeWithText("选择文字").performClick()
+        compose.onAllNodesWithText("要复制的一句话").assertCountEquals(2)
+        compose.onNodeWithText("关闭").performClick()
+        compose.onAllNodesWithText("要复制的一句话").assertCountEquals(1)
+        assertEquals(emptyList<ThreadAction>(), actions)
     }
 
     @Test

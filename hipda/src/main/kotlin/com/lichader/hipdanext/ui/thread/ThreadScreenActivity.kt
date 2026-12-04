@@ -93,6 +93,7 @@ class ThreadScreenActivity : AppCompatActivity() {
             starterUid = intent.getStringExtra(EXTRA_STARTER).orEmpty(),
             ownUid = settings.uid.orEmpty(),
             ownName = settings.username.orEmpty(),
+            blacklisted = settings::isInBlacklist,
             avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null,
         )
         appearance = readAppearance(settings)
