@@ -53,6 +53,8 @@ class MainScreenActivity : AppCompatActivity() {
     private lateinit var sessionId: String
 
     private var forumId by mutableIntStateOf(0)
+    private var typeId by mutableStateOf("")
+    private var reloading by mutableStateOf(false)
     private var loggedOut by mutableStateOf(false)
     private var account by mutableStateOf<AccountEntry?>(null)
     private var unreadMessages by mutableIntStateOf(0)
@@ -62,7 +64,9 @@ class MainScreenActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         sessionId = savedInstanceState?.getString(STATE_SESSION) ?: UUID.randomUUID().toString()
         forumId = savedInstanceState?.getInt(STATE_FORUM) ?: settings.lastForumId
+        typeId = savedInstanceState?.getString(STATE_TYPE).orEmpty()
         threadList.setForum(forumId)
+        threadList.setType(typeId)
         threadList.start()
 
         setContent {
@@ -73,6 +77,9 @@ class MainScreenActivity : AppCompatActivity() {
                 forum = forums.firstOrNull { it.fid == forumId } ?: ForumEntry(forumId, forumName(forumId)),
                 threads = list.threads,
                 loading = list.loading,
+                types = list.types,
+                typeId = typeId,
+                reloading = reloading,
                 loggedOut = loggedOut,
                 account = account,
                 unreadMessages = unreadMessages,
@@ -116,11 +123,13 @@ class MainScreenActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_SESSION, sessionId)
         outState.putInt(STATE_FORUM, forumId)
+        outState.putString(STATE_TYPE, typeId)
     }
 
     private fun onAction(action: MainAction) {
         when (action) {
             is MainAction.SelectForum -> selectForum(action.forum.fid)
+            is MainAction.SelectType -> selectType(action.typeId)
             MainAction.Refresh -> threadList.refresh()
             MainAction.LoadMore -> threadList.loadMore()
             is MainAction.OpenThread -> with(action.thread) {
@@ -150,10 +159,19 @@ class MainScreenActivity : AppCompatActivity() {
     private fun selectForum(fid: Int) {
         if (fid == forumId) return
         forumId = fid
+        typeId = ""
         settings.setLastForumId(fid)
         loggedOut = false
         threadList.clear()
         threadList.setForum(fid)
+        threadList.setType(typeId)
+        threadList.refresh()
+    }
+
+    private fun selectType(id: String) {
+        typeId = id
+        reloading = true
+        threadList.setType(id)
         threadList.refresh()
     }
 
@@ -161,9 +179,18 @@ class MainScreenActivity : AppCompatActivity() {
 
     private fun onListEvent(event: ThreadListViewModel.Event) {
         when (event) {
-            is ThreadListViewModel.Event.Loaded -> loggedOut = false
-            is ThreadListViewModel.Event.Failed -> showMessage(event.message)
-            ThreadListViewModel.Event.NotLoggedIn -> loggedOut = true
+            is ThreadListViewModel.Event.Loaded -> {
+                loggedOut = false
+                reloading = false
+            }
+            is ThreadListViewModel.Event.Failed -> {
+                reloading = false
+                showMessage(event.message)
+            }
+            ThreadListViewModel.Event.NotLoggedIn -> {
+                reloading = false
+                loggedOut = true
+            }
             ThreadListViewModel.Event.UidLearned -> updateAccount()
             ThreadListViewModel.Event.FirstPageEmpty -> showMessage("置顶贴较多，请在网页版论坛 个人中心 将 论坛个性化设定 - 每页主题 设为 默认")
         }
@@ -210,5 +237,6 @@ class MainScreenActivity : AppCompatActivity() {
     private companion object {
         const val STATE_SESSION = "session"
         const val STATE_FORUM = "forum"
+        const val STATE_TYPE = "type"
     }
 }

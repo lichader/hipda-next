@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.setting.SettingMainFragment
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
@@ -56,10 +57,16 @@ class MainScreenTest {
         loading: Boolean = false,
         loggedOut: Boolean = false,
         unread: Int = 0,
+        types: List<ThreadType> = emptyList(),
+        typeId: String = "",
+        reloading: Boolean = false,
     ) = MainScreenState(
         forums = listOf(discovery, buyAndSell), forum = discovery, threads = threads, loading = loading,
+        types = types, typeId = typeId, reloading = reloading,
         loggedOut = loggedOut, account = AccountEntry("lichader", "123456"), unreadMessages = unread,
     )
+
+    private val types = listOf(ThreadType("", "全部"), ThreadType("9", "聚会"), ThreadType("33", "汽车"))
 
     private fun show(state: MainScreenState) {
         compose.setContent { HiPdaTheme { MainScreen(state, SnackbarHostState()) { actions += it } } }
@@ -88,6 +95,21 @@ class MainScreenTest {
         show(state(listOf(thread)))
         compose.onNodeWithText("旧电脑改成下载机").performClick()
         assertEquals(listOf(MainAction.OpenThread(thread)), taps)
+    }
+
+    @Test
+    fun theTypeButtonsShowAnotherType() {
+        show(state(types = types))
+        compose.onNodeWithText("全部").performClick()
+        compose.onNodeWithText("汽车").performClick()
+        assertEquals("the type shown is not asked for again", listOf(MainAction.SelectType("33")), taps)
+    }
+
+    @Test
+    fun whileAnotherTypeLoadsTheRowsGiveWayButTheButtonsStay() {
+        show(state(listOf(thread("1", title = "周末去哪里骑车？")), loading = true, types = types, typeId = "9", reloading = true))
+        compose.onNodeWithText("聚会").assertIsDisplayed()
+        compose.onNodeWithText("周末去哪里骑车？").assertDoesNotExist()
     }
 
     @Test

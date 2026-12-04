@@ -4,6 +4,7 @@ import com.lichader.hipdanext.data.threads.ThreadListRepository
 import com.lichader.hipdanext.data.threads.ThreadListResult
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.ThreadListViewModel.Event
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,6 +63,26 @@ class ThreadListViewModelTest {
         assertEquals((1..10).map(Int::toString), viewModel.tids())
         assertEquals(listOf(Event.Loaded(1), Event.Loaded(2), Event.Loaded(1)), events)
         assertFalse(viewModel.isLoading)
+    }
+
+    @Test
+    fun aChosenTypeIsAskedForAndTheFirstPagesTypesAreKept() = runTest(dispatcher) {
+        repository.pages[1] = (1..10).map(Int::toString)
+        repository.pages[2] = (11..20).map(Int::toString)
+        repository.types[1] = listOf(ThreadType("", "全部"), ThreadType("9", "聚会"))
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        advanceUntilIdle()
+        assertEquals("the current main screen keeps the saved filter", listOf<String?>(null), repository.requestedTypes)
+
+        viewModel.setType("9")
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf(null, "9", "9"), repository.requestedTypes)
+        assertEquals("later pages don't replace them", repository.types[1], viewModel.state.value.types)
     }
 
     @Test
@@ -135,11 +156,14 @@ class ThreadListViewModelTest {
     private class FakeThreadListRepository : ThreadListRepository {
         val pages = mutableMapOf<Int, List<String>>()
         val requested = mutableListOf<Int>()
+        val requestedTypes = mutableListOf<String?>()
+        val types = mutableMapOf<Int, List<ThreadType>>()
         var error: Exception? = null
-        override suspend fun page(forumId: Int, page: Int): ThreadListResult {
+        override suspend fun page(forumId: Int, page: Int, typeId: String?): ThreadListResult {
             requested += page
+            requestedTypes += typeId
             error?.let { throw it }
-            return ThreadListResult(pages[page].orEmpty().map(::summary), learnedUid = false)
+            return ThreadListResult(pages[page].orEmpty().map(::summary), learnedUid = false, types = types[page].orEmpty())
         }
 
         private fun summary(tid: String) = ThreadSummary(

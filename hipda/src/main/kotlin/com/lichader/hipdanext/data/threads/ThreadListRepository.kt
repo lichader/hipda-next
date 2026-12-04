@@ -8,6 +8,7 @@ import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.threads.ThreadListApi
 import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.service.NotiHelper
 import com.lichader.hipdanext.utils.HiUtils
 import com.vdurmont.emoji.EmojiParser
@@ -20,6 +21,8 @@ data class ThreadListResult(
     val threads: List<ThreadSummary>,
     /** True if the page told the app the account's uid for the first time. */
     val learnedUid: Boolean,
+    /** The forum's thread types, 全部 first; empty if it has none. */
+    val types: List<ThreadType> = emptyList(),
 )
 
 /**
@@ -28,7 +31,11 @@ data class ThreadListResult(
  */
 interface ThreadListRepository {
 
-    suspend fun page(forumId: Int, page: Int): ThreadListResult
+    /**
+     * Page [page] of the forum's threads of type [typeId], or of all types if it is empty. Without a type, Buy & Sell
+     * shows the type the user chose in the current main screen, which saves it.
+     */
+    suspend fun page(forumId: Int, page: Int, typeId: String? = null): ThreadListResult
 }
 
 /** Applies what the old `HiParserThreadList` and `ThreadListJob` did around parsing. */
@@ -41,11 +48,12 @@ class DefaultThreadListRepository @Inject constructor(
     private val notiHelper: NotiHelper,
 ) : ThreadListRepository {
 
-    override suspend fun page(forumId: Int, page: Int): ThreadListResult {
+    override suspend fun page(forumId: Int, page: Int, typeId: String?): ThreadListResult {
         val generation = account.generation.value
         // Like TextUtils.isDigitsOnly, an empty type ID ("all types") counts as digits.
-        val typeId = settings.getBSTypeId().orEmpty().takeIf { forumId == HiUtils.FID_BS && it.all(Char::isDigit) }
-        val result = api.page(forumId, page, typeId, settings.isSortByPostTime(forumId))
+        val filter = typeId?.ifEmpty { null }
+            ?: settings.getBSTypeId().orEmpty().takeIf { typeId == null && forumId == HiUtils.FID_BS && it.all(Char::isDigit) }
+        val result = api.page(forumId, page, filter, settings.isSortByPostTime(forumId))
         if (account.generation.value != generation) throw AccountChangedException()
 
         notiHelper.fetchNotificationAsync(context, result.header.noticeCount)
@@ -54,7 +62,7 @@ class DefaultThreadListRepository @Inject constructor(
         val threads = result.threads
             .filterNot { (it.sticky && !settings.isShowStickThreads) || settings.isInBlacklist(it.author) }
             .map { it.copy(title = EmojiParser.parseToUnicode(it.title)) }
-        return ThreadListResult(threads, learnedUid)
+        return ThreadListResult(threads, learnedUid, result.types)
     }
 
     /** While the uid is unknown, take it from the page header, and the username's spelling with it. */

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,15 +16,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +46,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,12 +58,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.theme.avatarColors
 import com.lichader.hipdanext.ui.theme.avatarShape
 import com.lichader.hipdanext.utils.Utils
 
-/** The forum's name, then its threads in segmented lists: sticky threads first, then the latest. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** The forum's name and types, then its threads in segmented lists: sticky threads first, then the latest. */
 @Composable
 internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, onAction: (MainAction) -> Unit) {
     // Pulling shows the indicator until that load ends; loads of later pages show their own at the bottom.
@@ -70,11 +79,7 @@ internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, o
             .fillMaxSize()
             .padding(contentPadding),
     ) {
-        when {
-            state.loggedOut -> LoggedOut(onAction)
-            state.threads.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-            else -> Threads(state, onAction)
-        }
+        if (state.loggedOut) LoggedOut(onAction) else Threads(state, onAction)
     }
 }
 
@@ -96,6 +101,20 @@ private fun Threads(state: MainScreenState, onAction: (MainAction) -> Unit) {
                 style = MaterialTheme.typography.displaySmallEmphasized,
                 modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
             )
+        }
+        if (state.types.isNotEmpty()) {
+            item(key = "types") { TypeButtons(state.types, state.typeId) { onAction(MainAction.SelectType(it)) } }
+        }
+        if (state.reloading || (state.threads.isEmpty() && state.loading)) {
+            item(key = "reloading") {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 64.dp),
+                    Alignment.Center,
+                ) { LoadingIndicator() }
+            }
+            return@LazyColumn
         }
         if (sticky.isNotEmpty()) segment("置顶", sticky, onAction)
         segment("最新", latest, onAction)
@@ -131,6 +150,50 @@ private fun Threads(state: MainScreenState, onAction: (MainAction) -> Unit) {
 }
 
 private const val LOAD_MORE_AHEAD = 5
+
+/**
+ * The forum's thread types as a connected button group: one shown at a time, the chosen one round and filled. It
+ * scrolls sideways when the types don't fit.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup()
+            .padding(top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        types.forEachIndexed { index, type ->
+            val checked = type.id == selected
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { if (!checked) onSelect(type.id) },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    types.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = colors.surfaceContainerLowest,
+                    contentColor = colors.onSurfaceVariant,
+                    checkedContainerColor = colors.primary,
+                    checkedContentColor = colors.onPrimary,
+                ),
+                modifier = Modifier.semantics { role = Role.RadioButton },
+            ) {
+                if (checked) {
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                }
+                Text(type.name, style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1)
+            }
+        }
+    }
+}
 
 /** A labelled segmented list: rows 2 dp apart, 24 dp corners at its ends and 6 dp between rows. */
 private fun LazyListScope.segment(label: String, threads: List<ThreadSummary>, onAction: (MainAction) -> Unit) {

@@ -10,6 +10,7 @@ import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.threads.ThreadListApi
 import com.lichader.hipdanext.forum.threads.ThreadListPage
 import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.utils.HiUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -95,6 +96,25 @@ class DefaultThreadListRepositoryTest {
         assertEquals(null, api.lastTypeId)
     }
 
+    @Test
+    fun aTypeAskedForReplacesTheSavedOne() = runBlocking {
+        settings.setBSTypeId("3")
+        repository.page(HiUtils.FID_BS, 1, "5")
+        assertEquals("5", api.lastTypeId)
+
+        repository.page(HiUtils.FID_BS, 1, "")
+        assertEquals("all types: no filter, whatever was saved", null, api.lastTypeId)
+
+        repository.page(2, 1, "9")
+        assertEquals("9", api.lastTypeId)
+    }
+
+    @Test
+    fun theForumsTypesArePassedOn() = runBlocking {
+        api.types = listOf(ThreadType("", "全部"), ThreadType("9", "聚会"))
+        assertEquals(api.types, repository.page(2, 1, "").types)
+    }
+
     private fun summary(tid: String, author: String, sticky: Boolean = false, title: String = "T") = ThreadSummary(
         tid = tid, title = title, titleColor = null, type = null, isNew = false, sticky = sticky, poll = false,
         author = author, authorId = "200001", timeCreate = "2026-1-1", timeUpdate = null, replyCount = "0",
@@ -106,10 +126,11 @@ class DefaultThreadListRepositoryTest {
         var header = PageHeader(null, null, 0)
         var duringRequest: () -> Unit = {}
         var lastTypeId: String? = null
+        var types = emptyList<ThreadType>()
         override suspend fun page(forumId: Int, page: Int, typeId: String?, orderByPostTime: Boolean): ThreadListPage {
             lastTypeId = typeId
             duringRequest()
-            return ThreadListPage(threads, header)
+            return ThreadListPage(threads, header, types)
         }
     }
 

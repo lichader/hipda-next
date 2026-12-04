@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.forum.threads.ThreadType
 import kotlinx.coroutines.launch
 
 /** A forum the user follows, as the drawer lists it. */
@@ -70,6 +71,12 @@ data class MainScreenState(
     val forum: ForumEntry,
     val threads: List<ThreadSummary>,
     val loading: Boolean,
+    /** The forum's thread types, 全部 first; empty if it has none. */
+    val types: List<ThreadType> = emptyList(),
+    /** The type shown, or empty for 全部. */
+    val typeId: String = "",
+    /** The list is loading again from its first page, for another type: the rows give way to a loading indicator. */
+    val reloading: Boolean = false,
     /** The forum said the session is gone. */
     val loggedOut: Boolean,
     val account: AccountEntry?,
@@ -80,6 +87,7 @@ data class MainScreenState(
 /** What the user asked the main screen to do. */
 sealed interface MainAction {
     data class SelectForum(val forum: ForumEntry) : MainAction
+    data class SelectType(val typeId: String) : MainAction
     data object Refresh : MainAction
     data object LoadMore : MainAction
     data class OpenThread(val thread: ThreadSummary) : MainAction
