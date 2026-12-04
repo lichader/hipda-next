@@ -50,8 +50,6 @@ public class HiSettingsHelper {
     /* end of encrypted user info */
 
     public static final String PERF_SHOWSTICKTHREADS = "PERF_SHOWSTICKTHREADS";
-    public static final String PERF_WIFI_IMAGE_POLICY = "PERF_WIFI_IMAGE_POLICY";
-    public static final String PERF_MOBILE_IMAGE_POLICY = "PERF_MOBILE_IMAGE_POLICY";
     public static final String PERF_AVATAR_LOAD_TYPE = "PERF_AVATAR_LOAD_TYPE";
     public static final String PERF_SORTBYPOSTTIME_BY_FORUM = "PERF_SORTBYPOSTTIME_BY_FORUM";
     public static final String PERF_ADDTAIL = "PERF_ADDTAIL";
@@ -105,11 +103,6 @@ public class HiSettingsHelper {
     public static final String THEME_WHITE = "white";
     public static final int MAX_TAIL_TEXT_LENGTH = 12;
 
-    public static final int SMALL_IMAGE_SIZE = 500 * 1024; //500K
-    public static final String IMAGE_POLICY_NONE = "none";
-    public static final String IMAGE_POLICY_SMALL = "small_images";
-    public static final String IMAGE_POLICY_THUMB = "prefer_thumb";
-    public static final String IMAGE_POLICY_ORIGINAL = "prefer_original";
 
     private final Context mCtx;
     private SharedPreferences mSharedPref;
@@ -178,21 +171,6 @@ public class HiSettingsHelper {
 
     public static boolean isMobileNetwork() {
         return mMobileNetwork;
-    }
-
-    public boolean isImageLoadable(long imageSize, boolean isThumb) {
-        String policy = getCurrectImagePolicy();
-        return IMAGE_POLICY_ORIGINAL.equals(policy)
-                || (IMAGE_POLICY_THUMB.equals(policy))
-                || (IMAGE_POLICY_SMALL.equals(policy) && (isThumb || (imageSize > 0 && imageSize <= SMALL_IMAGE_SIZE)));
-    }
-
-    public String getCurrectImagePolicy() {
-        if (mMobileNetwork) {
-            return getStringValue(PERF_MOBILE_IMAGE_POLICY, IMAGE_POLICY_NONE);
-        } else {
-            return getStringValue(PERF_WIFI_IMAGE_POLICY, IMAGE_POLICY_THUMB);
-        }
     }
 
     public boolean isLoadAvatar() {
