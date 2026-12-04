@@ -12,6 +12,10 @@ interface ForumConfig {
     /** Scheme and host of the forum server, without a trailing slash, such as `https://www.4d4y.com`. */
     val forumServer: String
 
+    /** Scheme and host of the server for images such as avatars, without a trailing slash; the forum server unless set. */
+    val imageHost: String
+        get() = forumServer
+
     /** Charset for form values, and for responses whose `Content-Type` names no charset. */
     val charset: Charset
 

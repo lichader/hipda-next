@@ -45,7 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -56,7 +58,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
+import android.widget.ImageView
+import com.bumptech.glide.Glide
+import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.glide.AvatarModel
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.theme.avatarColors
@@ -116,8 +122,8 @@ private fun Threads(state: MainScreenState, onAction: (MainAction) -> Unit) {
             }
             return@LazyColumn
         }
-        if (sticky.isNotEmpty()) segment("置顶", sticky, onAction)
-        segment("最新", latest, onAction)
+        if (sticky.isNotEmpty()) segment("置顶", sticky, state.avatars, onAction)
+        segment("最新", latest, state.avatars, onAction)
         if (state.loading) {
             item(key = "loading") {
                 Box(
@@ -196,7 +202,12 @@ private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (St
 }
 
 /** A labelled segmented list: rows 2 dp apart, 24 dp corners at its ends and 6 dp between rows. */
-private fun LazyListScope.segment(label: String, threads: List<ThreadSummary>, onAction: (MainAction) -> Unit) {
+private fun LazyListScope.segment(
+    label: String,
+    threads: List<ThreadSummary>,
+    avatars: AvatarSource?,
+    onAction: (MainAction) -> Unit,
+) {
     item(key = "label-$label") {
         Text(
             label,
@@ -211,6 +222,7 @@ private fun LazyListScope.segment(label: String, threads: List<ThreadSummary>, o
         ThreadRow(
             thread,
             RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+            avatars,
             onClick = { onAction(MainAction.OpenThread(thread)) },
             modifier = Modifier.padding(bottom = if (index == threads.lastIndex) 0.dp else 2.dp),
         )
@@ -219,11 +231,17 @@ private fun LazyListScope.segment(label: String, threads: List<ThreadSummary>, o
 
 /** A thread: who started it and when, its title (bold with a dot when it has new posts), its type and counts. */
 @Composable
-internal fun ThreadRow(thread: ThreadSummary, shape: Shape, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ThreadRow(
+    thread: ThreadSummary,
+    shape: Shape,
+    avatars: AvatarSource?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onClick, shape = shape, color = colors.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LetterAvatar(thread.authorId, thread.author, 40.dp)
+            Avatar(thread.authorId, thread.author, 40.dp, avatars)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -295,6 +313,41 @@ private fun Tag(text: String) {
 @Composable
 private fun SmallIcon(icon: Int, description: String) {
     Icon(painterResource(icon), contentDescription = description, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+}
+
+/**
+ * A user's avatar picture, clipped to their avatar shape. Their initial shows while it loads, when they have none, and
+ * when [avatars] is null.
+ */
+@Composable
+internal fun Avatar(uid: String, name: String, size: Dp, avatars: AvatarSource?, contentDescription: String? = null) {
+    val url = avatars?.url(uid)
+    Box(
+        Modifier
+            .size(size)
+            .clip(avatarShape(uid)),
+    ) {
+        LetterAvatar(uid, name, size, contentDescription)
+        if (url != null && !LocalInspectionMode.current) {
+            AndroidView(
+                factory = { context -> ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                update = { view ->
+                    if (view.tag != url) {
+                        view.tag = url
+                        // The app's avatar loader keeps its own file cache, as the current screens do. A user
+                        // without an avatar fails the load instead of getting the default picture, and no error
+                        // picture is set: the initial underneath shows instead.
+                        Glide.with(view).load(AvatarModel(url, false)).diskCacheStrategy(DiskCacheStrategy.NONE).into(view)
+                    }
+                },
+                onReset = { view ->
+                    view.tag = null
+                    Glide.with(view).clear(view)
+                },
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+    }
 }
 
 /** A user's initial on their avatar shape and colours, which come from their user ID. */

@@ -10,6 +10,7 @@ import com.lichader.hipdanext.utils.Logger;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,10 +32,12 @@ public class AvatarStreamFetcher implements DataFetcher<InputStream> {
     private InputStream stream;
 
     private String stringUrl;
+    private final boolean defaultWhenMissing;
 
     public AvatarStreamFetcher(OkHttpClient client, AvatarModel model) {
         this.client = client;
         this.stringUrl = model.getUrl();
+        this.defaultWhenMissing = model.isDefaultWhenMissing();
     }
 
     @NonNull
@@ -78,6 +81,10 @@ public class AvatarStreamFetcher implements DataFetcher<InputStream> {
                 callback.onDataReady(null);
             } else if (f.length() == 0) {
                 //avatar not found, cache with zero length file
+                if (!defaultWhenMissing) {
+                    callback.onLoadFailed(new FileNotFoundException("No avatar: " + stringUrl));
+                    return;
+                }
                 stream = new FileInputStream(GlideHelper.DEFAULT_AVATAR_FILE);
                 callback.onDataReady(stream);
             } else {

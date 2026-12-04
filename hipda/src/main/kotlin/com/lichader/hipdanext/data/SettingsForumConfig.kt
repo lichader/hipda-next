@@ -15,6 +15,9 @@ class SettingsForumConfig(
     override val forumServer: String
         get() = settings.forumServer
 
+    override val imageHost: String
+        get() = settings.imageHost
+
     override val charset: Charset
         get() = Charset.forName(settings.encode)
 

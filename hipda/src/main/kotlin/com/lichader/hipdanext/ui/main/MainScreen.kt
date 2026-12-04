@@ -56,6 +56,11 @@ data class ForumEntry(val fid: Int, val name: String)
 /** The signed-in account. */
 data class AccountEntry(val username: String, val uid: String)
 
+/** Where users' avatar pictures are, by user ID; null for a user without one. */
+fun interface AvatarSource {
+    fun url(uid: String): String?
+}
+
 /** The navigation bar's destinations. 论坛 is this screen; the others open their screens. */
 enum class Destination(val label: String, @param:DrawableRes val icon: Int) {
     Forums("论坛", R.drawable.ic_forum),
@@ -82,6 +87,8 @@ data class MainScreenState(
     val account: AccountEntry?,
     /** Unread private messages and thread notifications, for the 消息 badge. */
     val unreadMessages: Int,
+    /** Avatar pictures, or null to show the letter avatars only, as the avatar setting may ask on mobile data. */
+    val avatars: AvatarSource? = null,
 )
 
 /** What the user asked the main screen to do. */
@@ -167,13 +174,13 @@ private fun SearchAppBar(state: MainScreenState, onMenu: () -> Unit, onAction: (
                     .weight(1f)
                     .padding(start = 4.dp),
             )
-            AccountButton(state.account, onAction)
+            AccountButton(state.account, state.avatars, onAction)
         }
     }
 }
 
 @Composable
-private fun AccountButton(account: AccountEntry?, onAction: (MainAction) -> Unit) {
+private fun AccountButton(account: AccountEntry?, avatars: AvatarSource?, onAction: (MainAction) -> Unit) {
     if (account == null) {
         IconButton(onClick = { onAction(MainAction.BackToClassic) }) {
             Icon(painterResource(R.drawable.ic_person), contentDescription = "登录")
@@ -183,7 +190,7 @@ private fun AccountButton(account: AccountEntry?, onAction: (MainAction) -> Unit
     var menu by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menu = true }) {
-            LetterAvatar(account.uid, account.username, 32.dp, contentDescription = "我的账号")
+            Avatar(account.uid, account.username, 32.dp, avatars, contentDescription = "我的账号")
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("我的帖子") }, onClick = { menu = false; onAction(MainAction.MyThreads) })
@@ -231,7 +238,7 @@ private fun ForumsDrawer(state: MainScreenState, onAction: (MainAction) -> Unit)
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
                 ) {
-                    LetterAvatar(account.uid, account.username, 40.dp)
+                    Avatar(account.uid, account.username, 40.dp, state.avatars)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(account.username, style = MaterialTheme.typography.titleMedium)

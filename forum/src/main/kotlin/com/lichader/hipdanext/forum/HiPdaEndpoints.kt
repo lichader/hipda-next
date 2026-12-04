@@ -34,6 +34,14 @@ class HiPdaEndpoints(private val config: ForumConfig) {
     /** The site's settings, outside the forum's folder. */
     fun siteConfig(): String = config.forumServer + "/config.php"
 
+    /** [uid]'s avatar, middle size, on the image server; null if [uid] is not a user ID. */
+    fun avatar(uid: String): String? {
+        if (uid.isEmpty() || uid.length > AVATAR_DIGITS || !uid.all { it in '0'..'9' }) return null
+        val digits = uid.padStart(AVATAR_DIGITS, '0')
+        return config.imageHost + "/forum/uc_server/data/avatar/" + digits.substring(0, 3) + "/" +
+            digits.substring(3, 5) + "/" + digits.substring(5, 7) + "/" + digits.substring(7, 9) + "_avatar_middle.jpg"
+    }
+
     fun notices(): String = baseUrl + "notice.php"
 
     /** New posts of the last day; a [searchId] from the first page fetches that search's pages. */
@@ -142,5 +150,10 @@ class HiPdaEndpoints(private val config: ForumConfig) {
         is PostTarget.Edit -> baseUrl + "post.php?action=edit&extra=&editsubmit=yes&mod=&editsubmit=yes&fid=" + target.fid +
             "&tid=" + target.tid + "&pid=" + target.pid + "&page=" + target.page
         is PostTarget.Vote -> baseUrl + "misc.php?action=votepoll&fid=" + target.fid + "&tid=" + target.tid + "&pollsubmit=yes&quickforward=yes&inajax=1"
+    }
+
+    private companion object {
+        /** Avatar paths split the user ID, padded to nine digits, into folders. */
+        const val AVATAR_DIGITS = 9
     }
 }
