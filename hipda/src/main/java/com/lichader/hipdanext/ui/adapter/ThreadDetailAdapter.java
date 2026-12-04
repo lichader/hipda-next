@@ -337,12 +337,11 @@ public class ThreadDetailAdapter extends BaseRvAdapter<DetailBean> {
                 } else if (content instanceof ContentImg) {
                     final ContentImg contentImg = ((ContentImg) content);
 
-                    String policy = mSettings.getCurrectImagePolicy();
+                    // The forum's thumbnail first, on every network; tapping it opens the original.
                     String thumbUrl = contentImg.getThumbUrl();
                     String fullUrl = contentImg.getContent();
                     boolean mIsThumb;
-                    if (HiSettingsHelper.IMAGE_POLICY_ORIGINAL.equals(policy)
-                            || TextUtils.isEmpty(thumbUrl)
+                    if (TextUtils.isEmpty(thumbUrl)
                             || fullUrl.equals(thumbUrl)
                             || ImageContainer.getImageInfo(fullUrl).isSuccess()) {
                         mIsThumb = false;
@@ -350,7 +349,7 @@ public class ThreadDetailAdapter extends BaseRvAdapter<DetailBean> {
                         mIsThumb = true;
                     }
 
-                    ThreadImageLayout threadImageLayout = new ThreadImageLayout(mDetailFragment.getActivity(), mSettings, mImageLoader, contentImg, mDetailFragment.getImagesInPage(detail.getPage()), mIsThumb);
+                    ThreadImageLayout threadImageLayout = new ThreadImageLayout(mDetailFragment.getActivity(), mImageLoader, contentImg, mDetailFragment.getImagesInPage(detail.getPage()), mIsThumb);
 
                     contentView.addView(threadImageLayout);
                 } else if (content instanceof ContentAttach) {

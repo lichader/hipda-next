@@ -16,7 +16,6 @@ import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.ContentImg;
-import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
 import com.lichader.hipdanext.glide.GifTransformation;
@@ -41,12 +40,9 @@ public class ThreadImageLayout extends BaseImageLayout {
     private int mImageIndex;
     private ArrayList<ContentImg> mImages;
 
-    private final HiSettingsHelper mSettings;
-
-    public ThreadImageLayout(FragmentActivity activity, HiSettingsHelper settings, ImageLoader imageLoader,
+    public ThreadImageLayout(FragmentActivity activity, ImageLoader imageLoader,
                              ContentImg contentImg, ArrayList<ContentImg> images, boolean isThumb) {
         super(activity, imageLoader);
-        mSettings = settings;
 
         mActivity = activity;
         mRequestManager = Glide.with(mActivity);
@@ -118,7 +114,8 @@ public class ThreadImageLayout extends BaseImageLayout {
 
     @Override
     protected boolean isNetworkFetch() {
-        return mSettings.isImageLoadable(mContentImg.getFileSize(), mIsThumb);
+        // Images in posts always load: the thumbnail where the forum made one, otherwise the image itself.
+        return true;
     }
 
     private void doLayout() {
