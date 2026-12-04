@@ -25,6 +25,23 @@ internal object ThreadListParser {
     }
 
     /**
+     * The forum's thread types, from the type filter above the list: links for the others and, in bold, the one
+     * shown, which is [shownTypeId] (null or empty for 全部).
+     */
+    fun types(doc: Document, shownTypeId: String?): List<ThreadType> =
+        doc.select("div.threadtype p > a, div.threadtype p > strong").mapNotNull { element ->
+            val name = element.text().trim()
+            when {
+                name.isEmpty() -> null
+                element.tagName() == "strong" -> ThreadType(if (name == ALL_TYPES) "" else shownTypeId.orEmpty(), name)
+                else -> ThreadType(TYPE_ID.find(element.attr("href"))?.groupValues?.get(1).orEmpty(), name)
+            }
+        }
+
+    private const val ALL_TYPES = "全部"
+    private val TYPE_ID = Regex("[?&]typeid=(\\d+)")
+
+    /**
      * The rows the forum lists above its "版块主题" row, which are the pinned threads. A pinned thread that is closed
      * shows a lock instead of a pin, so the icon alone misses it.
      */

@@ -28,6 +28,8 @@ class HiPdaThreadListApi(
 
     override suspend fun page(forumId: Int, page: Int, typeId: String?, orderByPostTime: Boolean): ThreadListPage {
         val doc = session.page(endpoints.threadList(forumId, page, typeId, orderByPostTime))
-        return withContext(parseDispatcher) { ThreadListPage(ThreadListParser.parse(doc), pageHeader(doc)) }
+        return withContext(parseDispatcher) {
+            ThreadListPage(ThreadListParser.parse(doc), pageHeader(doc), ThreadListParser.types(doc, typeId))
+        }
     }
 }

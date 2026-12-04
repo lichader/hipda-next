@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.data.threads.ThreadListRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.forum.threads.ThreadType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -25,7 +26,12 @@ class ThreadListViewModel @Inject constructor(
     private val errors: ForumErrorFormatter,
 ) : ViewModel() {
 
-    data class UiState(val threads: List<ThreadSummary> = emptyList(), val loading: Boolean = false)
+    data class UiState(
+        val threads: List<ThreadSummary> = emptyList(),
+        val loading: Boolean = false,
+        /** The forum's thread types, 全部 first, from its first page; empty if it has none. */
+        val types: List<ThreadType> = emptyList(),
+    )
 
     sealed interface Event {
         /** Page [page] loaded; page 1 replaced the list. */
@@ -50,6 +56,7 @@ class ThreadListViewModel @Inject constructor(
     val events: Flow<Event> = _events.receiveAsFlow()
 
     private var forumId = 0
+    private var typeId: String? = null
     private var page = 1
     private var loadJob: Job? = null
 
@@ -57,6 +64,11 @@ class ThreadListViewModel @Inject constructor(
 
     fun setForum(forumId: Int) {
         this.forumId = forumId
+    }
+
+    /** Shows threads of type [typeId] only, or of all types if it is empty; see [ThreadListRepository.page]. */
+    fun setType(typeId: String?) {
+        this.typeId = typeId
     }
 
     /** Loads the first page unless the list has threads or is loading. */
@@ -92,11 +104,12 @@ class ThreadListViewModel @Inject constructor(
 
     private suspend fun fetch(page: Int) {
         try {
-            val result = repository.page(forumId, page)
+            val result = repository.page(forumId, page, typeId)
             this.page = page
             val old = _state.value.threads
             val threads = if (page == 1) result.threads else old + result.threads.filter { new -> old.none { it.tid == new.tid } }
-            _state.value = UiState(threads, loading = page <= AUTO_LOAD_PAGES && threads.size < MIN_THREADS)
+            val types = if (page == 1) result.types else _state.value.types
+            _state.value = UiState(threads, loading = page <= AUTO_LOAD_PAGES && threads.size < MIN_THREADS, types = types)
             if (result.learnedUid) _events.send(Event.UidLearned)
             _events.send(Event.Loaded(page))
             // Fill a short list, as when many sticky or blacklisted threads were left out.

@@ -26,4 +26,12 @@ data class ThreadSummary(
 )
 
 /** A page of a forum's thread list, with the page header. */
-data class ThreadListPage(val threads: List<ThreadSummary>, val header: PageHeader)
+data class ThreadListPage(
+    val threads: List<ThreadSummary>,
+    val header: PageHeader,
+    /** The forum's thread types, 全部 first, as the page offers them for filtering; empty if it has none. */
+    val types: List<ThreadType> = emptyList(),
+)
+
+/** A forum's thread type. [id] is the forum's typeid, or empty for 全部, all types. */
+data class ThreadType(val id: String, val name: String)

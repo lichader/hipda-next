@@ -76,6 +76,35 @@ class ThreadListParserTest {
     }
 
     @Test
+    fun realPagesOfferTheirThreadTypes() {
+        val discovery = ThreadListParser.types(realPage, null)
+        assertEquals(ThreadType("", "全部"), discovery.first())
+        assertEquals(ThreadType("9", "聚会"), discovery[1])
+        assertEquals(16, discovery.size)
+
+        val buyAndSell = ThreadListParser.types(Jsoup.parse(fixture("threads/forumdisplay-bs-real.html")), "")
+        assertEquals(listOf("全部", "手机", "掌上电脑"), buyAndSell.take(3).map { it.name })
+        assertEquals(listOf("", "1", "2"), buyAndSell.take(3).map { it.id })
+    }
+
+    @Test
+    fun theTypeShownIsInBoldAndAllTypesIsALink() {
+        val page = Jsoup.parse(
+            """<div class="threadtype"><p><a href="forumdisplay.php?fid=6">全部</a><strong>手机</strong>
+               <a href="forumdisplay.php?fid=6&amp;filter=type&amp;typeid=2">掌上电脑</a></p></div>""",
+        )
+        assertEquals(
+            listOf(ThreadType("", "全部"), ThreadType("1", "手机"), ThreadType("2", "掌上电脑")),
+            ThreadListParser.types(page, "1"),
+        )
+    }
+
+    @Test
+    fun aForumWithoutTypesHasNone() {
+        assertEquals(emptyList<ThreadType>(), ThreadListParser.types(Jsoup.parse(row()), null))
+    }
+
+    @Test
     fun realHeaderNamesTheAccountAndItsNotices() {
         assertEquals(PageHeader("100001", "test_user", 0), pageHeader(realPage))
     }
