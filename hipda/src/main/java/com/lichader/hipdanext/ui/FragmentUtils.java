@@ -6,6 +6,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 
+import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
+import com.lichader.hipdanext.di.SingletonEntryPoint;
+import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.PostHelper;
 import com.lichader.hipdanext.utils.Constants;
@@ -197,6 +200,13 @@ public class FragmentUtils {
     }
 
     public static void showThreadActivity(Activity activity, boolean skipEnterAnim, String tid, String title, int page, int floor, String pid, int maxPage) {
+        // The redesigned thread screen, while it is previewed with the redesigned main screen.
+        HiSettingsHelper settings = SingletonEntryPoint.get().settings();
+        if (settings.isNewMainScreen() && settings.isNewThreadScreen()) {
+            ActivityCompat.startActivity(activity, ThreadScreenActivity.intent(activity, tid, title, page, floor, pid),
+                    getAnimBundle(activity, skipEnterAnim));
+            return;
+        }
         Intent intent = new Intent(activity, ThreadDetailActivity.class);
         intent.putExtra(ThreadDetailFragment.ARG_TID_KEY, tid);
         intent.putExtra(ThreadDetailFragment.ARG_TITLE_KEY, title);

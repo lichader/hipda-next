@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.sp
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.ui.main.Avatar
+import com.lichader.hipdanext.ui.main.AppearanceSheet
+import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import com.lichader.hipdanext.utils.Utils
@@ -91,6 +93,8 @@ data class ThreadScreenExtras(
     val avatars: AvatarSource? = null,
     /** Post text, with the reader's size and line spacing settings applied. */
     val postStyle: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
+    /** The 外观与字号 settings, which can be changed while reading. */
+    val appearance: Appearance = Appearance(),
 )
 
 sealed interface ThreadAction {
@@ -119,6 +123,7 @@ sealed interface ThreadAction {
     data object ToggleAttention : ThreadAction
     data object OpenInBrowser : ThreadAction
     data object CopyAddress : ThreadAction
+    data class ChangeAppearance(val appearance: Appearance) : ThreadAction
 }
 
 /** Whether the thread is in the user's 收藏 and 关注 lists, for the 更多 menu's wording. */
@@ -141,6 +146,7 @@ fun ThreadScreen(
     val listState = rememberLazyListState()
     var expanded by rememberSaveable { mutableStateOf(true) }
     var jumping by rememberSaveable { mutableStateOf(false) }
+    var appearanceSheet by rememberSaveable { mutableStateOf(false) }
 
     // Folds the toolbar while scrolling down, opens it again on the way up.
     LaunchedEffect(listState) {
@@ -165,7 +171,7 @@ fun ThreadScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { TopBar(state, saved, onAction) },
+        topBar = { TopBar(state, saved, onAppearance = { appearanceSheet = true }, onAction) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(
@@ -221,6 +227,13 @@ fun ThreadScreen(
             confirmButton = { TextButton(onClick = { onAction(ThreadAction.CloseWarnings) }) { Text("关闭") } },
         )
     }
+    if (appearanceSheet) {
+        AppearanceSheet(
+            extras.appearance,
+            onChange = { onAction(ThreadAction.ChangeAppearance(it)) },
+            onDismiss = { appearanceSheet = false },
+        )
+    }
     if (jumping) {
         JumpDialog(state.page, state.lastPage, onDismiss = { jumping = false }) {
             jumping = false
@@ -233,7 +246,7 @@ fun ThreadScreen(
 private const val HEADER_ITEMS = 1
 
 @Composable
-private fun TopBar(state: ThreadScreenViewModel.UiState, saved: SavedState, onAction: (ThreadAction) -> Unit) {
+private fun TopBar(state: ThreadScreenViewModel.UiState, saved: SavedState, onAppearance: () -> Unit, onAction: (ThreadAction) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +270,7 @@ private fun TopBar(state: ThreadScreenViewModel.UiState, saved: SavedState, onAc
                 IconButton(onClick = { onAction(ThreadAction.Share) }) {
                     Icon(painterResource(R.drawable.ic_share), contentDescription = "分享")
                 }
-                ThreadMenu(saved, onAction)
+                ThreadMenu(saved, onAppearance, onAction)
             }
         }
     }
@@ -421,7 +434,7 @@ internal fun postTime(time: String): String = Utils.shortyTime(time.removePrefix
 
 /** 更多 on the thread, the current thread screen's other actions. */
 @Composable
-private fun ThreadMenu(saved: SavedState, onAction: (ThreadAction) -> Unit) {
+private fun ThreadMenu(saved: SavedState, onAppearance: () -> Unit, onAction: (ThreadAction) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val choose = { action: ThreadAction ->
         open = false
@@ -441,6 +454,13 @@ private fun ThreadMenu(saved: SavedState, onAction: (ThreadAction) -> Unit) {
             )
             DropdownMenuItem(text = { Text("浏览器打开") }, onClick = { choose(ThreadAction.OpenInBrowser) })
             DropdownMenuItem(text = { Text("复制帖子地址") }, onClick = { choose(ThreadAction.CopyAddress) })
+            DropdownMenuItem(
+                text = { Text("外观与字号") },
+                onClick = {
+                    open = false
+                    onAppearance()
+                },
+            )
         }
     }
 }

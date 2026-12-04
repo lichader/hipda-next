@@ -63,10 +63,17 @@ class ThreadScreenViewModel @Inject constructor(
 
     private var loadJob: Job? = null
 
-    /** Opens thread [tid] at [page], at its last post if [atLastPost]; [title] shows until the page tells it. */
-    fun open(tid: String, title: String, page: Int, atLastPost: Boolean) {
+    /**
+     * Opens thread [tid] at [page], at its last post if [atLastPost], or at post [pid] when one is given, as a link
+     * or a notification can ask; [title] shows until the page tells it.
+     */
+    fun open(tid: String, title: String, page: Int, atLastPost: Boolean, pid: String? = null) {
         if (_state.value.tid == tid) return // Already open, as after a rotation.
         _state.value = UiState(tid = tid, title = title)
+        if (pid != null) {
+            load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
+            return
+        }
         load(if (atLastPost) ScrollTarget.LastPost else ScrollTarget.Top) {
             if (page < 1) repository.lastPage(tid) else repository.page(tid, page, null)
         }

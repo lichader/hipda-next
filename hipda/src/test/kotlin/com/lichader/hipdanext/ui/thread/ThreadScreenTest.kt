@@ -1,24 +1,26 @@
 package com.lichader.hipdanext.ui.thread
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Poll
 import com.lichader.hipdanext.forum.thread.PollOption
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.RunStyle
+import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.vanniktech.emoji.EmojiHandler
 import org.junit.Assert.assertEquals
@@ -245,6 +247,21 @@ class ThreadScreenTest {
         compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("复制帖子地址").performClick()
         assertEquals(listOf(ThreadAction.ToggleFavorite, ThreadAction.CopyAddress), actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theReadingSettingsChangeFromTheThread() {
+        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, posts = listOf(post("10", 1, "1", "a")))
+        compose.setContent {
+            HiPdaTheme {
+                ThreadScreen(state, ThreadScreenExtras(appearance = Appearance(postLineSpacing = 1)), SnackbarHostState(), {}) { actions += it }
+            }
+        }
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("外观与字号").performClick()
+        compose.onNodeWithContentDescription("增大帖子字号").performScrollTo().performClick()
+        assertEquals(listOf(ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 1, postLineSpacing = 1))), actions)
     }
 
     @Test
