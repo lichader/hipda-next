@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.ui.widget;
 
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.os.Bundle;
@@ -14,7 +15,6 @@ import android.widget.Spinner;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.LoginHelper;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
-import com.lichader.hipdanext.ui.MainFrameActivity;
 import com.lichader.hipdanext.ui.adapter.KeyValueArrayAdapter;
 import com.lichader.hipdanext.utils.UIUtils;
 
@@ -23,7 +23,8 @@ import com.lichader.hipdanext.utils.UIUtils;
  */
 public class LoginDialog extends Dialog {
 
-    private MainFrameActivity mActivity;
+    private final Activity mActivity;
+    private final Runnable mOnLogin;
     private final LoginHelper mLoginHelper;
 
     private String mUsername = "";
@@ -33,11 +34,13 @@ public class LoginDialog extends Dialog {
 
     private final HiSettingsHelper mSettings;
 
-    public LoginDialog(MainFrameActivity activity, HiSettingsHelper settings, LoginHelper loginHelper) {
+    /** {@code onLogin} starts the login, off the main thread, once the dialog has stored what the user typed. */
+    public LoginDialog(Activity activity, HiSettingsHelper settings, LoginHelper loginHelper, Runnable onLogin) {
         super(activity);
         mSettings = settings;
         mActivity = activity;
         mLoginHelper = loginHelper;
+        mOnLogin = onLogin;
     }
 
     /** Fills in the account to log in to: its username and security question. */
@@ -101,7 +104,7 @@ public class LoginDialog extends Dialog {
                 if (!mSettings.isCredentialStorageAvailable())
                     UIUtils.toast("无法加密保存登录信息，下次启动需要重新登录");
 
-                mActivity.doLoginProgress();
+                mOnLogin.run();
                 dismiss();
             }
         });

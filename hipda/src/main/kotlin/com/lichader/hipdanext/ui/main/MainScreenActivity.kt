@@ -15,9 +15,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.lichader.hipdanext.async.BackgroundTasks
+import com.lichader.hipdanext.async.LoginEvent
 import com.lichader.hipdanext.async.LoginHelper
 import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.async.PostSender
+import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.forum.HiPdaEndpoints
@@ -28,8 +31,11 @@ import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.ThreadListViewModel
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.widget.HiProgressDialog
+import com.lichader.hipdanext.ui.widget.LoginDialog
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
+import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -37,7 +43,7 @@ import javax.inject.Inject
 
 /**
  * The redesigned main screen, opened as a preview from the settings while it is built. The current main screen,
- * underneath, still does the app's start-up work and the login; screens without a new design open as they are.
+ * underneath, still does the app's start-up work; screens without a new design open as they are.
  */
 @AndroidEntryPoint
 class MainScreenActivity : AppCompatActivity() {
@@ -49,10 +55,13 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var networkReady: NetworkReady
     @Inject lateinit var notiHelper: NotiHelper
     @Inject lateinit var endpoints: HiPdaEndpoints
+    @Inject lateinit var taskHelper: TaskHelper
 
     private val threadList: ThreadListViewModel by viewModels()
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
+    private var loginDialog: LoginDialog? = null
+    private var loginProgress: HiProgressDialog? = null
 
     private var forumId by mutableIntStateOf(0)
     private var typeId by mutableStateOf("")
@@ -96,6 +105,7 @@ class MainScreenActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { threadList.events.collect(::onListEvent) }
+                launch { loginHelper.events.events.collect(::onLoginEvent) }
                 launch { postSender.events.events.collect(::onPostEvent) }
                 launch {
                     threadUpdates.events.collect { event ->
@@ -123,6 +133,13 @@ class MainScreenActivity : AppCompatActivity() {
         updateUnread()
         // The avatar setting can ask for pictures on Wi-Fi only, so the network decides each time.
         avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null
+    }
+
+    override fun onDestroy() {
+        // The login dialogs are Views, which would leak their window if the activity went without them.
+        loginDialog?.dismiss()
+        loginProgress?.dismiss()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -158,7 +175,8 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.MyReplies -> showList(SimpleListTypes.TYPE_MYREPLY)
             MainAction.ThreadNotifications -> showList(SimpleListTypes.TYPE_THREAD_NOTIFY)
             MainAction.Settings -> startActivity(Intent(this, SettingActivity::class.java))
-            MainAction.BackToClassic -> finish()
+            MainAction.Login -> showLogin()
+            is MainAction.Logout -> logout(action.forget)
         }
     }
 
@@ -196,6 +214,7 @@ class MainScreenActivity : AppCompatActivity() {
             ThreadListViewModel.Event.NotLoggedIn -> {
                 reloading = false
                 loggedOut = true
+                showLogin()
             }
             ThreadListViewModel.Event.UidLearned -> updateAccount()
             ThreadListViewModel.Event.FirstPageEmpty -> showMessage("置顶贴较多，请在网页版论坛 个人中心 将 论坛个性化设定 - 每页主题 设为 默认")
@@ -220,6 +239,66 @@ class MainScreenActivity : AppCompatActivity() {
             }
             else -> showMessage(event.mMessage)
         }
+    }
+
+    /** The login dialog, with the account last used filled in. */
+    private fun showLogin(username: String = settings.username.orEmpty(), secQuestion: String = settings.secQuestion.orEmpty()) {
+        if (loginDialog?.isShowing == true) return
+        loginDialog = LoginDialog(this, settings, loginHelper) {
+            BackgroundTasks.EXECUTOR.execute { loginHelper.login(true) }
+        }.apply {
+            setAccount(username, secQuestion)
+            setTitle("用户登录")
+            show()
+        }
+    }
+
+    /** What the current main screen does with a login, typed in or automatic. */
+    private fun onLoginEvent(event: LoginEvent) {
+        loginHelper.events.take(event)
+        when (event.mStatus) {
+            Constants.STATUS_IN_PROGRESS -> if (event.mManual && loginProgress?.isShowing != true) {
+                loginProgress = HiProgressDialog.show(this, "<${settings.username}> 正在登录...")
+            }
+            Constants.STATUS_SUCCESS -> {
+                if (event.mManual) UIUtils.toast("登录成功")
+                loginDialog?.dismiss()
+                loginProgress?.takeIf { it.isShowing }?.dismiss()
+                updateAccount()
+                loggedOut = false
+                threadList.refresh()
+                taskHelper.runDailyTask(true)
+            }
+            // The session ended and no password is kept (#4).
+            Constants.STATUS_FAIL_RELOGIN -> {
+                updateAccount()
+                UIUtils.toast(event.mMessage)
+                showLogin()
+            }
+            else -> {
+                if (event.mStatus == Constants.STATUS_FAIL_ABORT) {
+                    settings.removeProfile(settings.username)
+                    settings.username = ""
+                    settings.password = ""
+                    settings.secQuestion = ""
+                    settings.secAnswer = ""
+                }
+                updateAccount()
+                val progress = loginProgress
+                if (progress != null && progress.isShowing) progress.dismissError(event.mMessage) else showMessage(event.mMessage)
+            }
+        }
+    }
+
+    private fun logout(forget: Boolean) {
+        val username = settings.username
+        loginHelper.logout()
+        if (forget) settings.removeProfile(username)
+        updateAccount()
+        threadList.clear()
+        loggedOut = true
+        showMessage(if (forget) "已退出登录并清除登录信息" else "已退出登录")
+        showLogin()
     }
 
     private fun showMessage(message: String?) {
