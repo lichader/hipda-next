@@ -43,6 +43,8 @@ import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.ImageViewerActivity
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.AvatarSource
+import com.lichader.hipdanext.ui.theme.WindowLayout
+import com.lichader.hipdanext.ui.theme.currentWindowLayout
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
@@ -139,7 +141,8 @@ fun ThreadPane(
     val shown = if (extras.forumName.isEmpty() && state.fid > 0) {
         extras.copy(forumName = HiUtils.getForumByFid(state.fid)?.name.orEmpty())
     } else extras
-    ThreadScreen(state, shown, snackbar, viewModel::scrolled, actions.saved) { action ->
+    val tabletop = currentWindowLayout() == WindowLayout.Tabletop
+    ThreadScreen(state, shown, snackbar, viewModel::scrolled, actions.saved, tabletop) { action ->
         when (action) {
             ThreadAction.Back, ThreadAction.Login -> close() // Logging in is on the main screen.
             is ThreadAction.ChangeAppearance -> onAppearance(action.appearance)

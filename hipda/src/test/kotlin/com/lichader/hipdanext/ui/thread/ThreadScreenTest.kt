@@ -311,6 +311,37 @@ class ThreadScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w891dp-h411dp")
+    fun halfFoldedTheReadingControlsAreBelowTheFold() {
+        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 8, posts = listOf(post("10", 21, "1", "a")))
+        compose.setContent {
+            HiPdaTheme {
+                ThreadScreen(state, ThreadScreenExtras(appearance = Appearance(postSizeAdjust = 1)), SnackbarHostState(), {}, tabletop = true) {
+                    actions += it
+                }
+            }
+        }
+        compose.onNodeWithText("第 2 页，共 8 页").assertIsDisplayed()
+        // The controls take the floating toolbar's place.
+        compose.onNodeWithContentDescription("下一页").assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        compose.onNodeWithText("只看楼主").performClick()
+        compose.onNodeWithContentDescription("增大帖子字号").performClick()
+        compose.onNodeWithText("默认").performClick()
+        compose.onNodeWithText("写回复…").performScrollTo().performClick()
+        assertEquals(
+            listOf(
+                ThreadAction.GoTo(5),
+                ThreadAction.AuthorOnly,
+                ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 2)),
+                ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 0)),
+                ThreadAction.Reply,
+            ),
+            actions,
+        )
+    }
+
+    @Test
     fun spacesAsABrowserShowsThem() {
         assertEquals("a b", collapse("a \n\t b", atLineStart = false))
         assertEquals("a b", collapse("   a  b", atLineStart = true))

@@ -30,6 +30,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -41,6 +42,9 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -82,6 +86,7 @@ import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import com.lichader.hipdanext.utils.Utils
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** What the thread screen shows besides the view model's state. */
@@ -148,6 +153,8 @@ fun ThreadScreen(
     snackbar: SnackbarHostState,
     onScrolled: () -> Unit,
     saved: SavedState = SavedState(),
+    /** Half-folded, as on a table: the posts above the fold, the reading controls below it. */
+    tabletop: Boolean = false,
     onAction: (ThreadAction) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -181,48 +188,62 @@ fun ThreadScreen(
         topBar = { TopBar(state, saved, extras.showBack, onAppearance = { appearanceSheet = true }, onAction) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Box(
+        Column(
             Modifier
                 .fillMaxSize()
                 .padding(top = padding.calculateTopPadding()),
         ) {
-            when {
-                state.loggedOut -> Message("未登录", "登录后查看帖子", "登录") { onAction(ThreadAction.Login) }
-                state.posts.isEmpty() && state.error != null -> Message("加载失败", state.error, "重试") { onAction(ThreadAction.Retry) }
-                state.posts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-                else -> Posts(state, extras, listState, onAction)
-            }
-            if (state.loading && state.posts.isNotEmpty()) {
-                LoadingIndicator(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 8.dp),
-                )
-            }
-            if (state.lastPage > 0) {
-                HorizontalFloatingToolbar(
-                    expanded = expanded,
-                    floatingActionButton = {
-                        FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = { onAction(ThreadAction.Reply) }) {
-                            Icon(painterResource(R.drawable.ic_reply), contentDescription = "回复")
-                        }
-                    },
-                    colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .navigationBarsPadding()
-                        .padding(start = 16.dp, bottom = 16.dp),
-                ) {
-                    PageButton(R.drawable.ic_first_page, "第一页", state.page > 1) { onAction(ThreadAction.GoTo(1)) }
-                    PageButton(R.drawable.ic_chevron_left, "上一页", state.page > 1) { onAction(ThreadAction.GoTo(state.page - 1)) }
-                    TextButton(
-                        onClick = { jumping = true },
-                        enabled = state.lastPage > 1,
-                        modifier = Modifier.semantics { contentDescription = "第 ${state.page} 页，共 ${state.lastPage} 页，跳页" },
-                    ) { Text("${state.page} / ${state.lastPage}", fontWeight = FontWeight(650)) }
-                    PageButton(R.drawable.ic_chevron_right, "下一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.page + 1)) }
-                    PageButton(R.drawable.ic_last_page, "最后一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.lastPage)) }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                when {
+                    state.loggedOut -> Message("未登录", "登录后查看帖子", "登录") { onAction(ThreadAction.Login) }
+                    state.posts.isEmpty() && state.error != null -> Message("加载失败", state.error, "重试") { onAction(ThreadAction.Retry) }
+                    state.posts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
+                    else -> Posts(state, extras, listState, onAction)
                 }
+                if (state.loading && state.posts.isNotEmpty()) {
+                    LoadingIndicator(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 8.dp),
+                    )
+                }
+                if (state.lastPage > 0 && !tabletop) {
+                    HorizontalFloatingToolbar(
+                        expanded = expanded,
+                        floatingActionButton = {
+                            FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = { onAction(ThreadAction.Reply) }) {
+                                Icon(painterResource(R.drawable.ic_reply), contentDescription = "回复")
+                            }
+                        },
+                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .navigationBarsPadding()
+                            .padding(start = 16.dp, bottom = 16.dp),
+                    ) {
+                        PageButton(R.drawable.ic_first_page, "第一页", state.page > 1) { onAction(ThreadAction.GoTo(1)) }
+                        PageButton(R.drawable.ic_chevron_left, "上一页", state.page > 1) { onAction(ThreadAction.GoTo(state.page - 1)) }
+                        TextButton(
+                            onClick = { jumping = true },
+                            enabled = state.lastPage > 1,
+                            modifier = Modifier.semantics { contentDescription = "第 ${state.page} 页，共 ${state.lastPage} 页，跳页" },
+                        ) { Text("${state.page} / ${state.lastPage}", fontWeight = FontWeight(650)) }
+                        PageButton(R.drawable.ic_chevron_right, "下一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.page + 1)) }
+                        PageButton(R.drawable.ic_last_page, "最后一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.lastPage)) }
+                    }
+                }
+            }
+            if (tabletop) {
+                ReadingControls(
+                    state, extras.appearance, onAction,
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
             }
         }
     }
@@ -575,6 +596,105 @@ private fun PostActions(
         }
     }
 }
+
+/**
+ * Below the fold of a half-folded phone, as the design's tabletop layout: paging with a slider, 只看楼主, the post
+ * text size, and replying. The design's 倒序浏览 waits until the app can show a thread newest first.
+ */
+@Composable
+private fun ReadingControls(
+    state: ThreadScreenViewModel.UiState,
+    appearance: Appearance,
+    onAction: (ThreadAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    // A shade above the page, so the controls read as a panel of their own.
+    Surface(
+        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        modifier = modifier.padding(top = 12.dp),
+    ) {
+        Column(
+            Modifier
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            if (state.lastPage > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PageButton(R.drawable.ic_first_page, "第一页", state.page > 1) { onAction(ThreadAction.GoTo(1)) }
+                    var page by remember(state.page) { mutableFloatStateOf(state.page.toFloat()) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("第 ${page.roundToInt()} 页，共 ${state.lastPage} 页", style = MaterialTheme.typography.titleSmall)
+                        if (state.lastPage > 1) {
+                            Slider(
+                                value = page,
+                                onValueChange = { page = it },
+                                valueRange = 1f..state.lastPage.toFloat(),
+                                steps = (state.lastPage - 2).coerceAtLeast(0),
+                                onValueChangeFinished = { if (page.roundToInt() != state.page) onAction(ThreadAction.GoTo(page.roundToInt())) },
+                            )
+                        }
+                    }
+                    PageButton(R.drawable.ic_last_page, "最后一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.lastPage)) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(
+                    selected = state.authorOnly != null,
+                    onClick = { onAction(ThreadAction.AuthorOnly) },
+                    label = { Text("只看楼主") },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_person), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                )
+                Spacer(Modifier.weight(1f))
+                val size = appearance.postSizeAdjust
+                SingleChoiceSegmentedButtonRow(Modifier.semantics { contentDescription = "字号" }) {
+                    SegmentedButton(
+                        selected = false,
+                        enabled = size > POST_SIZES.first,
+                        onClick = { onAction(ThreadAction.ChangeAppearance(appearance.copy(postSizeAdjust = size - 1))) },
+                        shape = SegmentedButtonDefaults.itemShape(0, 3),
+                        icon = {},
+                        modifier = Modifier.semantics { contentDescription = "减小帖子字号" },
+                    ) { Text("A−") }
+                    SegmentedButton(
+                        selected = size == 0,
+                        onClick = { onAction(ThreadAction.ChangeAppearance(appearance.copy(postSizeAdjust = 0))) },
+                        shape = SegmentedButtonDefaults.itemShape(1, 3),
+                        icon = {},
+                    ) { Text("默认") }
+                    SegmentedButton(
+                        selected = false,
+                        enabled = size < POST_SIZES.last,
+                        onClick = { onAction(ThreadAction.ChangeAppearance(appearance.copy(postSizeAdjust = size + 1))) },
+                        shape = SegmentedButtonDefaults.itemShape(2, 3),
+                        icon = {},
+                        modifier = Modifier.semantics { contentDescription = "增大帖子字号" },
+                    ) { Text("A+") }
+                }
+            }
+            // Replying opens the editor, until the app has a quick-reply box.
+            Surface(
+                onClick = { onAction(ThreadAction.Reply) },
+                shape = RoundedCornerShape(28.dp),
+                color = colors.surfaceContainerHighest,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp)) {
+                    Text("写回复…", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Icon(painterResource(R.drawable.ic_reply), contentDescription = null, tint = colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** The post text sizes 外观与字号 offers. */
+private val POST_SIZES = -3..8
 
 @Composable
 private fun PageButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {
