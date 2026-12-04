@@ -2,7 +2,6 @@ package com.lichader.hipdanext.ui
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.ContentText
-import com.lichader.hipdanext.cache.SignatureContainer
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.thread.Part
@@ -53,7 +52,6 @@ class ThreadDetailBeansTest {
                 "<img src=\"https://www.4d4y.com/forum/images/smilies/default/smile.gif\"/>",
             texts(bean),
         )
-        assertEquals("签名", SignatureContainer.getSignature("200001"))
     }
 
     @Test

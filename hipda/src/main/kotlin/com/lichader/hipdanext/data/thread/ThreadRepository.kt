@@ -2,6 +2,7 @@ package com.lichader.hipdanext.data.thread
 
 import android.content.Context
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.cache.SignatureContainer
 import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.forum.ForumException
@@ -63,6 +64,8 @@ class DefaultThreadRepository @Inject constructor(
         notiHelper.fetchNotificationAsync(context, page.header.noticeCount)
         HiSettingsHelper.updateMobileNetworkStatus(context)
         page.postsPerPage?.let { settings.setMaxPostsInPage(it) }
+        // User info shows the signatures the thread pages showed.
+        page.posts.forEach { post -> post.signature?.let { SignatureContainer.putSignature(post.uid, it) } }
         return page
     }
 }

@@ -6,7 +6,6 @@ import com.lichader.hipdanext.bean.DetailListBean
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.PollBean
 import com.lichader.hipdanext.bean.PollOptionBean
-import com.lichader.hipdanext.cache.SignatureContainer
 import com.lichader.hipdanext.cache.SmallImages
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Poll
@@ -21,7 +20,7 @@ import com.vdurmont.emoji.EmojiParser
 /**
  * Renders a thread page into the legacy adapter's beans, with the HTML the old parser built while
  * it parsed. The choices that depend on the app stay here: readable text colors, the blacklist,
- * the app's small images, the signature cache and the error report mode.
+ * the app's small images and the error report mode.
  */
 object ThreadDetailBeans {
 
@@ -49,7 +48,6 @@ object ThreadDetailBeans {
             return@apply
         }
         avatarUrl = HiUtils.getAvatarUrlByUid(post.uid)
-        post.signature?.let { SignatureContainer.putSignature(post.uid, it) }
         post.poll?.let { poll = pollBean(it) }
         post.status?.let { postStatus = it }
         post.parts.forEach { render(it, contents, settings) }
