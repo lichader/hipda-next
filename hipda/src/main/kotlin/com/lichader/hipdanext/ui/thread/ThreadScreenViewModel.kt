@@ -1,0 +1,162 @@
+package com.lichader.hipdanext.ui.thread
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.thread.ThreadRepository
+import com.lichader.hipdanext.data.thread.ThreadUpdates
+import com.lichader.hipdanext.forum.ForumException
+import com.lichader.hipdanext.forum.thread.Post
+import com.lichader.hipdanext.forum.thread.ThreadPage
+import com.lichader.hipdanext.job.ThreadUpdatedEvent
+import com.lichader.hipdanext.ui.ForumErrorFormatter
+import com.lichader.hipdanext.utils.HiUtils
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** The redesigned thread screen: one page of a thread at a time, drawn from the structured posts. */
+@HiltViewModel
+class ThreadScreenViewModel @Inject constructor(
+    private val repository: ThreadRepository,
+    private val errors: ForumErrorFormatter,
+    private val threadUpdates: ThreadUpdates,
+) : ViewModel() {
+
+    data class UiState(
+        val tid: String = "",
+        val title: String = "",
+        /** The thread's forum, once a page told it; 0 before. */
+        val fid: Int = 0,
+        /** The page shown, from 1; 0 before the first page loads. */
+        val page: Int = 0,
+        val lastPage: Int = 0,
+        val posts: List<Post> = emptyList(),
+        val loading: Boolean = false,
+        /** Why the last load failed, until the next one. */
+        val error: String? = null,
+        val loggedOut: Boolean = false,
+        /** Only the thread author's posts, whose uid this is; null for everyone's. */
+        val authorOnly: String? = null,
+        /** The post to bring into view when the page shows, such as the last post or one a link points at. */
+        val scrollTo: ScrollTarget = ScrollTarget.Top,
+    )
+
+    sealed interface ScrollTarget {
+        data object Top : ScrollTarget
+        data object LastPost : ScrollTarget
+        data class Post(val pid: String) : ScrollTarget
+    }
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private var loadJob: Job? = null
+
+    /** Opens thread [tid] at [page], at its last post if [atLastPost]; [title] shows until the page tells it. */
+    fun open(tid: String, title: String, page: Int, atLastPost: Boolean) {
+        if (_state.value.tid == tid) return // Already open, as after a rotation.
+        _state.value = UiState(tid = tid, title = title)
+        load(if (atLastPost) ScrollTarget.LastPost else ScrollTarget.Top) {
+            if (page < 1) repository.lastPage(tid) else repository.page(tid, page, null)
+        }
+    }
+
+    /** Opens the page holding post [pid], with that post in view. */
+    fun openPost(pid: String, tid: String?) {
+        if (_state.value.posts.any { it.pid == pid }) {
+            _state.update { it.copy(scrollTo = ScrollTarget.Post(pid)) }
+            return
+        }
+        load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
+    }
+
+    fun goTo(page: Int) {
+        val state = _state.value
+        if (page < 1 || page > state.lastPage || state.tid.isEmpty()) return
+        load(ScrollTarget.Top) { repository.page(state.tid, page, state.authorOnly) }
+    }
+
+    /** Opens the thread's last page at its last post, as after the user replied. */
+    fun openLatest() {
+        val state = _state.value
+        if (state.tid.isEmpty()) return
+        _state.update { it.copy(authorOnly = null) }
+        load(ScrollTarget.LastPost) { repository.lastPage(state.tid) }
+    }
+
+    fun refresh() {
+        val state = _state.value
+        if (state.tid.isEmpty()) return
+        load(ScrollTarget.Top) { repository.page(state.tid, state.page.coerceAtLeast(1), state.authorOnly) }
+    }
+
+    /** Shows only the thread author's posts, from their first page, or everyone's again. */
+    fun toggleAuthorOnly() {
+        val state = _state.value
+        if (state.tid.isEmpty()) return
+        if (state.authorOnly != null) {
+            _state.update { it.copy(authorOnly = null) }
+            load(ScrollTarget.Top) { repository.page(state.tid, 1, null) }
+        } else {
+            load(ScrollTarget.Top) {
+                val author = repository.authorId(state.tid)
+                _state.update { it.copy(authorOnly = author) }
+                repository.page(state.tid, 1, author)
+            }
+        }
+    }
+
+    /** The screen brought [ScrollTarget] into view. */
+    fun scrolled() {
+        _state.update { it.copy(scrollTo = ScrollTarget.Top) }
+    }
+
+    private fun load(target: ScrollTarget, fetch: suspend () -> ThreadPage) {
+        loadJob?.cancel()
+        _state.update { it.copy(loading = true, error = null) }
+        loadJob = viewModelScope.launch {
+            try {
+                val page = fetch()
+                _state.update {
+                    it.copy(
+                        tid = page.tid ?: it.tid,
+                        title = page.title ?: it.title,
+                        fid = if (page.fid > 0) page.fid else it.fid,
+                        page = page.page,
+                        lastPage = page.lastPage,
+                        posts = page.posts,
+                        loading = false,
+                        loggedOut = false,
+                        scrollTo = target,
+                    )
+                }
+                if (_state.value.authorOnly == null) announceUpdate(page)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ForumException.NotLoggedIn) {
+                _state.update { it.copy(loading = false, loggedOut = true) }
+            } catch (e: Exception) {
+                _state.update { it.copy(loading = false, error = if (e is ForumException.Parse) "页面加载失败" else errors.format(e)) }
+            }
+        }
+    }
+
+    /** Tells the thread list the thread's title and reply count, read from its last page, as the current screen does. */
+    private fun announceUpdate(page: ThreadPage) {
+        val last = page.posts.lastOrNull() ?: return
+        val tid = page.tid ?: return
+        if (page.page != page.lastPage || !HiUtils.isForumValid(page.fid)) return
+        threadUpdates.send(ThreadUpdatedEvent().apply {
+            mFid = page.fid
+            mTid = tid
+            mTitle = page.title
+            mReplyCount = last.floor - 1
+        })
+    }
+}

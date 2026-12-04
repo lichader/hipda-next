@@ -112,6 +112,11 @@
             android:name=".ui.main.MainScreenActivity"
             android:theme="@style/Theme.HiPda.Compose" />
 
+        <!-- The redesigned thread screen, previewed from the redesigned main screen while it is built. -->
+        <activity
+            android:name=".ui.thread.ThreadScreenActivity"
+            android:theme="@style/Theme.HiPda.Compose" />
+
         <!-- Hears from Android's installer about an update the app is installing. -->
         <receiver
             android:name=".service.UpdateInstallReceiver"

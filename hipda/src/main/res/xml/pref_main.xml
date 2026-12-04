@@ -18,6 +18,13 @@
         android:summary="@string/pref_summary_new_main_screen"
         android:title="@string/pref_title_new_main_screen"/>
 
+    <SwitchPreference
+        android:defaultValue="false"
+        android:dependency="PERF_NEW_MAIN_SCREEN"
+        android:key="PERF_NEW_THREAD_SCREEN"
+        android:summary="@string/pref_summary_new_thread_screen"
+        android:title="@string/pref_title_new_thread_screen"/>
+
     <PreferenceCategory android:title="@string/pref_category_update">
         <Preference
             android:key="PERF_UPDATE_CHECK"

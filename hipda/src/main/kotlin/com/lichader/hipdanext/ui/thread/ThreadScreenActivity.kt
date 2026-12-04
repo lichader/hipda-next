@@ -1,0 +1,177 @@
+package com.lichader.hipdanext.ui.thread
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.async.PostSender
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.forum.HiPdaEndpoints
+import com.lichader.hipdanext.job.PostEvent
+import com.lichader.hipdanext.ui.FragmentArgs
+import com.lichader.hipdanext.ui.FragmentUtils
+import com.lichader.hipdanext.ui.main.AvatarSource
+import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.utils.Constants
+import com.lichader.hipdanext.utils.HiUtils
+import com.lichader.hipdanext.utils.UIUtils
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import java.util.UUID
+import javax.inject.Inject
+
+/**
+ * The redesigned thread screen, previewed from the redesigned main screen while it is built (设置 → 预览新帖子页).
+ * The current thread screen still opens from everywhere else.
+ */
+@AndroidEntryPoint
+class ThreadScreenActivity : AppCompatActivity() {
+
+    @Inject lateinit var settings: HiSettingsHelper
+    @Inject lateinit var endpoints: HiPdaEndpoints
+    @Inject lateinit var postSender: PostSender
+
+    private val viewModel: ThreadScreenViewModel by viewModels()
+    private val snackbar = SnackbarHostState()
+    private lateinit var sessionId: String
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        sessionId = savedInstanceState?.getString(STATE_SESSION) ?: UUID.randomUUID().toString()
+        viewModel.open(
+            tid = intent.getStringExtra(EXTRA_TID).orEmpty(),
+            title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
+            page = intent.getIntExtra(EXTRA_PAGE, 1),
+            atLastPost = intent.getBooleanExtra(EXTRA_LAST_POST, false),
+        )
+        val forumId = intent.getIntExtra(EXTRA_FID, 0)
+        val extras = ThreadScreenExtras(
+            forumName = HiUtils.getForumByFid(forumId)?.name.orEmpty(),
+            starterUid = intent.getStringExtra(EXTRA_STARTER).orEmpty(),
+            avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null,
+            postStyle = postStyle(),
+        )
+
+        setContent {
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            LaunchedEffect(state.error, state.posts.isEmpty()) {
+                // With posts on screen, a failed load is a message; without, the screen says so itself.
+                if (state.error != null && state.posts.isNotEmpty()) snackbar.showSnackbar(state.error!!)
+            }
+            HiPdaTheme(black = settings.darkTheme == HiSettingsHelper.THEME_BLACK, wallpaperColors = settings.isWallpaperColors) {
+                ThreadScreen(state, extras, snackbar, viewModel::scrolled, ::onAction)
+            }
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                postSender.events.events.collect(::onPostEvent)
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SESSION, sessionId)
+    }
+
+    /** The reader's post text size and line spacing settings, on the design's 17/26. */
+    private fun postStyle(): TextStyle {
+        val size = settings.postTextSize.toFloat()
+        return TextStyle(fontSize = size.sp, lineHeight = (size * (1.5f + 0.12f * settings.postLineSpacing)).sp)
+    }
+
+    private fun onAction(action: ThreadAction) {
+        val state = viewModel.state.value
+        when (action) {
+            ThreadAction.Back -> finish()
+            ThreadAction.AuthorOnly -> viewModel.toggleAuthorOnly()
+            ThreadAction.Share -> share(state)
+            ThreadAction.Reply -> FragmentUtils.showPostActivity(
+                this, PostHelper.MODE_REPLY_THREAD, sessionId, state.fid, state.tid, state.page, null, -1, null, null, null,
+            )
+            is ThreadAction.GoTo -> viewModel.goTo(action.page)
+            ThreadAction.Retry -> viewModel.refresh()
+            // Logging in is on the main screen.
+            ThreadAction.Login -> finish()
+            is ThreadAction.Tap -> when (val tap = action.tap) {
+                is PostTap.Post -> viewModel.openPost(tap.pid, tap.tid.ifEmpty { state.tid })
+                is PostTap.Link -> openLink(tap.url, state.tid)
+            }
+        }
+    }
+
+    /** A forum address opens in the app, a post of this thread in place; anything else in the in-app browser. */
+    private fun openLink(url: String, tid: String) {
+        val link = FragmentUtils.parseUrl(url)
+        when {
+            link == null -> UIUtils.openUrlInApp(this, url)
+            link.type == FragmentArgs.TYPE_THREAD && link.tid == tid && !link.postId.isNullOrEmpty() -> viewModel.openPost(link.postId, tid)
+            else -> FragmentUtils.show(this, link)
+        }
+    }
+
+    /** As the current thread screen shares a thread: its title, starter and address. */
+    private fun share(state: ThreadScreenViewModel.UiState) {
+        val starter = state.posts.firstOrNull { state.page == 1 && it.floor == 1 }?.author
+        val text = buildString {
+            append("主题：").append(state.title).append('\n')
+            if (starter != null) append("作者：").append(starter).append('\n')
+            append(endpoints.thread(state.tid))
+        }
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "分享"))
+    }
+
+    /** A reply sent from here: when it is posted, the last page shows it. */
+    private fun onPostEvent(event: PostEvent) {
+        if (event.mSessionId != sessionId) return
+        postSender.events.take(event)
+        when (event.mStatus) {
+            Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
+            Constants.STATUS_SUCCESS -> {
+                showMessage(event.mMessage)
+                viewModel.openLatest()
+            }
+            else -> showMessage(event.mMessage)
+        }
+    }
+
+    private fun showMessage(message: String?) {
+        if (message.isNullOrEmpty()) return
+        lifecycleScope.launch { snackbar.showSnackbar(message) }
+    }
+
+    companion object {
+        private const val EXTRA_TID = "tid"
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_PAGE = "page"
+        private const val EXTRA_LAST_POST = "last_post"
+        private const val EXTRA_FID = "fid"
+        private const val EXTRA_STARTER = "starter"
+        private const val STATE_SESSION = "session"
+
+        /** Opens thread [tid] of forum [fid], started by [starterUid], at its first page or at its last post. */
+        fun intent(context: Context, tid: String, title: String, fid: Int, starterUid: String, atLastPost: Boolean): Intent =
+            Intent(context, ThreadScreenActivity::class.java)
+                .putExtra(EXTRA_TID, tid)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_FID, fid)
+                .putExtra(EXTRA_STARTER, starterUid)
+                .putExtra(EXTRA_PAGE, if (atLastPost) -1 else 1)
+                .putExtra(EXTRA_LAST_POST, atLastPost)
+    }
+}
