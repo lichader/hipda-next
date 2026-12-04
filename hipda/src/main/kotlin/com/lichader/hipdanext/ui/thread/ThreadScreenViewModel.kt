@@ -45,7 +45,12 @@ class ThreadScreenViewModel @Inject constructor(
         val authorOnly: String? = null,
         /** The post to bring into view when the page shows, such as the last post or one a link points at. */
         val scrollTo: ScrollTarget = ScrollTarget.Top,
+        /** A user's warnings in the thread, while they are shown. */
+        val warnings: WarningsText? = null,
     )
+
+    /** Warnings as the current thread screen shows them: the box's title, then its lines and notes. */
+    data class WarningsText(val title: String, val text: String)
 
     sealed interface ScrollTarget {
         data object Top : ScrollTarget
@@ -110,6 +115,27 @@ class ThreadScreenViewModel @Inject constructor(
                 repository.page(state.tid, 1, author)
             }
         }
+    }
+
+    /** Reads the warnings user [uid] got in this thread, to show them; a failure is a message. */
+    fun showWarnings(uid: String) {
+        val tid = _state.value.tid
+        viewModelScope.launch {
+            val shown = try {
+                val warnings = repository.warnings(tid, uid)
+                WarningsText(warnings.title, warnings.rows.joinToString("") { it + "\n" } + "\n\n" + warnings.notes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = errors.format(e)) }
+                return@launch
+            }
+            _state.update { it.copy(warnings = shown) }
+        }
+    }
+
+    fun closeWarnings() {
+        _state.update { it.copy(warnings = null) }
     }
 
     /** The screen brought [ScrollTarget] into view. */

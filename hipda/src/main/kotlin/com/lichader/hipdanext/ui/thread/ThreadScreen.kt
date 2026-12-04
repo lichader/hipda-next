@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui.thread
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -67,6 +70,9 @@ data class ThreadScreenExtras(
     val forumName: String = "",
     /** The thread's starter, who gets the 楼主 tag on every page. */
     val starterUid: String = "",
+    /** The user's own uid and name: their posts can be edited and deleted. */
+    val ownUid: String = "",
+    val ownName: String = "",
     val avatars: AvatarSource? = null,
     /** Post text, with the reader's size and line spacing settings applied. */
     val postStyle: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
@@ -83,6 +89,16 @@ sealed interface ThreadAction {
     data class Tap(val tap: PostTap) : ThreadAction
     /** Votes in the thread's poll for the options with these IDs. */
     data class Vote(val answers: List<String>) : ThreadAction
+    data class ReplyTo(val post: Post) : ThreadAction
+    data class Quote(val post: Post) : ThreadAction
+    data class SharePost(val post: Post) : ThreadAction
+    data class Copy(val post: Post) : ThreadAction
+    data class Edit(val post: Post) : ThreadAction
+    /** Deletes [post], or empties it where the forum doesn't allow deleting; the user confirmed it. */
+    data class Delete(val post: Post) : ThreadAction
+    data class UserInfo(val uid: String, val name: String) : ThreadAction
+    data class Warnings(val uid: String) : ThreadAction
+    data object CloseWarnings : ThreadAction
 }
 
 /**
@@ -172,6 +188,14 @@ fun ThreadScreen(
                 }
             }
         }
+    }
+    state.warnings?.let { warnings ->
+        AlertDialog(
+            onDismissRequest = { onAction(ThreadAction.CloseWarnings) },
+            title = { Text(warnings.title) },
+            text = { Text(warnings.text) },
+            confirmButton = { TextButton(onClick = { onAction(ThreadAction.CloseWarnings) }) { Text("关闭") } },
+        )
     }
     if (jumping) {
         JumpDialog(state.page, state.lastPage, onDismiss = { jumping = false }) {
@@ -278,8 +302,15 @@ private fun PostCard(
     Surface(shape = shape, color = colors.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Avatar(post.uid, post.author, 40.dp, extras.avatars)
-                Column(Modifier.weight(1f)) {
+                Avatar(
+                    post.uid, post.author, 40.dp, extras.avatars,
+                    modifier = Modifier.clickable(onClickLabel = "查看用户信息") { onAction(ThreadAction.UserInfo(post.uid, post.author)) },
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clickable(onClickLabel = "查看用户信息") { onAction(ThreadAction.UserInfo(post.uid, post.author)) },
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(post.author, style = MaterialTheme.typography.titleSmallEmphasized, color = colors.primary)
                         if (starter) {
@@ -296,6 +327,11 @@ private fun PostCard(
                     }
                     Text(postTime(post.time), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
+                if (post.warned) {
+                    IconButton(onClick = { onAction(ThreadAction.Warnings(post.uid)) }) {
+                        Icon(painterResource(R.drawable.ic_warning), contentDescription = "警告", tint = colors.error)
+                    }
+                }
                 Text(
                     "#${post.floor}",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -304,6 +340,8 @@ private fun PostCard(
                         .background(colors.surfaceContainerLow, RoundedCornerShape(12.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
+                PostMenu(post, own = (extras.ownUid.isNotEmpty() && post.uid == extras.ownUid) ||
+                    (extras.ownName.isNotEmpty() && post.author.equals(extras.ownName, ignoreCase = true)), onAction)
             }
             PostBody(post.parts, extras.postStyle) { onAction(ThreadAction.Tap(it)) }
             post.poll?.let { poll -> PollView(poll) { onAction(ThreadAction.Vote(it)) } }
@@ -314,6 +352,39 @@ private fun PostCard(
 
 /** The forum's "发表于 2026-12-4 08:29", as short as the thread list's times: "今天 08:29". */
 internal fun postTime(time: String): String = Utils.shortyTime(time.removePrefix("发表于").trim())
+
+/** 更多 on a post: reply to it, quote, share or copy it; the user's own posts can be edited and deleted. */
+@Composable
+private fun PostMenu(post: Post, own: Boolean, onAction: (ThreadAction) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "更多") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("回复") }, onClick = { open = false; onAction(ThreadAction.ReplyTo(post)) })
+            DropdownMenuItem(text = { Text("引用") }, onClick = { open = false; onAction(ThreadAction.Quote(post)) })
+            DropdownMenuItem(text = { Text("分享") }, onClick = { open = false; onAction(ThreadAction.SharePost(post)) })
+            DropdownMenuItem(text = { Text("复制文字") }, onClick = { open = false; onAction(ThreadAction.Copy(post)) })
+            if (own) {
+                DropdownMenuItem(text = { Text("编辑") }, onClick = { open = false; onAction(ThreadAction.Edit(post)) })
+                DropdownMenuItem(text = { Text("快速删除") }, onClick = { open = false; confirmDelete = true })
+            }
+        }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除本帖？") },
+            text = { Text("确认删除发表的内容吗？\n\n注意：此操作不可恢复。\n\n如帖子可以删除，则进行删除，否则清空帖子内容以及图片和附件。") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onAction(ThreadAction.Delete(post)) }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        )
+    }
+}
 
 @Composable
 private fun PageButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {

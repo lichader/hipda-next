@@ -307,6 +307,26 @@ private fun Notice(text: String) {
     )
 }
 
+/** A post's words as plain text, for replying to it, quoting, sharing and copying it; quotes are left out. */
+internal fun postText(parts: List<Part>): String = buildString {
+    for (part in parts) {
+        when (part) {
+            is Part.Text -> append(collapse(part.text, isEmpty() || last() == '\n'))
+            is Part.Link -> append(part.text.ifBlank { part.url })
+            is Part.Email -> append(part.address)
+            is Part.FloorLink -> append(part.text)
+            Part.LineBreak -> append('\n')
+            Part.Space -> append(' ')
+            is Part.AttachedImage, is Part.ExternalImage, is Part.UnknownImage -> append("[图片]")
+            is Part.Attachment -> append(part.title)
+            is Part.Video -> append(part.url)
+            is Part.Unparsed -> append(plain(part.html))
+            is Part.Locked -> append(part.text)
+            else -> Unit
+        }
+    }
+}.lines().joinToString("\n") { it.trimEnd() }.replace(Regex("\n{3,}"), "\n\n").trim()
+
 /** HTML as plain text, its lines trimmed and runs of empty lines kept to one. */
 internal fun plain(html: String): String =
     HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
