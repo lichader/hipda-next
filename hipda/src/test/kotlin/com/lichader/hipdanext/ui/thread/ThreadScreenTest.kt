@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Poll
 import com.lichader.hipdanext.forum.thread.PollOption
@@ -24,6 +25,7 @@ import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.RunStyle
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.utils.HiUtils
 import com.vanniktech.emoji.EmojiHandler
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -294,6 +296,18 @@ class ThreadScreenTest {
         compose.onNodeWithText("关闭").performClick()
         compose.onAllNodesWithText("要复制的一句话").assertCountEquals(1)
         assertEquals(emptyList<ThreadAction>(), actions)
+    }
+
+    @Test
+    fun aSmallPictureStaysSmall() {
+        assertEquals("an icon", 48, pictureWidth(48, 1000))
+        assertEquals("wider than half the column", 1000, pictureWidth(600, 1000))
+        assertEquals("not loaded yet", 1000, pictureWidth(0, 1000))
+    }
+
+    @Test
+    fun thePicturesTheAppHasAreItsOwn() {
+        assertEquals(R.drawable.win, smileyRes(HiUtils.BaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png"))
     }
 
     @Test

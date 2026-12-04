@@ -1,10 +1,9 @@
 package com.lichader.hipdanext.ui.thread
 
+import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,21 +12,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
@@ -39,10 +44,13 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
 import androidx.core.text.HtmlCompat
 import com.bumptech.glide.Glide
+import com.bumptech.glide.request.target.DrawableImageViewTarget
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.cache.SmallImages
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.RunStyle
 import com.vanniktech.emoji.EmojiHandler
@@ -93,7 +101,9 @@ private fun blocks(parts: List<Part>): List<Block> {
         }
         run.clear()
     }
-    for (part in parts) {
+    for (original in parts) {
+        // A picture the app has its own copy of shows in the line, as a smiley does.
+        val part = if (original is Part.ExternalImage && SmallImages.contains(original.src)) Part.Smiley(original.src) else original
         if (part.isInline()) run += part else {
             flush()
             if (part != Part.Empty) blocks += Block.Single(part)
@@ -129,6 +139,7 @@ private fun smilies(parts: List<Part>): Map<String, InlineTextContent> =
 
 /** The app's emoji for a forum smiley, as the current thread screen finds it; 0 if it has none. */
 internal fun smileyRes(src: String): Int {
+    if (SmallImages.contains(src)) return SmallImages.getDrawable(src)
     val start = src.indexOf(SMILIES_PATH).takeIf { it >= 0 }?.plus(SMILIES_PATH.length) ?: return 0
     val end = src.lastIndexOf('.').takeIf { it > start } ?: return 0
     return EmojiHandler.getDrawableResId(src.substring(start, end).replace('/', '_'))
@@ -253,6 +264,8 @@ private fun Quote(quote: Part.Quote, onTap: (PostTap) -> Unit) {
 @Composable
 private fun Picture(url: String, onClick: () -> Unit) {
     if (LocalInspectionMode.current) return
+    // The loaded picture's width in pixels, 0 until it has loaded.
+    var natural by remember(url) { mutableIntStateOf(0) }
     AndroidView(
         factory = { context ->
             ImageView(context).apply {
@@ -264,7 +277,13 @@ private fun Picture(url: String, onClick: () -> Unit) {
         update = { view ->
             if (view.tag != url) {
                 view.tag = url
-                Glide.with(view).load(url).into(view)
+                // Not transformed: Glide would otherwise stretch a small picture to the width before the view could.
+                Glide.with(view).load(url).dontTransform().into(object : DrawableImageViewTarget(view) {
+                    override fun setResource(resource: Drawable?) {
+                        super.setResource(resource)
+                        if (resource != null) natural = resource.intrinsicWidth
+                    }
+                })
             }
             view.setOnClickListener { onClick() }
         },
@@ -272,9 +291,19 @@ private fun Picture(url: String, onClick: () -> Unit) {
             view.tag = null
             Glide.with(view).clear(view)
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.layout { measurable, constraints ->
+            val width = pictureWidth(natural.dp.roundToPx(), constraints.maxWidth)
+            val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        },
     )
 }
+
+/**
+ * How wide a picture shows, given its own width (its pixels as dp) and the column's: as on the current thread
+ * screen, a small one, such as an icon, stays small, and one wider than half the column fills it.
+ */
+internal fun pictureWidth(natural: Int, column: Int): Int = if (natural <= 0 || natural > column / 2) column else natural
 
 /** An attachment: its name and the forum's note on it, such as its size; tapping downloads it. */
 @Composable
