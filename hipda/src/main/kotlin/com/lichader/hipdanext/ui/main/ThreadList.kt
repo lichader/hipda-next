@@ -127,7 +127,7 @@ private fun Threads(state: MainScreenState, onAction: (MainAction) -> Unit) {
             }
             return@LazyColumn
         }
-        val rows = RowLook(state.avatars, state.appearance.titleSizeAdjust, state.visited, state.selected)
+        val rows = RowLook(state.avatars, state.appearance.titleSizeAdjust, state.visited, state.seenReplies, state.selected)
         if (state.showSticky && sticky.isNotEmpty()) {
             segment("置顶", sticky, rows, onAction) {
                 TextButton(onClick = { onAction(MainAction.ShowSticky(false)) }) { Text("隐藏") }
@@ -223,7 +223,13 @@ private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (St
 }
 
 /** What the rows share: avatar pictures, the title size setting, which threads the user has opened and which shows. */
-private class RowLook(val avatars: AvatarSource?, val titleSizeAdjust: Int, val visited: Set<String>, val selected: String?)
+private class RowLook(
+    val avatars: AvatarSource?,
+    val titleSizeAdjust: Int,
+    val visited: Set<String>,
+    val seenReplies: Map<String, Int>,
+    val selected: String?,
+)
 
 /** A labelled segmented list: rows 2 dp apart, 24 dp corners at its ends and 6 dp between rows. */
 private fun LazyListScope.segment(
@@ -254,6 +260,7 @@ private fun LazyListScope.segment(
             look.avatars,
             look.titleSizeAdjust,
             visited = thread.tid in look.visited,
+            seenReplies = look.seenReplies[thread.tid],
             selected = thread.tid == look.selected,
             onClick = { onAction(MainAction.OpenThread(thread)) },
             onLongClick = { onAction(MainAction.OpenThread(thread, atLastPage = true)) },
@@ -263,10 +270,11 @@ private fun LazyListScope.segment(
 }
 
 /**
- * A thread: who started it and when, its title, its type and counts. A thread the forum marks as having new posts
- * has a bold title and a dot until the user opens it; the forum keeps the mark after that, since it means new posts
- * since the user's last visit to the forum. A thread the user has opened is a shade darker, between the unopened
- * rows and the page; the one open beside the list is in the secondary container colour.
+ * A thread: who started it and when, its title, its type and counts. A thread with posts the user hasn't read has a
+ * bold title and a dot: one the forum marks as having new posts that the user hasn't opened (the forum's mark means
+ * new posts since the user's last visit to the forum, and stays after they read it), or one with more replies than
+ * it had when the user last read to its end ([seenReplies]). A thread the user has opened is a shade darker, between
+ * the unopened rows and the page; the one open beside the list is in the secondary container colour.
  */
 @Composable
 internal fun ThreadRow(
@@ -275,13 +283,15 @@ internal fun ThreadRow(
     avatars: AvatarSource?,
     titleSizeAdjust: Int,
     visited: Boolean,
+    seenReplies: Int?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val unread = thread.isNew && !visited
+    val replies = thread.replyCount.toIntOrNull()
+    val unread = (thread.isNew && !visited) || (seenReplies != null && replies != null && replies > seenReplies)
     Surface(
         shape = shape,
         color = when {

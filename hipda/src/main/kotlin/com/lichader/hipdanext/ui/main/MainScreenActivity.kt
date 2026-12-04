@@ -111,6 +111,7 @@ class MainScreenActivity : AppCompatActivity() {
     private var sortByPostTime by mutableStateOf(false)
     private var showSticky by mutableStateOf(true)
     private var visited by mutableStateOf(emptySet<String>())
+    private var seenReplies by mutableStateOf(emptyMap<String, Int>())
     private var urlDialog by mutableStateOf<UrlDialog?>(null)
     /** The thread open beside the list, on a wide window. */
     private var openThread by mutableStateOf<ThreadRequest?>(null)
@@ -161,6 +162,7 @@ class MainScreenActivity : AppCompatActivity() {
                 sortByPostTime = sortByPostTime,
                 showSticky = showSticky,
                 visited = visited,
+                seenReplies = seenReplies,
                 urlDialog = urlDialog,
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
@@ -188,6 +190,8 @@ class MainScreenActivity : AppCompatActivity() {
                 launch {
                     threadUpdates.events.collect { event ->
                         if (event.mFid == forumId && event.mTid != null) threadList.updateThread(event.mTid, event.mTitle, event.mReplyCount)
+                        // The thread's last page showed, as beside the list: the user has seen its replies.
+                        event.mTid?.let { tid -> sawReplies(tid, event.mReplyCount) }
                     }
                 }
                 launch {
@@ -248,7 +252,11 @@ class MainScreenActivity : AppCompatActivity() {
         sortByPostTime = settings.isSortByPostTime(forumId)
         showSticky = settings.isShowStickThreads
         // Threads opened anywhere, such as from search or a notification, count too.
-        lifecycleScope.launch { visited = withContext(Dispatchers.IO) { history.tids } }
+        lifecycleScope.launch {
+            val seen = withContext(Dispatchers.IO) { history.seenReplies }
+            visited = seen.keys
+            seenReplies = seen.mapNotNull { (tid, replies) -> replies?.let { tid to it } }.toMap()
+        }
         // The avatar setting can ask for pictures on Wi-Fi only, so the network decides each time.
         avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null
     }
@@ -419,7 +427,14 @@ class MainScreenActivity : AppCompatActivity() {
             FragmentUtils.showThreadActivity(this, false, thread.tid, thread.title, page, floor, null, thread.maxPage)
         }
         visited = visited + thread.tid
-        history.saveHistoryInBackground(thread.tid, forumId.toString(), thread.title, thread.authorId, thread.author, thread.timeCreate)
+        val replies = thread.replyCount.toIntOrNull()
+        replies?.let { sawReplies(thread.tid, it) }
+        history.saveHistoryInBackground(thread.tid, forumId.toString(), thread.title, thread.authorId, thread.author, thread.timeCreate, replies)
+    }
+
+    /** The user has seen thread [tid] with [replies] replies; a thread's count only grows. */
+    private fun sawReplies(tid: String, replies: Int) {
+        if (replies > (seenReplies[tid] ?: -1)) seenReplies = seenReplies + (tid to replies)
     }
 
     private fun showList(type: Int) = FragmentUtils.showSimpleListActivity(this, false, type)

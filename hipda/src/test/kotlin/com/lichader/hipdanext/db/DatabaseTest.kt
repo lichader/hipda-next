@@ -6,14 +6,15 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /** TD-18 and TD-19: drafts and history are written off the main thread, on connections nobody closes mid-use. */
 @RunWith(AndroidJUnit4::class)
@@ -36,8 +37,36 @@ class DatabaseTest {
         history.saveHistoryInBackground("3000011", "2", "主题 11", "", "", "").get(5, TimeUnit.SECONDS)
         history.saveHistoryInBackground("3000012", "6", "主题 12", "", "", "").get(5, TimeUnit.SECONDS)
 
-        assertTrue(history.tids.containsAll(setOf("3000011", "3000012")))
-        assertFalse(history.tids.contains("3000013"))
+        assertTrue(history.seenReplies.keys.containsAll(setOf("3000011", "3000012")))
+        assertFalse(history.seenReplies.containsKey("3000013"))
+        assertNull("not known yet", history.seenReplies["3000011"])
+    }
+
+    @Test
+    fun theRepliesSeenOnlyGrow() {
+        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "", 12).get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "", 10).get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "").get(5, TimeUnit.SECONDS)
+        assertEquals(12, history.seenReplies["3000021"])
+
+        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "", 15).get(5, TimeUnit.SECONDS)
+        assertEquals(15, history.seenReplies["3000021"])
+    }
+
+    @Test
+    fun anOlderHistoryKeepsItsThreadsAndGainsTheReplies() {
+        // The history as version 1 of the app's database left it.
+        context.openOrCreateDatabase("history.db", Context.MODE_PRIVATE, null).use { db ->
+            db.execSQL("CREATE TABLE History (tid TEXT PRIMARY KEY, fid TEXT, title TEXT, uid TEXT, username TEXT, post_time TEXT, visit_time NUMERIC)")
+            db.execSQL("INSERT INTO History (tid, title, visit_time) VALUES ('3000031', '主题 31', 1)")
+            db.version = 1
+        }
+        val upgraded = HistoryDao(HistoryDBHelper(context))
+
+        assertEquals(mapOf("3000031" to null), upgraded.seenReplies)
+        upgraded.saveHistoryInBackground("3000031", "2", "主题 31", "", "", "", 4).get(5, TimeUnit.SECONDS)
+        assertEquals(4, upgraded.seenReplies["3000031"])
+        assertEquals(listOf("主题 31"), upgraded.histories.map { it.title })
     }
 
     @Test
