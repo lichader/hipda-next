@@ -100,6 +100,8 @@ data class ThreadScreenExtras(
     val appearance: Appearance = Appearance(),
     /** Whether an author is on the user's blacklist; as on the current thread screen, their posts are hidden. */
     val blacklisted: (String) -> Boolean = { false },
+    /** False beside the thread list, where the thread has no back button. */
+    val showBack: Boolean = true,
 )
 
 sealed interface ThreadAction {
@@ -176,7 +178,7 @@ fun ThreadScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { TopBar(state, saved, onAppearance = { appearanceSheet = true }, onAction) },
+        topBar = { TopBar(state, saved, extras.showBack, onAppearance = { appearanceSheet = true }, onAction) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(
@@ -251,7 +253,13 @@ fun ThreadScreen(
 private const val HEADER_ITEMS = 1
 
 @Composable
-private fun TopBar(state: ThreadScreenViewModel.UiState, saved: SavedState, onAppearance: () -> Unit, onAction: (ThreadAction) -> Unit) {
+private fun TopBar(
+    state: ThreadScreenViewModel.UiState,
+    saved: SavedState,
+    showBack: Boolean,
+    onAppearance: () -> Unit,
+    onAction: (ThreadAction) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -261,9 +269,11 @@ private fun TopBar(state: ThreadScreenViewModel.UiState, saved: SavedState, onAp
             .height(64.dp)
             .padding(start = 12.dp, end = 8.dp),
     ) {
-        Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLowest) {
-            IconButton(onClick = { onAction(ThreadAction.Back) }) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "返回")
+        if (showBack) {
+            Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLowest) {
+                IconButton(onClick = { onAction(ThreadAction.Back) }) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "返回")
+                }
             }
         }
         Spacer(Modifier.weight(1f))

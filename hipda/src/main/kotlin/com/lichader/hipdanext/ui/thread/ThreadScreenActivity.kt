@@ -70,13 +70,18 @@ class ThreadScreenActivity : AppCompatActivity() {
 
         /** Opens thread [tid] of forum [fid], started by [starterUid], at its first page or at its last post. */
         fun intent(context: Context, tid: String, title: String, fid: Int, starterUid: String, atLastPost: Boolean): Intent =
+            intent(context, ThreadRequest(tid, title, fid, starterUid, if (atLastPost) -1 else 1, atLastPost))
+
+        /** Opens the thread [request] asks for. */
+        fun intent(context: Context, request: ThreadRequest): Intent =
             Intent(context, ThreadScreenActivity::class.java)
-                .putExtra(EXTRA_TID, tid)
-                .putExtra(EXTRA_TITLE, title)
-                .putExtra(EXTRA_FID, fid)
-                .putExtra(EXTRA_STARTER, starterUid)
-                .putExtra(EXTRA_PAGE, if (atLastPost) -1 else 1)
-                .putExtra(EXTRA_LAST_POST, atLastPost)
+                .putExtra(EXTRA_TID, request.tid)
+                .putExtra(EXTRA_TITLE, request.title)
+                .putExtra(EXTRA_FID, request.fid)
+                .putExtra(EXTRA_STARTER, request.starterUid)
+                .putExtra(EXTRA_PAGE, request.page)
+                .putExtra(EXTRA_LAST_POST, request.atLastPost)
+                .putExtra(EXTRA_PID, request.pid)
 
         /**
          * Opens thread [tid] as `FragmentUtils.showThreadActivity` asks: at [page] (from 1; -1 for the first,

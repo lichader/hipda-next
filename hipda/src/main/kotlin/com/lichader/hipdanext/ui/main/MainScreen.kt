@@ -105,6 +105,8 @@ data class MainScreenState(
     val visited: Set<String> = emptySet(),
     /** 打开站内地址, while it is open. */
     val urlDialog: UrlDialog? = null,
+    /** The thread open beside the list, on a wide window. */
+    val selected: String? = null,
 )
 
 /** What the user asked the main screen to do. */

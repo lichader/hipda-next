@@ -1,7 +1,9 @@
 package com.lichader.hipdanext.ui.main
 
+import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -49,10 +50,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -61,14 +62,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
-import android.widget.ImageView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.lichader.hipdanext.R
-import com.lichader.hipdanext.glide.AvatarModel
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
+import com.lichader.hipdanext.glide.AvatarModel
 import com.lichader.hipdanext.ui.theme.avatarColors
 import com.lichader.hipdanext.ui.theme.avatarShape
 import com.lichader.hipdanext.utils.Utils
@@ -126,7 +127,7 @@ private fun Threads(state: MainScreenState, onAction: (MainAction) -> Unit) {
             }
             return@LazyColumn
         }
-        val rows = RowLook(state.avatars, state.appearance.titleSizeAdjust, state.visited)
+        val rows = RowLook(state.avatars, state.appearance.titleSizeAdjust, state.visited, state.selected)
         if (state.showSticky && sticky.isNotEmpty()) {
             segment("置顶", sticky, rows, onAction) {
                 TextButton(onClick = { onAction(MainAction.ShowSticky(false)) }) { Text("隐藏") }
@@ -221,8 +222,8 @@ private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (St
     }
 }
 
-/** What the rows share: avatar pictures, the title size setting, and which threads the user has opened. */
-private class RowLook(val avatars: AvatarSource?, val titleSizeAdjust: Int, val visited: Set<String>)
+/** What the rows share: avatar pictures, the title size setting, which threads the user has opened and which shows. */
+private class RowLook(val avatars: AvatarSource?, val titleSizeAdjust: Int, val visited: Set<String>, val selected: String?)
 
 /** A labelled segmented list: rows 2 dp apart, 24 dp corners at its ends and 6 dp between rows. */
 private fun LazyListScope.segment(
@@ -253,6 +254,7 @@ private fun LazyListScope.segment(
             look.avatars,
             look.titleSizeAdjust,
             visited = thread.tid in look.visited,
+            selected = thread.tid == look.selected,
             onClick = { onAction(MainAction.OpenThread(thread)) },
             onLongClick = { onAction(MainAction.OpenThread(thread, atLastPage = true)) },
             modifier = Modifier.padding(bottom = if (index == threads.lastIndex) 0.dp else 2.dp),
@@ -262,7 +264,8 @@ private fun LazyListScope.segment(
 
 /**
  * A thread: who started it and when, its title (bold with a dot when it has new posts), its type and counts. A thread
- * the user has opened is a shade darker, between the unopened rows and the page.
+ * the user has opened is a shade darker, between the unopened rows and the page; the one open beside the list is
+ * in the secondary container colour.
  */
 @Composable
 internal fun ThreadRow(
@@ -274,17 +277,25 @@ internal fun ThreadRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = shape,
-        color = if (visited) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+        color = when {
+            selected -> colors.secondaryContainer
+            visited -> colors.surfaceContainerLow
+            else -> colors.surfaceContainerLowest
+        },
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "打开最后一页")
             // The shade alone doesn't reach screen readers.
-            .semantics { if (visited) stateDescription = "已浏览" },
+            .semantics {
+                if (visited) stateDescription = "已浏览"
+                if (selected) this.selected = true
+            },
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Avatar(thread.authorId, thread.author, 40.dp, avatars)

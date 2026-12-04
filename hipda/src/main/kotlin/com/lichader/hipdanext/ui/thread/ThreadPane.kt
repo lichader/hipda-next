@@ -81,7 +81,8 @@ class ThreadServices @Inject constructor(
 /**
  * A thread with all it does: replying and the other posts, sharing, pictures and downloads, 收藏 and 关注, 浏览记录
  * and the results of posts. Its activity owns the 外观与字号 settings, [appearance], which [onAppearance] changes.
- * [onClose] leaves the thread, as its back button does and as deleting the thread does.
+ * [onClose] leaves the thread, as its back button does and as deleting the thread does; beside the thread list,
+ * where Back closes it, it has no back button ([showBack]).
  */
 @Composable
 fun ThreadPane(
@@ -90,6 +91,7 @@ fun ThreadPane(
     appearance: Appearance,
     onAppearance: (Appearance) -> Unit,
     onClose: () -> Unit,
+    showBack: Boolean = true,
 ) {
     val activity = LocalContext.current.findActivity()
     val viewModel: ThreadScreenViewModel = viewModel()
@@ -120,7 +122,7 @@ fun ThreadPane(
     }
     LaunchedEffect(request.tid) { actions.saveHistory(request.tid) }
 
-    val extras = remember(request, appearance) {
+    val extras = remember(request, appearance, showBack) {
         ThreadScreenExtras(
             forumName = HiUtils.getForumByFid(request.fid)?.name.orEmpty(),
             starterUid = request.starterUid,
@@ -130,6 +132,7 @@ fun ThreadPane(
             avatars = if (services.settings.isLoadAvatar) AvatarSource(services.endpoints::avatar) else null,
             postStyle = postStyle(services.settings),
             appearance = appearance,
+            showBack = showBack,
         )
     }
     // Opened from a link, the thread's forum is known once its page is.
