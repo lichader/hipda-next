@@ -119,6 +119,9 @@ public class MainFrameActivity extends BaseActivity {
 
     public final static int PERMISSIONS_REQUEST_CODE_STORAGE = 200;
     private final static int DRAG_SENSITIVITY = Utils.dpToPx(32);
+    // Switching accounts is hidden for now: with no saved password (#4) it asks for the other account's password,
+    // which hasn't been tried with a second account. The drawer shows only the current account.
+    private final static boolean ACCOUNT_SWITCHING = false;
 
     private Drawer mDrawer;
     private AccountHeader mAccountHeader;
@@ -444,7 +447,7 @@ public class MainFrameActivity extends BaseActivity {
             mAccountHeader.addProfiles(items);
 
             ImageView addAccountImageView = mAccountHeader.getView().findViewById(R.id.material_drawer_account_add);
-            addAccountImageView.setVisibility(items.length >= 4 ? View.INVISIBLE : View.VISIBLE);
+            addAccountImageView.setVisibility(!ACCOUNT_SWITCHING || items.length >= 4 ? View.INVISIBLE : View.VISIBLE);
 
             ImageView logoutImageView = mAccountHeader.getView().findViewById(R.id.material_drawer_account_logout);
             if (logoutImageView != null) {
@@ -915,6 +918,9 @@ public class MainFrameActivity extends BaseActivity {
                             .withEmail("")
                             .withIcon(GlideHelper.DEFAULT_AVATAR_FILE != null ? GlideHelper.DEFAULT_AVATAR_FILE.getAbsolutePath() : "")
             );
+        }
+        if (!ACCOUNT_SWITCHING) {
+            return profileDrawerItems.toArray(new ProfileDrawerItem[0]);
         }
         Map<String, Profile> profiles = mSettings.getProfiles();
         ProfileComparator comparator = new ProfileComparator(mSettings.getProfiles());
