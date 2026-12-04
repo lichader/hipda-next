@@ -870,7 +870,7 @@ public class MainFrameActivity extends BaseActivity {
     /** The login dialog, with {@code username} and its security question filled in. */
     public void showLoginDialog(String username, String secQuestion) {
         if (mLoginDialog == null || !mLoginDialog.isShowing()) {
-            mLoginDialog = new LoginDialog(this, mSettings, mLoginHelper);
+            mLoginDialog = new LoginDialog(this, mSettings, mLoginHelper, this::doLoginProgress);
             mLoginDialog.setAccount(username, secQuestion);
             mLoginDialog.setTitle("用户登录");
             mLoginDialog.show();

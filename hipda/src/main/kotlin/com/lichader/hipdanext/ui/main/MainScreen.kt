@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DrawerValue
@@ -33,6 +34,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -105,8 +107,9 @@ sealed interface MainAction {
     data object MyReplies : MainAction
     data object ThreadNotifications : MainAction
     data object Settings : MainAction
-    /** Leave the preview for the current main screen, where the user can log in. */
-    data object BackToClassic : MainAction
+    data object Login : MainAction
+    /** Log out; [forget] also forgets the account, as 退出并清除登录信息 does. */
+    data class Logout(val forget: Boolean) : MainAction
 }
 
 /**
@@ -182,12 +185,13 @@ private fun SearchAppBar(state: MainScreenState, onMenu: () -> Unit, onAction: (
 @Composable
 private fun AccountButton(account: AccountEntry?, avatars: AvatarSource?, onAction: (MainAction) -> Unit) {
     if (account == null) {
-        IconButton(onClick = { onAction(MainAction.BackToClassic) }) {
+        IconButton(onClick = { onAction(MainAction.Login) }) {
             Icon(painterResource(R.drawable.ic_person), contentDescription = "登录")
         }
         return
     }
     var menu by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menu = true }) {
             Avatar(account.uid, account.username, 32.dp, avatars, contentDescription = "我的账号")
@@ -195,8 +199,32 @@ private fun AccountButton(account: AccountEntry?, avatars: AvatarSource?, onActi
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("我的帖子") }, onClick = { menu = false; onAction(MainAction.MyThreads) })
             DropdownMenuItem(text = { Text("我的回复") }, onClick = { menu = false; onAction(MainAction.MyReplies) })
+            DropdownMenuItem(text = { Text("退出登录") }, onClick = { menu = false; confirmLogout = true })
         }
     }
+    if (confirmLogout) {
+        LogoutDialog(account.username, onDismiss = { confirmLogout = false }) { forget ->
+            confirmLogout = false
+            onAction(MainAction.Logout(forget))
+        }
+    }
+}
+
+/** 退出登录, and whether to forget the account too, as the current main screen asks. */
+@Composable
+private fun LogoutDialog(username: String, onDismiss: () -> Unit, onLogout: (forget: Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("退出登录？") },
+        text = { Text("退出当前登录用户 <$username>？") },
+        confirmButton = {
+            Row {
+                TextButton(onClick = { onLogout(true) }) { Text("退出并清除登录信息") }
+                TextButton(onClick = { onLogout(false) }) { Text("退出") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 @Composable

@@ -388,11 +388,11 @@ private fun LoggedOut(onAction: (MainAction) -> Unit) {
     ) {
         Text("未登录", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "请在原界面登录后再预览新界面",
+            "登录后查看论坛",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
         )
-        Button(onClick = { onAction(MainAction.BackToClassic) }) { Text("返回原界面") }
+        Button(onClick = { onAction(MainAction.Login) }) { Text("登录") }
     }
 }

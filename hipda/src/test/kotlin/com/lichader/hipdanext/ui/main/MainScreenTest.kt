@@ -145,11 +145,22 @@ class MainScreenTest {
     }
 
     @Test
-    fun loggedOutItSendsTheUserBackToLogIn() {
-        show(state(threads = emptyList(), loggedOut = true))
+    fun loggedOutItAsksTheUserToLogIn() {
+        show(state(threads = emptyList(), loggedOut = true).copy(account = null))
         compose.onNodeWithText("发帖").assertDoesNotExist()
-        compose.onNodeWithText("返回原界面").performClick()
-        assertEquals(listOf(MainAction.BackToClassic), taps)
+        compose.onNodeWithText("登录").performClick()
+        compose.onNodeWithContentDescription("登录").performClick()
+        assertEquals(listOf(MainAction.Login, MainAction.Login), taps)
+    }
+
+    @Test
+    fun logoutAsksFirstAndCanForgetTheAccount() {
+        show(state())
+        compose.onNodeWithContentDescription("我的账号").performClick()
+        compose.onNodeWithText("退出登录").performClick()
+        compose.onNodeWithText("退出当前登录用户 <lichader>？").assertIsDisplayed()
+        compose.onNodeWithText("退出并清除登录信息").performClick()
+        assertEquals(listOf(MainAction.Logout(forget = true)), taps)
     }
 
     @Test
