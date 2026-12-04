@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,6 +92,7 @@ data class MainScreenState(
     val unreadMessages: Int,
     /** Avatar pictures, or null to show the letter avatars only, as the avatar setting may ask on mobile data. */
     val avatars: AvatarSource? = null,
+    val appearance: Appearance = Appearance(),
 )
 
 /** What the user asked the main screen to do. */
@@ -108,6 +110,7 @@ sealed interface MainAction {
     data object ThreadNotifications : MainAction
     data object Settings : MainAction
     data object Login : MainAction
+    data class ChangeAppearance(val appearance: Appearance) : MainAction
     /** Log out; [forget] also forgets the account, as 退出并清除登录信息 does. */
     data class Logout(val forget: Boolean) : MainAction
 }
@@ -120,11 +123,15 @@ sealed interface MainAction {
 fun MainScreen(state: MainScreenState, snackbar: SnackbarHostState, onAction: (MainAction) -> Unit) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    var appearanceSheet by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ForumsDrawer(state) { action ->
+            ForumsDrawer(state, onAppearance = {
+                scope.launch { drawerState.close() }
+                appearanceSheet = true
+            }) { action ->
                 scope.launch { drawerState.close() }
                 onAction(action)
             }
@@ -147,6 +154,13 @@ fun MainScreen(state: MainScreenState, snackbar: SnackbarHostState, onAction: (M
         ) { padding ->
             ThreadList(state, padding, onAction)
         }
+    }
+    if (appearanceSheet) {
+        AppearanceSheet(
+            state.appearance,
+            onChange = { onAction(MainAction.ChangeAppearance(it)) },
+            onDismiss = { appearanceSheet = false },
+        )
     }
 }
 
@@ -248,7 +262,7 @@ private fun MainNavigationBar(unreadMessages: Int, onAction: (MainAction) -> Uni
 }
 
 @Composable
-private fun ForumsDrawer(state: MainScreenState, onAction: (MainAction) -> Unit) {
+private fun ForumsDrawer(state: MainScreenState, onAppearance: () -> Unit, onAction: (MainAction) -> Unit) {
     ModalDrawerSheet {
         Column(
             Modifier
@@ -294,6 +308,7 @@ private fun ForumsDrawer(state: MainScreenState, onAction: (MainAction) -> Unit)
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             DrawerLink("信息提醒", R.drawable.ic_notifications) { onAction(MainAction.ThreadNotifications) }
+            DrawerLink("外观与字号", R.drawable.ic_text_format, onAppearance)
             DrawerLink("设置", R.drawable.ic_settings) { onAction(MainAction.Settings) }
         }
     }

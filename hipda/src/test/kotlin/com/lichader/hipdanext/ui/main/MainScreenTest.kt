@@ -5,14 +5,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
@@ -20,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** The redesigned main screen, drawn from a state, and what it asks for when the user taps. */
 @RunWith(AndroidJUnit4::class)
@@ -169,6 +174,39 @@ class MainScreenTest {
         show(state().copy(avatars = AvatarSource { uid -> asked += uid; null }))
         compose.onNodeWithText("骑").assertIsDisplayed()
         assertEquals(setOf("100001", "123456"), asked)
+    }
+
+    @Test
+    fun theAppearanceSheetChangesTheThemeAndTextSizes() {
+        val appearance = Appearance(titleSizeAdjust = 8)
+        show(state().copy(appearance = appearance))
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("外观与字号").performClick()
+        // 深色 is both a mode under 主题 and a style under 深色主题; the mode comes first.
+        compose.onAllNodesWithText("深色")[0].performScrollTo().performClick()
+        compose.onNodeWithText("黑色").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("增大帖子字号").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("增大标题字号").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("使用壁纸颜色").performScrollTo().performClick()
+        assertEquals(
+            listOf(
+                appearance.copy(themeMode = HiSettingsHelper.THEME_MODE_DARK),
+                appearance.copy(black = true),
+                appearance.copy(postSizeAdjust = 1),
+                appearance.copy(wallpaperColors = true),
+            ).map { MainAction.ChangeAppearance(it) },
+            taps,
+        )
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun wallpaperColoursOnlyFromAndroid12() {
+        show(state())
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("外观与字号").performClick()
+        compose.onNodeWithText("主题").assertIsDisplayed()
+        compose.onNodeWithText("使用壁纸颜色").assertDoesNotExist()
     }
 
     @Test

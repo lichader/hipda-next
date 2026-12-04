@@ -76,6 +76,7 @@ class MainScreenActivity : AppCompatActivity() {
     private var account by mutableStateOf<AccountEntry?>(null)
     private var unreadMessages by mutableIntStateOf(0)
     private var avatars by mutableStateOf<AvatarSource?>(null)
+    private var appearance by mutableStateOf(Appearance())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -109,8 +110,9 @@ class MainScreenActivity : AppCompatActivity() {
                 account = account,
                 unreadMessages = unreadMessages,
                 avatars = avatars,
+                appearance = appearance,
             )
-            HiPdaTheme(black = settings.darkTheme == HiSettingsHelper.THEME_BLACK) {
+            HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 MainScreen(state, snackbar, ::onAction)
             }
         }
@@ -179,6 +181,7 @@ class MainScreenActivity : AppCompatActivity() {
         super.onResume()
         updateAccount()
         updateUnread()
+        appearance = readAppearance()
         // The avatar setting can ask for pictures on Wi-Fi only, so the network decides each time.
         avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null
     }
@@ -224,7 +227,32 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.ThreadNotifications -> showList(SimpleListTypes.TYPE_THREAD_NOTIFY)
             MainAction.Settings -> startActivity(Intent(this, SettingActivity::class.java))
             MainAction.Login -> showLogin()
+            is MainAction.ChangeAppearance -> changeAppearance(action.appearance)
             is MainAction.Logout -> logout(action.forget)
+        }
+    }
+
+    private fun readAppearance() = Appearance(
+        themeMode = settings.theme,
+        black = settings.darkTheme == HiSettingsHelper.THEME_BLACK,
+        wallpaperColors = settings.isWallpaperColors,
+        titleSizeAdjust = settings.titleTextSizeAdj,
+        postSizeAdjust = settings.postTextSizeAdj,
+        postLineSpacing = settings.postLineSpacing,
+    )
+
+    /** Saves the settings 外观与字号 changed. A new light or dark mode recreates the app's screens, as it does now. */
+    private fun changeAppearance(new: Appearance) {
+        val old = appearance
+        appearance = new
+        settings.setDarkTheme(if (new.black) HiSettingsHelper.THEME_BLACK else HiSettingsHelper.THEME_DARK)
+        settings.setWallpaperColors(new.wallpaperColors)
+        settings.setTitleTextSizeAdj(new.titleSizeAdjust)
+        settings.setPostTextSizeAdj(new.postSizeAdjust)
+        settings.setPostLineSpacing(new.postLineSpacing)
+        if (new.themeMode != old.themeMode) {
+            settings.setTheme(new.themeMode)
+            UIUtils.setLightDarkThemeMode(settings)
         }
     }
 
