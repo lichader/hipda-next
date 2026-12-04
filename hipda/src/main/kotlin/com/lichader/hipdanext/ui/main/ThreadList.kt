@@ -1,0 +1,282 @@
+package com.lichader.hipdanext.ui.main
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.toColorInt
+import com.lichader.hipdanext.R
+import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.ui.theme.avatarColors
+import com.lichader.hipdanext.ui.theme.avatarShape
+import com.lichader.hipdanext.utils.Utils
+
+/** The forum's name, then its threads in segmented lists: sticky threads first, then the latest. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, onAction: (MainAction) -> Unit) {
+    // Pulling shows the indicator until that load ends; loads of later pages show their own at the bottom.
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(state.loading) { if (!state.loading) pulled = false }
+    PullToRefreshBox(
+        isRefreshing = pulled,
+        onRefresh = {
+            pulled = true
+            onAction(MainAction.Refresh)
+        },
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(contentPadding),
+    ) {
+        when {
+            state.loggedOut -> LoggedOut(onAction)
+            state.threads.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
+            else -> Threads(state, onAction)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Threads(state: MainScreenState, onAction: (MainAction) -> Unit) {
+    val listState = rememberLazyListState()
+    val sticky = state.threads.filter { it.sticky }
+    val latest = state.threads.filterNot { it.sticky }
+    LazyColumn(
+        state = listState,
+        // Room at the end for the FAB, so it never covers the last thread.
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(key = "forum") {
+            Text(
+                state.forum.name,
+                style = MaterialTheme.typography.displaySmallEmphasized,
+                modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
+            )
+        }
+        if (sticky.isNotEmpty()) segment("置顶", sticky, onAction)
+        segment("最新", latest, onAction)
+        if (state.loading) {
+            item(key = "loading") {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    Alignment.Center,
+                ) { LoadingIndicator() }
+            }
+        }
+    }
+
+    // Load the next page near the end. Once per list size, so a last page that adds nothing isn't asked for again
+    // and again.
+    val nearEnd by remember {
+        derivedStateOf {
+            // Before the first layout there are no items to be near the end of.
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index
+            last != null && last >= info.totalItemsCount - LOAD_MORE_AHEAD
+        }
+    }
+    var askedAtSize by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(nearEnd, state.loading, state.threads.size) {
+        if (nearEnd && !state.loading && state.threads.isNotEmpty() && askedAtSize != state.threads.size) {
+            askedAtSize = state.threads.size
+            onAction(MainAction.LoadMore)
+        }
+    }
+}
+
+private const val LOAD_MORE_AHEAD = 5
+
+/** A labelled segmented list: rows 2 dp apart, 24 dp corners at its ends and 6 dp between rows. */
+private fun LazyListScope.segment(label: String, threads: List<ThreadSummary>, onAction: (MainAction) -> Unit) {
+    item(key = "label-$label") {
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmallEmphasized,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp),
+        )
+    }
+    itemsIndexed(threads, key = { _, thread -> thread.tid }) { index, thread ->
+        val top = if (index == 0) 24.dp else 6.dp
+        val bottom = if (index == threads.lastIndex) 24.dp else 6.dp
+        ThreadRow(
+            thread,
+            RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+            onClick = { onAction(MainAction.OpenThread(thread)) },
+            modifier = Modifier.padding(bottom = if (index == threads.lastIndex) 0.dp else 2.dp),
+        )
+    }
+}
+
+/** A thread: who started it and when, its title (bold with a dot when it has new posts), its type and counts. */
+@Composable
+internal fun ThreadRow(thread: ThreadSummary, shape: Shape, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onClick, shape = shape, color = colors.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            LetterAvatar(thread.authorId, thread.author, 40.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        thread.author,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        color = colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(Utils.shortyTime(thread.timeCreate), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (thread.isNew) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .background(colors.primary, CircleShape)
+                                .semantics { contentDescription = "有新回复" },
+                        )
+                    }
+                }
+                Text(
+                    thread.title,
+                    style = if (thread.isNew) MaterialTheme.typography.bodyLargeEmphasized else MaterialTheme.typography.bodyLarge,
+                    color = thread.titleColor?.let(::parseColor) ?: colors.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    thread.type?.takeIf { it.isNotBlank() }?.let { Tag(it) }
+                    when {
+                        thread.poll -> SmallIcon(R.drawable.outline_poll_24, "投票")
+                        thread.withPictures -> SmallIcon(R.drawable.outline_image_24, "含图片")
+                    }
+                    Text(
+                        "${Utils.toCountText(thread.replyCount)} 回复 · ${Utils.toCountText(thread.viewCount)} 浏览",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tag(text: String) {
+    Box(
+        Modifier
+            .height(20.dp)
+            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp),
+        Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            fontSize = 11.sp,
+            fontWeight = FontWeight(650),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun SmallIcon(icon: Int, description: String) {
+    Icon(painterResource(icon), contentDescription = description, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+}
+
+/** A user's initial on their avatar shape and colours, which come from their user ID. */
+@Composable
+internal fun LetterAvatar(uid: String, name: String, size: Dp, contentDescription: String? = null) {
+    val colors = avatarColors(uid)
+    Box(
+        Modifier
+            .size(size)
+            .clip(avatarShape(uid))
+            .background(colors.container)
+            .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
+        Alignment.Center,
+    ) {
+        Text(
+            initial(name),
+            color = colors.content,
+            fontSize = (size.value * 0.4f).sp,
+            fontWeight = FontWeight(600),
+        )
+    }
+}
+
+/** The first character of [name], whole even when it is outside the Basic Multilingual Plane. */
+internal fun initial(name: String): String =
+    if (name.isEmpty()) "" else name.substring(0, name.offsetByCodePoints(0, 1)).uppercase()
+
+private fun parseColor(css: String): Color? = runCatching { Color(css.trim().toColorInt()) }.getOrNull()
+
+@Composable
+private fun LoggedOut(onAction: (MainAction) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("未登录", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "请在原界面登录后再预览新界面",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
+        )
+        Button(onClick = { onAction(MainAction.BackToClassic) }) { Text("返回原界面") }
+    }
+}

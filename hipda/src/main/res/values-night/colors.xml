@@ -13,5 +13,6 @@
     <item name="list_item_divider" type="color">@color/quote_background</item>
     <item name="swipe_background" type="color">@color/md_grey_800</item>
     <item name="swipe_color" type="color">@color/white</item>
+    <color name="compose_window_background">#1B2023</color>
 
 </resources>

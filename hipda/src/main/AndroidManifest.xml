@@ -107,6 +107,11 @@
             android:name=".ui.SimpleListActivity"
             android:launchMode="singleTask" />
 
+        <!-- The redesigned main screen, previewed from the settings while it is built. -->
+        <activity
+            android:name=".ui.main.MainScreenActivity"
+            android:theme="@style/Theme.HiPda.Compose" />
+
         <!-- Hears from Android's installer about an update the app is installing. -->
         <receiver
             android:name=".service.UpdateInstallReceiver"

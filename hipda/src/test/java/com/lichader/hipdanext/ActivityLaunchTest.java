@@ -20,6 +20,7 @@ import com.lichader.hipdanext.ui.SimpleListTypes;
 import com.lichader.hipdanext.ui.BaseActivity;
 import com.lichader.hipdanext.ui.BaseFragment;
 import com.lichader.hipdanext.ui.MainFrameActivity;
+import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.ui.PostActivity;
 import com.lichader.hipdanext.ui.PostFragment;
 import com.lichader.hipdanext.ui.SettingActivity;
@@ -121,6 +122,11 @@ public class ActivityLaunchTest {
     @Test
     public void mainFrame() {
         assertLaunches(new Intent(context(), MainFrameActivity.class));
+    }
+
+    @Test
+    public void mainScreenPreview() {
+        assertLaunches(new Intent(context(), MainScreenActivity.class));
     }
 
     @Test

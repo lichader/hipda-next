@@ -34,6 +34,7 @@ import com.lichader.hipdanext.ui.FlowObservers;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.ui.SettingActivity;
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs;
+import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.utils.Constants;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
@@ -58,6 +59,7 @@ public class SettingMainFragment extends BaseSettingFragment {
 
     /** The 意见反馈 entry (docs/feedback.md). */
     static final String KEY_FEEDBACK = "PERF_FEEDBACK";
+    static final String KEY_NEW_UI_PREVIEW = "PERF_NEW_UI_PREVIEW";
 
     @Inject
     UpdateSettings mUpdateSettings;
@@ -95,6 +97,10 @@ public class SettingMainFragment extends BaseSettingFragment {
         bindUpdatePreferences(savedInstanceState);
         findPreference(KEY_FEEDBACK).setOnPreferenceClickListener(preference -> {
             FeedbackDialogs.giveFeedback(requireContext(), mCrashLogs);
+            return true;
+        });
+        findPreference(KEY_NEW_UI_PREVIEW).setOnPreferenceClickListener(preference -> {
+            startActivity(new Intent(requireContext(), MainScreenActivity.class));
             return true;
         });
 
