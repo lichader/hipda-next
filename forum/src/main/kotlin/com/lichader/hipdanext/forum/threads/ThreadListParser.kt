@@ -20,13 +20,30 @@ internal object ThreadListParser {
     fun parse(doc: Document): List<ThreadSummary> {
         val rows = doc.select("tbody[id]")
         if (rows.isEmpty()) throw ForumException.Parse("No thread rows on the forum page")
-        return rows.mapNotNull(::row)
+        val pinned = pinnedRows(doc)
+        return rows.mapNotNull { row(it, it in pinned) }
     }
 
-    private fun row(row: Element): ThreadSummary? {
+    /**
+     * The rows the forum lists above its "版块主题" row, which are the pinned threads. A pinned thread that is closed
+     * shows a lock instead of a pin, so the icon alone misses it.
+     */
+    private fun pinnedRows(doc: Document): Set<Element> {
+        val pinned = mutableSetOf<Element>()
+        for (tbody in doc.select("tbody")) {
+            if (!tbody.hasAttr("id")) {
+                if (tbody.selectFirst("th.subject")?.text() == "版块主题") return pinned
+            } else {
+                pinned += tbody
+            }
+        }
+        return emptySet()
+    }
+
+    private fun row(row: Element, aboveTheSeparator: Boolean): ThreadSummary? {
         val folder = row.selectFirst("td.folder")
         val folderImage = folder?.selectFirst("img")?.attr("src")
-        val sticky = folderImage?.contains("/pin_") == true
+        val sticky = aboveTheSeparator || folderImage?.contains("/pin_") == true
         val poll = row.selectFirst("td.icon")?.selectFirst("img")?.attr("src")?.contains("/poll") == true
 
         val subject = row.selectFirst("th.subject") ?: return null
