@@ -104,17 +104,42 @@ public class HistoryDao {
      * has one, so it goes when the thread leaves the history.
      */
     public Future<?> saveReadFloorInBackground(final String tid, final int floor) {
-        return mExecutor.submit(() -> saveReadFloor(tid, floor));
+        return saveReadFloorInBackground(tid, floor, floor);
     }
 
-    private synchronized void saveReadFloor(String tid, int floor) {
+    /**
+     * Records where the user is in thread [tid]: the floor at the top of the screen, and the furthest floor that has
+     * been on screen, which only grows.
+     */
+    public Future<?> saveReadFloorInBackground(final String tid, final int floor, final int seenFloor) {
+        return mExecutor.submit(() -> saveReadFloor(tid, floor, seenFloor));
+    }
+
+    private synchronized void saveReadFloor(String tid, int floor, int seenFloor) {
         try {
-            ContentValues contentValues = new ContentValues();
-            contentValues.put("read_floor", floor);
-            mDbHelper.getWritableDatabase().update(HistoryDBHelper.TABLE_NAME, contentValues, "tid=?", new String[]{tid});
+            mDbHelper.getWritableDatabase().execSQL(
+                    "update " + HistoryDBHelper.TABLE_NAME +
+                            " set read_floor=?, seen_floor=max(coalesce(seen_floor, 0), ?) where tid=?",
+                    new Object[]{floor, seenFloor, tid});
         } catch (Exception e) {
             Logger.e(e);
         }
+    }
+
+    /** The furthest floor of thread [tid] that has been on screen, or null if that isn't known. */
+    public Future<Integer> getSeenFloorInBackground(final String tid) {
+        return mExecutor.submit(() -> getSeenFloor(tid));
+    }
+
+    private synchronized Integer getSeenFloor(String tid) {
+        try (Cursor cursor = mDbHelper.getReadableDatabase().rawQuery(
+                "select seen_floor from " + HistoryDBHelper.TABLE_NAME + " where tid=?", new String[]{tid})) {
+            if (cursor.moveToFirst() && !cursor.isNull(0))
+                return cursor.getInt(0);
+        } catch (Exception e) {
+            Logger.e(e);
+        }
+        return null;
     }
 
     /**

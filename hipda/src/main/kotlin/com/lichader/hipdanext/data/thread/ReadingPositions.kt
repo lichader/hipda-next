@@ -16,8 +16,11 @@ interface ReadingPositions {
     /** Where the reader left thread [tid], or null for its start. Main-safe. */
     suspend fun lastRead(tid: String): ReadingPosition?
 
-    /** Remembers [floor] as where the reader is in thread [tid]. */
-    fun save(tid: String, floor: Int)
+    /** The furthest floor of thread [tid] that has been on screen, or null if that isn't known. Main-safe. */
+    suspend fun furthestSeen(tid: String): Int?
+
+    /** Remembers [floor] as where the reader is in thread [tid], and [seenFloor] as the furthest floor on screen. */
+    fun save(tid: String, floor: Int, seenFloor: Int)
 
     /** The page floor [floor] is on, with the page size the forum last gave. */
     fun pageOf(floor: Int): Int
@@ -35,8 +38,11 @@ class HistoryReadingPositions @Inject constructor(
         return ReadingPosition(pageOf(floor), floor)
     }
 
-    override fun save(tid: String, floor: Int) {
-        history.saveReadFloorInBackground(tid, floor)
+    override suspend fun furthestSeen(tid: String): Int? =
+        withContext(Dispatchers.IO) { history.getSeenFloorInBackground(tid).get() }
+
+    override fun save(tid: String, floor: Int, seenFloor: Int) {
+        history.saveReadFloorInBackground(tid, floor, seenFloor)
     }
 
     override fun pageOf(floor: Int) = (floor - 1) / settings.maxPostsInPage + 1

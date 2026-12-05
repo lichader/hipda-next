@@ -195,7 +195,7 @@ fun ThreadScreen(
     var expanded by rememberSaveable { mutableStateOf(true) }
     var jumpSheet by rememberSaveable { mutableStateOf(false) }
     var appearanceSheet by rememberSaveable { mutableStateOf(false) }
-    val rows = remember(state.pages, state.previous, state.next) { threadRows(state) }
+    val rows = remember(state.pages, state.previous, state.next, state.seenFloor) { threadRows(state) }
     // The page and floor of the post at the top of the screen.
     val position by remember(rows) {
         derivedStateOf {
@@ -362,6 +362,12 @@ private sealed interface ThreadItem {
         override val type get() = PAGE_START
     }
 
+    /** Where what the reader hasn't seen starts, between two posts. */
+    data object Unread : ThreadItem {
+        override val key get() = "unread"
+        override val type get() = "unread"
+    }
+
     /** A post of page [page], the [first] or the [last] of it in the list. */
     data class PostItem(val post: Post, val page: Int, val first: Boolean, val last: Boolean) : ThreadItem {
         override val key get() = post.pid
@@ -384,14 +390,21 @@ private val ANCHORS = setOf(PAGE_START, POST)
 /**
  * The title, then each loaded page's posts after a divider with its number; page 1 has the title instead. Before the
  * pages, why the page before them failed, and after them, the page after them loading or why it failed. The page
- * before them loading shows above the list, so the rows don't move.
+ * before them loading shows above the list, so the rows don't move. Between the posts, the unread divider goes before
+ * the first post after [ThreadScreenViewModel.UiState.seenFloor], once a post at or before that floor is loaded.
  */
 private fun threadRows(state: ThreadScreenViewModel.UiState): List<ThreadItem> = buildList {
     add(ThreadItem.Title)
     if (state.previous is PageLoad.Failed) add(ThreadItem.Edge(before = true, state.previous))
+    var before: Int? = null // The floor of the post before.
     for (page in state.pages) {
         if (page.page > 1) add(ThreadItem.PageStart(page.page))
-        page.posts.forEachIndexed { i, post -> add(ThreadItem.PostItem(post, page.page, i == 0, i == page.posts.lastIndex)) }
+        page.posts.forEachIndexed { i, post ->
+            val seen = state.seenFloor
+            if (seen != null && before != null && before <= seen && post.floor > seen) add(ThreadItem.Unread)
+            before = post.floor
+            add(ThreadItem.PostItem(post, page.page, i == 0, i == page.posts.lastIndex))
+        }
     }
     if (state.next != PageLoad.Idle) add(ThreadItem.Edge(before = false, state.next))
 }
@@ -463,6 +476,7 @@ private fun Posts(
             when (row) {
                 ThreadItem.Title -> Header(state, extras)
                 is ThreadItem.PageStart -> PageDivider(row.page)
+                ThreadItem.Unread -> UnreadDivider()
                 is ThreadItem.Edge -> EdgeRow(row.load) { onAction(if (row.before) ThreadAction.RetryPrevious else ThreadAction.RetryNext) }
                 is ThreadItem.PostItem -> {
                     val post = row.post
@@ -508,6 +522,28 @@ private fun PageDivider(page: Int) {
             modifier = Modifier.padding(horizontal = 12.dp),
         )
         HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+    }
+}
+
+/** A thin divider in the theme's colour where what the reader hasn't seen starts. */
+@Composable
+private fun UnreadDivider() {
+    val color = MaterialTheme.colorScheme.primary
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        HorizontalDivider(Modifier.weight(1f), color = color)
+        Text(
+            "以下未读",
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        HorizontalDivider(Modifier.weight(1f), color = color)
     }
 }
 
