@@ -24,6 +24,8 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -908,4 +910,102 @@ class MainScreenTest {
         compose.onNodeWithText("今天读的").assertIsDisplayed()
     }
 
+    private fun loginButton() = compose.onNode(hasText("登录") and hasClickAction())
+
+    private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theLoginSheetAsksForTheAccountAndItsButtonWaitsForAUsernameAndAPassword() {
+        show(state().copy(login = LoginForm()))
+        compose.onNodeWithText("用户登录").assertIsDisplayed()
+        field("用户名").assertIsDisplayed()
+        field("密码").assertIsDisplayed()
+        compose.onNodeWithText("安全提问").assertIsDisplayed()
+        compose.onNodeWithText("无安全提问").assertIsDisplayed()
+        field("回答").assertIsDisplayed()
+        loginButton().assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theLoginButtonStaysDisabledWithoutAPassword() {
+        show(state().copy(login = LoginForm(username = "user_1")))
+        loginButton().assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theLoginButtonStaysDisabledWithoutAUsername() {
+        show(state().copy(login = LoginForm(password = "secret")))
+        loginButton().assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theLoginButtonIsEnabledOnceBothAreFilledAndSendsTheLogin() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret")))
+        loginButton().assertIsEnabled().performClick()
+        assertEquals(listOf(MainAction.SubmitLogin), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun typingAndPickingAQuestionAreReportedWithTheRestOfTheForm() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret")))
+        field("回答").performTextInput("答案")
+        compose.onNodeWithText("无安全提问").performClick()
+        assertEquals("the field and the menu's first entry", 2, compose.onAllNodesWithText("无安全提问").fetchSemanticsNodes().size)
+        compose.onNodeWithText("母亲的名字").performClick()
+        assertEquals(
+            listOf(
+                MainAction.EditLogin("user_1", "secret", "0", "答案"),
+                MainAction.EditLogin("user_1", "secret", "1", ""),
+            ),
+            taps,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun thePasswordIsHiddenUntilTheUserShowsIt() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret")))
+        fun shown() = field("密码").fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals("••••••", shown())
+        compose.onNodeWithContentDescription("显示密码").performClick()
+        assertEquals("secret", shown())
+        compose.onNodeWithContentDescription("隐藏密码").performClick()
+        assertEquals("••••••", shown())
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aRefusedLoginShowsTheForumsReasonInTheSheet() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "wrong", error = "登录失败，您还可以尝试 4 次")))
+        compose.onNodeWithText("登录失败，您还可以尝试 4 次").assertIsDisplayed()
+        loginButton().assertIsEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun whileTheLoginIsOnItsWayTheSheetShowsProgressAndTakesNoInput() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret", submitting = true)))
+        compose.onNodeWithText("正在登录...").assertIsDisplayed()
+        compose.onNode(hasText("正在登录...") and hasClickAction()).assertIsNotEnabled()
+        compose.onNodeWithText("用户名").assertIsNotEnabled()
+        compose.onNodeWithText("密码").assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowTheLoginSheetIsCentredAndNoWiderThan560dp() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret")))
+        // The sheet is a window of its own, so there are two roots.
+        val window = compose.onAllNodes(isRoot())[0].getBoundsInRoot()
+        val button = loginButton().getBoundsInRoot()
+        val width = button.right - button.left
+        assertTrue("the sheet is limited to 560 dp, the button is $width", width <= 560.dp)
+        assertTrue("and uses the width, $width", width >= 400.dp)
+        assertEquals("centred", (window.right.value / 2), ((button.left + button.right).value / 2), 2f)
+    }
 }

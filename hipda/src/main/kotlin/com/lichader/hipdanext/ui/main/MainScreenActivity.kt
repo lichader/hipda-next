@@ -36,7 +36,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.lichader.hipdanext.async.BackgroundTasks
 import com.lichader.hipdanext.async.FavoriteHelper
 import com.lichader.hipdanext.async.LoginEvent
 import com.lichader.hipdanext.async.LoginHelper
@@ -74,8 +73,6 @@ import com.lichader.hipdanext.ui.thread.ThreadPane
 import com.lichader.hipdanext.ui.thread.ThreadRequest
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
 import com.lichader.hipdanext.ui.thread.ThreadServices
-import com.lichader.hipdanext.ui.widget.HiProgressDialog
-import com.lichader.hipdanext.ui.widget.LoginDialog
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
@@ -118,8 +115,7 @@ class MainScreenActivity : AppCompatActivity() {
     private val messages by lazy { ViewModelProvider(this)["messages", SimpleListViewModel::class.java] }
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
-    private var loginDialog: LoginDialog? = null
-    private var loginProgress: HiProgressDialog? = null
+    private val login: LoginViewModel by viewModels()
 
     private var forumId by mutableIntStateOf(0)
     private var typeId by mutableStateOf("")
@@ -188,6 +184,7 @@ class MainScreenActivity : AppCompatActivity() {
 
         setContent {
             val list by threadList.state.collectAsStateWithLifecycle()
+            val loginForm by login.form.collectAsStateWithLifecycle()
             val history by historyPage.entries.collectAsStateWithLifecycle()
             val saved by savedThreads.state.collectAsStateWithLifecycle()
             val messageItems by messages.state.collectAsStateWithLifecycle()
@@ -219,6 +216,7 @@ class MainScreenActivity : AppCompatActivity() {
                 },
                 messages = MessagesPage(messageList, messageItems.items, messageItems.loading, messageItems.complete),
                 smsDialog = smsDialog,
+                login = loginForm,
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 val layout = currentWindowLayout()
@@ -257,6 +255,7 @@ class MainScreenActivity : AppCompatActivity() {
                     }
                 }
                 launch { loginHelper.events.events.collect(::onLoginEvent) }
+                launch { login.messages.collect(UIUtils::toast) }
                 launch { postSender.events.events.collect(::onPostEvent) }
                 launch {
                     threadUpdates.events.collect { event ->
@@ -335,9 +334,6 @@ class MainScreenActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // The login dialogs are Views, which would leak their window if the activity went without them.
-        loginDialog?.dismiss()
-        loginProgress?.dismiss()
         super.onDestroy()
     }
 
@@ -482,6 +478,9 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.ThreadNotifications -> showList(SimpleListTypes.TYPE_THREAD_NOTIFY)
             MainAction.Settings -> startActivity(Intent(this, SettingActivity::class.java))
             MainAction.Login -> showLogin()
+            is MainAction.EditLogin -> login.edit(action.username, action.password, action.question, action.answer)
+            MainAction.SubmitLogin -> login.submit()
+            MainAction.CloseLogin -> login.close()
             is MainAction.ChangeAppearance -> changeAppearance(action.appearance)
             MainAction.AskForUrl -> urlDialog = urlDialogFor(suggestedUrl())
             is MainAction.EditUrl -> urlDialog = urlDialogFor(action.text)
@@ -730,29 +729,19 @@ class MainScreenActivity : AppCompatActivity() {
         }
     }
 
-    /** The login dialog, with the account last used filled in. */
+    /** The login sheet, with the account last used filled in. */
     private fun showLogin(username: String = settings.username.orEmpty(), secQuestion: String = settings.secQuestion.orEmpty()) {
-        if (loginDialog?.isShowing == true) return
-        loginDialog = LoginDialog(this, settings, loginHelper) {
-            BackgroundTasks.EXECUTOR.execute { loginHelper.login(true) }
-        }.apply {
-            setAccount(username, secQuestion)
-            setTitle("用户登录")
-            show()
-        }
+        login.open(username, secQuestion)
     }
 
     /** What the current main screen does with a login, typed in or automatic. */
     private fun onLoginEvent(event: LoginEvent) {
         loginHelper.events.take(event)
         when (event.mStatus) {
-            Constants.STATUS_IN_PROGRESS -> if (event.mManual && loginProgress?.isShowing != true) {
-                loginProgress = HiProgressDialog.show(this, "<${settings.username}> 正在登录...")
-            }
+            // The sheet shows the progress.
+            Constants.STATUS_IN_PROGRESS -> Unit
             Constants.STATUS_SUCCESS -> {
                 if (event.mManual) UIUtils.toast("登录成功")
-                loginDialog?.dismiss()
-                loginProgress?.takeIf { it.isShowing }?.dismiss()
                 updateAccount()
                 loggedOut = false
                 threadList.refresh()
@@ -773,8 +762,8 @@ class MainScreenActivity : AppCompatActivity() {
                     settings.secAnswer = ""
                 }
                 updateAccount()
-                val progress = loginProgress
-                if (progress != null && progress.isShowing) progress.dismissError(event.mMessage) else showMessage(event.mMessage)
+                // A login typed into the sheet shows its error there.
+                if (!event.mManual || login.form.value == null) showMessage(event.mMessage)
             }
         }
     }
