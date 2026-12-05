@@ -1,8 +1,15 @@
-package com.lichader.hipdanext.job;
+package com.lichader.hipdanext.job
 
-public class BaseEvent {
-    public int mStatus;
-    public String mMessage;
-    public String mDetail;
-    public String mSessionId;
+open class BaseEvent {
+    @JvmField
+    var mStatus = 0
+
+    @JvmField
+    var mMessage: String? = null
+
+    @JvmField
+    var mDetail: String? = null
+
+    @JvmField
+    var mSessionId: String? = null
 }

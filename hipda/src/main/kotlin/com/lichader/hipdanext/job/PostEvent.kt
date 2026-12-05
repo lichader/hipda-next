@@ -1,8 +1,11 @@
-package com.lichader.hipdanext.job;
+package com.lichader.hipdanext.job
 
-import com.lichader.hipdanext.bean.PostBean;
+import com.lichader.hipdanext.bean.PostBean
 
-public class PostEvent extends BaseEvent {
-    public PostBean mPostResult;
-    public int mMode;
+class PostEvent : BaseEvent() {
+    @JvmField
+    var mPostResult: PostBean? = null
+
+    @JvmField
+    var mMode = 0
 }

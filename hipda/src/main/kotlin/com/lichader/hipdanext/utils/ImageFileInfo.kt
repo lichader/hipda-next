@@ -1,71 +1,34 @@
-package com.lichader.hipdanext.utils;
+package com.lichader.hipdanext.utils
 
 /**
  * simple bean for selected image file
+ *
+ * The MIME type is written with [setMime], which takes null, and read as [mime], which is never null.
  */
-public class ImageFileInfo {
-    private String filePath;
-    private int orientation = -1;
-    private long fileSize;
-    private String mime;
-    private int width;
-    private int height;
+class ImageFileInfo {
+    var filePath: String? = null
+    var orientation = -1
+    var fileSize: Long = 0
+    private var mMime: String? = null
 
-    public String getFilePath() {
-        return filePath;
+    val mime: String
+        get() = Utils.nullToText(mMime).lowercase()
+
+    fun setMime(mime: String?) {
+        mMime = mime
     }
 
-    public void setFilePath(String filePath) {
-        this.filePath = filePath;
-    }
+    val fileName: String?
+        get() {
+            val path = filePath
+            if (path != null && path.contains("/"))
+                return path.substring(path.lastIndexOf("/") + 1)
+            return path
+        }
 
-    public int getOrientation() {
-        return orientation;
-    }
+    var width = 0
+    var height = 0
 
-    public void setOrientation(int orientation) {
-        this.orientation = orientation;
-    }
-
-    public long getFileSize() {
-        return fileSize;
-    }
-
-    public void setFileSize(long fileSize) {
-        this.fileSize = fileSize;
-    }
-
-    public String getMime() {
-        return Utils.nullToText(mime).toLowerCase();
-    }
-
-    public void setMime(String mime) {
-        this.mime = mime;
-    }
-
-    public String getFileName() {
-        if (filePath != null && filePath.contains("/"))
-            return filePath.substring(filePath.lastIndexOf("/") + 1);
-        return filePath;
-    }
-
-    public int getWidth() {
-        return width;
-    }
-
-    public void setWidth(int width) {
-        this.width = width;
-    }
-
-    public int getHeight() {
-        return height;
-    }
-
-    public void setHeight(int height) {
-        this.height = height;
-    }
-
-    public boolean isGif() {
-        return getMime().contains("gif");
-    }
+    val isGif: Boolean
+        get() = mime.contains("gif")
 }

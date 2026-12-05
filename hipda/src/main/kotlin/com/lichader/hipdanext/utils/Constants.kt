@@ -1,32 +1,32 @@
-package com.lichader.hipdanext.utils;
+package com.lichader.hipdanext.utils
 
 /**
  * some constants
  */
-public class Constants {
-    public static final int STATUS_SUCCESS = 0;
-    public static final int STATUS_IN_PROGRESS = 1;
-    public static final int STATUS_FAIL = 7;
-    public static final int STATUS_FAIL_ABORT = 8;
-    public static final int STATUS_FAIL_RELOGIN = 9;
+object Constants {
+    const val STATUS_SUCCESS = 0
+    const val STATUS_IN_PROGRESS = 1
+    const val STATUS_FAIL = 7
+    const val STATUS_FAIL_ABORT = 8
+    const val STATUS_FAIL_RELOGIN = 9
 
-    public static final String INTENT_NOTIFICATION = "notification";
-    public static final String INTENT_VIEW = "android.intent.action.VIEW";
-    public static final String INTENT_SMS = "sms";
-    public static final String INTENT_SEARCH = "search";
-    public static final String INTENT_NEW_THREAD = "new_thread";
-    public static final String INTENT_FAVORITE = "favorite";
-    public static final String INTENT_NEW_POSTS = "new_posts";
+    const val INTENT_NOTIFICATION = "notification"
+    const val INTENT_VIEW = "android.intent.action.VIEW"
+    const val INTENT_SMS = "sms"
+    const val INTENT_SEARCH = "search"
+    const val INTENT_NEW_THREAD = "new_thread"
+    const val INTENT_FAVORITE = "favorite"
+    const val INTENT_NEW_POSTS = "new_posts"
 
-    public static final String EXTRA_SMS_COUNT = "sms_count";
-    public static final String EXTRA_THREAD_COUNT = "thread_count";
-    public static final String EXTRA_USERNAME = "username";
-    public static final String EXTRA_UID = "uid";
+    const val EXTRA_SMS_COUNT = "sms_count"
+    const val EXTRA_THREAD_COUNT = "thread_count"
+    const val EXTRA_USERNAME = "username"
+    const val EXTRA_UID = "uid"
 
-    public static final String LOAD_TYPE_ALWAYS = "0";
-    public static final String LOAD_TYPE_ONLY_WIFI = "2";
+    const val LOAD_TYPE_ALWAYS = "0"
+    const val LOAD_TYPE_ONLY_WIFI = "2"
 
-    public static final int MIN_CLICK_INTERVAL = 600;
+    const val MIN_CLICK_INTERVAL = 600
 
-    public static final String FILE_SHARE_PREFIX = "Hi_Share_";
+    const val FILE_SHARE_PREFIX = "Hi_Share_"
 }

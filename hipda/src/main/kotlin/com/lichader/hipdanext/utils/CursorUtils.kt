@@ -1,44 +1,43 @@
-package com.lichader.hipdanext.utils;
+package com.lichader.hipdanext.utils
 
-import android.graphics.BitmapFactory;
-import android.text.TextUtils;
-
-import androidx.exifinterface.media.ExifInterface;
-
-import java.io.File;
+import android.graphics.BitmapFactory
+import android.text.TextUtils
+import androidx.exifinterface.media.ExifInterface
+import java.io.File
 
 /**
  * http://hmkcode.com/android-display-selected-image-and-its-real-path/
  */
-public class CursorUtils {
+object CursorUtils {
 
-    public static ImageFileInfo getImageFileInfo(File imageFile) {
+    @JvmStatic
+    fun getImageFileInfo(imageFile: File): ImageFileInfo? {
         if (!imageFile.exists())
-            return null;
+            return null
 
-        ImageFileInfo result = new ImageFileInfo();
-        result.setFilePath(imageFile.getAbsolutePath());
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
+        val result = ImageFileInfo()
+        result.filePath = imageFile.absolutePath
+        val options = BitmapFactory.Options()
+        options.inJustDecodeBounds = true
 
-        BitmapFactory.decodeFile(imageFile.getAbsolutePath(), options);
-        int width = options.outWidth;
-        int height = options.outHeight;
-        String mime = Utils.nullToText(options.outMimeType);
+        BitmapFactory.decodeFile(imageFile.absolutePath, options)
+        val width = options.outWidth
+        val height = options.outHeight
+        val mime = Utils.nullToText(options.outMimeType)
 
         if (TextUtils.isEmpty(mime) || width <= 0 || height <= 0)
-            return null;
+            return null
 
-        result.setMime(mime);
-        result.setFileSize(imageFile.length());
-        result.setWidth(width);
-        result.setHeight(height);
+        result.setMime(mime)
+        result.fileSize = imageFile.length()
+        result.width = width
+        result.height = height
 
-        if (result.getOrientation() == -1) {
-            int orientation = getOrientationFromExif(result.getFilePath());
-            result.setOrientation(orientation);
+        if (result.orientation == -1) {
+            val orientation = getOrientationFromExif(result.filePath)
+            result.orientation = orientation
         }
-        return result;
+        return result
     }
 
     /**
@@ -47,24 +46,18 @@ public class CursorUtils {
      * Mirrored orientations are 0 as well: the compressor cannot flip, so only an unchanged upload,
      * which keeps the tag, can show them the right way round.
      */
-    static int getOrientationFromExif(String path) {
-        try {
-            ExifInterface exif = new ExifInterface(path);
-            switch (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                case ExifInterface.ORIENTATION_ROTATE_90:
-                    return 90;
-                case ExifInterface.ORIENTATION_ROTATE_180:
-                    return 180;
-                case ExifInterface.ORIENTATION_ROTATE_270:
-                    return 270;
-                default:
-                    return 0;
+    private fun getOrientationFromExif(path: String?): Int {
+        return try {
+            val exif = ExifInterface(path!!)
+            when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
             }
-        } catch (Exception e) {
-            Logger.e(e);
-            return 0;
+        } catch (e: Exception) {
+            Logger.e(e)
+            0
         }
     }
-
 }
-
