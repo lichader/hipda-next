@@ -1017,6 +1017,65 @@ class MainScreenTest {
         assertEquals(listOf(MainAction.LoadMoreNewPosts), actions)
     }
 
+    private val myReply = titleResult.copy(tid = "50", pid = "900", title = "出一台显示器", author = null, info = "我也想要", avatar = null)
+
+    private fun myPostsState(list: MyPosts = MyPosts.Threads, complete: Boolean = true) = state().copy(
+        myPosts = list,
+        myThreads = PostsList(listOf(titleResult.copy(author = null, avatar = null), titleResult.copy(tid = "42", title = "出一台显示器", author = null, avatar = null)), complete = complete),
+        myReplies = PostsList(listOf(myReply), complete = complete),
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun myPostsIsAPageWithNoBarItemSelectedThatFiltersAndOpensRows() {
+        show(myPostsState())
+        compose.onNode(hasText("我的帖子") and isToggleable().not()).assertIsDisplayed()
+        compose.onNodeWithText("在我的帖子中搜索").assertIsDisplayed()
+        compose.onNode(hasText("我的帖子") and isToggleable()).assertIsOn()
+        listOf("论坛", "新帖", "收藏", "消息", "历史").forEach { tab(it).assertIsNotSelected() }
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        compose.onNodeWithText("出一台显示器").performClick()
+        compose.onNodeWithText("周末骑车去哪里").performTouchInput { longClick() }
+        searchField().performTextInput("显示器")
+        compose.onNodeWithText("周末骑车去哪里").assertDoesNotExist()
+        val items = myPostsState().myThreads.items
+        assertEquals(listOf(MainAction.OpenPost(items[1]), MainAction.OpenPost(items[0], atLastPage = true)), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun myPostsSwitchesToMyRepliesAndOpensAReplyByItsPost() {
+        show(myPostsState(MyPosts.Replies))
+        compose.onNode(hasText("我的回复") and isToggleable()).assertIsOn()
+        compose.onNodeWithText("我也想要").assertIsDisplayed()
+        compose.onNodeWithText("周末骑车去哪里").assertDoesNotExist()
+        compose.onNodeWithText("出一台显示器").performClick()
+        compose.onNode(hasText("我的帖子") and isToggleable()).performClick()
+        assertEquals(listOf(MainAction.OpenPost(myReply), MainAction.SwitchMyPosts(MyPosts.Threads)), taps)
+    }
+
+    @Test
+    fun myPostsLoadsMoreNearTheEndButNotWhileFiltering() {
+        val items = (1..30).map { titleResult.copy(tid = "${100 + it}", title = "帖子 $it") }
+        show(myPostsState(complete = false).let { it.copy(myThreads = PostsList(items, complete = false)) })
+        searchField().performTextInput("帖子 3")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+        compose.waitForIdle()
+        assertEquals(emptyList<MainAction>(), actions)
+        searchField().performTextClearance()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(items.size + 1)
+        compose.waitForIdle()
+        assertEquals(listOf(MainAction.LoadMoreMyPosts), actions)
+    }
+
+    @Test
+    fun theAccountMenuOpensMyPostsOnItsTab() {
+        show(state())
+        compose.onNodeWithContentDescription("我的账号").performClick()
+        compose.onNodeWithText("我的帖子").performClick()
+        assertEquals(listOf(MainAction.MyThreads), taps)
+    }
+
     @Test
     fun aSearchWordMatchesAPostsText() {
         assertEquals(listOf(postResult), filterPosts(listOf(titleResult, postResult), "一起"))

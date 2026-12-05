@@ -121,6 +121,9 @@ class MainScreenActivity : AppCompatActivity() {
     private val searchList by lazy { ViewModelProvider(this)["search", SimpleListViewModel::class.java] }
     /** 今日新帖. */
     private val newPosts by lazy { ViewModelProvider(this)["newposts", SimpleListViewModel::class.java] }
+    /** 我的帖子 and 我的回复, each its own list. */
+    private val myThreads by lazy { ViewModelProvider(this)["mythreads", SimpleListViewModel::class.java] }
+    private val myReplies by lazy { ViewModelProvider(this)["myreplies", SimpleListViewModel::class.java] }
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
     private var loginDialog: LoginDialog? = null
@@ -149,6 +152,8 @@ class MainScreenActivity : AppCompatActivity() {
     private var messageList by mutableStateOf(MessageList.Sms)
     /** 写短消息, while it is open. */
     private var smsDialog by mutableStateOf<SmsDialog?>(null)
+    /** 我的帖子 or 我的回复 is open, in the page's place. */
+    private var myPosts by mutableStateOf<MyPosts?>(null)
     /** 论坛's search is open. */
     private var searching by mutableStateOf(false)
     /** The last search sent: its words, and whether in the full text and all forums. */
@@ -180,6 +185,8 @@ class MainScreenActivity : AppCompatActivity() {
             messages.init(messageList.type)
             messages.start()
         }
+        myPosts = savedInstanceState?.getString(STATE_MY_POSTS)?.let(MyPosts::valueOf)
+        myPosts?.let(::showMyPosts)
         smsDialog = savedInstanceState?.getString(STATE_SMS_TEXT)?.let { SmsDialog(savedInstanceState.getString(STATE_SMS_TO).orEmpty(), it) }
         searching = savedInstanceState?.getBoolean(STATE_SEARCHING) == true
         searchQuery = SearchResults(
@@ -209,6 +216,8 @@ class MainScreenActivity : AppCompatActivity() {
             val messageItems by messages.state.collectAsStateWithLifecycle()
             val results by searchList.state.collectAsStateWithLifecycle()
             val newPostItems by newPosts.state.collectAsStateWithLifecycle()
+            val myThreadItems by myThreads.state.collectAsStateWithLifecycle()
+            val myReplyItems by myReplies.state.collectAsStateWithLifecycle()
             val forums = forums()
             val state = MainScreenState(
                 forums = forums,
@@ -243,6 +252,9 @@ class MainScreenActivity : AppCompatActivity() {
                 search = searchQuery.copy(list = PostsList(results.items, results.loading, results.complete))
                     .takeIf { searchList.search != null } ?: SearchResults(),
                 newPosts = PostsList(newPostItems.items, newPostItems.loading, newPostItems.complete),
+                myPosts = myPosts,
+                myThreads = PostsList(myThreadItems.items, myThreadItems.loading, myThreadItems.complete),
+                myReplies = PostsList(myReplyItems.items, myReplyItems.loading, myReplyItems.complete),
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 val layout = currentWindowLayout()
@@ -252,6 +264,7 @@ class MainScreenActivity : AppCompatActivity() {
                 // drawer and the sheets, composed later, close first.
                 BackHandler(enabled = page != Destination.Forums) { page = Destination.Forums }
                 BackHandler(enabled = searching) { searching = false }
+                BackHandler(enabled = myPosts != null) { myPosts = null }
                 // Kept here, so a list dragged or collapsed beside the thread stays so while the window is narrow.
                 val listPane = rememberListPaneState()
                 // Whether the list collapsed itself to make way for an editor beside the thread.
@@ -276,6 +289,8 @@ class MainScreenActivity : AppCompatActivity() {
                 launch { messages.events.collect(::onMessagesEvent) }
                 launch { searchList.events.collect(::onSavedEvent) }
                 launch { newPosts.events.collect(::onSavedEvent) }
+                launch { myThreads.events.collect(::onSavedEvent) }
+                launch { myReplies.events.collect(::onSavedEvent) }
                 // A conversation cleared on its own screen goes from the list too, as the old list did.
                 launch {
                     conversationsChanged.events.collect {
@@ -377,6 +392,7 @@ class MainScreenActivity : AppCompatActivity() {
         outState.putString(STATE_SAVED, savedList.name)
         outState.putString(STATE_MESSAGES, messageList.name)
         outState.putBoolean(STATE_SEARCHING, searching)
+        myPosts?.let { outState.putString(STATE_MY_POSTS, it.name) }
         outState.putString(STATE_SEARCH_QUERY, searchQuery.query)
         outState.putBoolean(STATE_SEARCH_FULLTEXT, searchQuery.fullText)
         outState.putBoolean(STATE_SEARCH_ALL_FORUMS, searchQuery.allForums)
@@ -485,6 +501,9 @@ class MainScreenActivity : AppCompatActivity() {
             is MainAction.OpenPost -> openPost(action.item, action.atLastPage)
             MainAction.RefreshNewPosts -> newPosts.refresh()
             MainAction.LoadMoreNewPosts -> newPosts.loadMore()
+            is MainAction.SwitchMyPosts -> if (action.list != myPosts) showMyPosts(action.list)
+            MainAction.RefreshMyPosts -> myPosts?.let { myList(it).refresh() }
+            MainAction.LoadMoreMyPosts -> myPosts?.let { myList(it).loadMore() }
             is MainAction.SortByPostTime -> {
                 settings.setSortByPostTime(forumId, action.byPostTime)
                 sortByPostTime = action.byPostTime
@@ -502,8 +521,9 @@ class MainScreenActivity : AppCompatActivity() {
                 searching = true
             }
             is MainAction.Open -> {
-                // Another page closes 论坛's search.
+                // Another page closes 论坛's search, and 我的帖子.
                 searching = false
+                myPosts = null
                 page = action.destination
                 when (action.destination) {
                     Destination.Forums -> Unit
@@ -513,9 +533,21 @@ class MainScreenActivity : AppCompatActivity() {
                     Destination.History -> historyPage.load()
                 }
             }
-            MainAction.MyThreads -> showList(SimpleListTypes.TYPE_MYPOST)
-            MainAction.MyReplies -> showList(SimpleListTypes.TYPE_MYREPLY)
-            MainAction.ThreadNotifications -> showList(SimpleListTypes.TYPE_THREAD_NOTIFY)
+            MainAction.MyThreads -> showMyPosts(MyPosts.Threads)
+            MainAction.MyReplies -> showMyPosts(MyPosts.Replies)
+            // 消息, on its notices.
+            MainAction.ThreadNotifications -> {
+                searching = false
+                myPosts = null
+                page = Destination.Messages
+                messageList = MessageList.Notices
+                messages.init(messageList.type)
+                when {
+                    messages.type != messageList.type -> messages.switchType(messageList.type)
+                    notiHelper.currentNotification.threadCount > 0 -> messages.refresh()
+                    else -> messages.start()
+                }
+            }
             MainAction.Settings -> startActivity(Intent(this, SettingActivity::class.java))
             MainAction.Login -> showLogin()
             is MainAction.ChangeAppearance -> changeAppearance(action.appearance)
@@ -618,7 +650,16 @@ class MainScreenActivity : AppCompatActivity() {
         if (replies > (seenReplies[tid] ?: -1)) seenReplies = seenReplies + (tid to replies)
     }
 
-    private fun showList(type: Int) = FragmentUtils.showSimpleListActivity(this, false, type)
+    private fun myList(list: MyPosts) = if (list == MyPosts.Threads) myThreads else myReplies
+
+    /** Opens 我的帖子 on [list]; a list loads the first time it shows, and later shows what it loaded. */
+    private fun showMyPosts(list: MyPosts) {
+        searching = false
+        myPosts = list
+        val viewModel = myList(list)
+        viewModel.init(if (list == MyPosts.Threads) SimpleListTypes.TYPE_MYPOST else SimpleListTypes.TYPE_MYREPLY)
+        viewModel.start()
+    }
 
     /** Loads 收藏与关注's list the first time the page shows; later it shows what it loaded, until pulled to refresh. */
     private fun showSaved() {
@@ -894,6 +935,7 @@ class MainScreenActivity : AppCompatActivity() {
         const val STATE_SMS_TO = "sms_to"
         const val STATE_SMS_TEXT = "sms_text"
         const val STATE_SEARCHING = "searching"
+        const val STATE_MY_POSTS = "my_posts"
         const val STATE_SEARCH_QUERY = "search_query"
         const val STATE_SEARCH_FULLTEXT = "search_fulltext"
         const val STATE_SEARCH_ALL_FORUMS = "search_all_forums"
