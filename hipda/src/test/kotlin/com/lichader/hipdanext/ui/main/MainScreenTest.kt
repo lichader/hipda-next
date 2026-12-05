@@ -12,8 +12,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -37,6 +39,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.history.HistoryEntry
+import com.lichader.hipdanext.forum.lists.Avatar as ItemAvatar
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.threads.ThreadSummary
@@ -913,6 +917,129 @@ class MainScreenTest {
         assertEquals("您的帖子:您的帖子 1\nuser_4 说:回复 1", quote.text())
         assertEquals("", replyNotice.copy(info = null).text())
         assertEquals(listOf(readMessage), filterMessages(listOf(unreadMessage, readMessage), "小王"))
+    }
+
+    private val titleResult = ListItem(tid = "41", title = "周末骑车去哪里", author = "骑行老张", time = "2024-11-28 10:00", forum = "Discovery", avatar = ItemAvatar.OfUser("100001"))
+    private val postResult = ListItem(pid = "51", title = "关于骑车的帖子", author = "小王", time = "2024-11-27 09:00", forum = "Discovery", info = "周末一起骑车吧")
+
+    private fun searchState(results: SearchResults = SearchResults()) = state().copy(searching = true, search = results)
+
+    private fun searchField() = compose.onNode(hasSetTextAction())
+
+    @Test
+    fun theSearchOpensReadyToTypeAndSendsOnlyWhenAsked() {
+        show(searchState())
+        searchField().assertIsFocused()
+        compose.onNodeWithText("在 Discovery 中搜索").assertIsDisplayed()
+        tab("论坛").assertIsSelected()
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        compose.onNode(hasText("标题") and isToggleable()).assertIsOn()
+        compose.onNodeWithText("只搜 Discovery").assertIsSelected()
+        // Nothing is sent for an empty field, nor as the user types or chooses.
+        searchField().performImeAction()
+        searchField().performTextInput(" 骑车 ")
+        compose.onNode(hasText("全文") and isToggleable()).performClick()
+        compose.onNodeWithText("只搜 Discovery").performClick()
+        compose.onNodeWithText("在全部论坛中搜索").assertDoesNotExist() // the field has text
+        assertEquals(emptyList<MainAction>(), taps)
+        searchField().performImeAction()
+        compose.onNodeWithContentDescription("关闭搜索").performClick()
+        assertEquals(listOf(MainAction.SubmitSearch("骑车", fullText = true, allForums = true), MainAction.CloseSearch), taps)
+    }
+
+    @Test
+    fun theSearchStartsFromTheLastOneSent() {
+        show(searchState(SearchResults("骑车", fullText = true, allForums = true)))
+        searchField().assert(hasText("骑车"))
+        compose.onNode(hasText("全文") and isToggleable()).assertIsOn()
+        compose.onNodeWithText("只搜 Discovery").assertIsNotSelected()
+        compose.onNodeWithContentDescription("清除搜索").performClick()
+        compose.onNodeWithText("在全部论坛中搜索").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun searchResultsOpenTheirThreadOrPost() {
+        show(searchState(SearchResults("骑车", list = PostsList(listOf(titleResult, postResult), complete = true))))
+        compose.onNode(hasText("周末骑车去哪里") and hasText("骑行老张") and hasText("Discovery")).assertIsDisplayed()
+        compose.onNode(hasText("关于骑车的帖子") and hasText("周末一起骑车吧")).assertIsDisplayed()
+        compose.onNodeWithText("周末骑车去哪里").performClick()
+        compose.onNodeWithText("关于骑车的帖子").performTouchInput { longClick() }
+        assertEquals(listOf(MainAction.OpenPost(titleResult), MainAction.OpenPost(postResult, atLastPage = true)), taps)
+    }
+
+    @Test
+    fun aSearchWithoutResultsSaysSo() {
+        show(searchState(SearchResults("没有的", list = PostsList(complete = true))))
+        compose.onNodeWithText("没有找到符合的帖子").assertIsDisplayed()
+    }
+
+    @Test
+    fun searchResultsPageOnAsTheUserScrolls() {
+        val items = (1..30).map { titleResult.copy(tid = "${100 + it}", title = "结果 $it") }
+        show(searchState(SearchResults("结果", list = PostsList(items))))
+        compose.waitForIdle()
+        assertEquals("not near the end yet", emptyList<MainAction>(), actions)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(items.size)
+        compose.waitForIdle()
+        assertEquals(listOf(MainAction.LoadMoreSearch), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowSearchResultsAreInTheListAndMarkTheOpenThread() {
+        show(searchState(SearchResults("骑车", list = PostsList(listOf(titleResult, postResult), complete = true))).copy(selected = "41"), listWidth = 328.dp)
+        assertTrue(compose.onNodeWithText("周末骑车去哪里").getBoundsInRoot().right <= 328.dp)
+        compose.onNode(hasText("周末骑车去哪里") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
+    }
+
+    @Test
+    fun theSearchBeingWrittenLastsThroughRecreation() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { Main(searchState()) }
+        searchField().performTextInput("骑车")
+        compose.onNode(hasText("全文") and isToggleable()).performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        searchField().assert(hasText("骑车"))
+        compose.onNode(hasText("全文") and isToggleable()).assertIsOn()
+    }
+
+    private fun newPostsState(items: List<ListItem> = listOf(titleResult, titleResult.copy(tid = "42", title = "出一台显示器", author = "小王", forum = "Buy & Sell")), complete: Boolean = true) =
+        state().copy(page = Destination.NewPosts, newPosts = PostsList(items, complete = complete))
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun newPostsIsAPageThatFiltersWhatItLoaded() {
+        show(newPostsState())
+        tab("新帖").assertIsSelected()
+        compose.onNodeWithText("今日新帖").assertIsDisplayed()
+        compose.onNodeWithText("在新帖中搜索").assertIsDisplayed()
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        compose.onNodeWithText("出一台显示器").performClick()
+        searchField().performTextInput("buy")
+        compose.onNodeWithText("出一台显示器").assertIsDisplayed()
+        compose.onNodeWithText("周末骑车去哪里").assertDoesNotExist()
+        assertEquals(listOf(MainAction.OpenPost(newPostsState().newPosts.items[1])), taps)
+    }
+
+    @Test
+    fun newPostsLoadsMoreNearTheEndButNotWhileFiltering() {
+        val items = (1..30).map { titleResult.copy(tid = "${100 + it}", title = "新帖 $it") }
+        show(newPostsState(items, complete = false))
+        searchField().performTextInput("新帖 3")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+        compose.waitForIdle()
+        assertEquals(emptyList<MainAction>(), actions)
+        searchField().performTextClearance()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(items.size + 1)
+        compose.waitForIdle()
+        assertEquals(listOf(MainAction.LoadMoreNewPosts), actions)
+    }
+
+    @Test
+    fun aSearchWordMatchesAPostsText() {
+        assertEquals(listOf(postResult), filterPosts(listOf(titleResult, postResult), "一起"))
+        assertEquals(listOf(titleResult, postResult), filterPosts(listOf(titleResult, postResult), " "))
     }
 
     @Test

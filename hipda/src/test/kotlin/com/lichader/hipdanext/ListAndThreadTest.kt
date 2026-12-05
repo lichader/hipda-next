@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
@@ -54,6 +55,8 @@ class ListAndThreadTest {
 
     private val settings = SingletonEntryPoint.get().settings()
     private val server = MockWebServer()
+    /** The paths the screen asked the forum for, in order. */
+    private val requested = java.util.Collections.synchronizedList(mutableListOf<String>())
     private lateinit var forumServer: String
 
     @Before
@@ -65,6 +68,7 @@ class ListAndThreadTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
+                requested += path
                 return when {
                     "forumdisplay.php" in path -> list
                     "viewthread.php" in path -> thread
@@ -72,6 +76,10 @@ class ListAndThreadTest {
                     "my.php?item=attention" in path -> page("lists/attention-real.html")
                     "pm.php?filter=privatepm" in path -> page("lists/messages-real.html")
                     "notice.php" in path -> page("lists/notices-synthetic.html")
+                    "search.php?srchtype=title" in path -> page("lists/search-title-p1-real.html")
+                    "search.php?srchtype=fulltext" in path -> page("lists/search-fulltext-real.html")
+                    "gotopost.php" in path -> page("thread/thread-real.html")
+                    "search.php?srchfrom=86400" in path -> page("lists/new-posts-p1-real.html")
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -291,6 +299,77 @@ class ListAndThreadTest {
 
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             tab("论坛").assertIsSelected()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowNewPostsOpenBesideTheList() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            tab("新帖").performClick()
+            waitFor("今日新帖")
+            waitFor("主题 1")
+            compose.onNodeWithText("主题 1").performClick()
+            waitFor("内容 1")
+            scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
+            assertEquals("one request for the page", 1, requested.count { "srchfrom=86400" in it })
+
+            // Back closes the thread, then goes to 论坛.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithText("选择一个帖子").assertIsDisplayed()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            tab("论坛").assertIsSelected()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAPhoneTheSearchSendsOneRequestInGbkAndOpensAResult() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            compose.onNodeWithText("在 Discovery 中搜索").performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("手机")
+            compose.onNode(hasSetTextAction()).performImeAction()
+            waitFor("主题 1")
+            val searches = requested.filter { "srchtype=title" in it }
+            assertEquals("one request, when the search is sent", 1, searches.size)
+            assertTrue("the words in GBK, in the forum shown", "srchtxt=%CA%D6%BB%FA" in searches[0] && "srchfid%5B0%5D=2" in searches[0])
+
+            compose.onNodeWithText("主题 1").performClick()
+            scenario.onActivity {
+                val started = shadowOf(it).nextStartedActivity
+                assertEquals(ThreadScreenActivity::class.java.name, started.component?.className)
+                assertEquals("3419798", started.getStringExtra("tid"))
+            }
+
+            // Back closes the search, back to the forum's threads.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
+            compose.onNodeWithText("在 Discovery 中搜索").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowAFullTextResultOpensItsPostBesideTheList() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            compose.onNodeWithText("在 Discovery 中搜索").performClick()
+            compose.onNode(hasText("全文") and isToggleable()).performClick()
+            compose.onNodeWithText("只搜 Discovery").performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("Android")
+            compose.onNode(hasSetTextAction()).performImeAction()
+            waitFor("主题 1")
+            val search = requested.single { "srchtype=fulltext" in it }
+            assertTrue("in all forums", "srchfid%5B0%5D=0" in search)
+
+            // A full-text result names its post, not its thread; the post opens beside the list all the same.
+            compose.onAllNodesWithText("主题 1", substring = false)[0].performClick()
+            // The results already show the post's words, so wait for the post's page itself, then its floors.
+            compose.waitUntil(10_000) { compose.waitForIdle(); requested.any { "gotopost.php" in it || "viewthread.php" in it } }
+            waitFor("#1")
+            scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
         }
     }
 }
