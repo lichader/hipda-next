@@ -8,9 +8,11 @@ import androidx.work.Configuration;
 import androidx.work.testing.SynchronousExecutor;
 import androidx.work.testing.WorkManagerTestInitHelper;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
+import com.lichader.hipdanext.di.SingletonEntryPoint;
+import com.lichader.hipdanext.utils.HiUtils;
 
 /** Shared set-up for Robolectric tests. */
-final class TestSetup {
+public final class TestSetup {
 
     private TestSetup() {
     }
@@ -37,5 +39,22 @@ final class TestSetup {
                         .setWorkerFactory(appConfig.getWorkerFactory())
                         .setExecutor(new SynchronousExecutor())
                         .build());
+    }
+
+    /**
+     * The forum and its images at {@code server}, such as a MockWebServer's address. The image host counts as read
+     * just now, so start-up doesn't read it from the forum and reset the forum's address (TaskHelper.updateImageHost).
+     */
+    public static void useForum(String server) {
+        HiSettingsHelper settings = SingletonEntryPoint.get().settings();
+        settings.setForumServer(server);
+        settings.setImageHost(server);
+        settings.setLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, System.currentTimeMillis());
+        HiUtils.updateBaseUrls(settings);
+    }
+
+    /** The forum and its images at an address that never resolves: what a screen loads fails, as offline. */
+    public static void offline() {
+        useForum("https://forum.invalid");
     }
 }

@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.main.MainScreenActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
+import com.lichader.hipdanext.utils.HiUtils
 import java.io.File
 import java.nio.charset.Charset
 import okhttp3.mockwebserver.Dispatcher
@@ -56,6 +56,7 @@ class ListAndThreadTest {
     @Before
     fun setUp() {
         TestSetup.initWorkManager()
+        server.start()
         val list = page("threads/forumdisplay-real.html")
         val thread = page("thread/thread-real.html")
         server.dispatcher = object : Dispatcher() {
@@ -68,13 +69,12 @@ class ListAndThreadTest {
                 }
             }
         }
-        server.start()
         forumServer = settings.forumServer
-        settings.setForumServer(server.url("/").toString().trimEnd('/'))
-        // Start-up resets the forum's address when it refreshes the image host, which it did just now.
-        settings.setStringValue(HiSettingsHelper.PERF_IMAGE_HOST, server.url("/").toString().trimEnd('/'))
-        settings.setLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, System.currentTimeMillis())
+        TestSetup.useForum(base)
     }
+
+    /** The test server's address, in place of the forum's. */
+    private val base get() = server.url("/").toString().trimEnd('/')
 
     @After
     fun tearDown() {
@@ -82,9 +82,9 @@ class ListAndThreadTest {
         server.shutdown()
     }
 
-    /** A fixture as the forum sends it: the files are UTF-8, the forum's pages GBK. */
+    /** A fixture as the forum sends it: the files are UTF-8, the forum's pages GBK. Its pictures come from this server. */
     private fun page(fixture: String): MockResponse {
-        val text = File("../forum/src/test/resources/fixtures/$fixture").readText()
+        val text = File("../forum/src/test/resources/fixtures/$fixture").readText().replace(HiUtils.ImageHost, base)
         return MockResponse().setHeader("Content-Type", "text/html; charset=gbk").setBody(Buffer().write(text.toByteArray(Charset.forName("GBK"))))
     }
 

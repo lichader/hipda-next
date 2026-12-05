@@ -111,6 +111,9 @@ android {
                 // unless told otherwise: coverage would show about 3% instead of the real figure.
                 jacoco.includeNoLocationClasses = true
                 jacoco.excludes = ['jdk.internal.*']
+                // AndroidJUnit4 runs the Robolectric tests with this runner, which fails a test that asked for a
+                // real host (see the root build.gradle).
+                systemProperty 'android.junit.runner', 'com.lichader.hipdanext.testing.GuardedTestRunner'
             }
         }
     }
@@ -201,6 +204,8 @@ dependencies {
     implementation project(':forum')
 
     testImplementation 'junit:junit:4.13.2'
+    // Keeps every test off real hosts (see the root build.gradle).
+    testImplementation testFixtures(project(':forum'))
     testImplementation 'org.robolectric:robolectric:4.18.1'
     testImplementation 'androidx.test:core:1.7.0'
     testImplementation 'androidx.test.ext:junit:1.3.0'
