@@ -1,7 +1,5 @@
 package com.lichader.hipdanext.bean;
 
-import android.text.TextUtils;
-
 import com.lichader.hipdanext.utils.Utils;
 
 public class SearchBean {
@@ -70,23 +68,6 @@ public class SearchBean {
         bean.setUid(mUid);
         bean.setSearchId(mSearchId);
         return bean;
-    }
-
-    public String getDescription() {
-        StringBuilder sb = new StringBuilder();
-        if (isFulltext() && !TextUtils.isEmpty(getQuery())) {
-            sb.append("全文：").append(getQuery());
-        } else if (isFulltext()) {
-            sb.append("全文");
-        } else {
-            sb.append(getQuery());
-        }
-        if (!TextUtils.isEmpty(getAuthor())) {
-            if (sb.length() > 0)
-                sb.append("，");
-            sb.append("作者：").append(getAuthor());
-        }
-        return sb.toString();
     }
 
     @Override

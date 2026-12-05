@@ -63,6 +63,12 @@ public class FragmentArgs {
         return type;
     }
 
+    /** Whether this is a page of the main screen: 消息 on either list, 收藏, 今日新帖 or the search. */
+    public boolean isMainScreenPage() {
+        return type == TYPE_SMS || type == TYPE_THREAD_NOTIFY || type == TYPE_FAVORITE
+                || type == TYPE_NEW_POSTS || type == TYPE_SEARCH;
+    }
+
     public void setType(int type) {
         this.type = type;
     }

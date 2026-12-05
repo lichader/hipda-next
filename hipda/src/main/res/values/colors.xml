@@ -6,13 +6,9 @@
     <item name="black" type="color">#FF000000</item>
     <item name="silver" type="color">#FFC0C0C0</item>
 
-    <item name="background_silver" type="color">#3EC0C0C0</item>
-
 
     <item name="textColorPrimary" type="color">#333333</item>
     <item name="textColorSecondary" type="color">#999999</item>
-
-    <item name="fab_background_tint" type="color">@color/md_grey_200</item>
 
     <item name="window_background" type="color">#FFFFFF</item>
     <item name="dialog_background" type="color">@color/md_grey_100</item>

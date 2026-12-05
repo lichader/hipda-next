@@ -3,7 +3,6 @@
 
     <string name="app_name">HiPDA Next</string>
     <string name="author">维护者 ：lichader\n原作者 ：绿皮怪兽</string>
-    <string name="action_search">搜索帖子</string>
     <string name="action_quote">引用</string>
     <string name="action_copy">复制</string>
     <string name="action_select_text">文字选择</string>
@@ -11,9 +10,6 @@
     <string name="action_thread_list_settings">版面设置</string>
     <string name="action_upload_img2">上传图片(旧)</string>
     <string name="action_device_info">追加系统信息</string>
-    <string name="action_send_sms">发送短消息</string>
-    <string name="action_favorites">查看收藏</string>
-    <string name="action_attention">查看关注</string>
     <string name="iv_avatar">头像</string>
     <string name="action_send">发送</string>
     <string name="action_text_size">文字调整</string>
@@ -25,10 +21,7 @@
     <string name="ib_quick_send">发送</string>
 
     <!-- Pull to refresh related -->
-    <string name="header_hint_load_previous">下拉加载前一页</string>
     <string name="footer_hint_load_next">点击加载下一页</string>
-    <string name="footer_hint_error">发生错误，点击重试</string>
-    <string name="footer_hint_end">～ END ～</string>
     <string name="content_hint_error">加载失败</string>
     <string name="content_hint_nodata">没有数据</string>
     <string name="content_not_login">未登录</string>
@@ -44,12 +37,9 @@
     <string name="title_drawer_mypost">我的帖子</string>
     <string name="title_drawer_myreply">我的回复</string>
     <string name="title_drawer_favorites">收藏关注</string>
-    <string name="title_drawer_histories">浏览记录</string>
     <string name="title_drawer_sms">短消息</string>
-    <string name="title_drawer_notify">信息提醒</string>
 
     <string name="title_my_favorites">我的收藏</string>
-    <string name="title_my_attention">我的关注</string>
 
     <string name="prefix_search_fulltext">全文搜索：</string>
     <string name="prefix_search_history">搜索记录：</string>

@@ -340,12 +340,31 @@ class MainScreenActivity : AppCompatActivity() {
         }
     }
 
-    /** A link or notification for another screen, such as a thread or a message, opens it over this one. */
+    /**
+     * A notification or shortcut for a page of this screen opens it, as its tab or menu item does: 消息 on the list
+     * named, 收藏 on its favorites, 今日新帖 or the search. A link or notification for another screen, such as a
+     * thread or a message, opens it over this one.
+     */
     private fun open(link: FragmentArgs) {
-        link.isSkipEnterAnim = true
-        link.fid = forumId
-        if (link.type == FragmentArgs.TYPE_NEW_THREAD) link.parentId = sessionId
-        FragmentUtils.show(this, link)
+        when (link.type) {
+            FragmentArgs.TYPE_SMS -> openMessages(MessageList.Sms)
+            FragmentArgs.TYPE_THREAD_NOTIFY -> openMessages(MessageList.Notices)
+            FragmentArgs.TYPE_FAVORITE -> {
+                onAction(MainAction.SwitchSaved(SavedThreads.FAVORITES))
+                onAction(MainAction.Open(Destination.Favorites))
+            }
+            FragmentArgs.TYPE_NEW_POSTS -> onAction(MainAction.Open(Destination.NewPosts))
+            FragmentArgs.TYPE_SEARCH -> {
+                myPosts = null
+                onAction(MainAction.Search)
+            }
+            else -> {
+                link.isSkipEnterAnim = true
+                link.fid = forumId
+                if (link.type == FragmentArgs.TYPE_NEW_THREAD) link.parentId = sessionId
+                FragmentUtils.show(this, link)
+            }
+        }
     }
 
     override fun onPostResume() {
@@ -542,18 +561,7 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.MyThreads -> showMyPosts(MyPosts.Threads)
             MainAction.MyReplies -> showMyPosts(MyPosts.Replies)
             // 消息, on its notices.
-            MainAction.ThreadNotifications -> {
-                searching = false
-                myPosts = null
-                page = Destination.Messages
-                messageList = MessageList.Notices
-                messages.init(messageList.type)
-                when {
-                    messages.type != messageList.type -> messages.switchType(messageList.type)
-                    notiHelper.currentNotification.threadCount > 0 -> messages.refresh()
-                    else -> messages.start()
-                }
-            }
+            MainAction.ThreadNotifications -> openMessages(MessageList.Notices)
             MainAction.Settings -> startActivity(Intent(this, SettingActivity::class.java))
             MainAction.Login -> showLogin()
             is MainAction.EditLogin -> login.edit(action.username, action.password, action.question, action.answer)
@@ -684,6 +692,24 @@ class MainScreenActivity : AppCompatActivity() {
         when {
             messages.type != list.type -> messages.switchType(list.type)
             noti.smsCount + noti.threadCount > 0 -> messages.refresh()
+            else -> messages.start()
+        }
+    }
+
+    /**
+     * Opens 消息 on [list]. It loads that list the first time and again when something new came for it; otherwise it
+     * shows what it loaded.
+     */
+    private fun openMessages(list: MessageList) {
+        searching = false
+        myPosts = null
+        page = Destination.Messages
+        messageList = list
+        messages.init(list.type)
+        val noti = notiHelper.currentNotification
+        when {
+            messages.type != list.type -> messages.switchType(list.type)
+            (if (list == MessageList.Sms) noti.smsCount else noti.threadCount) > 0 -> messages.refresh()
             else -> messages.start()
         }
     }

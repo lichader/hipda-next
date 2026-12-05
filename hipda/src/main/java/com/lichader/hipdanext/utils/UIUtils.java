@@ -521,10 +521,6 @@ public class UIUtils {
         return true;
     }
 
-    public static int getToolbarTextColor(Context context, HiSettingsHelper settings) {
-        return isWhiteTheme(context, settings) ? Color.BLACK : Color.WHITE;
-    }
-
     public static boolean isWhiteTheme(Context context, HiSettingsHelper settings) {
         return UIUtils.isInLightThemeMode(context)
                 && HiSettingsHelper.THEME_WHITE.equals(settings.getLightTheme());

@@ -1,6 +1,6 @@
 package com.lichader.hipdanext.ui;
 
-/** The kinds of simple list a screen shows, as `SimpleListFragment`'s type argument and the adapter's type. */
+/** The kinds of simple list a screen shows, as {@link SimpleListViewModel}'s type. */
 public final class SimpleListTypes {
 
     public static final int TYPE_MYREPLY = 0;

@@ -66,6 +66,10 @@ public class IntentActivity extends AppCompatActivity {
             if (clearActivities) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 ActivityCompat.startActivity(this, intent, null);
+            } else if (args != null && args.isMainScreenPage()) {
+                // The page is in the main screen, which comes back to the front and opens it.
+                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                ActivityCompat.startActivity(this, intent, null);
             } else {
                 if (args != null) {
                     FragmentUtils.show(this, args);
