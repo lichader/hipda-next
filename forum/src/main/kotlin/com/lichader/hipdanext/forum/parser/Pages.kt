@@ -2,10 +2,35 @@ package com.lichader.hipdanext.forum.parser
 
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 
 /** Parsing shared by all forum pages. */
 internal object Pages {
+
+    /**
+     * Puts back the text Cloudflare hides on the way: a name or address that looks like an email shows as
+     * "[email protected]", the real text encoded in the element's `data-cfemail`, and a link to it points at
+     * `/cdn-cgi/l/email-protection#` and the same code. Run on each page before it is read.
+     */
+    fun revealEmails(doc: Document) {
+        for (link in doc.select("a[href*=/cdn-cgi/l/email-protection#]")) {
+            cloudflareEmail(link.attr("href").substringAfter('#'))?.let { link.attr("href", "mailto:$it") }
+        }
+        for (hidden in doc.select("[data-cfemail]")) {
+            val email = cloudflareEmail(hidden.attr("data-cfemail")) ?: continue
+            hidden.replaceWith(TextNode(email))
+        }
+    }
+
+    /** Cloudflare's encoding: hex bytes, the first a key that each of the others is XORed with; null if not that. */
+    internal fun cloudflareEmail(code: String): String? {
+        if (code.length < 4 || code.length % 2 != 0 || !code.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+        val bytes = code.chunked(2).map { it.toInt(16) }
+        val key = bytes.first()
+        val text = bytes.drop(1).map { (it xor key).toByte() }.toByteArray().toString(Charsets.UTF_8)
+        return text.takeIf { it.isNotBlank() }
+    }
 
     /**
      * The message of an `inajax` reply: the XML root's text up to its first tag, or empty. The
