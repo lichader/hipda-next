@@ -17,4 +17,6 @@ Source: [FragmentUtils.java:106](../../hipda/src/main/java/com/lichader/hipdanex
 
 `InputValidationTest`, `DiskCacheSizeTest` and `FontImportTest` cover these; the three cases in `InputValidationTest` fail on the old code.
 
+**Update 2026-12-05:** the `emoji` module is gone; the recent smileys are `RecentSmileys` in the app, which reads the same stored list and skips such an entry too. `RecentSmileysTest` covers it.
+
 [Review context, evidence definitions, and priorities](README.md).

@@ -25,9 +25,9 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.PostViewModel
+import com.lichader.hipdanext.ui.smiley.SmileySpans
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.utils.UIUtils
-import com.vanniktech.emoji.EmojiHandler
 import java.util.UUID
 
 /** Where the editor goes when it opens over a thread instead of on its own screen. */
@@ -86,7 +86,7 @@ fun EditorPane(args: Bundle, settings: HiSettingsHelper, onClose: () -> Unit, mo
             viewModel.saveDraft()
             // A configuration change keeps the editor, whose text still draws the uploaded images' thumbnails.
             if (!activity.isChangingConfigurations) {
-                EmojiHandler.cleanup()
+                SmileySpans.recycleThumbnails()
                 // However it closes, the keyboard its text box opened goes too, instead of staying over the thread.
                 activity.hideKeyboard()
             }

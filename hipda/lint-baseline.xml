@@ -555,17 +555,6 @@
 
     <issue
         id="UnusedResources"
-        message="The resource `R.layout.item_emoji_grid` appears to be unused"
-        errorLine1="&lt;ImageView xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
-        errorLine2="^">
-        <location
-            file="src/main/res/layout/item_emoji_grid.xml"
-            line="2"
-            column="1"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
         message="The resource `R.drawable.line_divider_dark` appears to be unused"
         errorLine1="&lt;shape xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
         errorLine2="^">
@@ -1180,17 +1169,6 @@
             file="src/main/java/com/lichader/hipdanext/ui/adapter/RecyclerItemClickListener.java"
             line="90"
             column="20"/>
-    </issue>
-
-    <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
-        errorLine1="&lt;ImageView xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
-        errorLine2=" ~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_emoji_grid.xml"
-            line="2"
-            column="2"/>
     </issue>
 
     <issue

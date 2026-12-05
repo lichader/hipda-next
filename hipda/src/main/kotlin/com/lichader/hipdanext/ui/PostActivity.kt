@@ -11,10 +11,10 @@ import androidx.appcompat.app.AppCompatActivity
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.main.readAppearance
 import com.lichader.hipdanext.ui.post.EditorScreen
+import com.lichader.hipdanext.ui.smiley.SmileySpans
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.UIUtils
-import com.vanniktech.emoji.EmojiHandler
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -62,7 +62,7 @@ class PostActivity : AppCompatActivity() {
     override fun onDestroy() {
         // A configuration change recreates the screen, whose text still draws the uploaded images' thumbnails: they
         // are freed when the editor goes.
-        if (!isChangingConfigurations) EmojiHandler.cleanup()
+        if (!isChangingConfigurations) SmileySpans.recycleThumbnails()
         super.onDestroy()
     }
 

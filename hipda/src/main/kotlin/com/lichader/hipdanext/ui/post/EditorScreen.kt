@@ -9,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -147,7 +146,6 @@ internal fun EditorScreen(
             setTextColor(textColor)
             setHintTextColor(hintColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.postTextSize.toFloat())
-            setEmojiSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 26f, resources.displayMetrics).toInt())
             UIUtils.setLineSpacing(this)
             setText(viewModel.content)
             doAfterTextChanged { viewModel.setContent(it.toString()) }
@@ -292,8 +290,7 @@ internal fun EditorScreen(
                 )
                 if (panel) {
                     EmojiPanel(
-                        dark = isSystemInDarkTheme(),
-                        onEmoji = { box.input(it) },
+                        onSmiley = box::input,
                         onBackspace = box::backspace,
                         modifier = Modifier
                             .fillMaxWidth()

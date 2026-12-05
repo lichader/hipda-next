@@ -5,6 +5,7 @@ import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -15,14 +16,17 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.R
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.db.ContentDBHelper
 import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.PostActivity
+import com.lichader.hipdanext.ui.smiley.SmileySpan
 import java.io.File
 import java.nio.charset.Charset
 import java.util.concurrent.CopyOnWriteArrayList
@@ -115,8 +119,9 @@ class EditorScreenTest {
         return loading
     }
 
-    private fun PostActivity.viewModelLoading(): Boolean =
-        androidx.lifecycle.ViewModelProvider(this)[com.lichader.hipdanext.ui.PostViewModel::class.java].state.value.loading
+    private fun PostActivity.viewModel() = androidx.lifecycle.ViewModelProvider(this)[com.lichader.hipdanext.ui.PostViewModel::class.java]
+
+    private fun PostActivity.viewModelLoading(): Boolean = viewModel().state.value.loading
 
     private fun textBox(activity: Activity): PostTextBox = find(activity.window.decorView)!!
 
@@ -164,6 +169,27 @@ class EditorScreenTest {
             compose.onNodeWithContentDescription("键盘").performClick()
             compose.onNodeWithTag(EMOJI_PANEL_TAG).assertDoesNotExist()
             assertTrue("the keyboard comes back", keyboard.isSoftInputVisible)
+        }
+    }
+
+    @Test
+    fun theSmileysGoInAsTheirCodesWhichAreSent() {
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            compose.onNodeWithContentDescription("表情").performClick()
+            compose.onNodeWithContentDescription(":)").performClick()
+            compose.onNodeWithContentDescription("表情 2").performClick()
+            compose.onNodeWithContentDescription("{:2_41:}").performClick()
+            compose.onNodeWithContentDescription("删除").performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNodeWithContentDescription("{:2_42:}").performClick()
+            compose.waitForIdle()
+            scenario.onActivity {
+                // What PostSender sends: the codes; the backspace took the whole of the last one.
+                assertEquals(":){:2_42:}", it.viewModel().content)
+                // Drawn as the smileys.
+                val text = textBox(it).text!!
+                val drawn = text.getSpans(0, text.length, SmileySpan::class.java).map { span -> text.getSpanStart(span) to span.picture }.sortedBy { it.first }
+                assertEquals(listOf(0 to R.drawable.default_smile, 2 to R.drawable.coolmonkey_02), drawn)
+            }
         }
     }
 

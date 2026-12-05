@@ -21,7 +21,6 @@
     <color name="compose_window_background">#EAEEF2</color>
 
     <!-- Material Design colours, which came with the old screens' drawer library. -->
-    <color name="md_grey_200">#EEEEEE</color>
     <color name="md_grey_700">#616161</color>
     <color name="md_green_500">#4CAF50</color>
     <color name="md_yellow_500">#FFEB3B</color>

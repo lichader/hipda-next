@@ -44,39 +44,23 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.R
-import com.vanniktech.emoji.RecentEmojiManager
-import com.vanniktech.emoji.emoji.Default
-import com.vanniktech.emoji.emoji.Dumb
-import com.vanniktech.emoji.emoji.DumbDark
-import com.vanniktech.emoji.emoji.Emoji
-import com.vanniktech.emoji.emoji.Monkey
-import com.vanniktech.emoji.emoji.MonkeyDark
+import com.lichader.hipdanext.ui.smiley.RecentSmileys
+import com.lichader.hipdanext.ui.smiley.Smileys
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** One of the forum's smiley sets, from the emoji library: each smiley's code and picture. */
-private class SmileySet(val codes: Array<String>, val pictures: IntArray)
-
-/** The forum's smiley sets, the dark pictures in a dark theme, as the text box draws them. */
-private fun smileySets(dark: Boolean) = listOf(
-    SmileySet(Default.EMOJIS, Default.DRAWABLES),
-    if (dark) SmileySet(MonkeyDark.EMOJIS, MonkeyDark.DRAWABLES) else SmileySet(Monkey.EMOJIS, Monkey.DRAWABLES),
-    if (dark) SmileySet(DumbDark.EMOJIS, DumbDark.DRAWABLES) else SmileySet(Dumb.EMOJIS, Dumb.DRAWABLES),
-)
-
 /**
- * The smileys, in the keyboard's place: the recent ones and the forum's three sets, a tab each, and a backspace
- * that repeats while held, as the emoji library's popup had.
+ * The smileys, in the keyboard's place: the recent ones and the forum's three sets ([Smileys]), a tab each, and a
+ * backspace that repeats while held, as the emoji library's popup had. A smiley tapped goes to [onSmiley] as its
+ * code. In the dark theme, the pictures are the dark ones.
  */
 @Composable
-internal fun EmojiPanel(dark: Boolean, onEmoji: (Emoji) -> Unit, onBackspace: () -> Unit, modifier: Modifier = Modifier) {
+internal fun EmojiPanel(onSmiley: (String) -> Unit, onBackspace: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val recent = remember { RecentEmojiManager(context) }
-    val sets = remember(dark) { smileySets(dark) }
-    val pictures = remember(sets) { sets.flatMap { set -> set.codes.zip(set.pictures.toList()) }.toMap() }
-    var tab by rememberSaveable { mutableIntStateOf(if (recent.recentEmojis.isEmpty()) 1 else 0) }
-    DisposableEffect(recent) { onDispose { recent.persist() } }
+    val recent = remember { RecentSmileys(context) }
+    var tab by rememberSaveable { mutableIntStateOf(if (recent.codes.isEmpty()) 1 else 0) }
+    DisposableEffect(recent) { onDispose { recent.save() } }
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier) {
         Column(Modifier.navigationBarsPadding()) {
@@ -85,10 +69,10 @@ internal fun EmojiPanel(dark: Boolean, onEmoji: (Emoji) -> Unit, onBackspace: ()
                     Tab(selected = tab == 0, onClick = { tab = 0 }) {
                         Icon(painterResource(R.drawable.ic_history), contentDescription = "最近", modifier = Modifier.padding(12.dp))
                     }
-                    sets.forEachIndexed { index, set ->
+                    Smileys.sets.forEachIndexed { index, set ->
                         Tab(selected = tab == index + 1, onClick = { tab = index + 1 }) {
                             Image(
-                                painterResource(set.pictures[0]),
+                                painterResource(set[0].picture),
                                 contentDescription = "表情 ${index + 1}",
                                 modifier = Modifier
                                     .padding(10.dp)
@@ -99,21 +83,16 @@ internal fun EmojiPanel(dark: Boolean, onEmoji: (Emoji) -> Unit, onBackspace: ()
                 }
                 Backspace(onBackspace)
             }
-            val shown: List<Pair<String, Int>> = if (tab == 0) {
-                recent.recentEmojis.mapNotNull { emoji -> pictures[emoji.emoji]?.let { emoji.emoji to it } }
-            } else {
-                sets[tab - 1].let { set -> set.codes.zip(set.pictures.toList()) }
-            }
+            val shown = if (tab == 0) recent.codes.mapNotNull(Smileys::withCode) else Smileys.sets[tab - 1]
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(56.dp),
                 contentPadding = PaddingValues(8.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                items(shown, key = { it.first }) { (code, picture) ->
-                    Smiley(code, picture) {
-                        val emoji = Emoji.fromEmoji(code)
-                        recent.addEmoji(emoji)
-                        onEmoji(emoji)
+                items(shown, key = { it.code }) { smiley ->
+                    SmileyButton(smiley.code, smiley.picture) {
+                        recent.add(smiley.code)
+                        onSmiley(smiley.code)
                     }
                 }
             }
@@ -122,7 +101,7 @@ internal fun EmojiPanel(dark: Boolean, onEmoji: (Emoji) -> Unit, onBackspace: ()
 }
 
 @Composable
-private fun Smiley(code: String, @DrawableRes picture: Int, onClick: () -> Unit) {
+private fun SmileyButton(code: String, @DrawableRes picture: Int, onClick: () -> Unit) {
     Box(
         Modifier
             .aspectRatio(1f)
