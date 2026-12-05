@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.main
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -225,35 +226,44 @@ fun MainScreen(
     }
 }
 
-/** A search field shaped bar: the forums button, a tap target that opens search in this forum, and the account. */
+/**
+ * A search field shaped bar, with the forums button and a tap target that opens search in this forum, and the
+ * account beside it.
+ */
 @Composable
 private fun SearchAppBar(state: MainScreenState, onMenu: () -> Unit, onAction: (MainAction) -> Unit) {
-    Surface(
-        onClick = { onAction(MainAction.Search) },
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .statusBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 8.dp)
             .fillMaxWidth()
             .height(56.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-            IconButton(onClick = onMenu) {
-                Icon(painterResource(R.drawable.ic_menu), contentDescription = "论坛列表")
+        Surface(
+            onClick = { onAction(MainAction.Search) },
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, end = 16.dp)) {
+                IconButton(onClick = onMenu) {
+                    Icon(painterResource(R.drawable.ic_menu), contentDescription = "论坛列表")
+                }
+                Text(
+                    "在 ${state.forum.name} 中搜索",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
             }
-            Text(
-                "在 ${state.forum.name} 中搜索",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 4.dp),
-            )
-            AccountButton(state.account, state.avatars, onAction)
         }
+        AccountButton(state.account, state.avatars, onAction)
     }
 }
 
@@ -268,8 +278,9 @@ private fun AccountButton(account: AccountEntry?, avatars: AvatarSource?, onActi
     var menu by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     Box {
+        // The avatar fills the button's 40 dp circle.
         IconButton(onClick = { menu = true }) {
-            Avatar(account.uid, account.username, 32.dp, avatars, contentDescription = "我的账号")
+            Avatar(account.uid, account.username, 40.dp, avatars, contentDescription = "我的账号")
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("我的帖子") }, onClick = { menu = false; onAction(MainAction.MyThreads) })

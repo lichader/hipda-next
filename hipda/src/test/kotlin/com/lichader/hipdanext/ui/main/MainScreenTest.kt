@@ -298,6 +298,28 @@ class MainScreenTest {
         assertEquals(listOf(MainAction.SelectForum(buyAndSell)), taps)
     }
 
+    /** The avatar is a 40 dp button of its own, right of the search bar and level with it, within [width]. */
+    private fun assertAccountBesideTheSearchBar(width: Dp) {
+        val search = compose.onNodeWithText("在 Discovery 中搜索").getBoundsInRoot()
+        val avatar = compose.onNodeWithContentDescription("我的账号").assertIsDisplayed().getBoundsInRoot()
+        assertEquals(40f, (avatar.right - avatar.left).value, 0.5f)
+        assertTrue("right of the search bar", avatar.left > search.right && avatar.right <= width - 12.dp)
+        assertEquals("level with it", ((search.top + search.bottom) / 2).value, ((avatar.top + avatar.bottom) / 2).value, 0.5f)
+    }
+
+    @Test
+    fun theAccountIsBesideTheSearchBar() {
+        show(state())
+        assertAccountBesideTheSearchBar(compose.onRoot().getBoundsInRoot().right)
+    }
+
+    @Test
+    @Config(qualifiers = "w1300dp-h900dp")
+    fun onAWideWindowTheAccountIsBesideTheSearchBarInTheList() {
+        show(state(), listWidth = 400.dp)
+        assertAccountBesideTheSearchBar(400.dp)
+    }
+
     @Test
     fun theAccountMenuOpensTheUsersOwnThreads() {
         show(state())
