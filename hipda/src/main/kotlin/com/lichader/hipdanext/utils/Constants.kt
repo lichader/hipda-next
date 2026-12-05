@@ -7,8 +7,6 @@ object Constants {
     const val STATUS_SUCCESS = 0
     const val STATUS_IN_PROGRESS = 1
     const val STATUS_FAIL = 7
-    const val STATUS_FAIL_ABORT = 8
-    const val STATUS_FAIL_RELOGIN = 9
 
     const val INTENT_NOTIFICATION = "notification"
     const val INTENT_VIEW = "android.intent.action.VIEW"

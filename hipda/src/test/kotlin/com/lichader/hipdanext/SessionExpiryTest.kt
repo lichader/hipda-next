@@ -10,6 +10,7 @@ import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.main.LoginForm
 import com.lichader.hipdanext.ui.main.LoginViewModel
 import com.lichader.hipdanext.ui.main.MainScreenActivity
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -45,7 +46,7 @@ class SessionExpiryTest {
             ShadowLooper.idleMainLooper()
 
             // What the site adapter's session renewal does when the forum says the session is gone.
-            services.loginHelper().login()
+            runBlocking { services.accountRepository().login(manual = false) }
             ShadowLooper.idleMainLooper()
 
             scenario.onActivity {

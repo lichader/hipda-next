@@ -7,12 +7,17 @@ import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.auth.AuthApi
 import com.lichader.hipdanext.forum.auth.Credentials
 import com.lichader.hipdanext.forum.auth.LoginResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +43,10 @@ class AccountRepositoryTest {
     }
     private lateinit var account: DefaultAccountRepository
 
+    /** What the screens heard, with the requests sent by then. */
+    private val heard = mutableListOf<String>()
+    private val listening = CoroutineScope(Dispatchers.Unconfined)
+
     @Before
     fun setUp() {
         settings.setUsername("user_1")
@@ -45,6 +54,67 @@ class AccountRepositoryTest {
         settings.setSecQuestion("1")
         settings.setSecAnswer("answer")
         account = DefaultAccountRepository(api, settings, config, cookies, services.notiHelper(), services.favoritesCache())
+        listening.launch {
+            account.loginEvents.events.collect { event ->
+                heard += when (event) {
+                    is LoginEvent.Started -> "started ${event.manual}"
+                    is LoginEvent.Ended -> "ended ${event.manual} ${event.outcome::class.simpleName}"
+                    is LoginEvent.SessionEnded -> "session ended"
+                } + " after ${api.calls.size}"
+            }
+        }
+    }
+
+    @After
+    fun tearDown() = listening.cancel()
+
+    @Test
+    fun aLoginIsToldAsItStartsAndEnds() = runBlocking {
+        account.login(manual = true)
+        api.result = LoginResult.Rejected("登录失败")
+        settings.setPassword("secret")
+        account.login(manual = false)
+
+        assertEquals(listOf("started true after 0", "ended true Success after 2", "started false after 2", "ended false Refused after 4"), heard)
+    }
+
+    @Test
+    fun anAutomaticLoginWithoutAnAccountTellsNothing() = runBlocking {
+        settings.setUsername("")
+        settings.setPassword("")
+
+        account.login(manual = false)
+
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    /** #4: no password is kept, so when the session of a stored account ends, the user is asked to log in, once. */
+    @Test
+    fun anEndedSessionIsToldOnce() = runBlocking {
+        settings.setPassword("")
+
+        account.login(manual = false)
+        account.login(manual = false)
+
+        assertEquals(listOf("session ended after 0"), heard)
+    }
+
+    @Test
+    fun aLoginOrALogoutLetsTheNextEndedSessionBeToldAgain() = runBlocking {
+        settings.setPassword("")
+        account.login(manual = false)
+        settings.setPassword("secret")
+        account.login(manual = true)
+        heard.clear()
+
+        account.login(manual = false)
+        assertEquals("the login used the password up", listOf("session ended after 2"), heard)
+        account.login(manual = false)
+        account.logout()
+        settings.setUsername("user_1")
+        account.login(manual = false)
+
+        assertEquals(listOf("session ended after 2", "session ended after 2"), heard)
     }
 
     @Test

@@ -2,8 +2,8 @@ package com.lichader.hipdanext.service;
 
 import android.content.Context;
 
-import com.lichader.hipdanext.async.LoginHelper;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
+import com.lichader.hipdanext.data.account.AccountRepository;
 import com.lichader.hipdanext.forum.ForumException;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.utils.Logger;
@@ -30,7 +30,7 @@ public class NotiWorker extends Worker {
     private final static int NOTI_REPEAT_MINUTTE = 15;
 
     private final HiSettingsHelper mSettings;
-    private final LoginHelper mLoginHelper;
+    private final AccountRepository mAccount;
     private final NotiHelper mNotiHelper;
 
     /**
@@ -41,11 +41,11 @@ public class NotiWorker extends Worker {
     public NotiWorker(@Assisted @NonNull Context appContext,
                       @Assisted @NonNull WorkerParameters workerParams,
                       HiSettingsHelper settings,
-                      LoginHelper loginHelper,
+                      AccountRepository account,
                       NotiHelper notiHelper) {
         super(appContext, workerParams);
         mSettings = settings;
-        mLoginHelper = loginHelper;
+        mAccount = account;
         mNotiHelper = notiHelper;
     }
 
@@ -53,7 +53,7 @@ public class NotiWorker extends Worker {
     @Override
     public Result doWork() {
         if (HiApplication.isAppVisible()
-                || !mLoginHelper.isLoggedIn()
+                || !mAccount.isLoggedIn()
                 || mSettings.isInSilentMode()) {
             return Result.success();
         }

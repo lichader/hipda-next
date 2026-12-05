@@ -1,8 +1,9 @@
 package com.lichader.hipdanext.ui.main
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.lichader.hipdanext.async.LoginHelper
+import com.lichader.hipdanext.async.StickyEvents
 import com.lichader.hipdanext.data.account.AccountRepository
+import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumException
@@ -26,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.SocketTimeoutException
 
 /** The login sheet's logic, against a fake account repository: no request goes to any forum. */
 @RunWith(AndroidJUnit4::class)
@@ -43,7 +45,7 @@ class LoginViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.viewModel(): LoginViewModel {
-        val viewModel = LoginViewModel(settings, LoginHelper(account, ForumErrorFormatter { true }))
+        val viewModel = LoginViewModel(settings, account, ForumErrorFormatter { true })
         advanceUntilIdle()
         return viewModel
     }
@@ -183,6 +185,28 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun refusalsAndFailuresKeepTheOldTexts() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        assertEquals(
+            listOf(
+                "登录失败，您还可以尝试 4 次", "登录失败,请检查账户信息", "登录失败,未知错误",
+                "无法获取登录凭据", "您已经登录，请勿重复登录。", "登录失败 : 请求超时", "登录信息不完整", "",
+            ),
+            listOf(
+                LoginOutcome.Refused(LoginResult.Rejected("登录失败，您还可以尝试 4 次")),
+                LoginOutcome.Refused(LoginResult.Rejected(null)),
+                LoginOutcome.Refused(LoginResult.Unrecognized),
+                LoginOutcome.FormUnavailable(ForumException.Parse("no token")),
+                LoginOutcome.FormUnavailable(ForumException.Server("您已经登录，请勿重复登录。")),
+                LoginOutcome.SubmitFailed(ForumException.Timeout(SocketTimeoutException())),
+                LoginOutcome.Incomplete,
+                LoginOutcome.Success,
+            ).map(viewModel::failureMessage),
+        )
+    }
+
+    @Test
     fun theAccountBecomesTheCurrentOneAsTheDialogDidIt() = runTest(dispatcher) {
         val viewModel = viewModel()
         viewModel.open("", "0")
@@ -204,6 +228,7 @@ class LoginViewModelTest {
         private val hasPassword get() = !SingletonEntryPoint.get().settings().password.isNullOrEmpty()
 
         override val generation: StateFlow<Int> = MutableStateFlow(0)
+        override val loginEvents = StickyEvents<LoginEvent>()
         override fun isLoggedIn() = false
         override fun hasAccount() = true
         override fun hasStoredCredentials() = hasPassword
@@ -213,6 +238,9 @@ class LoginViewModelTest {
             this.manual += manual
             val s = SingletonEntryPoint.get().settings()
             seen += "${s.username}/${s.password}/${s.secQuestion}/${s.secAnswer}"
+            // As the real one tells.
+            loginEvents.send(LoginEvent.Started(manual))
+            loginEvents.send(LoginEvent.Ended(manual, outcome))
             return outcome
         }
 

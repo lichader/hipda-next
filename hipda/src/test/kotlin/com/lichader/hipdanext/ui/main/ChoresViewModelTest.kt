@@ -6,8 +6,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.async.StickyEvents
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.account.AccountRepository
+import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.site.ForumServerRepository
@@ -174,6 +176,7 @@ class ChoresViewModelTest {
     private class FakeAccount : AccountRepository {
         var loggedIn = false
         override val generation: StateFlow<Int> = MutableStateFlow(0)
+        override val loginEvents = StickyEvents<LoginEvent>()
         override fun isLoggedIn() = loggedIn
         override fun hasAccount() = loggedIn
         override fun hasStoredCredentials() = false

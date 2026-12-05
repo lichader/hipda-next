@@ -13,9 +13,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.work.ListenableWorker;
 import androidx.work.testing.TestListenableWorkerBuilder;
 
+import com.lichader.hipdanext.data.account.AccountRepository;
 import com.lichader.hipdanext.data.favorites.FavoritesCache;
 import com.lichader.hipdanext.forum.lists.SavedThreads;
-import com.lichader.hipdanext.async.LoginHelper;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.db.History;
 import com.lichader.hipdanext.db.HistoryDao;
@@ -75,14 +75,14 @@ public class AppStartupTest {
     @Test
     public void asyncHelpersComeFromHilt() {
         SingletonEntryPoint hilt = SingletonEntryPoint.get();
-        assertSame(hilt.loginHelper(), hilt.loginHelper());
+        assertSame(hilt.accountRepository(), hilt.accountRepository());
         assertSame(hilt.notiHelper(), hilt.notiHelper());
     }
 
     @Test
     public void logoutClearsLoginState() {
         SingletonEntryPoint hilt = SingletonEntryPoint.get();
-        LoginHelper login = hilt.loginHelper();
+        AccountRepository login = hilt.accountRepository();
         hilt.settings().setUsername("someone");
         hilt.notiHelper().getCurrentNotification().setSmsCount(3);
         login.logout();
@@ -98,7 +98,7 @@ public class AppStartupTest {
                 .setWorkerFactory(((HiApplication) app).getWorkManagerConfiguration().getWorkerFactory())
                 .build();
         // Logged out, so the worker checks nothing and succeeds offline.
-        SingletonEntryPoint.get().loginHelper().logout();
+        SingletonEntryPoint.get().accountRepository().logout();
         assertEquals(ListenableWorker.Result.success(), worker.doWork());
     }
 

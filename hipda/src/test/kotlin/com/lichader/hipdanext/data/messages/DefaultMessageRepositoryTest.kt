@@ -2,8 +2,10 @@ package com.lichader.hipdanext.data.messages
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.async.StickyEvents
 import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
+import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.lists.ListItem
@@ -68,6 +70,7 @@ class DefaultMessageRepositoryTest {
 
     private class FakeAccount : AccountRepository {
         override val generation = MutableStateFlow(0)
+        override val loginEvents = StickyEvents<LoginEvent>()
         override fun isLoggedIn() = true
         override fun hasAccount() = true
         override fun hasStoredCredentials() = true
