@@ -58,8 +58,8 @@ class DefaultSimpleListRepositoryTest {
     @Test
     fun readingMessagesAndNoticesClearsTheirCounts() = runBlocking {
         api.items = listOf(ListItem(uid = "200001"))
-        notiHelper.currentNotification.setSmsCount(2)
-        notiHelper.currentNotification.setThreadCount(3)
+        notiHelper.currentNotification.smsCount = 2
+        notiHelper.currentNotification.threadCount = 3
 
         repository.page(SimpleListTypes.TYPE_SMS, 1, null)
         assertEquals(0, notiHelper.currentNotification.smsCount)
