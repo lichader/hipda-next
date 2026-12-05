@@ -118,6 +118,11 @@ fun ThreadPane(
         actions.updateSaved()
         onPauseOrDispose {}
     }
+    // Pages load beside the loaded ones only while the thread is in front of the reader.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.showing(true)
+        onPauseOrDispose { viewModel.showing(false) }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -199,6 +204,9 @@ private class ThreadActions(
             )
             is ThreadAction.GoTo -> viewModel.goTo(action.page)
             ThreadAction.Retry, ThreadAction.Refresh -> viewModel.refresh()
+            ThreadAction.LoadPrevious -> viewModel.loadPrevious()
+            ThreadAction.RetryPrevious -> viewModel.retryPrevious()
+            ThreadAction.RetryNext -> viewModel.retryNext()
             is ThreadAction.Tap -> when (val tap = action.tap) {
                 is PostTap.Post -> viewModel.openPost(tap.pid, tap.tid.ifEmpty { state.tid })
                 is PostTap.Link -> openLink(tap.url, state.tid)
@@ -209,7 +217,8 @@ private class ThreadActions(
             is ThreadAction.ReplyTo -> writeAbout(PostHelper.MODE_REPLY_POST, state, action.post)
             is ThreadAction.Quote -> writeAbout(PostHelper.MODE_QUOTE_POST, state, action.post)
             is ThreadAction.Edit -> FragmentUtils.showPostActivity(
-                activity, PostHelper.MODE_EDIT_POST, sessionId, state.fid, state.tid, state.page, action.post.pid, action.post.floor, null, null, null,
+                activity, PostHelper.MODE_EDIT_POST, sessionId, state.fid, state.tid, state.pageOf(action.post.pid) ?: state.page,
+                action.post.pid, action.post.floor, null, null, null,
             )
             is ThreadAction.Delete -> delete(state, action.post)
             is ThreadAction.SharePost -> sharePost(state, action.post)
@@ -245,23 +254,23 @@ private class ThreadActions(
     }
 
     /**
-     * Records thread [tid] in 浏览记录 once a page shows, as the current thread screen does; again whenever page 1
-     * shows, which tells who started it and when, and whenever its last page shows, which tells how many replies
+     * Records thread [tid] in 浏览记录 once a page loads, as the current thread screen does; again whenever page 1
+     * loads, which tells who started it and when, and whenever its last page loads, which tells how many replies
      * the user has now seen (not in 只看楼主, which leaves out the others' posts).
      */
     suspend fun saveHistory(tid: String) {
         var saved = false
         viewModel.state.filter { it.tid == tid && it.posts.isNotEmpty() }
             .map { state ->
-                val replies = (state.posts.last().floor - 1).takeIf { state.page == state.lastPage && state.authorOnly == null }
-                Triple(state.page, state.posts.first(), replies)
+                val starter = state.pages.firstOrNull { it.page == 1 }?.posts?.firstOrNull()
+                val replies = (state.posts.last().floor - 1).takeIf { state.pages.last().page == state.lastPage && state.authorOnly == null }
+                starter to replies
             }
             .distinctUntilChanged()
-            .collect { (page, first, replies) ->
-                if (saved && page != 1 && replies == null) return@collect
+            .collect { (starter, replies) ->
+                if (saved && starter == null && replies == null) return@collect
                 saved = true
                 val state = viewModel.state.value
-                val starter = first.takeIf { page == 1 }
                 services.history.saveHistoryInBackground(
                     state.tid, state.fid.toString(), state.title, starter?.uid, starter?.author, starter?.time?.removePrefix("发表于")?.trim(),
                     replies,
@@ -324,7 +333,7 @@ private class ThreadActions(
         services.postSender.send(sessionId, PostHelper.MODE_VOTE_POLL, info, post, false)
     }
 
-    /** The page's pictures in the viewer, at the one tapped, as the current thread screen shows them. */
+    /** The loaded posts' pictures in the viewer, at the one tapped, as the current thread screen shows a page's. */
     private fun openPictures(state: ThreadScreenViewModel.UiState, url: String) {
         val pictures = ArrayList<ContentImg>()
         for (post in state.posts) {
@@ -362,7 +371,7 @@ private class ThreadActions(
 
     /** As the current thread screen shares a thread: its title, starter and address. */
     private fun share(state: ThreadScreenViewModel.UiState) {
-        val starter = state.posts.firstOrNull { state.page == 1 && it.floor == 1 }?.author
+        val starter = state.pages.firstOrNull { it.page == 1 }?.posts?.firstOrNull { it.floor == 1 }?.author
         val text = buildString {
             append("主题：").append(state.title).append('\n')
             if (starter != null) append("作者：").append(starter).append('\n')
@@ -380,10 +389,12 @@ private class ThreadActions(
             Constants.STATUS_SUCCESS -> {
                 showMessage(event.mMessage)
                 // A vote shows its result on the first page, an edit or deletion on its page; a reply is on the last.
+                val post = event.mPostResult
                 when (event.mMode) {
-                    PostHelper.MODE_VOTE_POLL -> viewModel.goTo(1)
+                    PostHelper.MODE_VOTE_POLL -> viewModel.reload(1)
                     PostHelper.MODE_EDIT_POST, PostHelper.MODE_QUICK_DELETE ->
-                        if (event.mPostResult?.isDelete == true && event.mPostResult?.floor == 1) onClose() else viewModel.refresh()
+                        if (post?.isDelete == true && post.floor == 1) onClose()
+                        else post?.pid?.let { viewModel.state.value.pageOf(it) }?.let(viewModel::reload) ?: viewModel.refresh()
                     else -> viewModel.openLatest()
                 }
             }
