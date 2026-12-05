@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -31,6 +32,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -170,21 +172,64 @@ class EditorPaneTest {
         }
     }
 
+    private fun openThreadBesideTheList() {
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("主题 3").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("主题 3").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("内容 1").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun reply() {
+        compose.onNodeWithContentDescription("回复").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Whether the list shows: its thread 主题 3 is on screen. */
+    private fun listShows() = compose.onAllNodesWithText("主题 3").fetchSemanticsNodes().any { node ->
+        node.boundsInRoot.width > 0 && node.boundsInRoot.right > 0
+    }
+
     @Test
     @Config(qualifiers = "w1300dp-h900dp")
-    fun besideTheListTheEditorSharesTheThreadsPane() {
+    fun besideTheListTheEditorTakesTheListsPlaceUntilItCloses() {
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("主题 3").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("主题 3").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("内容 1").fetchSemanticsNodes().isNotEmpty() }
-
-            compose.onNodeWithContentDescription("回复").performClick()
-            compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
+            openThreadBesideTheList()
+            reply()
             scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
+
+            // Two panes: the thread and the editor; the list makes way.
+            compose.waitForIdle()
+            assertFalse("the list makes way", listShows())
             val editor = compose.onNodeWithText("回复帖子").assertIsDisplayed().getBoundsInRoot()
             val post = compose.onAllNodesWithText("内容 1")[0].assertIsDisplayed().getBoundsInRoot()
             assertTrue("the editor is beside the thread", editor.left >= post.right)
-            compose.onNodeWithText("主题 3").assertIsDisplayed()
+
+            scenario.recreate()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
+            assertFalse("still two panes after a rotation", listShows())
+
+            // The editor closes: the list comes back.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            compose.onNodeWithText("回复帖子").assertDoesNotExist()
+            assertTrue("the list comes back", listShows())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1300dp-h900dp")
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    fun aListTheUserCollapsedStaysCollapsed() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            openThreadBesideTheList()
+            compose.onNodeWithContentDescription("列表分隔条").performCustomAccessibilityActionWithLabel("收起列表")
+            compose.waitForIdle()
+            assertFalse(listShows())
+
+            reply()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            compose.onNodeWithText("回复帖子").assertDoesNotExist()
+            assertFalse("collapsed by the user, it stays so", listShows())
         }
     }
 

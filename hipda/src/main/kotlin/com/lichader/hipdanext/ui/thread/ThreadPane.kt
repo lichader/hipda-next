@@ -108,7 +108,8 @@ class ThreadServices @Inject constructor(
  * A thread with all it does: replying and the other posts, sharing, pictures and downloads, 收藏 and 关注, 浏览记录
  * and the results of posts. Its activity owns the 外观与字号 settings, [appearance], which [onAppearance] changes.
  * [onClose] leaves the thread, as its back button does and as deleting the thread does; beside the thread list,
- * where Back closes it, it has no back button ([showBack]).
+ * where Back closes it, it has no back button ([showBack]). [onEditorShown] hears when the editor opens in the pane
+ * and when it goes.
  */
 @Composable
 fun ThreadPane(
@@ -118,6 +119,7 @@ fun ThreadPane(
     onAppearance: (Appearance) -> Unit,
     onClose: () -> Unit,
     showBack: Boolean = true,
+    onEditorShown: (Boolean) -> Unit = {},
 ) {
     val activity = LocalContext.current.findActivity()
     val viewModel: ThreadScreenViewModel = viewModel()
@@ -131,6 +133,13 @@ fun ThreadPane(
         if (layout == WindowLayout.Compact) FragmentUtils.showPostActivity(activity, args) else editor = paneEditorArgs(args)
     }
     val actions = remember(viewModel) { ThreadActions(activity, services, viewModel, sessionId, snackbar, scope) { write(it) } }
+    val editorShown = editor != null
+    val shownChanged by rememberUpdatedState(onEditorShown)
+    DisposableEffect(editorShown) {
+        shownChanged(editorShown)
+        // The thread closing takes its editor with it; a configuration change keeps both.
+        onDispose { if (editorShown && !activity.isChangingConfigurations) shownChanged(false) }
+    }
     val close by rememberUpdatedState(onClose)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
