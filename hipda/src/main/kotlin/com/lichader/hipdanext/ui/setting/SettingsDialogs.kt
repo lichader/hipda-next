@@ -5,15 +5,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.text.SpannableStringBuilder
-import android.text.Spanned
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
-import android.widget.TextView
 import android.widget.TimePicker
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.AppCompatButton
@@ -29,14 +27,13 @@ import com.lichader.hipdanext.data.feedback.CrashReport
 import com.lichader.hipdanext.ui.adapter.BaseRvAdapter
 import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
+import com.lichader.hipdanext.ui.theme.AppFont
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import com.mikepenz.google_material_typeface_library.GoogleMaterial
 import com.mikepenz.iconics.IconicsDrawable
-import io.github.inflationx.calligraphy3.CalligraphyTypefaceSpan
-import io.github.inflationx.calligraphy3.TypefaceUtils
 import java.io.File
 import java.io.IOException
 import java.net.URLDecoder
@@ -209,11 +206,8 @@ private class FontsAdapter(
     override fun onBindViewHolderImpl(viewHolder: RecyclerView.ViewHolder, position: Int) {
         val font = getItem(position)
         val button = viewHolder.itemView.findViewById<AppCompatButton>(R.id.btn_font)
-        val name = SpannableStringBuilder(font.name).apply {
-            val face = TypefaceUtils.load(button.context.assets, font.absolutePath)
-            setSpan(CalligraphyTypefaceSpan(face), 0, font.name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        button.setText(name, TextView.BufferType.SPANNABLE)
+        button.text = font.name
+        button.typeface = AppFont.load(font) ?: Typeface.DEFAULT
         if (font.name == current) button.setCompoundDrawables(check, null, null, null)
         else button.setCompoundDrawables(null, null, null, null)
         button.tag = font.name

@@ -11,6 +11,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.preference.PreferenceManager
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.bean.HiSettingsHelper
 import kotlin.math.roundToInt
 
 /**
@@ -74,24 +75,30 @@ object TextScale {
     private fun systemScale() = Resources.getSystem().configuration.fontScale
 
     /**
-     * For [activity]'s `attachBaseContext`: [base] with the app's text size in place of the system's, or [base]
-     * itself when the setting follows the system. The activity is made again when it shows after the setting
-     * changed, from this screen or another.
+     * For [activity]'s `attachBaseContext`: [base] with the app's text size in place of the system's, unless the
+     * setting follows the system, and with the app's font, 自定义字体 ([AppFont.wrap]). The activity is made again
+     * when it shows after either setting changed, from this screen or another.
      */
     @JvmStatic
     fun wrap(activity: ComponentActivity, base: Context): Context {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(base)
         val percent = percent(base)
-        activity.lifecycle.addObserver(Follower(activity, PreferenceManager.getDefaultSharedPreferences(base), scale(percent)))
-        if (percent == FOLLOW_SYSTEM) return base
+        activity.lifecycle.addObserver(Follower(activity, prefs, scale(percent), AppFont.chosen(prefs)))
         // Only the font scale: the rest still follows the activity's own configuration.
-        return base.createConfigurationContext(Configuration().apply { fontScale = percent / 100f })
+        val sized = if (percent == FOLLOW_SYSTEM) base else base.createConfigurationContext(Configuration().apply { fontScale = percent / 100f })
+        // Last, as a configuration context is made from the context underneath and would drop a wrapper around it.
+        return AppFont.wrap(sized)
     }
 
-    /** Recreates [activity], made with text scale [made], once the setting asks for another and the activity shows. */
+    /**
+     * Recreates [activity], made with text scale [made] and font [font], once the settings ask for others and the
+     * activity shows.
+     */
     private class Follower(
         private val activity: Activity,
         private val prefs: SharedPreferences,
         private val made: Float,
+        private val font: String,
     ) : DefaultLifecycleObserver, SharedPreferences.OnSharedPreferenceChangeListener {
         private var recreating = false
 
@@ -105,11 +112,11 @@ object TextScale {
         }
 
         override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
-            if (key == KEY) check()
+            if (key == KEY || key == HiSettingsHelper.PERF_FONT) check()
         }
 
         private fun check() {
-            if (recreating || scale(prefs.getInt(KEY, FOLLOW_SYSTEM)) == made) return
+            if (recreating || (scale(prefs.getInt(KEY, FOLLOW_SYSTEM)) == made && AppFont.chosen(prefs) == font)) return
             recreating = true
             activity.recreate()
         }

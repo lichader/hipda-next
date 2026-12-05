@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -70,6 +72,7 @@ import com.lichader.hipdanext.ui.post.editorWidth
 import com.lichader.hipdanext.ui.post.paneEditorArgs
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
+import com.lichader.hipdanext.ui.theme.font
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
@@ -172,6 +175,7 @@ fun ThreadPane(
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.saveReadingPosition() }
     DisposableEffect(viewModel) { onDispose { viewModel.saveReadingPosition() } }
 
+    val font = MaterialTheme.typography.font
     val extras = remember(request, appearance, showBack) {
         ThreadScreenExtras(
             forumName = HiUtils.getForumByFid(request.fid)?.name.orEmpty(),
@@ -180,7 +184,7 @@ fun ThreadPane(
             ownName = services.settings.username.orEmpty(),
             blacklisted = services.settings::isInBlacklist,
             avatars = if (services.settings.isLoadAvatar) AvatarSource(services.endpoints::avatar) else null,
-            postStyle = postStyle(services.settings),
+            postStyle = postStyle(services.settings, font),
             appearance = appearance,
             showBack = showBack,
         )
@@ -241,8 +245,9 @@ fun ThreadPane(
     }
 }
 
-/** Post text, with lines one and a half times its size apart, on the design's 17/26; 字体大小 scales it. */
-private fun postStyle(settings: HiSettingsHelper) = TextStyle(fontSize = settings.postTextSize.sp, lineHeight = 1.5.em)
+/** Post text in [font], with lines one and a half times its size apart, on the design's 17/26; 字体大小 scales it. */
+private fun postStyle(settings: HiSettingsHelper, font: FontFamily?) =
+    TextStyle(fontFamily = font, fontSize = settings.postTextSize.sp, lineHeight = 1.5.em)
 
 private tailrec fun Context.findActivity(): FragmentActivity = when (this) {
     is FragmentActivity -> this

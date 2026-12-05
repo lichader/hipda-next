@@ -44,6 +44,7 @@ import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.FontSize
 import com.lichader.hipdanext.ui.theme.TextScale
+import com.lichader.hipdanext.ui.theme.font
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Utils
 
@@ -119,7 +120,7 @@ private fun PreviewPost(percent: Int) {
 private fun PreviewPostCard() {
     val colors = MaterialTheme.colorScheme
     // The thread screen's post style.
-    val style = TextStyle(fontSize = integerResource(R.integer.post_text_size).sp, lineHeight = 1.5.em)
+    val style = TextStyle(fontFamily = MaterialTheme.typography.font, fontSize = integerResource(R.integer.post_text_size).sp, lineHeight = 1.5.em)
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = colors.surfaceContainerLowest,

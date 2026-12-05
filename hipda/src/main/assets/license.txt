@@ -5,8 +5,6 @@ Android Cookie Store - https://github.com/gotev/android-cookie-store
 
 Android Iconics - https://github.com/mikepenz/Android-Iconics
 
-Calligraphy - https://github.com/InflationX/Calligraphy
-
 Emoji - https://github.com/vanniktech/Emoji
 
 Emoji Java - https://github.com/vdurmont/emoji-java
@@ -20,3 +18,5 @@ MaterialDrawer - https://github.com/mikepenz/MaterialDrawer
 OkHttp - https://github.com/square/okhttp
 
 Subsampling Scale Image View - https://github.com/davemorrissey/subsampling-scale-image-view
+
+ViewPump - https://github.com/InflationX/ViewPump

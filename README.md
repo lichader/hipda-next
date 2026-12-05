@@ -27,7 +27,6 @@ HiPDA·NG 发布帖 https://www.4d4y.com/forum/viewthread.php?tid=1579403
 - Android Priority Job Queue - https://github.com/yigit/android-priority-jobqueue
 - android-job - https://github.com/evernote/android-job
 - BubbleLayout - https://github.com/MasayukiSuda/BubbleLayout
-- Calligraphy - https://github.com/InflationX/Calligraphy
 - Emoji - https://github.com/vanniktech/Emoji
 - Emoji Java - https://github.com/vdurmont/emoji-java
 - EventBus - https://github.com/greenrobot/EventBus
@@ -37,3 +36,4 @@ HiPDA·NG 发布帖 https://www.4d4y.com/forum/viewthread.php?tid=1579403
 - Matisse - https://github.com/zhihu/Matisse
 - OkHttp - https://github.com/square/okhttp
 - Subsampling Scale Image View - https://github.com/davemorrissey/subsampling-scale-image-view
+- ViewPump - https://github.com/InflationX/ViewPump
