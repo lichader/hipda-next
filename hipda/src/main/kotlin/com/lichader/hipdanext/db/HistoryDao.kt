@@ -237,6 +237,6 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
         }
 
     private companion object {
-        const val MAX_SIZE = 100
+        private const val MAX_SIZE = 100
     }
 }

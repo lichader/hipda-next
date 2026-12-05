@@ -118,6 +118,6 @@ class ContentDao @Inject constructor(
     }
 
     private companion object {
-        const val MAX_SIZE = 10
+        private const val MAX_SIZE = 10
     }
 }

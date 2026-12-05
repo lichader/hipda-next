@@ -100,6 +100,6 @@ class LRUCache<K, V>(private val cacheSize: Int) {
     }
 
     private companion object {
-        const val hashTableLoadFactor = 0.75f
+        private const val hashTableLoadFactor = 0.75f
     }
 } // end class LRUCache
