@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.post
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -159,6 +160,25 @@ class EditorPaneTest {
             compose.waitForIdle()
             compose.onNodeWithText("回复帖子").assertDoesNotExist()
             scenario.onActivity { assertTrue("the thread stays", !it.isFinishing) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun closingTheEditorHidesItsKeyboard() {
+        openThread().use { scenario ->
+            compose.onNodeWithContentDescription("回复").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
+            scenario.onActivity { activity ->
+                val box = find(activity.window.decorView)!!
+                box.requestFocus()
+                activity.getSystemService(InputMethodManager::class.java).showSoftInput(box, 0)
+                assertTrue(shadowOf(activity.getSystemService(InputMethodManager::class.java)).isSoftInputVisible)
+                activity.onBackPressedDispatcher.onBackPressed()
+            }
+            compose.waitForIdle()
+            compose.onNodeWithText("回复帖子").assertDoesNotExist()
+            scenario.onActivity { assertFalse(shadowOf(it.getSystemService(InputMethodManager::class.java)).isSoftInputVisible) }
         }
     }
 
