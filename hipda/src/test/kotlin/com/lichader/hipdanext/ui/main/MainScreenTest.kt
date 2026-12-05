@@ -21,6 +21,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -35,6 +36,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -42,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.history.HistoryEntry
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
@@ -516,6 +520,111 @@ class MainScreenTest {
         assertEquals("L", initial("lichader"))
         assertEquals("😀", initial("😀abc"))
         assertEquals("", initial(""))
+    }
+
+    private val startOfToday = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    private val hour = 60 * 60 * 1000L
+    private val readToday = HistoryEntry("11", 2, "Discovery", "今天读的", "100001", "骑行老张", "2020-1-2", startOfToday + 5 * 60 * 1000L)
+    private val readYesterday = HistoryEntry("12", 6, "Buy & Sell", "昨天读的", "100002", "小王", "2020-1-3", startOfToday - 12 * hour)
+    private val readEarlier = HistoryEntry("13", 0, "", "早先读的", "100003", "老李", "2020-1-4", startOfToday - 72 * hour)
+
+    private fun historyState(entries: List<HistoryEntry>? = listOf(readToday, readYesterday, readEarlier)) =
+        state().copy(page = Destination.History, history = entries)
+
+    private fun top(text: String) = compose.onNode(hasText(text)).getBoundsInRoot().top
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun historyShowsTheThreadsByWhenTheyWereRead() {
+        show(historyState())
+        tab("历史").assertIsSelected()
+        tab("论坛").assertIsNotSelected()
+        compose.onNodeWithText("浏览记录").assertIsDisplayed()
+        compose.onNodeWithText("在浏览记录中搜索").assertIsDisplayed()
+        compose.onNodeWithContentDescription("我的账号").assertIsDisplayed()
+        // 发帖 is 论坛's.
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        val order = listOf("今天", "今天读的", "昨天", "昨天读的", "更早", "早先读的").map(::top)
+        assertEquals("each thread under its day", order.sorted(), order)
+        compose.onNodeWithText("看过 00:05").assertIsDisplayed()
+        compose.onNode(hasText("昨天读的") and hasText("Buy & Sell") and hasText("看过 12:00")).assertIsDisplayed()
+    }
+
+    @Test
+    fun historyOpensTheThreadOrItsLastPageAndTheBarGoesBackToTheForum() {
+        show(historyState())
+        compose.onNodeWithText("今天读的").performClick()
+        compose.onNodeWithText("今天读的").performTouchInput { longClick() }
+        tab("历史").performClick()
+        tab("论坛").performClick()
+        assertEquals(
+            listOf(MainAction.OpenHistory(readToday), MainAction.OpenHistory(readToday, atLastPage = true), MainAction.Open(Destination.Forums)),
+            taps,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun historySearchFiltersByTitleOrAuthorAsTheUserTypes() {
+        show(historyState())
+        compose.onNode(hasSetTextAction()).performTextInput("小王")
+        compose.onNodeWithText("昨天读的").assertIsDisplayed()
+        compose.onNodeWithText("今天读的").assertDoesNotExist()
+        compose.onNodeWithText("今天").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("早先")
+        compose.onNodeWithText("早先读的").assertIsDisplayed()
+        compose.onNodeWithText("昨天读的").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("没有的")
+        compose.onNodeWithText("没有找到符合的浏览记录").assertIsDisplayed()
+        compose.onNodeWithContentDescription("清除搜索").performClick()
+        compose.onNodeWithText("在浏览记录中搜索").assertIsDisplayed()
+        compose.onNodeWithText("今天读的").assertIsDisplayed()
+    }
+
+    @Test
+    fun anEmptyHistorySaysSo() {
+        show(historyState(emptyList()))
+        compose.onNodeWithText("还没有浏览记录").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowHistoryIsInTheListAndMarksTheOpenThread() {
+        show(historyState().copy(selected = readYesterday.tid), listWidth = 328.dp)
+        val heading = compose.onNodeWithText("浏览记录").getBoundsInRoot()
+        assertTrue("in the list", heading.right <= 328.dp)
+        assertTrue("the thread's place is beside it", detailLeft() >= 328f)
+        tab("历史").assertIsSelected()
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        compose.onNode(hasText("昨天读的") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
+        compose.onNode(hasText("今天读的") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theHistorySearchLastsThroughRecreation() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { Main(historyState()) }
+        compose.onNode(hasSetTextAction()).performTextInput("小王")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("今天读的").assertDoesNotExist()
+        compose.onNodeWithText("昨天读的").assertIsDisplayed()
+    }
+
+    @Test
+    fun theHistorySearchStartsEmptyEachTimeThePageOpens() {
+        var current by mutableStateOf(historyState())
+        compose.setContent { Main(current) }
+        compose.onNode(hasSetTextAction()).performTextInput("小王")
+        current = state()
+        compose.onNodeWithText("在 Discovery 中搜索").assertIsDisplayed()
+        current = historyState()
+        compose.onNodeWithText("在浏览记录中搜索").assertIsDisplayed()
+        compose.onNodeWithText("今天读的").assertIsDisplayed()
     }
 
 }
