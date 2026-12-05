@@ -7,7 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.ui.PostActivity
-import com.vanniktech.emoji.EmojiHandler
+import com.lichader.hipdanext.ui.smiley.SmileySpans
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -34,7 +34,7 @@ class PostEditorRecreationTest {
         ActivityScenario.launch<PostActivity>(intent).use { scenario ->
             ShadowLooper.idleMainLooper()
             // As the editor does for an uploaded image; the text then draws it.
-            EmojiHandler.addImage("9000001", thumb)
+            SmileySpans.addThumbnail("9000001", thumb)
 
             // A rotation or a dark mode switch: the recreated editor still draws the thumbnail.
             scenario.recreate()

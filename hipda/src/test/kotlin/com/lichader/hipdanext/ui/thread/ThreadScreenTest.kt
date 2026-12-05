@@ -46,7 +46,6 @@ import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.LoadedPage
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.utils.HiUtils
-import com.vanniktech.emoji.EmojiHandler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -152,7 +151,6 @@ class ThreadScreenTest {
 
     @Test
     fun anAttachmentDownloadsAndASmileyIsTheAppsEmoji() {
-        EmojiHandler.init(true)
         show(
             listOf(
                 post(
@@ -167,7 +165,7 @@ class ThreadScreenTest {
         compose.onNodeWithText("说明书.pdf").performClick()
         assertEquals(listOf(ThreadAction.Tap(PostTap.Attachment("https://www.4d4y.com/forum/attachment.php?aid=1", "说明书.pdf"))), actions)
 
-        assertEquals(com.vanniktech.emoji.R.drawable.default_smile, smileyRes("https://www.4d4y.com/forum/images/smilies/default/smile.gif"))
+        assertEquals(R.drawable.default_smile, smileyRes("https://www.4d4y.com/forum/images/smilies/default/smile.gif"))
         assertEquals(0, smileyRes("https://example.invalid/smile.gif"))
     }
 

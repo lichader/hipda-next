@@ -5,8 +5,7 @@
 HiPDA Next is an unofficial Android client for the HiPDA forum, built with Java, Kotlin and Gradle.
 
 - `hipda/`: application module. Java sources live in `src/main/java/com/lichader/hipdanext/` and Kotlin sources in `src/main/kotlin/com/lichader/hipdanext/` (tests likewise under `src/test/java/` and `src/test/kotlin/`), grouped into `ui`, `bean`, `db`, `okhttp`, `glide`, `job`, `async`, `cache`, `service`, and `utils` packages.
-- `hipda/src/main/res/`: layouts, strings, themes, menus, and images; `src/main/assets/` contains release notes, licenses, and donor information.
-- `emoji/`: local Android library (Java only), with Java sources under `src/main/java/com/vanniktech/emoji/` and emoji resources under `src/main/res/`.
+- `hipda/src/main/res/`: layouts, strings, themes, menus, and images, including the forum's smileys (`drawable-nodpi`, with the dark copies in `drawable-night-nodpi`); `src/main/assets/` contains release notes, licenses, and donor information.
 - `forum/`: pure Kotlin/JVM library (no Android SDK) with the site adapter, the only code that builds forum URLs and reads its HTML. Sources are under `src/main/kotlin/com/lichader/hipdanext/forum/`; page fixtures for its tests are under `src/test/resources/fixtures/`.
 - Root Gradle files define shared SDK versions and repositories; `gradle/wrapper/` pins Gradle 9.6.0 (AGP 9.5.3).
 
@@ -16,14 +15,14 @@ Use JDK 21 (pinned in `gradle/gradle-daemon-jvm.properties`; `.sdkmanrc` names t
 
 - `./gradlew :hipda:assembleDebug`: build a debug APK under `hipda/build/outputs/apk/debug/`.
 - `./gradlew :hipda:installDebug`: install on a connected device or emulator; launch the app there.
-- `./gradlew :hipda:lintDebug :emoji:lintDebug`: run Android Lint for both modules. Findings older than each module's `lint-baseline.xml` are listed there; a new error fails the build, release builds included. Fix findings rather than adding them to the baseline.
+- `./gradlew :hipda:lintDebug`: run Android Lint. Findings older than `hipda/lint-baseline.xml` are listed there; a new error fails the build, release builds included. Fix findings rather than adding them to the baseline.
 - `./gradlew :hipda:testDebugUnitTest`: run the Robolectric unit tests (JVM, no device needed).
 - `./gradlew :forum:test`: run the site adapter's tests against HTML fixtures and OkHttp `MockWebServer`.
 - `./gradlew :forum:jacocoTestReport :hipda:createDebugUnitTestCoverageReport`: run both test suites and record coverage. HTML reports land in `forum/build/reports/jacoco/test/html/` and `hipda/build/reports/coverage/test/debug/`; `python3 scripts/coverage-summary.py` prints the totals.
 
 ## Coding Style & Naming Conventions
 
-Use four-space indentation and same-line opening braces in Java; follow surrounding XML formatting. Use `PascalCase` class names, `camelCase` methods, and `UPPER_SNAKE_CASE` constants. Preserve existing `m`-prefixed fields where used. Name Android resources in `lower_snake_case`, such as `fragment_thread_detail.xml`; prefix new emoji library resources with `emoji`. Java code may use Java 21 language features; D8 desugars them for API 24 devices. Newer Java library APIs are not desugared, so check that any `java.*` API you call exists at the minimum API level (lint flags those that do not). No standalone formatter is configured.
+Use four-space indentation and same-line opening braces in Java; follow surrounding XML formatting. Use `PascalCase` class names, `camelCase` methods, and `UPPER_SNAKE_CASE` constants. Preserve existing `m`-prefixed fields where used. Name Android resources in `lower_snake_case`, such as `fragment_thread_detail.xml`. Java code may use Java 21 language features; D8 desugars them for API 24 devices. Newer Java library APIs are not desugared, so check that any `java.*` API you call exists at the minimum API level (lint flags those that do not). No standalone formatter is configured.
 
 ## Kotlin
 

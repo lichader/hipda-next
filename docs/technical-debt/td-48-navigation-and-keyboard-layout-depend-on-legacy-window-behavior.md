@@ -8,12 +8,14 @@ Category: Build, architecture, and product quality. Status: partly addressed; th
 
 **Update 2026-12-02 (re-check against `28f2dac7`):** `BaseActivity` now pads the content from the IME insets (`UIUtils.applySystemBarInsets()`), and nothing calls `AndroidBug5497Workaround.assistActivity()` any more, so that class is unused. Still open: `EmojiPopup` still works out the keyboard height from `getWindowVisibleDisplayFrame()`, the usable screen height and the status-bar height resource.
 
-Source: [BaseActivity.java:130](../../hipda/src/main/java/com/lichader/hipdanext/ui/BaseActivity.java#L130), `SwipeUtils.java` (removed in #50), [EmojiPopup.java:64](../../emoji/src/main/java/com/vanniktech/emoji/EmojiPopup.java#L64), [AndroidBug5497Workaround.java](../../hipda/src/main/java/com/lichader/hipdanext/ui/widget/swipeback/AndroidBug5497Workaround.java).
+Source: [BaseActivity.java:130](../../hipda/src/main/java/com/lichader/hipdanext/ui/BaseActivity.java#L130), `SwipeUtils.java` (removed in #50), `EmojiPopup` (removed with the `emoji` module), [AndroidBug5497Workaround.java](../../hipda/src/main/java/com/lichader/hipdanext/ui/widget/swipeback/AndroidBug5497Workaround.java).
 
 **Improve:** Centralize navigation callbacks, use supported transition/translucency APIs, and size the composer/emoji popup from current window and IME insets. Follow the separate [flash investigation](../swipe-back-flash.md) before selecting a flash-specific patch. **Verify:** Completed/canceled swipes, system/toolbar Back, draft confirmation, IME restoration, rotation, split screen, and folded/unfolded displays.
 
 **Decision 2026-12-02:** the rest is deferred to v2. What is left is `EmojiPopup`'s keyboard-height guessing, in the composer that the Compose redesign (decision D1) replaces; the owner decided not to fix it there. The Compose composer should size itself from the IME insets.
 
 **Update 2026-12-05:** `BaseActivity` and its inset padding are deleted; no screen extended it after the old screens went.
+
+**Update 2026-12-05:** the `emoji` module is gone with `EmojiPopup`. The Compose editor and conversation open their smiley panel as high as the keyboard was, from the IME insets.
 
 [Review context, evidence definitions, and priorities](README.md).
