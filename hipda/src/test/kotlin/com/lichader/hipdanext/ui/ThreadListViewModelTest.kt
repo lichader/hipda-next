@@ -79,7 +79,7 @@ class ThreadListViewModelTest {
 
         viewModel.start()
         advanceUntilIdle()
-        assertEquals("the current main screen keeps the saved filter", listOf<String?>(null), repository.requestedTypes)
+        assertEquals("no type yet keeps the saved filter", listOf<String?>(null), repository.requestedTypes)
 
         viewModel.setType("9")
         viewModel.refresh()

@@ -1,7 +1,5 @@
 package com.lichader.hipdanext.glide;
 
-import com.lichader.hipdanext.utils.Constants;
-
 /**
  * Image loading event
  */
@@ -35,10 +33,6 @@ public class GlideImageEvent {
 
     public int getStatus() {
         return mStatus;
-    }
-
-    public boolean isInProgress() {
-        return mStatus == Constants.STATUS_IN_PROGRESS;
     }
 
     public String getMessage() {

@@ -323,8 +323,8 @@ class PostViewModelTest {
 
     private class FakeSender : EditorSender {
         val sent = mutableListOf<Sent>()
-        override fun send(parentSessionId: String, mode: Int, info: PrePostInfoBean, post: PostBean) {
-            sent += Sent(parentSessionId, mode, info, post)
+        override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean) {
+            sent += Sent(sessionId, mode, requireNotNull(info), post)
         }
     }
 

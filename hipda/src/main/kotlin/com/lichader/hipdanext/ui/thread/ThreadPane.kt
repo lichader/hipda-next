@@ -250,7 +250,7 @@ private tailrec fun Context.findActivity(): FragmentActivity = when (this) {
     else -> error("A thread shows in an activity")
 }
 
-/** What a thread's actions do, as the current thread screen does them. */
+/** What a thread's actions do. */
 private class ThreadActions(
     private val activity: FragmentActivity,
     private val services: ThreadServices,
@@ -312,7 +312,7 @@ private class ThreadActions(
             is ThreadAction.UserInfo -> FragmentUtils.showUserInfoActivity(activity, false, action.uid, action.name)
             is ThreadAction.Warnings -> viewModel.showWarnings(action.uid)
             ThreadAction.CloseWarnings -> viewModel.closeWarnings()
-            // As the current thread screen does: the helper sends it and says how it went.
+            // The helper sends it and says how it went.
             ThreadAction.ToggleFavorite -> {
                 if (saved.favorite) services.favorites.removeFavorite(FavoriteHelper.TYPE_FAVORITE, state.tid)
                 else services.favorites.addFavorite(FavoriteHelper.TYPE_FAVORITE, state.tid)
@@ -337,9 +337,9 @@ private class ThreadActions(
     }
 
     /**
-     * Records thread [tid] in 浏览记录 once a page loads, as the current thread screen does; again whenever page 1
-     * loads, which tells who started it and when, and whenever its last page loads, which tells how many replies
-     * the user has now seen (not in 只看楼主, which leaves out the others' posts).
+     * Records thread [tid] in 浏览记录 once a page loads; again whenever page 1 loads, which tells who started it and
+     * when, and whenever its last page loads, which tells how many replies the user has now seen (not in 只看楼主,
+     * which leaves out the others' posts).
      */
     suspend fun saveHistory(tid: String) {
         var saved = false
@@ -375,12 +375,12 @@ private class ThreadActions(
         }
     }
 
-    /** Replies to or quotes [post], as the current thread screen does: the editor gets its author and words. */
+    /** Replies to or quotes [post]: the editor gets its author and words. */
     private fun writeAbout(mode: Int, state: ThreadScreenViewModel.UiState, post: Post) {
         write(PostActivity.args(mode, sessionId, state.fid, state.tid, -1, post.pid, post.floor, post.author, null, postText(post.parts)))
     }
 
-    /** As the current thread screen deletes a post: the forum deletes it if it can, or else the post is emptied. */
+    /** Deletes a post: the forum deletes it if it can, or else the post is emptied. */
     private fun delete(state: ThreadScreenViewModel.UiState, post: Post) {
         val bean = PostBean().apply {
             fid = state.fid
@@ -390,10 +390,10 @@ private class ThreadActions(
             content = postText(post.parts)
             if (post.floor == 1) subject = state.title
         }
-        services.postSender.send(sessionId, PostHelper.MODE_QUICK_DELETE, null, bean, false)
+        services.postSender.send(sessionId, PostHelper.MODE_QUICK_DELETE, null, bean)
     }
 
-    /** A post's words to share, headed as the current thread screen heads them. */
+    /** A post's words to share, headed with whether it starts the thread or replies, and the thread's title. */
     private fun sharePost(state: ThreadScreenViewModel.UiState, post: Post) {
         val text = (if (post.floor == 1) "主题 ：" else "回帖 ：") + state.title + "\n" +
             post.floor + "#  作者 ：" + post.author + "\n" + postText(post.parts) + "\n\n" + endpoints.thread(state.tid)
@@ -402,7 +402,7 @@ private class ThreadActions(
         )
     }
 
-    /** As the current thread screen votes: the chosen options with the poll's form hash, sent as a post. */
+    /** Votes in the poll: the chosen options with the poll's form hash, sent as a post. */
     private fun vote(state: ThreadScreenViewModel.UiState, answers: List<String>) {
         val poll = state.posts.firstNotNullOfOrNull { it.poll } ?: return
         val post = PostBean().apply {
@@ -411,10 +411,10 @@ private class ThreadActions(
             pollAnswers = answers
         }
         val info = PrePostInfoBean().apply { formhash = poll.formhash }
-        services.postSender.send(sessionId, PostHelper.MODE_VOTE_POLL, info, post, false)
+        services.postSender.send(sessionId, PostHelper.MODE_VOTE_POLL, info, post)
     }
 
-    /** The loaded posts' pictures in the viewer, at the one tapped, as the current thread screen shows a page's. */
+    /** The loaded posts' pictures in the viewer, at the one tapped. */
     private fun openPictures(state: ThreadScreenViewModel.UiState, url: String) {
         val pictures = ArrayList<ContentImg>()
         for (post in state.posts) {
@@ -440,7 +440,7 @@ private class ThreadActions(
         )
     }
 
-    /** As the current thread screen downloads an attachment: with the forum's login, which only the forum gets. */
+    /** Downloads an attachment with the forum's login, which only the forum gets. */
     private fun download(url: String, title: String) {
         try {
             UIUtils.toast("开始下载 $title ...")
@@ -450,7 +450,8 @@ private class ThreadActions(
         }
     }
 
-    /** As the current thread screen shares a thread: its title, starter and address. */
+    /** Shares a thread: its title, starter and address. */
+
     private fun share(state: ThreadScreenViewModel.UiState) {
         val starter = state.pages.firstOrNull { it.page == 1 }?.posts?.firstOrNull { it.floor == 1 }?.author
         val text = buildString {

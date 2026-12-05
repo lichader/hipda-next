@@ -100,7 +100,7 @@ class TextScaleTest {
 
     /**
      * Text in a View screen, in pixels: a layout's 18sp text, as the screen's dialogs inflate it, and post text set to
-     * 17sp in code, as the old thread screen does.
+     * 17sp in code, as the old thread screen set it.
      */
     private fun viewTextSizes(): List<Float> = ActivityScenario.launch<BlacklistActivity>(Intent(context, BlacklistActivity::class.java)).use { scenario ->
         var sizes = emptyList<Float>()

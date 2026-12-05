@@ -153,7 +153,7 @@ private fun smilies(parts: List<Part>): Map<String, InlineTextContent> =
             }
         }
 
-/** The app's emoji for a forum smiley, as the current thread screen finds it; 0 if it has none. */
+/** The app's emoji for a forum smiley; 0 if it has none. */
 internal fun smileyRes(src: String): Int {
     if (SmallImages.contains(src)) return SmallImages.getDrawable(src)
     val start = src.indexOf(SMILIES_PATH).takeIf { it >= 0 }?.plus(SMILIES_PATH.length) ?: return 0
@@ -297,10 +297,10 @@ private fun Quote(quote: Part.Quote, onTap: (PostTap) -> Unit) {
 private const val QUOTE_LINES = 3
 
 /**
- * A picture in a post: the forum's thumbnail where there is one, on any network, as the current thread screen
- * shows it; tapping opens the full size. It takes its place before it loads: its own size once it has loaded before,
- * or else a placeholder [PICTURE_PLACEHOLDER] high, so a picture loading moves the posts as little as it can. Above
- * the screen, in the post at the top, a picture that changes height moves the list as much ([LocalPictureAnchor]).
+ * A picture in a post: the forum's thumbnail where there is one, on any network; tapping opens the full size. It
+ * takes its place before it loads: its own size once it has loaded before, or else a placeholder
+ * [PICTURE_PLACEHOLDER] high, so a picture loading moves the posts as little as it can. Above the screen, in the
+ * post at the top, a picture that changes height moves the list as much ([LocalPictureAnchor]).
  */
 @Composable
 private fun Picture(url: String, onClick: () -> Unit) {
@@ -395,8 +395,9 @@ private fun Density.pictureBox(size: IntSize?, column: Int): IntSize {
 }
 
 /**
- * How wide a picture shows, given its own width (its pixels as dp) and the column's: as on the current thread
- * screen, a small one, such as an icon, stays small, and one wider than half the column fills it.
+ * How wide a picture shows, given its own width (its pixels as dp) and the column's: a small one, such as an icon,
+ * stays small, and one wider than half the column fills it.
+
  */
 internal fun pictureWidth(natural: Int, column: Int): Int = if (natural <= 0 || natural > column / 2) column else natural
 

@@ -144,7 +144,7 @@ internal fun showFontDialog(
     val noFont = view.findViewById<AppCompatButton>(R.id.btn_no_font).apply { tag = "" }
     if (settings.font.isEmpty()) noFont.setCompoundDrawablesRelative(check, null, null, null)
 
-    val itemClickListener = RecyclerItemClickListener(activity, settings, object : RecyclerItemClickListener.SimpleOnItemClickListener() {})
+    val itemClickListener = RecyclerItemClickListener(activity, object : RecyclerItemClickListener.SimpleOnItemClickListener() {})
     val adapter = FontsAdapter(activity, itemClickListener, settings.font, check)
     adapter.datas = fonts
     val recyclerView = view.findViewById<RecyclerView>(R.id.rv_fonts).apply {
@@ -280,7 +280,7 @@ internal fun importFont(activity: Activity, uri: Uri?): Boolean {
 }
 
 /** 应用错误日志: the crash logs, newest first; tapping one shows it, swiping one away deletes it. */
-internal fun showCrashLogsDialog(activity: Activity, settings: HiSettingsHelper) {
+internal fun showCrashLogsDialog(activity: Activity) {
     val logs = try {
         Utils.getLogsDir().listFiles().orEmpty().sortedByDescending { it.lastModified() }.toMutableList()
     } catch (e: Exception) {
@@ -292,7 +292,7 @@ internal fun showCrashLogsDialog(activity: Activity, settings: HiSettingsHelper)
         return
     }
     val view = LayoutInflater.from(activity).inflate(R.layout.dialog_crash_logs, null)
-    val itemClickListener = RecyclerItemClickListener(activity, settings, object : RecyclerItemClickListener.SimpleOnItemClickListener() {
+    val itemClickListener = RecyclerItemClickListener(activity, object : RecyclerItemClickListener.SimpleOnItemClickListener() {
         override fun onItemClick(view: View, position: Int) {
             super.onItemClick(view, position)
             try {

@@ -21,7 +21,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +36,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -298,51 +296,6 @@ internal fun <T> SegmentedChoice(title: String, choices: List<Pair<T, String>>, 
                 }
             }
         }
-    }
-}
-
-/** A setting with any of several values; its summary lists the chosen ones, in order. */
-@Composable
-internal fun <T> MultiChoiceRow(
-    title: String,
-    choices: List<Pair<T, String>>,
-    selected: Set<T>,
-    onSelect: (Set<T>) -> Unit,
-) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    ActionRow(title, choices.filter { it.first in selected }.joinToString(", ") { it.second }) { open = true }
-    if (open) {
-        var chosen by remember { mutableStateOf(selected.toList()) }
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(title) },
-            text = {
-                Column {
-                    choices.forEach { (value, label) ->
-                        val checked = value in chosen
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .toggleable(value = checked, role = Role.Checkbox) {
-                                    chosen = if (it) chosen + value else chosen - value
-                                },
-                        ) {
-                            Checkbox(checked = checked, onCheckedChange = null)
-                            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    open = false
-                    onSelect(chosen.toSet())
-                }) { Text("确定") }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("取消") } },
-        )
     }
 }
 

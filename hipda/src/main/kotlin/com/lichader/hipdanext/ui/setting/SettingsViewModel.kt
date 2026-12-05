@@ -35,7 +35,6 @@ import kotlinx.coroutines.withContext
 data class SettingsState(
     // 论坛选项
     val forums: List<Int>,
-    val freqMenus: Set<String>,
     val addTail: Boolean,
     val tailText: String,
     val tailUrl: String,
@@ -47,11 +46,6 @@ data class SettingsState(
     val avatarLoadType: String,
     val font: String,
     val screenOrientation: Int,
-    val circleAvatar: Boolean,
-    val appBarCollapsible: Boolean,
-    val fabAutoHide: Boolean,
-    val fabLeftSide: Boolean,
-    val clickEffect: Boolean,
     // 消息通知
     val notifications: Boolean,
     val notificationsChecked: Date?,
@@ -75,8 +69,7 @@ data class SettingsState(
 
 /** The settings that are switches. */
 enum class SettingSwitch {
-    AddTail, CircleAvatar, AppBarCollapsible, FabAutoHide, FabLeftSide, ClickEffect,
-    Notifications, SilentMode, ErrorReportMode, EncodeUtf8, AutoCheckUpdates,
+    AddTail, Notifications, SilentMode, ErrorReportMode, EncodeUtf8, AutoCheckUpdates,
 }
 
 /** How clearing a cache ended: the message to show, and whether it is an error. */
@@ -119,7 +112,6 @@ class SettingsViewModel @Inject constructor(
 
     private fun read() = SettingsState(
         forums = settings.forums.toList(),
-        freqMenus = settings.freqMenus.toSet(),
         addTail = settings.isAddTail,
         tailText = settings.tailText,
         tailUrl = settings.tailUrl,
@@ -129,11 +121,6 @@ class SettingsViewModel @Inject constructor(
         avatarLoadType = settings.avatarLoadType,
         font = settings.font,
         screenOrientation = settings.screenOrietation,
-        circleAvatar = settings.isCircleAvatar,
-        appBarCollapsible = settings.isAppBarCollapsible,
-        fabAutoHide = settings.isFabAutoHide,
-        fabLeftSide = settings.isFabLeftSide,
-        clickEffect = settings.isClickEffect,
         notifications = settings.isNotiTaskEnabled,
         notificationsChecked = settings.notiJobLastRunTime,
         notificationSound = settings.getStringValue(HiSettingsHelper.PERF_NOTI_SOUND, ""),
@@ -163,14 +150,6 @@ class SettingsViewModel @Inject constructor(
     fun toggle(switch: SettingSwitch, on: Boolean) {
         when (switch) {
             SettingSwitch.AddTail -> settings.isAddTail = on
-            SettingSwitch.CircleAvatar -> {
-                settings.setBooleanValue(HiSettingsHelper.PERF_CIRCLE_AVATAR, on)
-                GlideHelper.initDefaultFiles(settings)
-            }
-            SettingSwitch.AppBarCollapsible -> settings.setBooleanValue(HiSettingsHelper.PERF_APP_BAR_COLLAPSIBLE, on)
-            SettingSwitch.FabAutoHide -> settings.setBooleanValue(HiSettingsHelper.PERF_FAB_AUTO_HIDE, on)
-            SettingSwitch.FabLeftSide -> settings.setBooleanValue(HiSettingsHelper.PERF_FAB_LEFT_SIDE, on)
-            SettingSwitch.ClickEffect -> settings.setBooleanValue(HiSettingsHelper.PERF_CLICK_EFFECT, on)
             SettingSwitch.Notifications -> {
                 settings.isNotiTaskEnabled = on
                 NotiWorker.scheduleOrCancelWork(context, settings)
@@ -188,11 +167,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setForums(forums: List<Int>) {
         settings.forums = forums
-        changed()
-    }
-
-    fun setFreqMenus(menus: Set<String>) {
-        settings.freqMenus = menus
         changed()
     }
 
@@ -298,7 +272,7 @@ class SettingsViewModel @Inject constructor(
             when {
                 cacheCleared || settings.font != opened.font -> HiApplication.RESTART
                 settings.screenOrietation != opened.screenOrientation || settings.forums != opened.forums ||
-                    settings.freqMenus != opened.freqMenus || settings.forumServer != opened.forumServer ->
+                    settings.forumServer != opened.forumServer ->
                     HiApplication.RECREATE
                 else -> HiApplication.RELOAD
             },
@@ -310,7 +284,6 @@ class SettingsViewModel @Inject constructor(
         val font: String = settings.font
         val screenOrientation = settings.screenOrietation
         val forums = settings.forums.toList()
-        val freqMenus = settings.freqMenus.toSet()
         val forumServer: String = settings.forumServer
     }
 

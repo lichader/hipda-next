@@ -30,8 +30,11 @@ import javax.inject.Singleton
 
 /** Sends what the post editor wrote; the editor closes as it sends, so [PostSender] carries the post on. */
 fun interface EditorSender {
-    /** Sends [post] in [mode] (`PostHelper.MODE_*`) from the editor [info], for the screen of [parentSessionId]. */
-    fun send(parentSessionId: String, mode: Int, info: PrePostInfoBean, post: PostBean)
+    /**
+     * Sends [post] in [mode] (`PostHelper.MODE_*`) from the editor [info], or loads the editor first if it is null,
+     * for the screen of [sessionId].
+     */
+    fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean)
 }
 
 /**
@@ -57,11 +60,10 @@ class PostSender @Inject constructor(
      * first if it is null. Sends a [PostEvent] for [sessionId] in progress, then the same event
      * with the result: [post] itself, with its status and message.
      */
-    fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, fromQuickReply: Boolean) {
+    override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean) {
         val event = PostEvent().apply {
             mMode = mode
             mSessionId = sessionId
-            this.fromQuickReply = fromQuickReply
             mStatus = Constants.STATUS_IN_PROGRESS
         }
         // Not immediate: the screen hears of it after the click that sent it, as before.
@@ -71,8 +73,6 @@ class PostSender @Inject constructor(
         }
     }
 
-    override fun send(parentSessionId: String, mode: Int, info: PrePostInfoBean, post: PostBean) =
-        send(parentSessionId, mode, info, post, fromQuickReply = false)
 
     internal suspend fun run(event: PostEvent, mode: Int, info: PrePostInfoBean?, post: PostBean) {
         val start = System.currentTimeMillis()

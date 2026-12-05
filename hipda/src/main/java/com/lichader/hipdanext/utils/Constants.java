@@ -10,10 +10,6 @@ public class Constants {
     public static final int STATUS_FAIL_ABORT = 8;
     public static final int STATUS_FAIL_RELOGIN = 9;
 
-    public static final int DRAWER_MYPOST = 1001;
-    public static final int DRAWER_MYREPLY = 1002;
-    public static final int DRAWER_FAVORITES = 1003;
-
     public static final String INTENT_NOTIFICATION = "notification";
     public static final String INTENT_VIEW = "android.intent.action.VIEW";
     public static final String INTENT_SMS = "sms";

@@ -625,7 +625,7 @@ private fun OpenUrlDialog(dialog: UrlDialog, onAction: (MainAction) -> Unit) {
     )
 }
 
-/** 退出登录, and whether to forget the account too, as the current main screen asks. */
+/** 退出登录, and whether to forget the account too. */
 @Composable
 private fun LogoutDialog(username: String, onDismiss: () -> Unit, onLogout: (forget: Boolean) -> Unit) {
     AlertDialog(

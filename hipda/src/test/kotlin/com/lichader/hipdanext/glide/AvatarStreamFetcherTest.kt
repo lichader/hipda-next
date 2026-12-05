@@ -3,7 +3,6 @@ package com.lichader.hipdanext.glide
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bumptech.glide.Priority
 import com.bumptech.glide.load.data.DataFetcher
-import com.lichader.hipdanext.di.SingletonEntryPoint
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -33,7 +32,7 @@ class AvatarStreamFetcherTest {
     @Before
     fun setUp() {
         server.start()
-        GlideHelper.initDefaultFiles(SingletonEntryPoint.get().settings())
+        GlideHelper.initDefaultFiles()
     }
 
     @After

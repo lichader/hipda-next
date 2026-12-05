@@ -57,22 +57,17 @@ class SettingsSetsTest {
     }
 
     @Test
-    fun forumsAndMenusAreSavedInOneStepEach() {
+    fun forumsAreSavedInOneStep() {
         val settings = HiSettingsHelper(context)
 
         assertEquals(listOf(HiSettingsHelper.PERF_FORUMS), changes { settings.setForums(listOf(2, 6)) })
-        assertEquals(listOf(HiSettingsHelper.PERF_FREQ_MENUS), changes { settings.setFreqMenus(setOf("1")) })
         assertEquals(listOf(2, 6), HiSettingsHelper(context).getForums())
-        assertEquals(setOf("1"), HiSettingsHelper(context).getFreqMenus())
     }
 
     @Test
-    fun theCollectionsSettingsHandOutCannotBeChanged() {
-        prefs.edit().putStringSet(HiSettingsHelper.PERF_FREQ_MENUS, setOf("1", "2")).commit()
+    fun theForumsSettingsHandOutCannotBeChanged() {
         val settings = HiSettingsHelper(context)
 
-        assertThrows(UnsupportedOperationException::class.java) { settings.getFreqMenus().add("3") }
         assertThrows(UnsupportedOperationException::class.java) { settings.getForums().add(9) }
-        assertEquals(setOf("1", "2"), prefs.getStringSet(HiSettingsHelper.PERF_FREQ_MENUS, null))
     }
 }

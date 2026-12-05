@@ -9,7 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.CookieManager
 
-/** The site adapter's avatar addresses are the ones the current screens load through [HiUtils]. */
+/** The site adapter's avatar addresses are the ones the screens load through [HiUtils]. */
 @RunWith(AndroidJUnit4::class)
 class AvatarAddressTest {
 

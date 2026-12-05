@@ -43,7 +43,7 @@ data class LoginForm(
 
 /**
  * The login sheet: it keeps what is typed through a configuration change, and sends the login through the same
- * [LoginHelper] the current dialog does. Its result comes back as [LoginHelper]'s events, which the main screen
+ * [LoginHelper] the old login dialog used. Its result comes back as [LoginHelper]'s events, which the main screen
  * also hears to reload its list. The password and the answer stay in memory (#4); nothing more is saved than the
  * dialog saved.
  */

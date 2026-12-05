@@ -30,10 +30,6 @@ public class Profile {
         return secQuestion;
     }
 
-    public long getLastLogin() {
-        return lastLogin;
-    }
-
     public void updateLastLoginTime() {
         this.lastLogin = System.currentTimeMillis();
     }

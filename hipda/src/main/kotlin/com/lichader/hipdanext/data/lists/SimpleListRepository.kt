@@ -1,24 +1,18 @@
 package com.lichader.hipdanext.data.lists
 
 import android.content.Context
-import android.text.TextUtils
 import com.lichader.hipdanext.bean.SearchBean
 import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.favorites.FavoritesCache
-import com.lichader.hipdanext.db.HistoryDao
 import com.lichader.hipdanext.forum.ForumException
-import com.lichader.hipdanext.forum.lists.Avatar
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.ListsApi
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.lists.SearchQuery
 import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.service.NotiHelper
-import com.lichader.hipdanext.utils.HiUtils
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,9 +24,9 @@ data class SimpleListResult(
 )
 
 /**
- * The simple lists: the account's posts, replies, messages, notices, new posts, saved threads,
- * and the reading history kept on the device. Main-safe; throws [ForumException] if a request
- * fails, or [AccountChangedException] if the account changed meanwhile.
+ * The simple lists: the account's posts, replies, messages, notices, new posts, saved threads and
+ * searches. Main-safe; throws [ForumException] if a request fails, or [AccountChangedException] if
+ * the account changed meanwhile.
  */
 interface SimpleListRepository {
 
@@ -53,12 +47,9 @@ class DefaultSimpleListRepository @Inject constructor(
     private val account: AccountRepository,
     private val notiHelper: NotiHelper,
     private val favoritesCache: FavoritesCache,
-    private val historyDao: HistoryDao,
 ) : SimpleListRepository {
 
     override suspend fun page(type: Int, page: Int, searchId: String?, search: SearchBean?): SimpleListResult {
-        if (type == SimpleListTypes.TYPE_HISTORIES) return histories()
-
         val generation = account.generation.value
         val result = when (type) {
             SimpleListTypes.TYPE_MYREPLY -> api.myReplies(page)
@@ -90,20 +81,4 @@ class DefaultSimpleListRepository @Inject constructor(
     }
 
     private fun tids(items: List<ListItem>): Set<String> = items.mapNotNullTo(HashSet()) { it.tid }
-
-    private suspend fun histories(): SimpleListResult = withContext(Dispatchers.IO) {
-        val items = historyDao.histories.map { history ->
-            val fid = history.fid
-            ListItem(
-                tid = history.tid,
-                uid = history.uid,
-                title = history.title,
-                author = history.username,
-                time = history.postTime,
-                forum = if (!TextUtils.isEmpty(fid) && TextUtils.isDigitsOnly(fid)) HiUtils.getForumNameByFid(fid.toInt()) else "",
-                avatar = history.uid?.let { Avatar.OfUser(it) },
-            )
-        }
-        SimpleListResult(items, maxPage = 1, searchId = null)
-    }
 }

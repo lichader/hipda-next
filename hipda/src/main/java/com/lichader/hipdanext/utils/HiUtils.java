@@ -2,8 +2,6 @@ package com.lichader.hipdanext.utils;
 
 import android.text.TextUtils;
 
-import com.mikepenz.fontawesome_typeface_library.FontAwesome;
-
 import com.lichader.hipdanext.bean.Forum;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.cache.SmallImages;
@@ -41,26 +39,26 @@ public class HiUtils {
     public final static int FID_DISCOVERY = 2;
 
     public final static Forum[] FORUMS = {
-            new Forum(FID_DISCOVERY, "Discovery", FontAwesome.Icon.faw_cc_discover),
-            new Forum(FID_BS, "Buy & Sell", FontAwesome.Icon.faw_shopping_cart),
-            new Forum(7, "Geek Talks", FontAwesome.Icon.faw_forumbee),
-            new Forum(12, "PalmOS", FontAwesome.Icon.faw_mobile),
-            new Forum(57, "疑似机器人", FontAwesome.Icon.faw_reddit),
-            new Forum(63, "已完成交易", FontAwesome.Icon.faw_check_square),
-            new Forum(62, "Joggler", FontAwesome.Icon.faw_cogs),
-            new Forum(5, "站务与公告", FontAwesome.Icon.faw_bullhorn),
-            new Forum(9, "Smartphone", FontAwesome.Icon.faw_phone_square),
-            new Forum(56, "iPhone, iPod Touch，iPad", FontAwesome.Icon.faw_apple),
-            new Forum(60, "Android, Chrome, & Google", FontAwesome.Icon.faw_android),
-            new Forum(14, "Windows Mobile，PocketPC，HPC", FontAwesome.Icon.faw_windows),
-            new Forum(22, "麦客爱苹果", FontAwesome.Icon.faw_desktop),
-            new Forum(50, "DC,NB,MP3,Gadgets", FontAwesome.Icon.faw_camera_retro),
-            new Forum(24, "意欲蔓延", FontAwesome.Icon.faw_coffee),
-            new Forum(23, "随笔与个人文集", FontAwesome.Icon.faw_pencil_square),
-            new Forum(25, "吃喝玩乐", FontAwesome.Icon.faw_cutlery),
-            new Forum(51, "La Femme", FontAwesome.Icon.faw_female),
-            new Forum(65, "改版建议", FontAwesome.Icon.faw_commenting),
-            new Forum(64, "只讨论2.0", FontAwesome.Icon.faw_child)
+            new Forum(FID_DISCOVERY, "Discovery"),
+            new Forum(FID_BS, "Buy & Sell"),
+            new Forum(7, "Geek Talks"),
+            new Forum(12, "PalmOS"),
+            new Forum(57, "疑似机器人"),
+            new Forum(63, "已完成交易"),
+            new Forum(62, "Joggler"),
+            new Forum(5, "站务与公告"),
+            new Forum(9, "Smartphone"),
+            new Forum(56, "iPhone, iPod Touch，iPad"),
+            new Forum(60, "Android, Chrome, & Google"),
+            new Forum(14, "Windows Mobile，PocketPC，HPC"),
+            new Forum(22, "麦客爱苹果"),
+            new Forum(50, "DC,NB,MP3,Gadgets"),
+            new Forum(24, "意欲蔓延"),
+            new Forum(23, "随笔与个人文集"),
+            new Forum(25, "吃喝玩乐"),
+            new Forum(51, "La Femme"),
+            new Forum(65, "改版建议"),
+            new Forum(64, "只讨论2.0")
     };
 
     private final static Map<Integer, Forum> FORUMS_MAP;

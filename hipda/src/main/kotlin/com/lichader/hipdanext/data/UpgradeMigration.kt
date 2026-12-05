@@ -1,17 +1,22 @@
 package com.lichader.hipdanext.data
 
+import android.content.Context
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.utils.HiUtils
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Brings stored settings up to date when the app starts after being installed or upgraded.
- * Moved unchanged from the removed `UpdateHelper.updateApp()`.
+ * Moved unchanged from the removed `UpdateHelper.updateApp()`, then extended.
  */
 @Singleton
-class UpgradeMigration @Inject constructor(private val settings: HiSettingsHelper) {
+class UpgradeMigration @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settings: HiSettingsHelper,
+) {
 
     /**
      * Migrates the settings and records [currentVersion] as installed.
@@ -31,6 +36,8 @@ class UpgradeMigration @Inject constructor(private val settings: HiSettingsHelpe
                 settings.setImageHost(HiUtils.ImageHost)
                 settings.setTailUrl(HiUtils.replaceOldDomain(settings.tailUrl))
             }
+            // The old search screen kept its last queries in this file; nothing has read it since that screen went.
+            context.deleteSharedPreferences(OLD_SEARCH_QUERIES)
             settings.setInstalledVersion(currentVersion)
         }
         // The commit after "+" doesn't make a version newer.
@@ -38,6 +45,9 @@ class UpgradeMigration @Inject constructor(private val settings: HiSettingsHelpe
     }
 
     companion object {
+        private const val OLD_SEARCH_QUERIES = "saved_historty"
+
+
         /**
          * Whether [version] is newer than [than], comparing their dot-separated numbers in order,
          * so that `5.1.0` is newer than `5.0.05` (TD-46). A missing number counts as 0. False if

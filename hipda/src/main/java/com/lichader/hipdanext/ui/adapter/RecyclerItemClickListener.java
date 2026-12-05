@@ -8,7 +8,6 @@ import android.view.View;
 import androidx.core.view.GestureDetectorCompat;
 
 import com.lichader.hipdanext.R;
-import com.lichader.hipdanext.bean.HiSettingsHelper;
 
 public class RecyclerItemClickListener implements View.OnTouchListener {
 
@@ -45,10 +44,7 @@ public class RecyclerItemClickListener implements View.OnTouchListener {
         }
     }
 
-    private final HiSettingsHelper mSettings;
-
-    public RecyclerItemClickListener(Context context, HiSettingsHelper settings, OnItemClickListener listener) {
-        mSettings = settings;
+    public RecyclerItemClickListener(Context context, OnItemClickListener listener) {
         mListener = listener;
         mGestureDetector = new GestureDetectorCompat(context, new GestureDetector.SimpleOnGestureListener() {
 
@@ -95,28 +91,26 @@ public class RecyclerItemClickListener implements View.OnTouchListener {
         float y = event.getY();
 
         //hack to delay ripple effect, should be replaced by better way
-        if (mSettings.isClickEffect()) {
-            view.drawableHotspotChanged(x, y);
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    view.setTag(R.id.rippleKey, "");
-                    view.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            try {
-                                if (view.getTag(R.id.rippleKey) != null)
-                                    view.setPressed(true);
-                            } catch (Exception ignored) {
-                            }
+        view.drawableHotspotChanged(x, y);
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                view.setTag(R.id.rippleKey, "");
+                view.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            if (view.getTag(R.id.rippleKey) != null)
+                                view.setPressed(true);
+                        } catch (Exception ignored) {
                         }
-                    }, 200);
-                    break;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    view.setTag(R.id.rippleKey, null);
-                    view.setPressed(false);
-                    break;
-            }
+                    }
+                }, 200);
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                view.setTag(R.id.rippleKey, null);
+                view.setPressed(false);
+                break;
         }
         return true;
     }

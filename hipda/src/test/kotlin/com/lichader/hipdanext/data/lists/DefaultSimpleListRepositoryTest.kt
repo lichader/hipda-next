@@ -7,7 +7,6 @@ import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.di.SingletonEntryPoint
-import com.lichader.hipdanext.forum.lists.Avatar
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.ListPage
 import com.lichader.hipdanext.forum.lists.ListsApi
@@ -24,7 +23,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class DefaultSimpleListRepositoryTest {
@@ -35,7 +33,7 @@ class DefaultSimpleListRepositoryTest {
     private val account = FakeAccount()
     private val api = FakeListsApi()
     private val repository = DefaultSimpleListRepository(
-        ApplicationProvider.getApplicationContext(), api, account, notiHelper, favorites, entry.historyDao(),
+        ApplicationProvider.getApplicationContext(), api, account, notiHelper, favorites,
     )
 
     @Before
@@ -89,21 +87,6 @@ class DefaultSimpleListRepositoryTest {
 
         assertThrows(AccountChangedException::class.java) { runBlocking { repository.page(SimpleListTypes.TYPE_FAVORITES, 1, null) } }
         assertFalse(favorites.contains(SavedThreads.FAVORITES, "11"))
-    }
-
-    @Test
-    fun historyComesFromTheDevice() = runBlocking {
-        // The save runs on the history executor; wait for it rather than for the main thread.
-        entry.historyDao().saveHistoryInBackground("31", "2", "主题 1", "200001", "user_1", "2026-11-28").get(5, TimeUnit.SECONDS)
-
-        val item = repository.page(SimpleListTypes.TYPE_HISTORIES, 1, null).items.first { it.tid == "31" }
-
-        assertEquals(
-            ListItem(tid = "31", uid = "200001", title = "主题 1", author = "user_1", time = "2026-11-28", forum = "Discovery",
-                avatar = Avatar.OfUser("200001")),
-            item,
-        )
-        assertEquals(emptyList<SavedThreads>(), api.savedLists)
     }
 
     @Test

@@ -505,7 +505,7 @@ internal fun Avatar(
                 update = { view ->
                     if (view.tag != url) {
                         view.tag = url
-                        // The app's avatar loader keeps its own file cache, as the current screens do. A user
+                        // The app's avatar loader keeps its own file cache. A user
                         // without an avatar fails the load instead of getting the default picture, and no error
                         // picture is set: the initial underneath shows instead.
                         Glide.with(view).load(AvatarModel(url, false)).diskCacheStrategy(DiskCacheStrategy.NONE).into(view)

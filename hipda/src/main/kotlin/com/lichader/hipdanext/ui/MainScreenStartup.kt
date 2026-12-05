@@ -45,7 +45,7 @@ class MainScreenStartup @Inject constructor(
      * [firstStart] is false when the activity is recreated, as after a rotation; the one-off work is skipped then.
      */
     fun onCreate(activity: AppCompatActivity, firstStart: Boolean) {
-        GlideHelper.initDefaultFiles(settings)
+        GlideHelper.initDefaultFiles()
         GlideHelper.refreshUserIcon(activity, settings)
         EmojiHandler.init(UIUtils.isInLightThemeMode(activity))
         notiHelper.initNotificationChannel()
@@ -79,7 +79,7 @@ class MainScreenStartup @Inject constructor(
     }
 
     /** While the activity lives: a new network updates the mobile-data flag, clears the DNS cache and wakes screens. */
-    @Suppress("DEPRECATION") // CONNECTIVITY_ACTION is what the current main screen has always listened to.
+    @Suppress("DEPRECATION") // CONNECTIVITY_ACTION is what the app has always listened to.
     private fun watchNetwork(activity: AppCompatActivity) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {

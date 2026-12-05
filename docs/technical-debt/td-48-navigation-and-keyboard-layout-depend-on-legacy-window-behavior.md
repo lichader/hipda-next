@@ -14,4 +14,6 @@ Source: [BaseActivity.java:130](../../hipda/src/main/java/com/lichader/hipdanext
 
 **Decision 2026-12-02:** the rest is deferred to v2. What is left is `EmojiPopup`'s keyboard-height guessing, in the composer that the Compose redesign (decision D1) replaces; the owner decided not to fix it there. The Compose composer should size itself from the IME insets.
 
+**Update 2026-12-05:** `BaseActivity` and its inset padding are deleted; no screen extended it after the old screens went.
+
 [Review context, evidence definitions, and priorities](README.md).
