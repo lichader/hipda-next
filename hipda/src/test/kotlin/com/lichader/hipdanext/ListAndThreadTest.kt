@@ -25,7 +25,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.SmsActivity
-import com.lichader.hipdanext.ui.SmsFragment
 import com.lichader.hipdanext.ui.main.MainScreenActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
 import java.io.File
@@ -282,7 +281,7 @@ class ListAndThreadTest {
             scenario.onActivity {
                 val started = shadowOf(it).nextStartedActivity
                 assertEquals(SmsActivity::class.java.name, started.component?.className)
-                assertEquals("200001", started.getStringExtra(SmsFragment.ARG_UID))
+                assertEquals("200001", started.getStringExtra(SmsActivity.ARG_UID))
             }
 
             // 写短消息's dialog is checked in MainScreenTest: under ActivityScenario this harness never sees a dialog

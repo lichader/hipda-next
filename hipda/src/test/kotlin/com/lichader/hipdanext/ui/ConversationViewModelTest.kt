@@ -1,5 +1,8 @@
 package com.lichader.hipdanext.ui
 
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.async.SmsSender
 import com.lichader.hipdanext.data.messages.MessageRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem
@@ -13,17 +16,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
 import java.net.UnknownHostException
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
 class ConversationViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
@@ -36,8 +45,12 @@ class ConversationViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
+    private val saved = SavedStateHandle()
+
     private fun TestScope.createViewModel(): ConversationViewModel {
-        val viewModel = ConversationViewModel(repository, ForumErrorFormatter { true })
+        // The sender is the app's, on a repository that never sends anything to anyone.
+        val sender = SmsSender(repository, ForumErrorFormatter { true }, backgroundScope)
+        val viewModel = ConversationViewModel(repository, ForumErrorFormatter { true }, sender, saved)
         viewModel.setUser("200001")
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
         return viewModel
@@ -102,21 +115,90 @@ class ConversationViewModelTest {
         assertEquals(listOf(Event.Cleared("操作完成", failed = false), Event.Cleared("操作时发生错误 : 请检查网络连接.", failed = true)), events)
     }
 
+    @Test
+    fun aSentMessageShowsAtOnceThenTheConversationLoadsAgain() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        viewModel.setInput("你好")
+
+        assertTrue(viewModel.send("你好"))
+        assertEquals(listOf(OutgoingMessage.Status.Sending), viewModel.outgoing.value.map { it.status })
+        assertEquals("the input empties", "", viewModel.input)
+        assertFalse("one at a time", viewModel.send("再说一句"))
+
+        runCurrent()
+        assertEquals(listOf(Recipient.Uid("200001") to "你好"), repository.sent)
+        assertEquals(listOf(OutgoingMessage.Status.Sent), viewModel.outgoing.value.map { it.status })
+        repository.messages = listOf(ListItem(uid = "200001", info = "消息 1"), ListItem(uid = "100001", info = "你好"))
+        advanceTimeBy(1001)
+        runCurrent()
+        assertEquals("the conversation now holds it", listOf("消息 1", "你好"), viewModel.messages.value.map { it.info })
+        assertEquals(emptyList<OutgoingMessage>(), viewModel.outgoing.value)
+    }
+
+    @Test
+    fun aRefusedMessageStaysToBeSentAgain() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        repository.result = SendResult.Refused("您不能给自己发消息")
+
+        viewModel.send("你好")
+        // The sender works in the application's scope, a background scope here.
+        runCurrent()
+        val failed = viewModel.outgoing.value.single()
+        assertEquals(OutgoingMessage.Status.Failed, failed.status)
+        assertEquals(Event.Message("您不能给自己发消息"), events.last())
+
+        repository.result = SendResult.Sent
+        viewModel.resend(failed)
+        runCurrent()
+        assertEquals(listOf("你好", "你好"), repository.sent.map { it.second })
+        assertEquals(listOf(OutgoingMessage.Status.Sent), viewModel.outgoing.value.map { it.status })
+    }
+
+    @Test
+    fun theForumsWaitHoldsTheNextMessage() = runTest(dispatcher) {
+        repository.wait = 30
+        val viewModel = createViewModel()
+        runCurrent()
+        assertEquals(30, viewModel.waitSeconds.value)
+        assertFalse(viewModel.send("你好"))
+        viewModel.resend(OutgoingMessage("你好", "", OutgoingMessage.Status.Failed))
+        assertEquals(Event.Message("短消息发送时间限制"), events.last())
+        assertTrue(repository.sent.isEmpty())
+
+        repository.wait = 0
+        advanceTimeBy(31_000)
+        assertEquals(0, viewModel.waitSeconds.value)
+    }
+
+    @Test
+    fun theMessageBeingWrittenSurvivesTheProcess() = runTest(dispatcher) {
+        createViewModel().setInput("写到一半")
+        assertEquals("写到一半", createViewModel().input)
+    }
+
     private class FakeMessageRepository : MessageRepository {
         var messages = listOf(ListItem(uid = "200001", info = "消息 1"))
         var error: Exception? = null
+        var result: SendResult = SendResult.Sent
+        var wait = 0
         val loaded = mutableListOf<String>()
         val cleared = mutableListOf<String>()
+
+        /** What would have been sent; nothing is. */
+        val sent = mutableListOf<Pair<Recipient, String>>()
         override suspend fun conversation(uid: String): List<ListItem> {
             loaded += uid
             error?.let { throw it }
             return messages
         }
-        override suspend fun send(to: Recipient, content: String) = SendResult.Sent
+        override suspend fun send(to: Recipient, content: String): SendResult {
+            sent += to to content
+            return result
+        }
         override suspend fun clear(uid: String) {
             cleared += uid
             error?.let { throw it }
         }
-        override fun waitSecondsToSend() = 0
+        override fun waitSecondsToSend() = wait
     }
 }
