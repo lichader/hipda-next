@@ -1,95 +1,59 @@
-package com.lichader.hipdanext.bean;
+package com.lichader.hipdanext.bean
 
-import android.os.Parcel;
-import android.os.Parcelable;
+import android.os.Parcel
+import android.os.Parcelable
+import com.lichader.hipdanext.utils.Utils
 
-import com.lichader.hipdanext.utils.Utils;
+class ContentImg : ContentAbs, Parcelable {
+    private val mUrl: String
+    val thumbUrl: String
+    var author: String? = null
+    var floor = 0
+    var indexInPage = 0
+    val fileSize: Long
 
-public class ContentImg extends ContentAbs implements Parcelable {
-    private String mUrl;
-    private String mThumbUrl;
-    private String mAuthor;
-    private int mFloor;
-    private int mIndexInPage;
-    private long mFileSize;
-
-    public ContentImg(String url, long fileSize, String thumbUrl) {
-        mUrl = url;
-        mFileSize = fileSize;
-        mThumbUrl = thumbUrl;
+    constructor(url: String, fileSize: Long, thumbUrl: String) {
+        mUrl = url
+        this.fileSize = fileSize
+        this.thumbUrl = thumbUrl
     }
 
-    protected ContentImg(Parcel in) {
-        mUrl = in.readString();
-        mThumbUrl = in.readString();
-        mAuthor = in.readString();
-        mFloor = in.readInt();
-        mIndexInPage = in.readInt();
-        mFileSize = in.readLong();
+    // Never null: writeToParcel writes empty text for a missing value.
+    private constructor(parcel: Parcel) {
+        mUrl = parcel.readString()!!
+        thumbUrl = parcel.readString()!!
+        author = parcel.readString()
+        floor = parcel.readInt()
+        indexInPage = parcel.readInt()
+        fileSize = parcel.readLong()
     }
 
-    @Override
-    public String getContent() {
-        return mUrl;
+    override val content: String
+        get() = mUrl
+
+    override fun describeContents(): Int {
+        return this.hashCode()
     }
 
-    public int getFloor() {
-        return mFloor;
+    override fun writeToParcel(parcel: Parcel, flags: Int) {
+        parcel.writeString(Utils.nullToText(mUrl))
+        parcel.writeString(Utils.nullToText(thumbUrl))
+        parcel.writeString(Utils.nullToText(author))
+        parcel.writeInt(floor)
+        parcel.writeInt(indexInPage)
+        parcel.writeLong(fileSize)
     }
 
-    public void setFloor(int floor) {
-        mFloor = floor;
-    }
+    companion object {
+        @JvmField
+        val CREATOR: Parcelable.Creator<ContentImg> = object : Parcelable.Creator<ContentImg> {
+            override fun createFromParcel(parcel: Parcel): ContentImg {
+                return ContentImg(parcel)
+            }
 
-    public int getIndexInPage() {
-        return mIndexInPage;
-    }
-
-    public void setIndexInPage(int indexInPage) {
-        mIndexInPage = indexInPage;
-    }
-
-    public String getAuthor() {
-        return mAuthor;
-    }
-
-    public void setAuthor(String mAuthor) {
-        this.mAuthor = mAuthor;
-    }
-
-
-    public long getFileSize() {
-        return mFileSize;
-    }
-
-    public String getThumbUrl() {
-        return mThumbUrl;
-    }
-
-    public static final Creator<ContentImg> CREATOR = new Creator<ContentImg>() {
-        @Override
-        public ContentImg createFromParcel(Parcel in) {
-            return new ContentImg(in);
+            override fun newArray(size: Int): Array<ContentImg?> {
+                return arrayOfNulls(size)
+            }
         }
-
-        @Override
-        public ContentImg[] newArray(int size) {
-            return new ContentImg[size];
-        }
-    };
-
-    @Override
-    public int describeContents() {
-        return this.hashCode();
-    }
-
-    @Override
-    public void writeToParcel(Parcel parcel, int flags) {
-        parcel.writeString(Utils.nullToText(mUrl));
-        parcel.writeString(Utils.nullToText(mThumbUrl));
-        parcel.writeString(Utils.nullToText(mAuthor));
-        parcel.writeInt(mFloor);
-        parcel.writeInt(mIndexInPage);
-        parcel.writeLong(mFileSize);
     }
 }

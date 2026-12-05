@@ -1,71 +1,31 @@
-package com.lichader.hipdanext.bean;
+package com.lichader.hipdanext.bean
 
 /**
  * bean for notification
  */
-public class NotificationBean {
-    private int mSmsCount;
-    private int mThreadCount;
-    private String mUsername;
-    private String mUid;
-    private String mContent;
+class NotificationBean {
+    var smsCount = 0
+    var threadCount = 0
+    var username: String? = null
+    var uid: String? = null
+    var content: String? = null
 
-    public int getSmsCount() {
-        return mSmsCount;
+    fun clearSmsCount() {
+        this.smsCount = 0
+        this.uid = ""
+        this.username = ""
+        this.content = ""
     }
 
-    public void setSmsCount(int smsCount) {
-        this.mSmsCount = smsCount;
+    fun clearThreadCount() {
+        this.threadCount = 0
     }
 
-    public void clearSmsCount() {
-        this.mSmsCount = 0;
-        this.mUid = "";
-        this.mUsername = "";
-        this.mContent = "";
+    override fun toString(): String {
+        return "SMS=$smsCount, THREAD=$threadCount"
     }
 
-    public void clearThreadCount() {
-        this.mThreadCount = 0;
-    }
-
-    public int getThreadCount() {
-        return mThreadCount;
-    }
-
-    public void setThreadCount(int threadCount) {
-        this.mThreadCount = threadCount;
-    }
-
-    public String toString() {
-        return "SMS=" + mSmsCount + ", THREAD=" + mThreadCount;
-    }
-
-    public boolean hasNew() {
-        return mSmsCount > 0 || mThreadCount > 0;
-    }
-
-    public String getContent() {
-        return mContent;
-    }
-
-    public void setContent(String content) {
-        this.mContent = content;
-    }
-
-    public String getUid() {
-        return mUid;
-    }
-
-    public void setUid(String uid) {
-        this.mUid = uid;
-    }
-
-    public String getUsername() {
-        return mUsername;
-    }
-
-    public void setUsername(String username) {
-        this.mUsername = username;
+    fun hasNew(): Boolean {
+        return smsCount > 0 || threadCount > 0
     }
 }

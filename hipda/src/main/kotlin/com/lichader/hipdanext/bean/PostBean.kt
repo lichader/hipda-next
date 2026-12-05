@@ -1,118 +1,20 @@
-package com.lichader.hipdanext.bean;
-
-import java.util.List;
+package com.lichader.hipdanext.bean
 
 /**
  * Used for post arguments
  */
-public class PostBean {
+class PostBean {
 
-    private String tid;
-    private String pid;
-    private int fid;
-    private int floor;
-    private int page;
-    private String subject;
-    private String content;
-    private String typeid;
-    private int status;
-    private String message;
-    private boolean delete;
-    private List<String> pollAnswers;
-
-    public String getTid() {
-        return tid;
-    }
-
-    public void setTid(String tid) {
-        this.tid = tid;
-    }
-
-    public int getPage() {
-        return page;
-    }
-
-    public void setPage(int page) {
-        this.page = page;
-    }
-
-    public String getPid() {
-        return pid;
-    }
-
-    public void setPid(String pid) {
-        this.pid = pid;
-    }
-
-    public int getFid() {
-        return fid;
-    }
-
-    public void setFid(int fid) {
-        this.fid = fid;
-    }
-
-    public int getFloor() {
-        return floor;
-    }
-
-    public void setFloor(int floor) {
-        this.floor = floor;
-    }
-
-    public String getSubject() {
-        return subject;
-    }
-
-    public void setSubject(String subject) {
-        this.subject = subject;
-    }
-
-    public String getContent() {
-        return content;
-    }
-
-    public void setContent(String content) {
-        this.content = content;
-    }
-
-    public String getTypeid() {
-        return typeid;
-    }
-
-    public void setTypeid(String typeid) {
-        this.typeid = typeid;
-    }
-
-    public String getMessage() {
-        return message;
-    }
-
-    public void setMessage(String message) {
-        this.message = message;
-    }
-
-    public int getStatus() {
-        return status;
-    }
-
-    public void setStatus(int status) {
-        this.status = status;
-    }
-
-    public boolean isDelete() {
-        return delete;
-    }
-
-    public void setDelete(boolean delete) {
-        this.delete = delete;
-    }
-
-    public List<String> getPollAnswers() {
-        return pollAnswers;
-    }
-
-    public void setPollAnswers(List<String> pollAnswers) {
-        this.pollAnswers = pollAnswers;
-    }
+    var tid: String? = null
+    var pid: String? = null
+    var fid = 0
+    var floor = 0
+    var page = 0
+    var subject: String? = null
+    var content: String? = null
+    var typeid: String? = null
+    var status = 0
+    var message: String? = null
+    var isDelete = false
+    var pollAnswers: List<String>? = null
 }

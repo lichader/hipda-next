@@ -1,5 +1,5 @@
-package com.lichader.hipdanext.bean;
+package com.lichader.hipdanext.bean
 
-public abstract class ContentAbs {
-    public abstract String getContent();
+abstract class ContentAbs {
+    abstract val content: String
 }
