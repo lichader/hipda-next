@@ -284,6 +284,8 @@ private class ThreadActions(
                 PostActivity.args(PostHelper.MODE_REPLY_THREAD, sessionId, state.fid, state.tid, state.page, null, -1, null, null, null),
             )
             is ThreadAction.GoTo -> viewModel.goTo(action.page)
+            is ThreadAction.GoToFloor -> viewModel.goToFloor(action.floor)
+            ThreadAction.Latest -> viewModel.goToLatest()
             ThreadAction.Retry, ThreadAction.Refresh -> viewModel.refresh()
             ThreadAction.LoadPrevious -> viewModel.loadPrevious()
             ThreadAction.RetryPrevious -> viewModel.retryPrevious()

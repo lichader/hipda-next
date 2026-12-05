@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -186,8 +187,15 @@ private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> U
         }
     }
 
-    // Load the next page near the end. Once per list size, so a last page that adds nothing isn't asked for again
-    // and again.
+    LoadMoreNearTheEnd(listState, state.loading, state.threads.size) { onAction(MainAction.LoadMore) }
+}
+
+/**
+ * Asks for the next page of a list of [size] items near its end, while [enabled]. Once per list size, so a last page
+ * that adds nothing isn't asked for again and again.
+ */
+@Composable
+internal fun LoadMoreNearTheEnd(listState: LazyListState, loading: Boolean, size: Int, enabled: Boolean = true, onLoadMore: () -> Unit) {
     val nearEnd by remember {
         derivedStateOf {
             // Before the first layout there are no items to be near the end of.
@@ -197,23 +205,29 @@ private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> U
         }
     }
     var askedAtSize by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(nearEnd, state.loading, state.threads.size) {
-        if (nearEnd && !state.loading && state.threads.isNotEmpty() && askedAtSize != state.threads.size) {
-            askedAtSize = state.threads.size
-            onAction(MainAction.LoadMore)
+    LaunchedEffect(nearEnd, loading, size, enabled) {
+        if (enabled && nearEnd && !loading && size > 0 && askedAtSize != size) {
+            askedAtSize = size
+            onLoadMore()
         }
     }
 }
 
 private const val LOAD_MORE_AHEAD = 5
 
+/** The forum's thread types as a connected button group. */
+@Composable
+private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (String) -> Unit) {
+    ConnectedButtons(types.map { it.name }, types.indexOfFirst { it.id == selected }) { onSelect(types[it].id) }
+}
+
 /**
- * The forum's thread types as a connected button group: one shown at a time, the chosen one round and filled. It
- * scrolls sideways when the types don't fit.
+ * Choices as a connected button group: one at a time, the chosen one, [selected], round and filled. It scrolls
+ * sideways when they don't fit.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (String) -> Unit) {
+internal fun ConnectedButtons(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -223,14 +237,14 @@ private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (St
             .padding(top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
-        types.forEachIndexed { index, type ->
-            val checked = type.id == selected
+        labels.forEachIndexed { index, label ->
+            val checked = index == selected
             ToggleButton(
                 checked = checked,
-                onCheckedChange = { if (!checked) onSelect(type.id) },
+                onCheckedChange = { if (!checked) onSelect(index) },
                 shapes = when (index) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    types.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
                 colors = ToggleButtonDefaults.colors(
@@ -245,33 +259,35 @@ private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (St
                     Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
                 }
-                Text(type.name, style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1)
             }
         }
     }
 }
 
 /**
- * A labelled segmented list of [items], each drawn by [row] in the shape it is given: rows 2 dp apart, 24 dp corners
- * at its ends and 6 dp between rows.
+ * A segmented list of [items] under [label], if it has one, each drawn by [row] in the shape it is given: rows 2 dp
+ * apart, 24 dp corners at its ends and 6 dp between rows.
  */
 internal fun <T> LazyListScope.segment(
-    label: String,
+    label: String?,
     items: List<T>,
     key: (T) -> Any,
     row: @Composable (item: T, shape: Shape, modifier: Modifier) -> Unit,
     labelAction: @Composable () -> Unit = {},
 ) {
-    item(key = "label-$label") {
-        // The label's action follows it on the left, clear of the FAB at the bottom right.
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            )
-            labelAction()
+    if (label != null) {
+        item(key = "label-$label") {
+            // The label's action follows it on the left, clear of the FAB at the bottom right.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                )
+                labelAction()
+            }
         }
     }
     itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
