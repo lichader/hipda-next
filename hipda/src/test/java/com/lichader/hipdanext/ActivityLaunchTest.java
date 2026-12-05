@@ -27,7 +27,6 @@ import com.lichader.hipdanext.ui.SettingActivity;
 import com.lichader.hipdanext.ui.SimpleListActivity;
 import com.lichader.hipdanext.ui.SimpleListFragment;
 import com.lichader.hipdanext.ui.SmsActivity;
-import com.lichader.hipdanext.ui.SmsFragment;
 import com.lichader.hipdanext.ui.ThreadDetailActivity;
 import com.lichader.hipdanext.ui.ThreadDetailFragment;
 import com.lichader.hipdanext.ui.UserInfoActivity;
@@ -176,8 +175,8 @@ public class ActivityLaunchTest {
     @Test
     public void sms() {
         assertLaunches(new Intent(context(), SmsActivity.class)
-                .putExtra(SmsFragment.ARG_AUTHOR, "user")
-                .putExtra(SmsFragment.ARG_UID, "1"));
+                .putExtra(SmsActivity.ARG_AUTHOR, "user")
+                .putExtra(SmsActivity.ARG_UID, "1"));
     }
 
     @Test

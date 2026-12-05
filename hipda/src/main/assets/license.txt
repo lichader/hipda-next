@@ -5,8 +5,6 @@ Android Cookie Store - https://github.com/gotev/android-cookie-store
 
 Android Iconics - https://github.com/mikepenz/Android-Iconics
 
-BubbleLayout - https://github.com/MasayukiSuda/BubbleLayout
-
 Calligraphy - https://github.com/InflationX/Calligraphy
 
 Emoji - https://github.com/vanniktech/Emoji

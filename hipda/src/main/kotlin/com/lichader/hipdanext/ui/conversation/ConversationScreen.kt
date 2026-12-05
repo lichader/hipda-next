@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -162,13 +163,14 @@ internal fun ConversationScreen(
 
     val textColor = colors.onSurface.toArgb()
     val hintColor = colors.onSurfaceVariant.toArgb()
+    val hint = stringResource(R.string.txt_quick_hint) + " · " + author
     val box = remember {
         PostTextBox(context).apply {
             background = null
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE
             maxLines = 5
-            hint = context.getString(R.string.txt_quick_hint) + " · " + author
+            this.hint = hint
             setTextColor(textColor)
             setHintTextColor(hintColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.postTextSize.toFloat())
