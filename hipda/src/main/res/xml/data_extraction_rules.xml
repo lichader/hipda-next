@@ -12,6 +12,15 @@
         <exclude
             domain="file"
             path="upload/" />
+        <exclude
+            domain="file"
+            path="fonts/LXGWWenKaiLite-Regular.ttf" />
+        <exclude
+            domain="file"
+            path="fonts/SourceHanSerifCN-Regular.otf" />
+        <exclude
+            domain="file"
+            path="fonts/ZhuqueFangsong-Regular.ttf" />
     </cloud-backup>
     <device-transfer>
         <exclude
@@ -23,5 +32,14 @@
         <exclude
             domain="file"
             path="upload/" />
+        <exclude
+            domain="file"
+            path="fonts/LXGWWenKaiLite-Regular.ttf" />
+        <exclude
+            domain="file"
+            path="fonts/SourceHanSerifCN-Regular.otf" />
+        <exclude
+            domain="file"
+            path="fonts/ZhuqueFangsong-Regular.ttf" />
     </device-transfer>
 </data-extraction-rules>

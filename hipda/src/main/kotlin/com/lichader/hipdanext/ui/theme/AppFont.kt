@@ -44,6 +44,9 @@ object AppFont {
     /** The font in [file], or null if the file is gone or isn't a font. */
     fun load(file: File): Typeface? = loaded(file).typeface
 
+    /** The font in [file] for Compose text, or null if the file is gone or isn't a font. */
+    fun family(file: File): FontFamily? = loaded(file).family
+
     private class Loaded(val modified: Long, val typeface: Typeface?) {
         val family: FontFamily? = typeface?.let { FontFamily(LoadedFont(it)) }
     }

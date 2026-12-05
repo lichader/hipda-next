@@ -155,15 +155,21 @@ private fun PreviewPostCard() {
 private const val PREVIEW_UID = "1"
 private const val PREVIEW_NAME = "HiPDA"
 
-/** 用户界面: avatars, the font and the screen's orientation. */
+/** 用户界面: avatars, the font, [font] now, and the screen's orientation. */
 @Composable
-internal fun InterfacePage(state: SettingsState, onBack: (() -> Unit)?, onAction: (SettingsAction) -> Unit) {
+internal fun InterfacePage(
+    state: SettingsState,
+    font: String,
+    onBack: (() -> Unit)?,
+    onOpen: (SettingsPage) -> Unit,
+    onAction: (SettingsAction) -> Unit,
+) {
     PageScaffold(SettingsPage.Interface.title, onBack) {
         SettingsGroup {
             ChoiceRow("头像显示", choices(R.array.pref_avatar_load_type_values, R.array.pref_avatar_load_type), state.avatarLoadType) {
                 onAction(SettingsAction.AvatarLoadType(it))
             }
-            ActionRow("自定义字体", state.font.ifEmpty { "无" }) { onAction(SettingsAction.ChooseFont) }
+            LinkRow(SettingsPage.Fonts.title, font) { onOpen(SettingsPage.Fonts) }
             ChoiceRow(
                 "屏幕方向",
                 choices(R.array.pref_screen_orientation_values, R.array.pref_screen_orientation),

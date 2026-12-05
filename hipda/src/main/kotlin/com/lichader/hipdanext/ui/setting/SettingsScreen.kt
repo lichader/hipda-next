@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.BuildConfig
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.fonts.LibraryFont
 import com.lichader.hipdanext.data.update.UpdateChannel
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.main.Appearance
@@ -47,6 +48,14 @@ enum class SettingsPage(val title: String, @param:DrawableRes val icon: Int) {
     Cache("图片与缓存", R.drawable.ic_image),
     Other("其它", R.drawable.ic_bug_report),
     About("关于", R.drawable.ic_info),
+
+    /** 自定义字体, which opens from 用户界面. */
+    Fonts("自定义字体", R.drawable.ic_text_format),
+    ;
+
+    /** The page this one opens from, where back goes; null for those on the home list. */
+    val parent: SettingsPage?
+        get() = if (this == Fonts) Interface else null
 }
 
 /** What the user asked the settings screen to do. Changes of a value carry the new one. */
@@ -66,8 +75,17 @@ sealed interface SettingsAction {
 
     // 用户界面
     data class AvatarLoadType(val type: String) : SettingsAction
-    data object ChooseFont : SettingsAction
     data class ScreenOrientation(val orientation: Int) : SettingsAction
+
+    // 自定义字体
+    /** Choose the font file named [name], or the system's font if empty. */
+    data class ChooseFont(val name: String) : SettingsAction
+    data class DeleteFont(val name: String) : SettingsAction
+    data class DownloadFont(val font: LibraryFont) : SettingsAction
+    data object CancelFontDownload : SettingsAction
+    data object RetryFontDownload : SettingsAction
+    data class OpenFontProject(val font: LibraryFont) : SettingsAction
+    data object ImportFont : SettingsAction
 
     // 消息通知
     data object ChooseSound : SettingsAction
@@ -91,19 +109,22 @@ sealed interface SettingsAction {
 
 /**
  * The settings: the home list, and the page chosen from it, at first [startPage]. On a phone a page covers the list;
- * on a wide window, unfolded or a tablet, it shows beside the list. Back goes from a page to the home list, then out.
+ * on a wide window, unfolded or a tablet, it shows beside the list. Back goes from a page to the one it opened from,
+ * then to the home list, then out. [fonts] is 自定义字体's page.
  */
 @Composable
 fun SettingsScreen(
     state: SettingsState,
     checkingUpdates: Boolean,
+    fonts: FontsState,
     startPage: SettingsPage? = null,
     onAction: (SettingsAction) -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(startPage) }
     // On a phone the list goes while a page shows; back on it, the user is where they left it.
     val homeScroll = rememberScrollState()
-    BackHandler(enabled = page != null) { page = null }
+    BackHandler(enabled = page != null) { page = page?.parent }
+    val open = { opened: SettingsPage -> page = opened }
     val layout = currentWindowLayout()
     val wide = layout == WindowLayout.Expanded || layout == WindowLayout.Large
     val colors = MaterialTheme.colorScheme
@@ -120,7 +141,7 @@ fun SettingsScreen(
                         .width(if (layout == WindowLayout.Large) 400.dp else 360.dp)
                         .fillMaxHeight(),
                 ) {
-                    HomePage(state, checkingUpdates, homeScroll, selected = page, onOpen = { page = it }, onAction = onAction)
+                    HomePage(state, checkingUpdates, homeScroll, selected = page?.let { it.parent ?: it }, onOpen = open, onAction = onAction)
                 }
                 Box(
                     Modifier
@@ -139,31 +160,41 @@ fun SettingsScreen(
                             modifier = Modifier.align(Alignment.Center),
                         )
                     } else {
-                        Page(shown, state, onBack = null, onAction)
+                        // A page opened from another has a way back to it.
+                        val parent = shown.parent
+                        Page(shown, state, fonts, onBack = parent?.let { { page = it } }, open, onAction)
                     }
                 }
             }
         } else {
             val shown = page
             if (shown == null) {
-                HomePage(state, checkingUpdates, homeScroll, selected = null, onOpen = { page = it }, onAction = onAction)
+                HomePage(state, checkingUpdates, homeScroll, selected = null, onOpen = open, onAction = onAction)
             } else {
-                Page(shown, state, onBack = { page = null }, onAction)
+                Page(shown, state, fonts, onBack = { page = shown.parent }, open, onAction)
             }
         }
     }
 }
 
 @Composable
-private fun Page(page: SettingsPage, state: SettingsState, onBack: (() -> Unit)?, onAction: (SettingsAction) -> Unit) {
+private fun Page(
+    page: SettingsPage,
+    state: SettingsState,
+    fonts: FontsState,
+    onBack: (() -> Unit)?,
+    onOpen: (SettingsPage) -> Unit,
+    onAction: (SettingsAction) -> Unit,
+) {
     when (page) {
         SettingsPage.Forum -> ForumPage(state, onBack, onAction)
         SettingsPage.Appearance -> AppearancePage(state.appearance, onBack, onAction)
-        SettingsPage.Interface -> InterfacePage(state, onBack, onAction)
+        SettingsPage.Interface -> InterfacePage(state, fonts.chosenName, onBack, onOpen, onAction)
         SettingsPage.Notifications -> NotificationsPage(state, onBack, onAction)
         SettingsPage.Cache -> CachePage(state, onBack, onAction)
         SettingsPage.Other -> OtherPage(state, onBack, onAction)
         SettingsPage.About -> AboutPage(onBack)
+        SettingsPage.Fonts -> FontsPage(fonts, onBack, onAction)
     }
 }
 
@@ -182,7 +213,7 @@ private fun HomePage(
     val cacheSizes = choices(R.array.pref_cache_size_values, R.array.pref_cache_size_titles)
     PageScaffold("设置", onBack = { onAction(SettingsAction.Close) }, scroll) {
         SettingsGroup {
-            for (page in SettingsPage.entries - SettingsPage.About) {
+            for (page in SettingsPage.entries.filter { it.parent == null } - SettingsPage.About) {
                 // What each page holds, as it is set now.
                 val summary = when (page) {
                     SettingsPage.Forum ->
@@ -193,7 +224,7 @@ private fun HomePage(
                     SettingsPage.Notifications -> notificationsSummary(state)
                     SettingsPage.Cache -> "图片缓存 ${cacheSizes.label(state.cacheSizeMb)}"
                     SettingsPage.Other -> "论坛服务器 ${state.forumServer}" + if (state.errorReportMode) " · 排错调试模式" else ""
-                    SettingsPage.About -> null
+                    SettingsPage.About, SettingsPage.Fonts -> null
                 }
                 LinkRow(page.title, summary, page.icon, selected = page == selected) { onOpen(page) }
             }

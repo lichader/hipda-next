@@ -1216,17 +1216,6 @@
     </issue>
 
     <issue
-        id="HardcodedText"
-        message="Hardcoded string &quot;不使用自定义字体&quot;, should use `@string` resource"
-        errorLine1="        android:text=&quot;不使用自定义字体&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/dialog_font_selector.xml"
-            line="14"
-            column="9"/>
-    </issue>
-
-    <issue
         id="RtlHardcoded"
         message="Consider replacing `android:layout_alignParentLeft` with `android:layout_alignParentStart=&quot;true&quot;` to better support right-to-left layouts"
         errorLine1="    android:layout_alignParentLeft=&quot;true&quot;"

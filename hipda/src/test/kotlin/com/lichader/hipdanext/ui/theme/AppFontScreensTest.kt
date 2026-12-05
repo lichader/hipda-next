@@ -7,11 +7,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.Lifecycle
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ActivityScenario
@@ -20,23 +27,31 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.fonts.FontCatalogue
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.SettingActivity
+import com.lichader.hipdanext.ui.setting.NO_FONT
 import com.lichader.hipdanext.ui.theme.AppFontTest.Companion.FONT
 import com.lichader.hipdanext.ui.theme.AppFontTest.Companion.importFont
 import com.lichader.hipdanext.utils.UIUtils
+import com.lichader.hipdanext.utils.Utils
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 
-/** 自定义字体 on the screens: the dialogs still drawn with Views take it, and a screen is made again in a new one. */
+/**
+ * 自定义字体 on the screens: its page shows each font in itself, the dialogs still drawn with Views take the chosen
+ * one, and a screen is made again in a new one.
+ */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppFontScreensTest {
@@ -94,40 +109,70 @@ class AppFontScreensTest {
         }
     }
 
-    /** 自定义字体's dialog, from the 用户界面 page. */
-    private fun openFontDialog() {
+    /** 自定义字体's page, from the 用户界面 page. */
+    private fun openFontsPage() {
+        compose.onNode(hasText("用户界面") and hasClickAction()).performScrollTo().performClick()
         compose.onNode(hasText("自定义字体") and hasClickAction()).performScrollTo().performClick()
-        ShadowLooper.idleMainLooper()
+        compose.waitForIdle()
+    }
+
+    /** The font family the text [text] is drawn in. */
+    private fun familyOf(text: String): FontFamily? {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText(text), useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        return layouts.single().layoutInput.style.fontFamily
+    }
+
+    @Test
+    fun theFontsPageShowsEachFontInItselfTheLibraryAndImport() {
+        val file = importFont()
+        launch().use {
+            openFontsPage()
+            compose.onNode(hasText(NO_FONT) and hasClickAction()).assertIsSelected()
+            assertEquals("the system's font", FontFamily.Default, familyOf(NO_FONT))
+            compose.onNode(hasText(FONT) and hasClickAction()).assertIsNotSelected()
+            assertSame("the font on the phone, in itself", AppFont.family(file), familyOf(FONT))
+            compose.onNodeWithContentDescription("删除$FONT").assertExists()
+
+            compose.onNodeWithText("字体库").performScrollTo()
+            for (font in FontCatalogue.fonts) {
+                compose.onNodeWithText(font.name).performScrollTo()
+                compose.onNodeWithText("${font.style} · ${Utils.toSizeText(font.size)}").assertExists()
+                compose.onNodeWithContentDescription("${font.name}预览").assertExists()
+                compose.onNodeWithText("${font.author} · ${font.license} · ${font.version}").assertExists()
+            }
+            assertEquals(FontCatalogue.fonts.size, compose.onAllNodes(hasText("下载") and hasClickAction()).fetchSemanticsNodes().size)
+
+            // 项目主页 opens the project's page in the browser; 导入字体 asks for a font file.
+            compose.onAllNodes(hasText("项目主页") and hasClickAction())[0].performScrollTo().performClick()
+            assertEquals(FontCatalogue.fonts[0].project, shadowOf(context).nextStartedActivity?.dataString)
+            compose.onNode(hasText("导入字体") and hasClickAction()).performScrollTo().performClick()
+            assertEquals(Intent.ACTION_GET_CONTENT, shadowOf(context).nextStartedActivity?.action)
+        }
     }
 
     @Test
     fun choosingAFontMakesTheSettingsScreenAgainInIt() {
-        val font = importedFont()
+        val file = importFont()
         launch().use { scenario ->
             lateinit var before: SettingActivity
             scenario.onActivity { before = it }
-            compose.onNode(hasText("用户界面") and hasClickAction()).performScrollTo().performClick()
-            openFontDialog()
-            val dialog = shownDialog()
-            val shown = inFont(dialog, font)
-            assertEquals(shown.toString(), true, shown[FONT])
-            // Before the font is chosen, the rest is in the system's font.
-            assertEquals(shown.toString(), false, shown["自定义字体"])
-            assertEquals(shown.toString(), false, shown[NO_FONT])
+            openFontsPage()
+            // Before the font is chosen, the page's own text is in the system's font.
+            assertNotSame(AppFont.family(file), familyOf("导入字体"))
 
-            texts(dialog.window!!.decorView).single { it.text.toString() == FONT }.performClick()
-            ShadowLooper.idleMainLooper()
+            compose.onNode(hasText(FONT) and hasClickAction()).performScrollTo().performClick()
             compose.waitForIdle()
             assertEquals(FONT, PreferenceManager.getDefaultSharedPreferences(context).getString(HiSettingsHelper.PERF_FONT, null))
-            assertEquals("no restart: each screen takes the font itself", HiApplication.RELOAD, HiApplication.getSettingStatus())
+            assertEquals("no restart: each screen takes the font itself", HiApplication.IDLE, HiApplication.getSettingStatus())
             scenario.onActivity { assertNotSame("made again", before, it) }
 
-            // Made again on the same page.
-            openFontDialog()
-            val again = inFont(shownDialog(), font)
-            assertEquals(again.toString(), true, again["自定义字体"])
-            assertEquals(again.toString(), true, again[NO_FONT])
-            assertEquals(again.toString(), emptyMap<String, Boolean>(), again.filterValues { !it })
+            // Made again on the same page, in the font.
+            compose.onNode(hasText(FONT) and hasClickAction()).assertIsSelected()
+            assertSame(AppFont.family(file), familyOf("导入字体"))
+            assertSame(AppFont.family(file), familyOf("自定义字体"))
+            assertEquals("the system's font is still shown in itself", FontFamily.Default, familyOf(NO_FONT))
         }
     }
 
@@ -144,9 +189,5 @@ class AppFontScreensTest {
             compose.waitForIdle()
             scenario.onActivity { assertNotSame("made again", before, it) }
         }
-    }
-
-    private companion object {
-        const val NO_FONT = "不使用自定义字体"
     }
 }
