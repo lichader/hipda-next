@@ -9,9 +9,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -131,17 +135,14 @@ class ThreadScreenTest {
     }
 
     @Test
-    fun pagingAndReplying() {
+    fun whereTheReaderIsTheLatestReplyAndReplying() {
         show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))))
-        compose.onNodeWithContentDescription("上一页").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("下一页").performClick()
-        compose.onNodeWithContentDescription("最后一页").performClick()
+        compose.onNodeWithContentDescription("第 1 页，第 1 楼，跳转").assertTextEquals("第 1 页 · #1")
+        compose.onNodeWithContentDescription("跳到最新回复").performClick()
         compose.onNodeWithContentDescription("回复").performClick()
         compose.onNodeWithContentDescription("只看楼主").performClick()
-        assertEquals(
-            listOf(ThreadAction.GoTo(2), ThreadAction.GoTo(3), ThreadAction.Reply, ThreadAction.AuthorOnly),
-            actions,
-        )
+        assertEquals(listOf(ThreadAction.Latest, ThreadAction.Reply, ThreadAction.AuthorOnly), actions)
+        compose.onNodeWithContentDescription("下一页").assertDoesNotExist()
     }
 
     @Test
@@ -369,16 +370,19 @@ class ThreadScreenTest {
                 }
             }
         }
-        compose.onNodeWithText("第 2 页，共 8 页").assertIsDisplayed()
+        compose.onNodeWithText("第 2 页 · #21").assertIsDisplayed()
         // The controls take the floating toolbar's place.
-        compose.onNodeWithContentDescription("下一页").assertDoesNotExist()
-        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        compose.onNodeWithContentDescription("回复").assertDoesNotExist()
+        compose.onNodeWithContentDescription("跳到最新回复").performClick()
+        compose.onNodeWithContentDescription("第 2 页，第 21 楼，跳转").performClick()
+        compose.onNodeWithContentDescription("第 5 页").performClick()
         compose.onNodeWithText("只看楼主").performClick()
         compose.onNodeWithContentDescription("增大帖子字号").performClick()
         compose.onNodeWithText("默认").performClick()
         compose.onNodeWithText("写回复…").performScrollTo().performClick()
         assertEquals(
             listOf(
+                ThreadAction.Latest,
                 ThreadAction.GoTo(5),
                 ThreadAction.AuthorOnly,
                 ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 2)),
@@ -475,6 +479,58 @@ class ThreadScreenTest {
         compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown() }
         compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown() }
         assertTrue(ThreadAction.LoadPrevious in actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theCapsuleFollowsThePostAtTheTopOfTheScreen() {
+        showPages(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 3, pages = listOf(page(2, 21..40), page(3, 41..60))))
+        compose.onNodeWithContentDescription("第 2 页，第 21 楼，跳转").assertTextEquals("第 2 页 · #21")
+
+        // The title, the page's divider, then its posts.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(10)
+        compose.onNodeWithContentDescription("第 2 页，第 29 楼，跳转").assertTextEquals("第 2 页 · #29")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(23)
+        compose.onNodeWithContentDescription("第 3 页，第 41 楼，跳转").assertTextEquals("第 3 页 · #41")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theJumpSheetGoesToAPageAFloorTheFirstPageOrTheLatestReply() {
+        showPages(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 8, pages = listOf(page(2, 21..40))))
+        val capsule = compose.onNodeWithContentDescription("第 2 页，第 21 楼，跳转")
+
+        capsule.performClick()
+        compose.onNodeWithText("跳转").assertIsDisplayed()
+        compose.onNodeWithContentDescription("第 2 页").assertIsSelected()
+        compose.onNodeWithContentDescription("第 8 页").assertIsNotSelected()
+        compose.onNodeWithContentDescription("第 5 页").performClick()
+        compose.onNodeWithText("跳转").assertDoesNotExist()
+
+        capsule.performClick()
+        compose.onNodeWithText("跳到楼层").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("5a2")
+        compose.onNodeWithText("跳到楼层").performClick()
+
+        capsule.performClick()
+        compose.onNodeWithText("第一页").performClick()
+        capsule.performClick()
+        compose.onNodeWithText("最新回复").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ThreadAction.GoTo(5), ThreadAction.GoToFloor(52), ThreadAction.GoTo(1), ThreadAction.Latest), actions)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun manyPagesAreASlider() {
+        showPages(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 30, pages = listOf(page(2, 21..40))))
+        compose.onNodeWithContentDescription("第 2 页，第 21 楼，跳转").performClick()
+
+        compose.onNodeWithText("第 2 页，共 30 页").assertIsDisplayed()
+        compose.onNodeWithContentDescription("第 5 页").assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
+        compose.runOnIdle { assertEquals(listOf(ThreadAction.GoTo(12)), actions) }
     }
 
     @Test

@@ -1,12 +1,13 @@
 package com.lichader.hipdanext.ui.thread
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -43,6 +46,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -57,6 +62,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,10 +86,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lichader.hipdanext.R
@@ -126,6 +135,9 @@ sealed interface ThreadAction {
     data object Share : ThreadAction
     data object Reply : ThreadAction
     data class GoTo(val page: Int) : ThreadAction
+    data class GoToFloor(val floor: Int) : ThreadAction
+    /** The thread's last post. */
+    data object Latest : ThreadAction
     data object Retry : ThreadAction
     data object Login : ThreadAction
     data class Tap(val tap: PostTap) : ThreadAction
@@ -177,9 +189,17 @@ fun ThreadScreen(
 ) {
     val listState = rememberLazyListState()
     var expanded by rememberSaveable { mutableStateOf(true) }
-    var jumping by rememberSaveable { mutableStateOf(false) }
+    var jumpSheet by rememberSaveable { mutableStateOf(false) }
     var appearanceSheet by rememberSaveable { mutableStateOf(false) }
     val rows = remember(state.pages, state.previous, state.next) { threadRows(state) }
+    // The page and floor of the post at the top of the screen.
+    val position by remember(rows) {
+        derivedStateOf {
+            val top = rows.subList(listState.firstVisibleItemIndex.coerceAtMost(rows.size), rows.size).firstOrNull { it is ThreadItem.PostItem }
+                ?: rows.lastOrNull { it is ThreadItem.PostItem }
+            (top as? ThreadItem.PostItem)?.let { Position(it.page, it.post.floor) }
+        }
+    }
 
     // Folds the toolbar while scrolling down, opens it again on the way up.
     LaunchedEffect(listState) {
@@ -279,25 +299,18 @@ fun ThreadScreen(
                         },
                         colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
+                            .align(Alignment.BottomEnd)
                             .navigationBarsPadding()
-                            .padding(start = 16.dp, bottom = 16.dp),
+                            .padding(end = 16.dp, bottom = 16.dp),
                     ) {
-                        PageButton(R.drawable.ic_first_page, "第一页", state.page > 1) { onAction(ThreadAction.GoTo(1)) }
-                        PageButton(R.drawable.ic_chevron_left, "上一页", state.page > 1) { onAction(ThreadAction.GoTo(state.page - 1)) }
-                        TextButton(
-                            onClick = { jumping = true },
-                            enabled = state.lastPage > 1,
-                            modifier = Modifier.semantics { contentDescription = "第 ${state.page} 页，共 ${state.lastPage} 页，跳页" },
-                        ) { Text("${state.page} / ${state.lastPage}", fontWeight = FontWeight(650)) }
-                        PageButton(R.drawable.ic_chevron_right, "下一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.page + 1)) }
-                        PageButton(R.drawable.ic_last_page, "最后一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.lastPage)) }
+                        PositionCapsule(position ?: Position(state.page, null)) { jumpSheet = true }
+                        LatestButton { onAction(ThreadAction.Latest) }
                     }
                 }
             }
             if (tabletop) {
                 ReadingControls(
-                    state, extras.appearance, onAction,
+                    state, position ?: Position(state.page, null), extras.appearance, onJump = { jumpSheet = true }, onAction,
                     Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -320,13 +333,13 @@ fun ThreadScreen(
             onDismiss = { appearanceSheet = false },
         )
     }
-    if (jumping) {
-        JumpDialog(state.page, state.lastPage, onDismiss = { jumping = false }) {
-            jumping = false
-            onAction(ThreadAction.GoTo(it))
-        }
+    if (jumpSheet) {
+        JumpSheet((position ?: Position(state.page, null)).page, state.lastPage, onDismiss = { jumpSheet = false }, onAction)
     }
 }
+
+/** Where the reader is: the page and floor of the post at the top of the screen; no floor before a post shows. */
+private data class Position(val page: Int, val floor: Int?)
 
 /** A row of the thread's list. */
 private sealed interface ThreadItem {
@@ -761,13 +774,16 @@ private fun PostActions(
 }
 
 /**
- * Below the fold of a half-folded phone, as the design's tabletop layout: paging with a slider, 只看楼主, the post
- * text size, and replying. The design's 倒序浏览 waits until the app can show a thread newest first.
+ * Below the fold of a half-folded phone, as the design's tabletop layout: where the reader is, which opens 跳转, and
+ * 最新; 只看楼主, the post text size, and replying. The design's 倒序浏览 waits until the app can show a thread newest
+ * first.
  */
 @Composable
 private fun ReadingControls(
     state: ThreadScreenViewModel.UiState,
+    position: Position,
     appearance: Appearance,
+    onJump: () -> Unit,
     onAction: (ThreadAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -786,22 +802,10 @@ private fun ReadingControls(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             if (state.lastPage > 0) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PageButton(R.drawable.ic_first_page, "第一页", state.page > 1) { onAction(ThreadAction.GoTo(1)) }
-                    var page by remember(state.page) { mutableFloatStateOf(state.page.toFloat()) }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("第 ${page.roundToInt()} 页，共 ${state.lastPage} 页", style = MaterialTheme.typography.titleSmall)
-                        if (state.lastPage > 1) {
-                            Slider(
-                                value = page,
-                                onValueChange = { page = it },
-                                valueRange = 1f..state.lastPage.toFloat(),
-                                steps = (state.lastPage - 2).coerceAtLeast(0),
-                                onValueChangeFinished = { if (page.roundToInt() != state.page) onAction(ThreadAction.GoTo(page.roundToInt())) },
-                            )
-                        }
-                    }
-                    PageButton(R.drawable.ic_last_page, "最后一页", state.page < state.lastPage) { onAction(ThreadAction.GoTo(state.lastPage)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHighest) { PositionCapsule(position, onJump) }
+                    Spacer(Modifier.weight(1f))
+                    LatestButton { onAction(ThreadAction.Latest) }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -859,29 +863,117 @@ private fun ReadingControls(
 /** The post text sizes 外观与字号 offers. */
 private val POST_SIZES = -3..8
 
+/** Where the reader is, as 第 3 页 · #52; it opens 跳转. */
 @Composable
-private fun PageButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled) { Icon(painterResource(icon), contentDescription = description) }
+private fun PositionCapsule(position: Position, onClick: () -> Unit) {
+    val floor = position.floor
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.semantics {
+            contentDescription = "第 ${position.page} 页" + (if (floor != null) "，第 $floor 楼" else "") + "，跳转"
+        },
+    ) { Text("第 ${position.page} 页" + (if (floor != null) " · #$floor" else ""), fontWeight = FontWeight(650)) }
 }
 
-/** 跳页: a slider over the thread's pages. */
+/** 最新: straight to the thread's last post. */
 @Composable
-private fun JumpDialog(page: Int, lastPage: Int, onDismiss: () -> Unit, onGo: (Int) -> Unit) {
-    var value by remember { mutableFloatStateOf(page.toFloat()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("跳到第 ${value.toInt()} 页") },
-        text = {
-            Slider(
-                value = value,
-                onValueChange = { value = it },
-                valueRange = 1f..lastPage.toFloat(),
-                steps = (lastPage - 2).coerceAtLeast(0),
-            )
-        },
-        confirmButton = { TextButton(onClick = { onGo(value.toInt()) }) { Text("跳转") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+private fun LatestButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = "跳到最新回复" }) {
+        Icon(
+            painterResource(R.drawable.ic_last_page),
+            contentDescription = null,
+            modifier = Modifier
+                .padding(end = 4.dp)
+                .size(18.dp),
+        )
+        Text("最新")
+    }
+}
+
+/** At most this many pages are offered as their numbers; more are a slider. */
+private const val PAGE_NUMBERS = 20
+
+/**
+ * 跳转: a page, from its number or, for many pages, a slider; a floor typed in; the first page or the latest reply.
+ * [page] is the reader's.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun JumpSheet(page: Int, lastPage: Int, onDismiss: () -> Unit, onAction: (ThreadAction) -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // The sheet slides away before the jump.
+    val choose = { action: ThreadAction ->
+        scope.launch { sheet.hide() }.invokeOnCompletion {
+            onDismiss()
+            onAction(action)
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(
+            Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Text("跳转", style = MaterialTheme.typography.titleLargeEmphasized)
+            if (lastPage <= PAGE_NUMBERS) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (number in 1..lastPage) {
+                        val button = Modifier
+                            .size(48.dp)
+                            .semantics {
+                                contentDescription = "第 $number 页"
+                                selected = number == page
+                            }
+                        if (number == page) {
+                            Button(onClick = { choose(ThreadAction.GoTo(number)) }, contentPadding = PaddingValues(0.dp), modifier = button) {
+                                Text("$number")
+                            }
+                        } else {
+                            OutlinedButton(onClick = { choose(ThreadAction.GoTo(number)) }, contentPadding = PaddingValues(0.dp), modifier = button) {
+                                Text("$number")
+                            }
+                        }
+                    }
+                }
+            } else {
+                var value by remember { mutableFloatStateOf(page.toFloat()) }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("第 ${value.roundToInt()} 页，共 $lastPage 页", style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = value,
+                        onValueChange = { value = it },
+                        valueRange = 1f..lastPage.toFloat(),
+                        steps = lastPage - 2,
+                        onValueChangeFinished = { choose(ThreadAction.GoTo(value.roundToInt())) },
+                    )
+                }
+            }
+            FloorField { choose(ThreadAction.GoToFloor(it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { choose(ThreadAction.GoTo(1)) }, modifier = Modifier.weight(1f)) { Text("第一页") }
+                Button(onClick = { choose(ThreadAction.Latest) }, modifier = Modifier.weight(1f)) { Text("最新回复") }
+            }
+        }
+    }
+}
+
+/** A floor number to go to. */
+@Composable
+private fun FloorField(onGo: (Int) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val floor = text.toIntOrNull()?.takeIf { it >= 1 }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { new -> text = new.filter(Char::isDigit).take(7) },
+            label = { Text("楼层") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { floor?.let(onGo) }),
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalButton(onClick = { floor?.let(onGo) }, enabled = floor != null) { Text("跳到楼层") }
+    }
 }
 
 @Composable
