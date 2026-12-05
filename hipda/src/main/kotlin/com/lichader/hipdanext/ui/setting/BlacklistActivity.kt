@@ -1,28 +1,58 @@
 package com.lichader.hipdanext.ui.setting
 
+import android.content.Context
 import android.os.Bundle
-import androidx.appcompat.widget.Toolbar
-import com.google.android.material.appbar.AppBarLayout
-import com.lichader.hipdanext.R
-import com.lichader.hipdanext.ui.BaseActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.ui.main.readAppearance
+import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.TextScale
+import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.launch
 
-/** The blacklist screen, opened from 设置 → 论坛选项. */
+/** The blacklist screen, opened from 设置 → 论坛选项 and drawn in Compose by [BlacklistScreen]. */
 @AndroidEntryPoint
-class BlacklistActivity : BaseActivity() {
+class BlacklistActivity : AppCompatActivity() {
+
+    @Inject lateinit var settings: HiSettingsHelper
+
+    private val viewModel: BlacklistViewModel by viewModels()
+
+    // The app's 字体大小, in place of the system's when the user chose one.
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(TextScale.wrap(this, newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_post)
-        mRootView = findViewById(R.id.main_activity_root_view)
-        mAppBarLayout = findViewById<AppBarLayout>(R.id.appbar_layout)
-        mToolbar = findViewById<Toolbar>(R.id.toolbar)
-        setSupportActionBar(mToolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        val appearance = readAppearance(settings)
+        setContent {
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
+                BlacklistScreen(state, ::onAction)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.messages.collect(UIUtils::toast)
+            }
+        }
+    }
 
-        // A recreated screen keeps the fragment it restored.
-        if (supportFragmentManager.findFragmentById(R.id.main_frame_container) == null) {
-            supportFragmentManager.beginTransaction().add(R.id.main_frame_container, BlacklistFragment()).commit()
+    private fun onAction(action: BlacklistAction) {
+        when (action) {
+            BlacklistAction.Close -> finish()
+            BlacklistAction.Refresh -> viewModel.refresh()
+            is BlacklistAction.Remove -> viewModel.remove(action.username)
         }
     }
 }

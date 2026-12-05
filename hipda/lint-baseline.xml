@@ -854,17 +854,6 @@
         errorLine1="    android:background=&quot;?attr/window_background&quot;>"
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/layout/fragment_blacklist.xml"
-            line="4"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="Overdraw"
-        message="Possible overdraw: Root element paints background `?attr/window_background` with a theme that also paints a background (inferred theme is `@style/ThemeLight`)"
-        errorLine1="    android:background=&quot;?attr/window_background&quot;>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
             file="src/main/res/layout/fragment_search.xml"
             line="6"
             column="5"/>
@@ -2127,17 +2116,6 @@
     <issue
         id="ContentDescription"
         message="Missing `contentDescription` attribute on image"
-        errorLine1="    &lt;ImageButton"
-        errorLine2="     ~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_blacklist.xml"
-            line="18"
-            column="6"/>
-    </issue>
-
-    <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
         errorLine1="&lt;ImageView xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
         errorLine2=" ~~~~~~~~~">
         <location
@@ -2631,17 +2609,6 @@
     </issue>
 
     <issue
-        id="RelativeOverlap"
-        message="`@id/tv_username` can overlap `@id/ib_remove` if @id/tv_username grows due to localized text expansion"
-        errorLine1="    &lt;TextView"
-        errorLine2="     ~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_blacklist.xml"
-            line="9"
-            column="6"/>
-    </issue>
-
-    <issue
         id="RtlSymmetry"
         message="When you define `paddingRight` you should probably also define `paddingLeft` for right-to-left symmetry"
         errorLine1="        android:paddingRight=&quot;8dp&quot;"
@@ -2936,17 +2903,6 @@
             file="src/main/res/layout/head_thread_detail.xml"
             line="6"
             column="5"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_alignParentRight` with `android:layout_alignParentEnd=&quot;true&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_alignParentRight=&quot;true&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_blacklist.xml"
-            line="22"
-            column="9"/>
     </issue>
 
     <issue
