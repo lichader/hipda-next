@@ -254,19 +254,10 @@ public class FragmentUtils {
         showFragment(fragmentManager, fragment, skipEnterAnim);
     }
 
-    public static void showSmsDetail(FragmentManager fragmentManager, boolean skipEnterAnim, String uid, String author) {
-        Bundle smsBundle = new Bundle();
-        smsBundle.putString(SmsFragment.ARG_AUTHOR, author);
-        smsBundle.putString(SmsFragment.ARG_UID, uid);
-        SmsFragment fragment = new SmsFragment();
-        fragment.setArguments(smsBundle);
-        showFragment(fragmentManager, fragment, skipEnterAnim);
-    }
-
     public static void showSmsActivity(Activity activity, boolean skipEnterAnim, String uid, String author) {
         Intent intent = new Intent(activity, SmsActivity.class);
-        intent.putExtra(SmsFragment.ARG_AUTHOR, author);
-        intent.putExtra(SmsFragment.ARG_UID, uid);
+        intent.putExtra(SmsActivity.ARG_AUTHOR, author);
+        intent.putExtra(SmsActivity.ARG_UID, uid);
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
     }
 
