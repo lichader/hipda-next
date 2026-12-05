@@ -2,6 +2,7 @@ package com.lichader.hipdanext.data
 
 import android.content.Context
 import android.preference.PreferenceManager
+import androidx.core.content.edit
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.utils.HiUtils
@@ -32,7 +33,7 @@ class UpgradeMigration @Inject constructor(
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         prefs.getString(OLD_BS_TYPE_ID, null)?.let { old ->
             if (old.isNotEmpty() && settings.getThreadTypeId(HiUtils.FID_BS).isEmpty()) settings.setThreadTypeId(HiUtils.FID_BS, old)
-            prefs.edit().remove(OLD_BS_TYPE_ID).apply()
+            prefs.edit { remove(OLD_BS_TYPE_ID) }
         }
 
         val installedVersion: String? = settings.installedVersion
