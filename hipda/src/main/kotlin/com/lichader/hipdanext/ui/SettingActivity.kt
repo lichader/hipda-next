@@ -36,6 +36,7 @@ import com.lichader.hipdanext.data.update.UpdateInstallException
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
 import com.lichader.hipdanext.ui.setting.BlacklistActivity
 import com.lichader.hipdanext.ui.setting.CacheCleared
+import com.lichader.hipdanext.ui.setting.FontsViewModel
 import com.lichader.hipdanext.ui.setting.SettingSwitch
 import com.lichader.hipdanext.ui.setting.SettingsAction
 import com.lichader.hipdanext.ui.setting.SettingsPage
@@ -45,7 +46,6 @@ import com.lichader.hipdanext.ui.setting.UpdateDownload
 import com.lichader.hipdanext.ui.setting.UpdateViewModel
 import com.lichader.hipdanext.ui.setting.importFont
 import com.lichader.hipdanext.ui.setting.showCrashLogsDialog
-import com.lichader.hipdanext.ui.setting.showFontDialog
 import com.lichader.hipdanext.ui.setting.showForumsDialog
 import com.lichader.hipdanext.ui.setting.showTimeDialog
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
@@ -73,6 +73,7 @@ class SettingActivity : AppCompatActivity() {
 
     private val viewModel: SettingsViewModel by viewModels()
     private val updates: UpdateViewModel by viewModels()
+    private val fonts: FontsViewModel by viewModels()
     private var downloadDialog: AlertDialog? = null
     private var cacheProgress: HiProgressDialog? = null
     private var firstResume = true
@@ -87,7 +88,7 @@ class SettingActivity : AppCompatActivity() {
     }
 
     private val fontFile: ActivityResultLauncher<String> = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (importFont(this, uri)) chooseFont()
+        if (importFont(this, uri)) fonts.reload()
     }
 
     private val ringtone = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -103,8 +104,15 @@ class SettingActivity : AppCompatActivity() {
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val checking by updates.checking.collectAsStateWithLifecycle()
+            val fontsState by fonts.state.collectAsStateWithLifecycle()
             HiPdaTheme(black = state.appearance.black, wallpaperColors = state.appearance.wallpaperColors) {
-                SettingsScreen(state, checking, SettingsPage.Appearance.takeIf { intent.getBooleanExtra(EXTRA_APPEARANCE, false) }, ::onAction)
+                SettingsScreen(
+                    state,
+                    checking,
+                    fontsState,
+                    SettingsPage.Appearance.takeIf { intent.getBooleanExtra(EXTRA_APPEARANCE, false) },
+                    ::onAction,
+                )
             }
         }
 
@@ -152,8 +160,14 @@ class SettingActivity : AppCompatActivity() {
             SettingsAction.Blacklist -> startActivity(Intent(this, BlacklistActivity::class.java))
             is SettingsAction.ChangeAppearance -> viewModel.changeAppearance(action.appearance)
             is SettingsAction.AvatarLoadType -> viewModel.setAvatarLoadType(action.type)
-            SettingsAction.ChooseFont -> chooseFont()
             is SettingsAction.ScreenOrientation -> viewModel.setScreenOrientation(action.orientation)
+            is SettingsAction.ChooseFont -> fonts.choose(action.name)
+            is SettingsAction.DeleteFont -> if (!fonts.delete(action.name)) UIUtils.toast(action.name + " 删除失败")
+            is SettingsAction.DownloadFont -> fonts.download(action.font)
+            SettingsAction.CancelFontDownload -> fonts.cancelDownload()
+            SettingsAction.RetryFontDownload -> fonts.retry()
+            is SettingsAction.OpenFontProject -> UIUtils.openUrlInApp(this, action.font.project)
+            SettingsAction.ImportFont -> fontFile.launch("*/*")
             SettingsAction.ChooseSound -> chooseSound()
             SettingsAction.ChooseSilentBegin -> showTimeDialog(this, "免打扰开始", viewModel.state.value.silentBegin, viewModel::setSilentBegin)
             SettingsAction.ChooseSilentEnd -> showTimeDialog(this, "免打扰结束", viewModel.state.value.silentEnd, viewModel::setSilentEnd)
@@ -172,10 +186,6 @@ class SettingActivity : AppCompatActivity() {
             is SettingsAction.ChooseUpdateChannel -> viewModel.setUpdateChannel(action.channel)
             SettingsAction.Feedback -> FeedbackDialogs.giveFeedback(this, crashLogs)
         }
-    }
-
-    private fun chooseFont() {
-        showFontDialog(this, settings, onChoose = viewModel::setFont, onImport = { fontFile.launch("*/*") })
     }
 
     private fun chooseSound() {

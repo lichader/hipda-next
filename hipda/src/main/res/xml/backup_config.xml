@@ -15,4 +15,15 @@
     <exclude
         domain="file"
         path="upload/" />
+    <!-- The 字体库's fonts (FontCatalogue), which can be downloaded again: a backup holds 25 MB at
+         most, and is not made at all if the app has more. -->
+    <exclude
+        domain="file"
+        path="fonts/LXGWWenKaiLite-Regular.ttf" />
+    <exclude
+        domain="file"
+        path="fonts/SourceHanSerifCN-Regular.otf" />
+    <exclude
+        domain="file"
+        path="fonts/ZhuqueFangsong-Regular.ttf" />
 </full-backup-content>

@@ -9,7 +9,6 @@
     <item name="textColorSecondary" type="color">#999999</item>
 
     <item name="window_background" type="color">#FFFFFF</item>
-    <item name="dialog_background" type="color">@color/md_grey_100</item>
 
     <item name="hipda" type="color">#33B6EA</item>
     <item name="icon_blue" type="color">#2196F3</item>
@@ -22,7 +21,6 @@
     <color name="compose_window_background">#EAEEF2</color>
 
     <!-- Material Design colours, which came with the old screens' drawer library. -->
-    <color name="md_grey_100">#F5F5F5</color>
     <color name="md_grey_700">#616161</color>
     <color name="md_green_500">#4CAF50</color>
     <color name="md_yellow_500">#FFEB3B</color>

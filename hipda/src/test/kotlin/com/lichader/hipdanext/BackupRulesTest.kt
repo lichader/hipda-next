@@ -1,5 +1,6 @@
 package com.lichader.hipdanext
 
+import com.lichader.hipdanext.data.fonts.FontCatalogue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,7 +10,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * TD-03: backups leave out the credentials, the session cookies and upload work files, on every
- * Android version, and the rules name the files the app really uses.
+ * Android version, and the rules name the files the app really uses. They leave out the 字体库's
+ * fonts too, which could fill a backup's 25 MB.
  */
 class BackupRulesTest {
 
@@ -17,7 +19,7 @@ class BackupRulesTest {
         "sharedpref:encrypted_shared_prefs.xml",
         "sharedpref:encrypted_cookies.xml",
         "file:upload/",
-    )
+    ) + FontCatalogue.fonts.map { "file:fonts/${it.file}" }
 
     /** The excludes under [parent] (all if null) in res/xml/[name], as "domain:path". */
     private fun excludes(name: String, parent: String? = null): Set<String> {
@@ -43,6 +45,7 @@ class BackupRulesTest {
         assertTrue(File("src/main/kotlin/com/lichader/hipdanext/okhttp/PersistentCookieStore.kt").readText()
             .contains("FILE = \"encrypted_cookies\""))
         assertTrue(source("utils/Utils.java").contains("getFilesSubDir(\"upload\")"))
+        assertTrue(source("utils/Utils.java").contains("getFilesSubDir(\"fonts\")"))
     }
 
     @Test

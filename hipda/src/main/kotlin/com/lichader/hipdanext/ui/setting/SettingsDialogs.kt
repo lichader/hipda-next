@@ -4,9 +4,6 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
@@ -14,7 +11,6 @@ import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.TimePicker
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.documentfile.provider.DocumentFile
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -22,18 +18,14 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.Forum
-import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.feedback.CrashReport
 import com.lichader.hipdanext.ui.adapter.BaseRvAdapter
 import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
-import com.lichader.hipdanext.ui.theme.AppFont
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
-import com.mikepenz.google_material_typeface_library.GoogleMaterial
-import com.mikepenz.iconics.IconicsDrawable
 import java.io.File
 import java.io.IOException
 import java.net.URLDecoder
@@ -116,105 +108,6 @@ internal fun showTimeDialog(context: Context, title: String, current: String, on
         .show()
 }
 
-private fun checkDrawable(context: Context): Drawable = IconicsDrawable(context, GoogleMaterial.Icon.gmd_check)
-    .color(if (UIUtils.isInLightThemeMode(context)) Color.BLACK else Color.WHITE)
-    .sizeDp(20).paddingDp(4)
-
-/**
- * 自定义字体: no custom font, or one of the imported fonts, each drawn in its own face. Swiping a font away deletes
- * it; 导入字体 asks for another.
- */
-internal fun showFontDialog(
-    activity: Activity,
-    settings: HiSettingsHelper,
-    onChoose: (String) -> Unit,
-    onImport: () -> Unit,
-) {
-    val fonts = try {
-        Utils.getFontsDir().listFiles().orEmpty().sorted().toMutableList()
-    } catch (e: Exception) {
-        Logger.e(e)
-        mutableListOf()
-    }
-    val view = LayoutInflater.from(activity).inflate(R.layout.dialog_font_selector, null)
-    val check = checkDrawable(activity)
-    val noFont = view.findViewById<AppCompatButton>(R.id.btn_no_font).apply { tag = "" }
-    if (settings.font.isEmpty()) noFont.setCompoundDrawablesRelative(check, null, null, null)
-
-    val itemClickListener = RecyclerItemClickListener(activity, object : RecyclerItemClickListener.SimpleOnItemClickListener() {})
-    val adapter = FontsAdapter(activity, itemClickListener, settings.font, check)
-    adapter.datas = fonts
-    val recyclerView = view.findViewById<RecyclerView>(R.id.rv_fonts).apply {
-        layoutManager = LinearLayoutManager(activity)
-        this.adapter = adapter
-    }
-    ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
-        override fun onMove(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder) = false
-
-        override fun onSwiped(viewHolder: RecyclerView.ViewHolder, swipeDir: Int) {
-            val position = viewHolder.adapterPosition
-            val font = fonts[position]
-            try {
-                if (font.delete()) {
-                    UIUtils.toast(font.name + " 已经删除")
-                    fonts.removeAt(position)
-                    adapter.notifyItemRemoved(position)
-                    if (font.name == settings.font) {
-                        onChoose("")
-                        noFont.setCompoundDrawablesRelative(check, null, null, null)
-                    }
-                } else {
-                    UIUtils.toast(font.name + " 删除失败")
-                }
-            } catch (e: Exception) {
-                UIUtils.errorSnack(activity.contentView(), font.name + " 删除失败", e.message)
-            }
-        }
-    }).attachToRecyclerView(recyclerView)
-
-    val dialog = AlertDialog.Builder(activity)
-        .setView(view)
-        .setTitle("自定义字体")
-        .setPositiveButton(android.R.string.ok, null)
-        .setNeutralButton("导入字体") { _, _ -> onImport() }
-        .show()
-    val choose = View.OnClickListener { button ->
-        onChoose(button.tag.toString())
-        dialog.dismiss()
-    }
-    adapter.buttonClickListener = choose
-    noFont.setOnClickListener(choose)
-}
-
-private class FontsAdapter(
-    context: Context,
-    itemClickListener: RecyclerItemClickListener,
-    private val current: String,
-    private val check: Drawable,
-) : BaseRvAdapter<File>() {
-
-    private val inflater = LayoutInflater.from(context)
-    var buttonClickListener: View.OnClickListener? = null
-
-    init {
-        mItemClickListener = itemClickListener
-    }
-
-    override fun onCreateViewHolderImpl(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
-        object : RecyclerView.ViewHolder(inflater.inflate(R.layout.item_font, parent, false)) {}
-
-    override fun onBindViewHolderImpl(viewHolder: RecyclerView.ViewHolder, position: Int) {
-        val font = getItem(position)
-        val button = viewHolder.itemView.findViewById<AppCompatButton>(R.id.btn_font)
-        button.text = font.name
-        button.typeface = AppFont.load(font) ?: Typeface.DEFAULT
-        if (font.name == current) button.setCompoundDrawables(check, null, null, null)
-        else button.setCompoundDrawables(null, null, null, null)
-        button.tag = font.name
-        button.setOnClickListener(buttonClickListener)
-    }
-}
-
 // Larger than any font people use; a bigger file is not a font worth copying.
 private const val MAX_FONT_BYTES = 64L * 1024 * 1024
 
@@ -233,7 +126,7 @@ internal fun fontDestination(fontsDir: File, name: String): File? {
     }
 }
 
-/** Copies the TrueType font at [uri] into the fonts directory; returns whether it did. */
+/** Copies the TrueType or OpenType font at [uri] into the fonts directory; returns whether it did. */
 internal fun importFont(activity: Activity, uri: Uri?): Boolean {
     if (uri == null) return false
     val view = activity.contentView()
@@ -251,8 +144,9 @@ internal fun importFont(activity: Activity, uri: Uri?): Boolean {
             UIUtils.errorSnack(view, "无法读取字体文件", "Uri : $uri")
             return false
         }
-        if (!filename.lowercase(Locale.ROOT).endsWith(".ttf")) {
-            UIUtils.errorSnack(view, "$filename 不是字体文件 (支持后缀 ttf)", "Uri : $uri")
+        val extension = filename.lowercase(Locale.ROOT).substringAfterLast('.', "")
+        if (extension != "ttf" && extension != "otf") {
+            UIUtils.errorSnack(view, "$filename 不是字体文件 (支持后缀 ttf、otf)", "Uri : $uri")
             return false
         }
         val destination = fontDestination(Utils.getFontsDir(), filename)
