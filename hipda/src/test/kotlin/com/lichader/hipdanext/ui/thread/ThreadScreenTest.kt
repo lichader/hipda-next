@@ -1,12 +1,17 @@
 package com.lichader.hipdanext.ui.thread
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -15,8 +20,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Part
@@ -26,9 +34,13 @@ import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.RunStyle
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.LoadedPage
+import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.utils.HiUtils
 import com.vanniktech.emoji.EmojiHandler
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,7 +67,7 @@ class ThreadScreenTest {
         warnings: ThreadScreenViewModel.WarningsText? = null,
     ) {
         val state = ThreadScreenViewModel.UiState(
-            tid = "100", title = "周末去哪里骑车？", fid = 2, page = page, lastPage = lastPage, posts = posts, warnings = warnings,
+            tid = "100", title = "周末去哪里骑车？", fid = 2, page = page, lastPage = lastPage, pages = listOf(LoadedPage(page, posts)), warnings = warnings,
         )
         compose.setContent {
             HiPdaTheme {
@@ -82,12 +94,12 @@ class ThreadScreenTest {
     fun theThreadOpensAtTheFloorTheReaderLeftAndTellsWhereTheyAre() {
         val posts = (51..100).map { post("$it", it, "2", "user_$it", Part.Text("第 $it 楼", RunStyle())) }
         val state = ThreadScreenViewModel.UiState(
-            tid = "100", title = "长帖", page = 2, lastPage = 3, posts = posts, scrollTo = ThreadScreenViewModel.ScrollTarget.Floor(80),
+            tid = "100", title = "长帖", page = 2, lastPage = 3, pages = listOf(LoadedPage(2, posts)), scrollTo = ThreadScreenViewModel.ScrollTarget.Floor(80),
         )
         val read = mutableListOf<Int>()
         compose.setContent {
             HiPdaTheme {
-                ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, onReading = { read += it }) { actions += it }
+                ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, onReading = { top, _ -> read += top }) { actions += it }
             }
         }
 
@@ -273,7 +285,7 @@ class ThreadScreenTest {
 
     @Test
     fun theThreadMenuSaysWhetherTheThreadIsSaved() {
-        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, posts = listOf(post("10", 1, "1", "a")))
+        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, pages = listOf(LoadedPage(1, listOf(post("10", 1, "1", "a")))))
         compose.setContent {
             HiPdaTheme {
                 ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, SavedState(favorite = true, attention = false)) { actions += it }
@@ -290,7 +302,7 @@ class ThreadScreenTest {
     @Test
     @Config(qualifiers = PHONE)
     fun theReadingSettingsChangeFromTheThread() {
-        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, posts = listOf(post("10", 1, "1", "a")))
+        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, pages = listOf(LoadedPage(1, listOf(post("10", 1, "1", "a")))))
         compose.setContent {
             HiPdaTheme {
                 ThreadScreen(state, ThreadScreenExtras(appearance = Appearance(postLineSpacing = 1)), SnackbarHostState(), {}) { actions += it }
@@ -306,7 +318,9 @@ class ThreadScreenTest {
     fun aBlacklistedUsersPostIsHidden() {
         val state = ThreadScreenViewModel.UiState(
             tid = "100", title = "标题", page = 1, lastPage = 1,
-            posts = listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle())), post("12", 2, "3", "mosquito", Part.Text("三", RunStyle()))),
+            pages = listOf(
+                LoadedPage(1, listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle())), post("12", 2, "3", "mosquito", Part.Text("三", RunStyle())))),
+            ),
         )
         compose.setContent {
             HiPdaTheme {
@@ -347,7 +361,7 @@ class ThreadScreenTest {
     @Test
     @Config(qualifiers = "w891dp-h411dp")
     fun halfFoldedTheReadingControlsAreBelowTheFold() {
-        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 8, posts = listOf(post("10", 21, "1", "a")))
+        val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 8, pages = listOf(LoadedPage(2, listOf(post("10", 21, "1", "a")))))
         compose.setContent {
             HiPdaTheme {
                 ThreadScreen(state, ThreadScreenExtras(appearance = Appearance(postSizeAdjust = 1)), SnackbarHostState(), {}, tabletop = true) {
@@ -373,6 +387,94 @@ class ThreadScreenTest {
             ),
             actions,
         )
+    }
+
+    /** Page [page] with posts on [floors], each saying which floor it is. */
+    private fun page(page: Int, floors: IntRange) =
+        LoadedPage(page, floors.map { post("$it", it, "2", "user_$it", Part.Text("第 $it 楼", RunStyle())) })
+
+    private fun showPages(state: ThreadScreenViewModel.UiState, onReading: (Int, Int) -> Unit = { _, _ -> }) {
+        compose.setContent {
+            HiPdaTheme {
+                ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, onReading = onReading) { actions += it }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aDividerMarksWhereEachPageStarts() {
+        val read = mutableListOf<Pair<Int, Int>>()
+        showPages(
+            ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 3, pages = listOf(page(2, 3..4), page(3, 5..6))),
+            onReading = { top, bottom -> read += top to bottom },
+        )
+
+        compose.onNodeWithText("第 2 页").assertIsDisplayed()
+        val divider = compose.onNodeWithText("第 3 页").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("after page 2's posts", compose.onNodeWithText("第 4 楼").getUnclippedBoundsInRoot().bottom <= divider.top)
+        assertTrue("before page 3's", divider.bottom <= compose.onNodeWithText("第 5 楼").getUnclippedBoundsInRoot().top)
+        compose.onNodeWithText("第 1 页").assertDoesNotExist()
+        compose.runOnIdle { assertEquals("the posts at the top and the bottom of the screen", 3 to 6, read.last()) }
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPageThatFailedToLoadIsTriedAgainWhenTheReaderAsks() {
+        showPages(
+            ThreadScreenViewModel.UiState(
+                tid = "100", title = "标题", page = 2, lastPage = 3, pages = listOf(page(2, 3..4)),
+                previous = PageLoad.Failed("请求超时"), next = PageLoad.Failed("请检查网络连接"),
+            ),
+        )
+
+        compose.onAllNodesWithText("加载失败").assertCountEquals(2)
+        val retries = compose.onAllNodesWithText("重试").assertCountEquals(2)
+        val above = retries[0].getUnclippedBoundsInRoot()
+        val below = retries[1].getUnclippedBoundsInRoot()
+        assertTrue("one above the posts", above.bottom <= compose.onNodeWithText("第 3 楼").getUnclippedBoundsInRoot().top)
+        assertTrue("one below them", compose.onNodeWithText("第 4 楼").getUnclippedBoundsInRoot().bottom <= below.top)
+        retries[1].performClick()
+        retries[0].performClick()
+        assertEquals(listOf(ThreadAction.RetryNext, ThreadAction.RetryPrevious), actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun thePostTheReaderLooksAtStaysWhereItIsWhenThePageBeforeIsAdded() {
+        var state by mutableStateOf(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 3, lastPage = 3, pages = listOf(page(3, 41..60))))
+        compose.setContent {
+            HiPdaTheme { ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}) { actions += it } }
+        }
+
+        // At the top, with the title above the page.
+        val top = compose.onNodeWithText("第 41 楼").getUnclippedBoundsInRoot().top
+        state = state.copy(pages = listOf(page(2, 21..40)) + state.pages)
+        compose.waitForIdle()
+        assertEquals(top, compose.onNodeWithText("第 41 楼").getUnclippedBoundsInRoot().top)
+        compose.onNodeWithText("第 40 楼").assertIsDisplayed()
+
+        // Further down, with a post at the top of the screen.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(30)
+        val middle = compose.onNodeWithText("第 49 楼").getUnclippedBoundsInRoot().top
+        state = state.copy(pages = listOf(page(1, 1..20)) + state.pages)
+        compose.waitForIdle()
+        assertEquals(middle, compose.onNodeWithText("第 49 楼").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun scrollingUpToTheTitleLoadsThePageBefore() {
+        showPages(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 3, lastPage = 3, pages = listOf(page(3, 41..60))))
+        compose.waitForIdle()
+        assertEquals("not for opening at the top", emptyList<ThreadAction>(), actions)
+
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }
+        assertFalse(ThreadAction.LoadPrevious in actions)
+
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown() }
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown() }
+        assertTrue(ThreadAction.LoadPrevious in actions)
     }
 
     @Test
