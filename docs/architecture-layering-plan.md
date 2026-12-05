@@ -272,7 +272,7 @@ On the first pass the log showed no removal from user info; it was repeated, and
 
 | Feature | Screens and callers | Old path | Status |
 | --- | --- | --- | --- |
-| Blacklist | `BlacklistFragment`; `UserinfoFragment` (add/remove); `TaskHelper` (daily sync) | `BlacklistHelper` + inline Jsoup in fragment | **Migrated (PoC, #16)**, checked with a logged-in account ([W2](#w2-result)); the daily sync uses the repository since W11 (#37) |
+| Blacklist | `BlacklistActivity` (Compose); `UserinfoFragment` (add/remove); `TaskHelper` (daily sync) | `BlacklistHelper` + inline Jsoup in fragment | **Migrated (PoC, #16)**, checked with a logged-in account ([W2](#w2-result)); the daily sync uses the repository since W11 (#37) |
 | User info | `UserinfoFragment` | `asyncGet` + `HiParser.parseUserInfo` in fragment; `SimpleListJob` for threads | **Migrated (W3, #25)**; its threads list in W6b (#31); its send dialog moves with W7 |
 | Thread list | `ThreadListFragment` | `ThreadListJob` + EventBus | **Migrated (W5, #29)** |
 | Simple lists, search | `SimpleListFragment`, `SearchFragment` | `SimpleListJob` (11 types) + EventBus | **Migrated (W6a #30, W6b #31)** |
