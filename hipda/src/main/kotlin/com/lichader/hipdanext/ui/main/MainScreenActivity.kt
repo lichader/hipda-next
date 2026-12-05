@@ -19,10 +19,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -205,8 +207,10 @@ class MainScreenActivity : AppCompatActivity() {
                 BackHandler(enabled = page != Destination.Forums) { page = Destination.Forums }
                 // Kept here, so a list dragged or collapsed beside the thread stays so while the window is narrow.
                 val listPane = rememberListPaneState()
+                // Whether the list collapsed itself to make way for an editor beside the thread.
+                val listMadeWay = rememberSaveable { mutableStateOf(false) }
                 if (wide) {
-                    ListAndThread(state.copy(selected = openThread?.tid), layout, listPane)
+                    ListAndThread(state.copy(selected = openThread?.tid), layout, listPane, listMadeWay)
                 } else {
                     // Narrowed, as when a foldable folds, with a thread beside the list: the thread goes on alone.
                     LaunchedEffect(Unit) {
@@ -328,9 +332,20 @@ class MainScreenActivity : AppCompatActivity() {
      * wider or narrower and collapses it.
      */
     @Composable
-    private fun ListAndThread(state: MainScreenState, layout: WindowLayout, listPane: ListPaneState) {
+    private fun ListAndThread(state: MainScreenState, layout: WindowLayout, listPane: ListPaneState, listMadeWay: MutableState<Boolean>) {
         // Back closes the thread first; the drawer's and the sheets' own Back, composed later, come before it.
         BackHandler(enabled = openThread != null) { openThread = null }
+        // Two panes at most: while an editor is beside the thread, the list makes way, and comes back after unless the
+        // user had collapsed it.
+        val editorShown = { shown: Boolean ->
+            if (shown && !listPane.collapsed) {
+                listMadeWay.value = true
+                listPane.collapsed = true
+            } else if (!shown && listMadeWay.value) {
+                listMadeWay.value = false
+                listPane.collapsed = false
+            }
+        }
         val expanded = layout == WindowLayout.Expanded
         MainScreen(state, snackbar, listWidth = if (expanded) 328.dp else 400.dp, listPane = listPane, onAction = ::onAction, detail = {
             Box(
@@ -357,6 +372,7 @@ class MainScreenActivity : AppCompatActivity() {
                         onAppearance = ::changeAppearance,
                         onClose = { openThread = null },
                         showBack = false,
+                        onEditorShown = editorShown,
                     )
                 }
             }

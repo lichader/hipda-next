@@ -305,20 +305,13 @@ public class FragmentUtils {
     public static void showPostActivity(Activity activity, int mode, String parentSessionId,
                                         int fid, String tid, int page, String postId, int floor,
                                         String author, String text, String quoteText) {
+        showPostActivity(activity, PostActivity.args(mode, parentSessionId, fid, tid, page, postId, floor, author, text, quoteText));
+    }
+
+    /** Opens the post editor with {@code args}, which {@link PostActivity#args} makes. */
+    public static void showPostActivity(Activity activity, Bundle args) {
         Intent intent = new Intent(activity, PostActivity.class);
-        intent.putExtra(PostActivity.ARG_MODE_KEY, mode);
-        intent.putExtra(PostActivity.ARG_FID_KEY, fid);
-        intent.putExtra(PostActivity.ARG_PARENT_ID, parentSessionId);
-        intent.putExtra(PostActivity.ARG_TID_KEY, tid);
-        intent.putExtra(PostActivity.ARG_PAGE_KEY, page);
-        intent.putExtra(PostActivity.ARG_PID_KEY, postId);
-        intent.putExtra(PostActivity.ARG_FLOOR_KEY, floor);
-        if (text != null)
-            intent.putExtra(PostActivity.ARG_TEXT_KEY, text);
-        if (author != null)
-            intent.putExtra(PostActivity.ARG_FLOOR_AUTHOR_KEY, author);
-        if (quoteText != null)
-            intent.putExtra(PostActivity.ARG_QUOTE_TEXT_KEY, quoteText);
+        intent.putExtras(args);
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true));
     }
 

@@ -74,5 +74,27 @@ class PostActivity : AppCompatActivity() {
 
         /** The session of the screen that opened the editor, which hears how the post went. */
         const val ARG_PARENT_ID = "parent_id"
+
+        /**
+         * The editor's arguments: a post in [mode] (`PostHelper.MODE_*`) for the screen of [parentSessionId], about
+         * thread [tid] of forum [fid] on [page], post [pid] on [floor] by [author], starting from [text]; [quoteText]
+         * is the replied or quoted post's words.
+         */
+        @JvmStatic
+        fun args(
+            mode: Int, parentSessionId: String?, fid: Int, tid: String?, page: Int, pid: String?, floor: Int,
+            author: String?, text: String?, quoteText: String?,
+        ): Bundle = Bundle().apply {
+            putInt(ARG_MODE_KEY, mode)
+            putInt(ARG_FID_KEY, fid)
+            putString(ARG_PARENT_ID, parentSessionId)
+            putString(ARG_TID_KEY, tid)
+            putInt(ARG_PAGE_KEY, page)
+            putString(ARG_PID_KEY, pid)
+            putInt(ARG_FLOOR_KEY, floor)
+            if (text != null) putString(ARG_TEXT_KEY, text)
+            if (author != null) putString(ARG_FLOOR_AUTHOR_KEY, author)
+            if (quoteText != null) putString(ARG_QUOTE_TEXT_KEY, quoteText)
+        }
     }
 }
