@@ -154,7 +154,6 @@ internal fun PostItems(
                         title = item.title.orEmpty(),
                         shape = shape,
                         avatars = state.avatars,
-                        titleSizeAdjust = state.appearance.titleSizeAdjust,
                         onClick = { onOpen(item, false) },
                         onLongClick = { onOpen(item, true) },
                         longClickLabel = "打开最后一页",
