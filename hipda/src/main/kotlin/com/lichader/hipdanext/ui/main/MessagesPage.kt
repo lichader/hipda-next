@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.lichader.hipdanext.forum.lists.Avatar as ItemAvatar
 import com.lichader.hipdanext.forum.lists.ListItem as Message
 import com.lichader.hipdanext.utils.Utils
 
@@ -50,9 +49,6 @@ data class SmsDialog(val recipient: String = "", val content: String = "", val s
 
 /** What a notice says beyond its title, as plain text. */
 internal fun Message.text(): String = info?.let { Utils.fromHtmlAndStrip(it).toString().trim() }.orEmpty()
-
-/** The user a message or notice is from, if it names one. */
-private val Message.from: String? get() = uid ?: (avatar as? ItemAvatar.OfUser)?.uid
 
 /** The items whose sender, title or text has [query] in it, all of them for a blank query. */
 internal fun filterMessages(items: List<Message>, query: String): List<Message> {

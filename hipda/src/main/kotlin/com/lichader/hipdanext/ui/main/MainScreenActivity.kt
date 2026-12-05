@@ -44,6 +44,7 @@ import com.lichader.hipdanext.async.SmsPostListener
 import com.lichader.hipdanext.async.SmsSender
 import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.bean.SearchBean
 import com.lichader.hipdanext.data.history.HistoryEntry
 import com.lichader.hipdanext.data.messages.ConversationsChanged
 import com.lichader.hipdanext.data.thread.ThreadUpdates
@@ -114,6 +115,10 @@ class MainScreenActivity : AppCompatActivity() {
     private val savedThreads by lazy { ViewModelProvider(this)["saved", SimpleListViewModel::class.java] }
     /** 消息's lists. */
     private val messages by lazy { ViewModelProvider(this)["messages", SimpleListViewModel::class.java] }
+    /** 论坛's search results. */
+    private val searchList by lazy { ViewModelProvider(this)["search", SimpleListViewModel::class.java] }
+    /** 今日新帖. */
+    private val newPosts by lazy { ViewModelProvider(this)["newposts", SimpleListViewModel::class.java] }
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
     private var loginDialog: LoginDialog? = null
@@ -142,6 +147,10 @@ class MainScreenActivity : AppCompatActivity() {
     private var messageList by mutableStateOf(MessageList.Sms)
     /** 写短消息, while it is open. */
     private var smsDialog by mutableStateOf<SmsDialog?>(null)
+    /** 论坛's search is open. */
+    private var searching by mutableStateOf(false)
+    /** The last search sent: its words, and whether in the full text and all forums. */
+    private var searchQuery by mutableStateOf(SearchResults())
     /** Whether the window is wide enough for the thread beside the list, as last laid out. */
     private var twoPanes = false
 
@@ -170,6 +179,13 @@ class MainScreenActivity : AppCompatActivity() {
             messages.start()
         }
         smsDialog = savedInstanceState?.getString(STATE_SMS_TEXT)?.let { SmsDialog(savedInstanceState.getString(STATE_SMS_TO).orEmpty(), it) }
+        searching = savedInstanceState?.getBoolean(STATE_SEARCHING) == true
+        searchQuery = SearchResults(
+            savedInstanceState?.getString(STATE_SEARCH_QUERY).orEmpty(),
+            savedInstanceState?.getBoolean(STATE_SEARCH_FULLTEXT) == true,
+            savedInstanceState?.getBoolean(STATE_SEARCH_ALL_FORUMS) == true,
+        )
+        if (page == Destination.NewPosts) showNewPosts()
         openThread = savedInstanceState?.getString(STATE_THREAD)?.let { tid ->
             ThreadRequest(
                 tid,
@@ -189,6 +205,8 @@ class MainScreenActivity : AppCompatActivity() {
             val history by historyPage.entries.collectAsStateWithLifecycle()
             val saved by savedThreads.state.collectAsStateWithLifecycle()
             val messageItems by messages.state.collectAsStateWithLifecycle()
+            val results by searchList.state.collectAsStateWithLifecycle()
+            val newPostItems by newPosts.state.collectAsStateWithLifecycle()
             val forums = forums()
             val state = MainScreenState(
                 forums = forums,
@@ -217,6 +235,10 @@ class MainScreenActivity : AppCompatActivity() {
                 },
                 messages = MessagesPage(messageList, messageItems.items, messageItems.loading, messageItems.complete),
                 smsDialog = smsDialog,
+                searching = searching,
+                // After the process went, its results went too: the search shows as not sent.
+                search = if (searchList.search == null) SearchResults() else searchQuery.copy(list = PostsList(results.items, results.loading, results.complete)),
+                newPosts = PostsList(newPostItems.items, newPostItems.loading, newPostItems.complete),
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 val layout = currentWindowLayout()
@@ -225,6 +247,7 @@ class MainScreenActivity : AppCompatActivity() {
                 // Back from another page goes to 论坛, as Material's navigation does; a thread beside the list, the
                 // drawer and the sheets, composed later, close first.
                 BackHandler(enabled = page != Destination.Forums) { page = Destination.Forums }
+                BackHandler(enabled = searching) { searching = false }
                 // Kept here, so a list dragged or collapsed beside the thread stays so while the window is narrow.
                 val listPane = rememberListPaneState()
                 if (wide) {
@@ -245,6 +268,8 @@ class MainScreenActivity : AppCompatActivity() {
                 launch { threadList.events.collect(::onListEvent) }
                 launch { savedThreads.events.collect(::onSavedEvent) }
                 launch { messages.events.collect(::onMessagesEvent) }
+                launch { searchList.events.collect(::onSavedEvent) }
+                launch { newPosts.events.collect(::onSavedEvent) }
                 // A conversation cleared on its own screen goes from the list too, as the old list did.
                 launch {
                     conversationsChanged.events.collect {
@@ -345,6 +370,10 @@ class MainScreenActivity : AppCompatActivity() {
         outState.putString(STATE_PAGE, page.name)
         outState.putString(STATE_SAVED, savedList.name)
         outState.putString(STATE_MESSAGES, messageList.name)
+        outState.putBoolean(STATE_SEARCHING, searching)
+        outState.putString(STATE_SEARCH_QUERY, searchQuery.query)
+        outState.putBoolean(STATE_SEARCH_FULLTEXT, searchQuery.fullText)
+        outState.putBoolean(STATE_SEARCH_ALL_FORUMS, searchQuery.allForums)
         // What was typed into 写短消息 stays; a message being sent is not sent again by itself.
         smsDialog?.let {
             outState.putString(STATE_SMS_TO, it.recipient)
@@ -432,6 +461,12 @@ class MainScreenActivity : AppCompatActivity() {
             is MainAction.EditSms -> smsDialog = smsDialog?.copy(recipient = action.recipient, content = action.content)
             MainAction.SendSms -> sendSms()
             MainAction.CloseSmsDialog -> smsDialog = null
+            is MainAction.SubmitSearch -> search(action.query, action.fullText, action.allForums)
+            MainAction.CloseSearch -> searching = false
+            MainAction.LoadMoreSearch -> searchList.loadMore()
+            is MainAction.OpenPost -> openPost(action.item, action.atLastPage)
+            MainAction.RefreshNewPosts -> newPosts.refresh()
+            MainAction.LoadMoreNewPosts -> newPosts.loadMore()
             is MainAction.SortByPostTime -> {
                 settings.setSortByPostTime(forumId, action.byPostTime)
                 sortByPostTime = action.byPostTime
@@ -443,22 +478,21 @@ class MainScreenActivity : AppCompatActivity() {
                 reload()
             }
             MainAction.NewThread -> FragmentUtils.showNewPostActivity(this, forumId, sessionId)
-            MainAction.Search -> FragmentUtils.showSearchActivity(this, false, forumId, "")
-            is MainAction.Open -> when (action.destination) {
-                Destination.Forums -> page = Destination.Forums
-                Destination.NewPosts -> showList(SimpleListTypes.TYPE_NEW_POSTS)
-                // Until 消息 has its own screen: the private messages, or the thread notifications if only they are new.
-                Destination.Messages -> {
-                    page = Destination.Messages
-                    showMessages()
-                }
-                Destination.Favorites -> {
-                    page = Destination.Favorites
-                    showSaved()
-                }
-                Destination.History -> {
-                    page = Destination.History
-                    historyPage.load()
+            // The search opens in the forum's threads' place, its field ready to type into.
+            MainAction.Search -> {
+                page = Destination.Forums
+                searching = true
+            }
+            is MainAction.Open -> {
+                // Another page closes 论坛's search.
+                searching = false
+                page = action.destination
+                when (action.destination) {
+                    Destination.Forums -> Unit
+                    Destination.NewPosts -> showNewPosts()
+                    Destination.Messages -> showMessages()
+                    Destination.Favorites -> showSaved()
+                    Destination.History -> historyPage.load()
                 }
             }
             MainAction.MyThreads -> showList(SimpleListTypes.TYPE_MYPOST)
@@ -662,6 +696,46 @@ class MainScreenActivity : AppCompatActivity() {
         }
     }
 
+    /** Loads 今日新帖 the first time the page shows; later it shows what it loaded, until pulled to refresh. */
+    private fun showNewPosts() {
+        newPosts.init(SimpleListTypes.TYPE_NEW_POSTS)
+        newPosts.start()
+    }
+
+    /** Sends a search, as the old search screen did: one request now, and more pages as the user scrolls. */
+    private fun search(query: String, fullText: Boolean, allForums: Boolean) {
+        searchQuery = SearchResults(query, fullText, allForums)
+        searchList.init(SimpleListTypes.TYPE_SEARCH)
+        searchList.setSearch(SearchBean().apply {
+            this.query = query
+            isFulltext = fullText
+            forum = if (allForums) "0" else forumId.toString()
+        })
+        searchList.refresh()
+    }
+
+    /**
+     * Opens a search result, a new post or one of the user's own, as the old lists did: the post it names or the
+     * thread, or with [atLastPage] the thread's last page. A thread opens beside the list on a wide window; a post
+     * without its thread's ID, as full-text results are, opens on its own screen.
+     */
+    private fun openPost(item: Message, atLastPage: Boolean) {
+        val tid = item.tid.takeIf { HiUtils.isValidId(it) }
+        val pid = item.pid.takeIf { HiUtils.isValidId(it) }
+        val title = item.title.orEmpty()
+        when {
+            tid == null && pid == null ->
+                item.from?.takeIf { HiUtils.isValidId(it) }?.let { FragmentUtils.showUserInfoActivity(this, false, it, item.author) }
+            tid == null || !settings.isNewThreadScreen -> {
+                val page = if (atLastPage && pid == null) ThreadDetailFragment.LAST_PAGE else -1
+                val floor = if (atLastPage && pid == null) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
+                FragmentUtils.showThreadActivity(this, false, tid.orEmpty(), title, page, floor, pid, -1)
+            }
+            pid != null -> showThread(ThreadRequest(tid, title, pid = pid))
+            else -> showThread(ThreadRequest(tid, title, starterUid = item.from.orEmpty(), page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
+        }
+    }
+
     private fun onSavedEvent(event: SimpleListViewModel.Event) {
         when (event) {
             is SimpleListViewModel.Event.Loaded -> Unit
@@ -801,6 +875,10 @@ class MainScreenActivity : AppCompatActivity() {
         const val STATE_MESSAGES = "messages"
         const val STATE_SMS_TO = "sms_to"
         const val STATE_SMS_TEXT = "sms_text"
+        const val STATE_SEARCHING = "searching"
+        const val STATE_SEARCH_QUERY = "search_query"
+        const val STATE_SEARCH_FULLTEXT = "search_fulltext"
+        const val STATE_SEARCH_ALL_FORUMS = "search_all_forums"
         const val STATE_THREAD = "thread"
         const val STATE_THREAD_TITLE = "thread_title"
         const val STATE_THREAD_FORUM = "thread_forum"
