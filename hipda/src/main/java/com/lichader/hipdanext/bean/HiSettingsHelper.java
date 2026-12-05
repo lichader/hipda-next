@@ -75,15 +75,11 @@ public class HiSettingsHelper {
     public static final String PERF_FAB_LEFT_SIDE = "PERF_FAB_LEFT_SIDE";
     public static final String PERF_FAB_AUTO_HIDE = "PERF_FAB_AUTO_HIDE";
     public static final String PERF_CLICK_EFFECT = "PERF_CLICK_EFFECT";
-    public static final String PERF_ABOUT = "PERF_ABOUT";
-    public static final String PERF_CRASH_LOGS = "PERF_CRASH_LOGS";
     public static final String PERF_MAX_POSTS_IN_PAGE = "PERF_MAX_POSTS_IN_PAGE";
     public static final String PERF_POST_LINE_SPACING = "PERF_POST_LINE_SPACING";
     public static final String PERF_LAST_FORUM_ID = "PERF_LAST_FORUM_ID";
     public static final String PERF_ERROR_REPORT_MODE = "PERF_ERROR_REPORT_MODE";
     public static final String PERF_INSTALLED_VERSION = "PERF_INSTALLED_VERSION";
-    public static final String PERF_CLEAR_CACHE = "PERF_CLEAR_CACHE";
-    public static final String PERF_CLEAR_IMAGE_CACHE = "PERF_CLEAR_IMAGE_CACHE";
     public static final String PERF_NOTI_TASK_ENABLED = "PERF_NOTI_TASK_ENABLED";
     public static final String PERF_NOTI_JOB_LAST_TIME = "PERF_NOTI_JOB_LAST_TIME";
     public static final String PERF_NOTI_SOUND = "PERF_NOTI_SOUND";

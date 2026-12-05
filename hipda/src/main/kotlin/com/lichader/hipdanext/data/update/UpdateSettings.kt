@@ -22,8 +22,9 @@ class UpdateSettings @Inject constructor(@ApplicationContext context: Context) {
         set(value) = prefs.edit { putString(KEY_CHANNEL, value.key) }
 
     /** Whether the daily check runs. On unless the user turns it off. */
-    val autoCheck: Boolean
+    var autoCheck: Boolean
         get() = prefs.getBoolean(KEY_AUTO_CHECK, true)
+        set(value) = prefs.edit { putBoolean(KEY_AUTO_CHECK, value) }
 
     /** The newest versionCode the daily check has announced, so each update is announced once. */
     var notifiedVersionCode: Int
@@ -36,7 +37,6 @@ class UpdateSettings @Inject constructor(@ApplicationContext context: Context) {
         set(value) = prefs.edit { putLong(KEY_LAST_CHECK, value) }
 
     companion object {
-        const val KEY_CHECK = "PERF_UPDATE_CHECK"
         const val KEY_CHANNEL = "PERF_UPDATE_CHANNEL"
         const val KEY_AUTO_CHECK = "PERF_UPDATE_AUTO_CHECK"
         private const val KEY_NOTIFIED_VERSION_CODE = "PERF_UPDATE_NOTIFIED_VERSION_CODE"
