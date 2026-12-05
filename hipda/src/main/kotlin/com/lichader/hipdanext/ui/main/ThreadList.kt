@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -76,12 +79,16 @@ import com.lichader.hipdanext.glide.AvatarModel
 import com.lichader.hipdanext.ui.theme.avatarColors
 import com.lichader.hipdanext.utils.Utils
 
-/** The forum's name and types, then its threads in segmented lists: sticky threads first, then the latest. */
+/**
+ * The forum's name and types, then its threads in segmented lists: sticky threads first, then the latest. The list
+ * runs on under the floating navigation bar, which [contentPadding]'s bottom measures.
+ */
 @Composable
 internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, onAction: (MainAction) -> Unit) {
     // Pulling shows the indicator until that load ends; loads of later pages show their own at the bottom.
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(state.loading) { if (!state.loading) pulled = false }
+    val direction = LocalLayoutDirection.current
     PullToRefreshBox(
         isRefreshing = pulled,
         onRefresh = {
@@ -90,22 +97,27 @@ internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, o
         },
         modifier = Modifier
             .fillMaxSize()
-            .padding(contentPadding),
+            .padding(
+                start = contentPadding.calculateStartPadding(direction),
+                top = contentPadding.calculateTopPadding(),
+                end = contentPadding.calculateEndPadding(direction),
+            ),
     ) {
-        if (state.loggedOut) LoggedOut(onAction) else Threads(state, onAction)
+        val bar = contentPadding.calculateBottomPadding()
+        if (state.loggedOut) LoggedOut(bar, onAction) else Threads(state, bar, onAction)
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Threads(state: MainScreenState, onAction: (MainAction) -> Unit) {
+private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> Unit) {
     val listState = rememberLazyListState()
     val sticky = state.threads.filter { it.sticky }
     val latest = state.threads.filterNot { it.sticky }
     LazyColumn(
         state = listState,
-        // Room at the end for the FAB, so it never covers the last thread.
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
+        // Room at the end for the navigation bar and the FAB above it, so neither covers the last thread.
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bar + 96.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         item(key = "forum") {
@@ -474,10 +486,11 @@ internal fun initial(name: String): String =
 private fun parseColor(css: String): Color? = runCatching { Color(css.trim().toColorInt()) }.getOrNull()
 
 @Composable
-private fun LoggedOut(onAction: (MainAction) -> Unit) {
+private fun LoggedOut(bar: Dp, onAction: (MainAction) -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
+            .padding(bottom = bar)
             .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

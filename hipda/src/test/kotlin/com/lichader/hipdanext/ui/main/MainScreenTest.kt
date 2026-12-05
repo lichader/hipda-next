@@ -1,8 +1,11 @@
 package com.lichader.hipdanext.ui.main
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -10,6 +13,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -21,16 +27,20 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,8 +83,30 @@ class MainScreenTest {
 
     private val types = listOf(ThreadType("", "全部"), ThreadType("9", "聚会"), ThreadType("33", "汽车"))
 
-    private fun show(state: MainScreenState, navigation: MainNavigation = MainNavigation.Bar) {
-        compose.setContent { HiPdaTheme { MainScreen(state, SnackbarHostState(), navigation) { actions += it } } }
+    /** The screen as on a phone or, with a [listWidth], as on a wide window, with the thread's place beside the list. */
+    @Composable
+    private fun Main(state: MainScreenState, listWidth: Dp? = null) {
+        val detail: (@Composable () -> Unit)? = if (listWidth == null) null else { { Text("选择一个帖子") } }
+        HiPdaTheme { MainScreen(state, remember { SnackbarHostState() }, listWidth ?: 328.dp, detail) { actions += it } }
+    }
+
+    private fun show(state: MainScreenState, listWidth: Dp? = null) {
+        compose.setContent { Main(state, listWidth) }
+    }
+
+    private fun tab(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    /** The navigation bar floats at the bottom of the list, [width] wide, and 发帖 sits at the list's right just above it. */
+    private fun assertAtTheBottomOfTheList(width: Dp) {
+        val window = compose.onRoot().getBoundsInRoot()
+        val first = tab("论坛").assertIsDisplayed().getBoundsInRoot()
+        val last = tab("历史").assertIsDisplayed().getBoundsInRoot()
+        val button = compose.onNodeWithContentDescription("发帖").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("the bar has a margin on each side in the list", first.left >= 12.dp && last.right <= width - 12.dp)
+        assertTrue("the bar is at the bottom, with a margin", window.bottom - first.bottom in 12.dp..40.dp)
+        assertTrue("发帖 is at the list's right", button.right <= width - 12.dp && button.left > width / 2)
+        assertTrue("发帖 is just above the bar", button.bottom <= first.top && first.top - button.bottom < 40.dp)
+        assertTrue("the thread's place is beside the list", compose.onNodeWithText("选择一个帖子").getBoundsInRoot().left >= width)
     }
 
     @Test
@@ -85,38 +117,73 @@ class MainScreenTest {
     }
 
     @Test
+    fun onAPhoneTheBarAndNewThreadAreAtTheBottom() {
+        show(state())
+        val window = compose.onRoot().getBoundsInRoot()
+        val first = tab("论坛").getBoundsInRoot()
+        val last = tab("历史").getBoundsInRoot()
+        val button = compose.onNodeWithContentDescription("发帖").getBoundsInRoot()
+        assertTrue("the bar has a margin on each side", first.left >= 12.dp && last.right <= window.right - 12.dp)
+        assertTrue("the bar is at the bottom, with a margin", window.bottom - first.bottom in 12.dp..40.dp)
+        assertTrue("发帖 is at the right, just above the bar", button.right <= window.right - 12.dp && button.bottom <= first.top)
+    }
+
+    @Test
     @Config(qualifiers = "w1000dp-h800dp")
-    fun onAnUnfoldedPhoneTheRailHasTheDestinationsAndTheForums() {
-        show(state(unread = 3), MainNavigation.Rail)
-        // The rail's labelled items leave their icons, and so the badge, out of what a screen reader hears.
-        compose.onNode(hasText("消息") and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 条新消息")).assertIsDisplayed()
-        compose.onNodeWithText("消息").performClick()
+    fun onAnUnfoldedPhoneTheBarAndNewThreadAreAtTheBottomOfTheList() {
+        show(state(), listWidth = 328.dp)
+        assertAtTheBottomOfTheList(328.dp)
+        tab("消息").performClick()
         compose.onNodeWithContentDescription("发帖").performClick()
         assertEquals(listOf(MainAction.Open(Destination.Messages), MainAction.NewThread), taps)
-        // The search bar has no menu button; the rail's opens the forums.
-        compose.onAllNodesWithContentDescription("论坛列表").assertCountEquals(1)
+        // The forums are behind the search bar's menu button, as on a phone.
         compose.onNodeWithContentDescription("论坛列表").performClick()
         compose.onNodeWithText("Buy & Sell").assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "w1300dp-h900dp")
-    fun onATabletTheDrawerStaysOpen() {
-        show(state(unread = 3), MainNavigation.Drawer)
-        compose.onNodeWithContentDescription("论坛列表").assertDoesNotExist()
+    fun onATabletTheListIsWiderAndTheDrawerHasTheRest() {
+        show(state(), listWidth = 400.dp)
+        assertAtTheBottomOfTheList(400.dp)
+        // No drawer stays open: the bar has the destinations, the drawer behind the menu button the forums and the rest.
+        compose.onNodeWithText("浏览记录").assertDoesNotExist()
+        tab("历史").performClick()
+        tab("新帖").performClick()
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        listOf("信息提醒", "外观与字号", "打开站内地址", "设置").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose.onNodeWithText("Buy & Sell").performClick()
-        compose.onNodeWithText("浏览记录").performClick()
-        compose.onNodeWithText("今日新帖").performClick()
-        compose.onNodeWithContentDescription("发帖").performClick()
         assertEquals(
-            listOf(
-                MainAction.SelectForum(buyAndSell),
-                MainAction.Open(Destination.History),
-                MainAction.Open(Destination.NewPosts),
-                MainAction.NewThread,
-            ),
+            listOf(MainAction.Open(Destination.History), MainAction.Open(Destination.NewPosts), MainAction.SelectForum(buyAndSell)),
             taps,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1300dp-h900dp")
+    fun newThreadShowsOnEveryWidthOnlyWhenLoggedIn() {
+        var current by mutableStateOf(state())
+        var listWidth by mutableStateOf<Dp?>(null)
+        compose.setContent { Main(current, listWidth) }
+        for (width in listOf(null, 328.dp, 400.dp)) {
+            listWidth = width
+            current = state()
+            compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
+            current = state(threads = emptyList(), loggedOut = true).copy(account = null)
+            compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+            tab("论坛").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun theLastThreadScrollsClearOfTheBarAndTheButton() {
+        val threads = (1..30).map { thread("$it") }
+        show(state(threads))
+        // The forum's name, the 最新 label, then the threads.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(threads.size + 1)
+        val last = compose.onNode(hasText("帖子 30")).assertIsDisplayed().getBoundsInRoot()
+        assertTrue("the last thread ends above 发帖", last.bottom <= compose.onNodeWithContentDescription("发帖").getBoundsInRoot().top)
+        assertTrue("and above the bar", last.bottom <= tab("论坛").getBoundsInRoot().top)
     }
 
     @Test
@@ -217,9 +284,11 @@ class MainScreenTest {
     @Test
     fun theNavigationBarOpensTheOtherDestinations() {
         show(state(unread = 3))
-        compose.onNode(hasText("论坛") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
-        compose.onNodeWithText("收藏").performClick()
+        tab("论坛").assertIsSelected().performClick()
+        tab("收藏").assertIsNotSelected().performClick()
         compose.onNodeWithText("3").assertIsDisplayed()
+        // The badge's number alone doesn't say what it counts.
+        compose.onNode(hasText("消息") and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 条新消息")).assertIsDisplayed()
         assertEquals("论坛 is this screen", listOf(MainAction.Open(Destination.Favorites)), taps)
     }
 
