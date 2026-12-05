@@ -158,7 +158,6 @@ class HiPdaThemeTest {
         lateinit var colors: List<AvatarColors>
         compose.setContent {
             HiPdaTheme {
-                avatarShape("100001")
                 colors = listOf("100001", "100001", "1", "2", "3").map { avatarColors(it) }
             }
         }
