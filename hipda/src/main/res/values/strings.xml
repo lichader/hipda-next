@@ -3,35 +3,19 @@
 
     <string name="app_name">HiPDA Next</string>
     <string name="author">维护者 ：lichader\n原作者 ：绿皮怪兽</string>
-    <string name="action_refresh">刷新</string>
-    <string name="action_image_gallery">图片浏览</string>
-    <string name="action_reply">回复</string>
-    <string name="action_show_all">显示全部帖子</string>
     <string name="action_search">搜索帖子</string>
-    <string name="action_goto_page">页面跳转</string>
     <string name="action_quote">引用</string>
     <string name="action_copy">复制</string>
-    <string name="action_only_floor_author">只看该作者</string>
     <string name="action_select_text">文字选择</string>
-    <string name="action_share">分享</string>
-    <string name="action_save">保存</string>
     <string name="action_close">关闭</string>
-    <string name="action_only_author">只看楼主</string>
-    <string name="action_open_url">浏览器打开</string>
-    <string name="action_copy_url">复制帖子地址</string>
     <string name="action_thread_list_settings">版面设置</string>
     <string name="action_upload_img2">上传图片(旧)</string>
     <string name="action_device_info">追加系统信息</string>
-    <string name="action_add_favorite">添加收藏</string>
-    <string name="action_remove_favorite">取消收藏</string>
-    <string name="action_add_attention">添加关注</string>
-    <string name="action_remove_attention">取消关注</string>
     <string name="action_send_sms">发送短消息</string>
     <string name="action_favorites">查看收藏</string>
     <string name="action_attention">查看关注</string>
     <string name="iv_avatar">头像</string>
     <string name="action_send">发送</string>
-    <string name="action_quick_reply">快速回复</string>
     <string name="action_text_size">文字调整</string>
     <string name="action_order_by_reply">按回复排序</string>
 

@@ -15,7 +15,6 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.graphics.Rect;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
@@ -90,14 +89,6 @@ public class UIUtils {
         } catch (Exception e) {
             toast("没有找到浏览器应用 : " + e.getMessage());
         }
-    }
-
-    public static boolean isWebUrl(String url) {
-        if (url == null) {
-            return false;
-        }
-        String lower = url.trim().toLowerCase(java.util.Locale.ROOT);
-        return lower.startsWith("http://") || lower.startsWith("https://");
     }
 
     private final static String IMAGES_DIR = "HiPDA";
@@ -424,17 +415,6 @@ public class UIUtils {
         return destDir;
     }
 
-    public static Boolean isTablet(Context context) {
-        return (context.getResources().getConfiguration().screenLayout &
-                Configuration.SCREENLAYOUT_SIZE_MASK) >= Configuration.SCREENLAYOUT_SIZE_LARGE;
-    }
-
-    public static View getSnackView(Activity activity) {
-        if (activity != null)
-            return activity.getWindow().getDecorView().getRootView().findViewById(R.id.main_frame_container);
-        return null;
-    }
-
     public static int getScreenWidth(Context context) {
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
         return metrics.widthPixels;
@@ -447,13 +427,6 @@ public class UIUtils {
 
     public static void toast(String text) {
         Toast.makeText(HiApplication.getAppContext(), text, Toast.LENGTH_SHORT).show();
-    }
-
-    public static int getRelativeTop(View myView, ViewGroup parentView) {
-        Rect offsetViewBounds = new Rect();
-        myView.getDrawingRect(offsetViewBounds);
-        parentView.offsetDescendantRectToMyCoords(myView, offsetViewBounds);
-        return offsetViewBounds.top;
     }
 
     public static void copyToClipboard(String text) {
@@ -546,10 +519,6 @@ public class UIUtils {
                 return false;
         }
         return true;
-    }
-
-    public static boolean isInDarkThemeMode(Context context) {
-        return !isInLightThemeMode(context);
     }
 
     public static int getToolbarTextColor(Context context, HiSettingsHelper settings) {

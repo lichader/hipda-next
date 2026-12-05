@@ -1,7 +1,5 @@
 package com.lichader.hipdanext.cache;
 
-import com.lichader.hipdanext.R;
-import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.utils.Utils;
 
 import java.io.File;
@@ -13,10 +11,6 @@ public class ImageInfo {
 
     private final static int MAX_WIDTH = Math.min(getMaxBitmapWidth(), (int) (Utils.getScreenWidth() * 0.8));
     private final static int MAX_HEIGHT = Utils.getScreenHeight();
-
-    private final static int MAX_VIEW_WIDTH = Utils.getScreenWidth()
-            - 2 * (int) HiApplication.getAppContext().getResources().getDimension(R.dimen.thread_detail_padding);
-    private final static int MAX_VIEW_HEIGHT = (int) (Utils.getScreenHeight() * 1.2);
 
 
     public static final int IDLE = 0;
@@ -92,10 +86,6 @@ public class ImageInfo {
         return mStatus == FAIL;
     }
 
-    public boolean isIdle() {
-        return mStatus == IDLE;
-    }
-
     public boolean isGif() {
         return mMime != null && mMime.contains("gif");
     }
@@ -152,21 +142,6 @@ public class ImageInfo {
 
     public String getUrl() {
         return mUrl;
-    }
-
-    public int getViewHeight() {
-        int viewWidth = (int) Math.pow(mWidth, 1.3);
-        if (isGif() || viewWidth > MAX_VIEW_WIDTH / 2)
-            viewWidth = MAX_VIEW_WIDTH;
-
-        int viewHeight = Math.round(viewWidth * 1.0f * mHeight / mWidth);
-
-        //at last, limit ImageView max height
-        if (viewHeight > MAX_VIEW_HEIGHT) {
-            viewHeight = MAX_VIEW_HEIGHT;
-        }
-
-        return viewHeight;
     }
 
     private float getMaxBitmapScaleRate() {

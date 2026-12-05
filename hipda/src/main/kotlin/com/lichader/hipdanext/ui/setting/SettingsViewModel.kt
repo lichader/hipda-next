@@ -47,7 +47,6 @@ data class SettingsState(
     val avatarLoadType: String,
     val font: String,
     val screenOrientation: Int,
-    val newThreadScreen: Boolean,
     val circleAvatar: Boolean,
     val appBarCollapsible: Boolean,
     val fabAutoHide: Boolean,
@@ -76,7 +75,7 @@ data class SettingsState(
 
 /** The settings that are switches. */
 enum class SettingSwitch {
-    AddTail, NewThreadScreen, CircleAvatar, AppBarCollapsible, FabAutoHide, FabLeftSide, ClickEffect,
+    AddTail, CircleAvatar, AppBarCollapsible, FabAutoHide, FabLeftSide, ClickEffect,
     Notifications, SilentMode, ErrorReportMode, EncodeUtf8, AutoCheckUpdates,
 }
 
@@ -130,7 +129,6 @@ class SettingsViewModel @Inject constructor(
         avatarLoadType = settings.avatarLoadType,
         font = settings.font,
         screenOrientation = settings.screenOrietation,
-        newThreadScreen = settings.isNewThreadScreen,
         circleAvatar = settings.isCircleAvatar,
         appBarCollapsible = settings.isAppBarCollapsible,
         fabAutoHide = settings.isFabAutoHide,
@@ -165,7 +163,6 @@ class SettingsViewModel @Inject constructor(
     fun toggle(switch: SettingSwitch, on: Boolean) {
         when (switch) {
             SettingSwitch.AddTail -> settings.isAddTail = on
-            SettingSwitch.NewThreadScreen -> settings.setBooleanValue(HiSettingsHelper.PERF_NEW_THREAD_SCREEN, on)
             SettingSwitch.CircleAvatar -> {
                 settings.setBooleanValue(HiSettingsHelper.PERF_CIRCLE_AVATAR, on)
                 GlideHelper.initDefaultFiles(settings)

@@ -8,8 +8,6 @@ import android.text.TextUtils;
 
 import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
-import com.lichader.hipdanext.di.SingletonEntryPoint;
-import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.PostHelper;
 import com.lichader.hipdanext.utils.Constants;
@@ -124,8 +122,8 @@ public class FragmentUtils {
                         args.setType(FragmentArgs.TYPE_THREAD);
 
                         args.setTid(tid);
-                        args.setPage(ThreadDetailFragment.LAST_PAGE);
-                        args.setFloor(ThreadDetailFragment.LAST_FLOOR_OF_PAGE);
+                        args.setPage(ThreadScreenActivity.LAST_PAGE);
+                        args.setFloor(ThreadScreenActivity.LAST_FLOOR_OF_PAGE);
 
                         return args;
                     }
@@ -179,43 +177,9 @@ public class FragmentUtils {
         ActivityCompat.startActivity(activity, intent, null);
     }
 
-    public static void showThread(FragmentManager fragmentManager, boolean skipEnterAnim, String tid, String title, int page, int floor, String pid, int maxPage) {
-        Bundle arguments = new Bundle();
-        arguments.putString(ThreadDetailFragment.ARG_TID_KEY, tid);
-        arguments.putString(ThreadDetailFragment.ARG_TITLE_KEY, title);
-        arguments.putInt(ThreadDetailFragment.ARG_MAX_PAGE_KEY, maxPage);
-        if (page != -1)
-            arguments.putInt(ThreadDetailFragment.ARG_PAGE_KEY, page);
-        if (floor != -1)
-            arguments.putInt(ThreadDetailFragment.ARG_FLOOR_KEY, floor);
-        if (HiUtils.isValidId(pid))
-            arguments.putString(ThreadDetailFragment.ARG_PID_KEY, pid);
-        ThreadDetailFragment fragment = new ThreadDetailFragment();
-        fragment.setArguments(arguments);
-
-        showFragment(fragmentManager, fragment, skipEnterAnim);
-    }
-
-    public static void showThreadActivity(Activity activity, boolean skipEnterAnim, String tid, String title, int page, int floor, String pid, int maxPage) {
-        // The redesigned thread screen, unless the user turned it off.
-        HiSettingsHelper settings = SingletonEntryPoint.get().settings();
-        if (settings.isNewThreadScreen()) {
-            ActivityCompat.startActivity(activity, ThreadScreenActivity.intent(activity, tid, title, page, floor, pid),
-                    getAnimBundle(activity, skipEnterAnim));
-            return;
-        }
-        Intent intent = new Intent(activity, ThreadDetailActivity.class);
-        intent.putExtra(ThreadDetailFragment.ARG_TID_KEY, tid);
-        intent.putExtra(ThreadDetailFragment.ARG_TITLE_KEY, title);
-        intent.putExtra(ThreadDetailFragment.ARG_MAX_PAGE_KEY, maxPage);
-        if (page != -1)
-            intent.putExtra(ThreadDetailFragment.ARG_PAGE_KEY, page);
-        if (floor != -1)
-            intent.putExtra(ThreadDetailFragment.ARG_FLOOR_KEY, floor);
-        if (HiUtils.isValidId(pid))
-            intent.putExtra(ThreadDetailFragment.ARG_PID_KEY, pid);
-
-        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
+    public static void showThreadActivity(Activity activity, boolean skipEnterAnim, String tid, String title, int page, int floor, String pid) {
+        ActivityCompat.startActivity(activity, ThreadScreenActivity.intent(activity, tid, title, page, floor, pid),
+                getAnimBundle(activity, skipEnterAnim));
     }
 
     public static Bundle getAnimBundle(Activity activity, boolean skipEnterAnim) {
@@ -307,7 +271,7 @@ public class FragmentUtils {
         if (args == null)
             return;
         if (args.getType() == FragmentArgs.TYPE_THREAD) {
-            showThreadActivity(activity, args.isSkipEnterAnim(), args.getTid(), "", args.getPage(), args.getFloor(), args.getPostId(), -1);
+            showThreadActivity(activity, args.isSkipEnterAnim(), args.getTid(), "", args.getPage(), args.getFloor(), args.getPostId());
         } else if (args.getType() == FragmentArgs.TYPE_USER_INFO) {
             showUserInfoActivity(activity, args.isSkipEnterAnim(), args.getUid(), args.getUsername());
         } else if (args.getType() == FragmentArgs.TYPE_SMS) {
