@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,10 +19,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -40,6 +46,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -226,10 +233,16 @@ private fun SingleBlock(part: Part, style: TextStyle, onTap: (PostTap) -> Unit) 
     }
 }
 
-/** A quoted post as a card: who wrote it and when, then their words. Tapping it opens the quoted post. */
+/**
+ * A quoted post as a card: who wrote it and when, then their words. Tapping it opens the quoted post. Long words
+ * show [QUOTE_LINES] lines, with a button that shows the rest, so a quote doesn't push the reply away.
+ */
 @Composable
 private fun Quote(quote: Part.Quote, onTap: (PostTap) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    var expanded by rememberSaveable(quote.html) { mutableStateOf(false) }
+    // Whether the words are longer than the folded quote shows; known once they are laid out.
+    var long by remember(quote.html) { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = colors.surfaceContainerLow,
@@ -252,10 +265,27 @@ private fun Quote(quote: Part.Quote, onTap: (PostTap) -> Unit) {
                     )
                 }
             }
-            Text(plain(quote.html), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+            Text(
+                plain(quote.html),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurface,
+                maxLines = if (expanded) Int.MAX_VALUE else QUOTE_LINES,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!expanded) long = it.hasVisualOverflow },
+            )
+            if (long) {
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    contentPadding = PaddingValues(horizontal = 0.dp),
+                    modifier = Modifier.semantics { contentDescription = if (expanded) "收起引用" else "展开引用" },
+                ) { Text(if (expanded) "收起" else "展开") }
+            }
         }
     }
 }
+
+/** The lines a folded quote shows. */
+private const val QUOTE_LINES = 3
 
 /**
  * A picture in a post: the forum's thumbnail where there is one, on any network, as the current thread screen
