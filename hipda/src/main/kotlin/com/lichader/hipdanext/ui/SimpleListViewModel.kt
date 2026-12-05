@@ -29,6 +29,8 @@ class SimpleListViewModel @Inject constructor(
     data class UiState(
         val items: List<ListItem> = emptyList(),
         val loading: Boolean = false,
+        /** Every page is loaded, so [items] is the whole list. */
+        val complete: Boolean = false,
     )
 
     sealed interface Event {
@@ -122,14 +124,14 @@ class SimpleListViewModel @Inject constructor(
             this.page = page
             val old = _state.value.items
             if (result.items.isEmpty()) {
-                _state.value = UiState(if (page == 1) emptyList() else old)
+                _state.value = UiState(if (page == 1) emptyList() else old, complete = true)
                 _events.send(Event.Loaded(empty = true))
                 return
             }
             // A search ID comes only with new posts; the other lists keep none.
             searchId = result.searchId
             maxPage = result.maxPage
-            _state.value = UiState(if (page == 1) result.items else old + result.items)
+            _state.value = UiState(if (page == 1) result.items else old + result.items, complete = page >= maxPage)
             _events.send(Event.Loaded(empty = false))
         } catch (e: CancellationException) {
             throw e

@@ -84,6 +84,8 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.max
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.data.history.HistoryEntry
+import com.lichader.hipdanext.forum.lists.ListItem as SavedThread
+import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import kotlinx.coroutines.launch
@@ -103,8 +105,8 @@ fun interface AvatarSource {
 data class UrlDialog(val text: String, val valid: Boolean)
 
 /**
- * The navigation bar's destinations. 论坛 and 历史 are pages of this screen, which show in the list's place; the others
- * open their screens.
+ * The navigation bar's destinations. 论坛, 收藏 and 历史 are pages of this screen, which show in the list's place; the
+ * others open their screens.
  */
 enum class Destination(val label: String, @param:DrawableRes val icon: Int) {
     Forums("论坛", R.drawable.ic_forum),
@@ -148,10 +150,14 @@ data class MainScreenState(
     val urlDialog: UrlDialog? = null,
     /** The thread open beside the list, on a wide window. */
     val selected: String? = null,
-    /** The page in the list's place: 论坛, the forum's threads, or 历史. */
+    /** The page in the list's place: 论坛, the forum's threads, 收藏 or 历史. */
     val page: Destination = Destination.Forums,
     /** 浏览记录, the last opened first; null until it is read. */
     val history: List<HistoryEntry>? = null,
+    /** 收藏与关注. */
+    val saved: SavedPage = SavedPage(),
+    /** Which threads are in 收藏 and 关注, for the long-press menu there. */
+    val savedCheck: SavedCheck? = null,
 )
 
 /** What the user asked the main screen to do. */
@@ -164,6 +170,16 @@ sealed interface MainAction {
     data class OpenThread(val thread: ThreadSummary, val atLastPage: Boolean = false) : MainAction
     /** Opens [entry]'s thread from 浏览记录, at its last reply if [atLastPage]. */
     data class OpenHistory(val entry: HistoryEntry, val atLastPage: Boolean = false) : MainAction
+    /** Shows [list] on the 收藏与关注 page. */
+    data class SwitchSaved(val list: SavedThreads) : MainAction
+    data object RefreshSaved : MainAction
+    data object LoadMoreSaved : MainAction
+    /** Opens [item]'s thread from 收藏与关注, at its last reply if [atLastPage]. */
+    data class OpenSaved(val item: SavedThread, val atLastPage: Boolean = false) : MainAction
+    /** Takes thread [tid] off [list], the one shown, as 取消收藏 and 取消关注 there do. */
+    data class RemoveSaved(val list: SavedThreads, val tid: String) : MainAction
+    /** Adds thread [tid] to [list], or with [add] false takes it off, as the thread's own menu does. */
+    data class ChangeSaved(val list: SavedThreads, val tid: String, val add: Boolean) : MainAction
     data class SortByPostTime(val byPostTime: Boolean) : MainAction
     data class ShowSticky(val show: Boolean) : MainAction
     data object NewThread : MainAction
@@ -239,8 +255,8 @@ fun MainScreen(
     // shows.
     val listStates = rememberSaveableStateHolder()
     val pageStates = rememberSaveableStateHolder()
-    // What 浏览记录 is filtered by; it starts empty each time the page opens.
-    var historyQuery by rememberSaveable(state.page) { mutableStateOf("") }
+    // What the page is filtered by; it starts empty each time a page opens.
+    var query by rememberSaveable(state.page) { mutableStateOf("") }
     val openDrawer = { scope.launch { drawerState.open() }; Unit }
     val showAppearance = {
         scope.launch { drawerState.close() }
@@ -272,7 +288,10 @@ fun MainScreen(
                             topBar = {
                                 when (state.page) {
                                     Destination.History -> SearchAppBar(state, openDrawer, onAction) {
-                                        SearchField(historyQuery, { historyQuery = it }, "在浏览记录中搜索")
+                                        SearchField(query, { query = it }, "在浏览记录中搜索")
+                                    }
+                                    Destination.Favorites -> SearchAppBar(state, openDrawer, onAction) {
+                                        SearchField(query, { query = it }, "在收藏中搜索")
                                     }
                                     else -> SearchAppBar(state, openDrawer, onAction, onClick = { onAction(MainAction.Search) }) {
                                         Text(
@@ -303,7 +322,8 @@ fun MainScreen(
                         ) { padding ->
                             pageStates.SaveableStateProvider(state.page.name) {
                                 when (state.page) {
-                                    Destination.History -> HistoryList(state, historyQuery, padding, onAction)
+                                    Destination.History -> HistoryList(state, query, padding, onAction)
+                                    Destination.Favorites -> SavedList(state, query, padding, onAction)
                                     else -> ThreadList(state, padding, onAction)
                                 }
                             }

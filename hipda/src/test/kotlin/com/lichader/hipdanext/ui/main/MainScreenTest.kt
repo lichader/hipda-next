@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -36,6 +39,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -46,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.history.HistoryEntry
+import com.lichader.hipdanext.forum.lists.ListItem
+import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
@@ -613,6 +619,132 @@ class MainScreenTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("今天读的").assertDoesNotExist()
         compose.onNodeWithText("昨天读的").assertIsDisplayed()
+    }
+
+    private val savedOne = ListItem(tid = "21", title = "收藏的帖子一", time = "user_1 2024-6-30 09:51", forum = "Discovery")
+    private val savedTwo = ListItem(tid = "22", title = "收藏的帖子二", time = "小王2025-11-11 17:11", forum = "Buy & Sell")
+
+    /** 收藏与关注 showing [list]; of its threads, only 22 is in the other list too. */
+    private fun savedState(
+        items: List<ListItem> = listOf(savedOne, savedTwo),
+        list: SavedThreads = SavedThreads.FAVORITES,
+        loading: Boolean = false,
+        complete: Boolean = true,
+    ) = state().copy(
+        page = Destination.Favorites,
+        saved = SavedPage(list, items, loading, complete),
+        savedCheck = SavedCheck { other, tid -> other == list.other && tid == "22" },
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun savedShowsTheListWithItsCountAndSwitches() {
+        show(savedState())
+        tab("收藏").assertIsSelected()
+        compose.onNodeWithText("收藏与关注").assertIsDisplayed()
+        compose.onNodeWithText("在收藏中搜索").assertIsDisplayed()
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        // The whole list is loaded, so its count is known; the other's isn't.
+        compose.onNodeWithText("收藏 2").assertIsOn()
+        compose.onNode(hasText("收藏的帖子一") and hasText("user_1") and hasText("最后回复 2024-6-30 09:51") and hasText("Discovery"))
+            .assertIsDisplayed()
+        compose.onNode(hasText("收藏的帖子二") and hasText("小王")).assertIsDisplayed()
+        compose.onNode(hasText("关注") and isToggleable()).assertIsOff().performClick()
+        assertEquals(listOf(MainAction.SwitchSaved(SavedThreads.ATTENTION)), taps)
+    }
+
+    @Test
+    fun theSavedCountWaitsForTheWholeList() {
+        show(savedState(complete = false))
+        compose.onNode(hasText("收藏") and isToggleable()).assertIsOn()
+        compose.onNodeWithText("收藏 2").assertDoesNotExist()
+    }
+
+    @Test
+    fun savedSaysWhileItLoadsAndWhenItIsEmpty() {
+        var current by mutableStateOf(savedState(emptyList(), loading = true, complete = false))
+        compose.setContent { Main(current) }
+        compose.onNodeWithText("还没有收藏的帖子").assertDoesNotExist()
+        current = savedState(emptyList(), list = SavedThreads.ATTENTION)
+        compose.onNodeWithText("还没有关注的帖子").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun savedSearchFiltersTheLoadedThreads() {
+        show(savedState())
+        compose.onNode(hasSetTextAction()).performTextInput("buy")
+        compose.onNodeWithText("收藏的帖子二").assertIsDisplayed()
+        compose.onNodeWithText("收藏的帖子一").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("没有的")
+        compose.onNodeWithText("没有找到符合的帖子").assertIsDisplayed()
+        assertEquals("a search asks the forum for nothing", emptyList<MainAction>(), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun savedOpensAThreadAndALongPressOffersItsLastPageAndTheLists() {
+        show(savedState())
+        compose.onNodeWithText("收藏的帖子一").performClick()
+        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+        compose.onNodeWithText("打开最后一页").performClick()
+        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+        compose.onNodeWithText("取消关注").assertDoesNotExist()
+        compose.onNodeWithText("加入关注").performClick()
+        compose.onNodeWithText("收藏的帖子二").performTouchInput { longClick() }
+        compose.onNodeWithText("取消关注").performClick()
+        compose.onNodeWithText("收藏的帖子二").performTouchInput { longClick() }
+        compose.onNodeWithText("取消收藏").performClick()
+        assertEquals(
+            listOf(
+                MainAction.OpenSaved(savedOne),
+                MainAction.OpenSaved(savedOne, atLastPage = true),
+                MainAction.ChangeSaved(SavedThreads.ATTENTION, "21", add = true),
+                MainAction.ChangeSaved(SavedThreads.ATTENTION, "22", add = false),
+                MainAction.RemoveSaved(SavedThreads.FAVORITES, "22"),
+            ),
+            taps,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAttentionTheLongPressOffersFavorites() {
+        show(savedState(list = SavedThreads.ATTENTION))
+        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+        compose.onNodeWithText("加入收藏").performClick()
+        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+        compose.onNodeWithText("取消关注").performClick()
+        assertEquals(
+            listOf(MainAction.ChangeSaved(SavedThreads.FAVORITES, "21", add = true), MainAction.RemoveSaved(SavedThreads.ATTENTION, "21")),
+            taps,
+        )
+    }
+
+    @Test
+    fun savedLoadsMoreNearTheEndButNotWhileSearching() {
+        val items = (1..30).map { ListItem(tid = "$it", title = "收藏 $it", time = "user_1 2026-6-30 09:51", forum = "Discovery") }
+        var current by mutableStateOf(savedState(items, complete = false))
+        compose.setContent { Main(current) }
+        compose.onNode(hasSetTextAction()).performTextInput("收藏 3")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+        compose.waitForIdle()
+        assertEquals(emptyList<MainAction>(), actions)
+        compose.onNode(hasSetTextAction()).performTextClearance()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(items.size + 1)
+        compose.waitForIdle()
+        assertEquals(listOf(MainAction.LoadMoreSaved), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowSavedIsInTheListAndMarksTheOpenThread() {
+        show(savedState().copy(selected = "22"), listWidth = 328.dp)
+        assertTrue("in the list", compose.onNodeWithText("收藏与关注").getBoundsInRoot().right <= 328.dp)
+        tab("收藏").assertIsSelected()
+        compose.onNode(hasText("收藏的帖子二") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
+        tab("论坛").performClick()
+        assertEquals(listOf(MainAction.Open(Destination.Forums)), taps)
     }
 
     @Test
