@@ -53,6 +53,9 @@ data class SearchResults(
     val list: PostsList = PostsList(),
 )
 
+/** The two lists of 我的帖子, as the buttons on the page switch them. */
+enum class MyPosts(val label: String) { Threads("我的帖子"), Replies("我的回复") }
+
 /** The user a post is from, if the list names one. */
 internal val Post.from: String? get() = uid ?: (avatar as? ItemAvatar.OfUser)?.uid
 
@@ -154,7 +157,6 @@ internal fun PostItems(
                         title = item.title.orEmpty(),
                         shape = shape,
                         avatars = state.avatars,
-                        titleSizeAdjust = state.appearance.titleSizeAdjust,
                         onClick = { onOpen(item, false) },
                         onLongClick = { onOpen(item, true) },
                         longClickLabel = "打开最后一页",

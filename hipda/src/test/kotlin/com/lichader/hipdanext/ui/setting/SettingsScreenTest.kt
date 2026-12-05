@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ActivityScenario
@@ -31,6 +32,8 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.update.UpdateSettings
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.SettingActivity
+import com.lichader.hipdanext.ui.theme.TextScale
+import kotlin.math.roundToInt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -87,7 +90,7 @@ class SettingsScreenTest {
             shows("更新", "检查更新", "更新渠道", "自动检查更新", "意见反馈", "关于 HiPDA Next")
             val pages = linkedMapOf(
                 "论坛选项" to listOf("版面选择", "小尾巴", "发帖添加小尾巴", "尾巴文字", "尾巴链接"),
-                "外观与字号" to listOf("帖子的字号和行距预览。\n调整下面的设置，这里会跟着变化。", "跟随系统", "浅色", "深色主题", "黑色", "字号", "标题字号", "帖子字号", "帖子行距"),
+                "外观与字号" to listOf("帖子文字预览。\n调整下面的字体大小，这里会跟着变化。", "浅色", "深色主题", "黑色", "字号", "字体大小", "自定义"),
                 "用户界面" to listOf(
                     "头像显示", "自定义字体", "屏幕方向", "新界面", "使用新界面", "使用新帖子页",
                     "旧界面", "圆形头像", "标题栏动态隐藏", "浮动按钮动态隐藏", "浮动按钮放在左侧", "列表触摸效果", "展开常用菜单",
@@ -201,27 +204,54 @@ class SettingsScreenTest {
 
     @Test
     fun theAppearancePreviewFollowsTheTextSize() {
-        launch().use {
+        launch().use { scenario ->
             open("外观与字号")
-            val preview = compose.onNodeWithText("帖子的字号和行距预览", substring = true)
-            assertEquals(17f, preview.textStyle().fontSize.value)
-            compose.onNodeWithContentDescription("增大帖子字号").performScrollTo().performClick()
-            compose.onNodeWithContentDescription("增大帖子行距").performScrollTo().performClick()
-            assertEquals("1", prefs.getString(HiSettingsHelper.PERF_TEXTSIZE_POST_ADJ, null))
-            assertEquals("1", prefs.getString(HiSettingsHelper.PERF_POST_LINE_SPACING, null))
-            val style = preview.textStyle()
-            assertEquals(18f, style.fontSize.value)
-            assertEquals(18f * 1.62f, style.lineHeight.value, 0.01f)
+            val preview = { compose.onNodeWithText("帖子文字预览", substring = true).textLayout() }
+            // The post text size, with lines one and a half times its size apart, at the system's text size.
+            assertEquals(17f, preview().layoutInput.style.fontSize.value)
+            assertEquals(1.5f, preview().layoutInput.style.lineHeight.value)
+            assertTrue(preview().layoutInput.style.lineHeight.isEm)
+            assertEquals(1f, preview().layoutInput.density.fontScale)
+            compose.onNodeWithContentDescription("字体大小").assertDoesNotExist()
+
+            row("自定义").performClick()
+            assertEquals(100, prefs.getInt(TextScale.KEY, -1))
+            // While the slider is dragged, only the preview takes the size.
+            val slider = compose.onNodeWithContentDescription("字体大小").performScrollTo()
+            slider.performTouchInput {
+                down(center)
+                moveTo(percentOffset(0.55f, 0.5f))
+                moveTo(percentOffset(0.6f, 0.5f))
+            }
+            val dragged = preview().layoutInput.density.fontScale
+            assertTrue(dragged > 1.3f)
+            assertEquals(100, prefs.getInt(TextScale.KEY, -1))
+            scenario.onActivity { assertEquals(1f, it.resources.configuration.fontScale) }
+            compose.onNodeWithText("${(dragged * 100).roundToInt()}%").assertExists()
+
+            // Let go, the size is saved and the screen takes it, still on the page.
+            slider.performTouchInput { up() }
+            compose.waitForIdle()
+            assertEquals((dragged * 100).roundToInt(), prefs.getInt(TextScale.KEY, -1))
+            scenario.onActivity { assertEquals(dragged, it.resources.configuration.fontScale) }
+            assertEquals(dragged, preview().layoutInput.density.fontScale)
 
             row("黑色").performClick()
             assertEquals(HiSettingsHelper.THEME_BLACK, prefs.getString(HiSettingsHelper.PERF_DARK_THEME, null))
         }
     }
 
-    private fun SemanticsNodeInteraction.textStyle() = performScrollTo().fetchSemanticsNode().let { node ->
+    @Test
+    fun theLegacyFontButtonOpensTheAppearancePage() {
+        ActivityScenario.launch<SettingActivity>(Intent(context, SettingActivity::class.java).putExtra(SettingActivity.EXTRA_APPEARANCE, true)).use {
+            compose.onNodeWithText("帖子文字预览", substring = true).assertIsDisplayed()
+        }
+    }
+
+    private fun SemanticsNodeInteraction.textLayout() = performScrollTo().fetchSemanticsNode().let { node ->
         val layouts = mutableListOf<TextLayoutResult>()
         node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
-        layouts.single().layoutInput.style
+        layouts.single()
     }
 
     @Test

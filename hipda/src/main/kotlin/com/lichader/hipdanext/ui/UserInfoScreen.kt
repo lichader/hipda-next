@@ -99,7 +99,6 @@ fun UserInfoScreen(
     state: UserInfoViewModel.UiState,
     threads: SimpleListViewModel.UiState,
     avatars: Boolean,
-    titleSizeAdjust: Int,
     onAction: (UserInfoAction) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -185,7 +184,7 @@ fun UserInfoScreen(
                     }
                 }
                 if (threadsShown) {
-                    threadRows(threads, titleSizeAdjust, onAction)
+                    threadRows(threads, onAction)
                 } else {
                     profileRows(state)
                 }
@@ -301,7 +300,6 @@ private fun LazyListScope.profileRows(state: UserInfoViewModel.UiState) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun LazyListScope.threadRows(
     threads: SimpleListViewModel.UiState,
-    titleSizeAdjust: Int,
     onAction: (UserInfoAction) -> Unit,
 ) {
     if (threads.items.isEmpty() && threads.loading) {
@@ -318,7 +316,6 @@ private fun LazyListScope.threadRows(
             title = item.title.orEmpty(),
             shape = shape,
             avatars = null,
-            titleSizeAdjust = titleSizeAdjust,
             onClick = { onAction(UserInfoAction.OpenThread(item, atLastPage = false)) },
             onLongClick = { onAction(UserInfoAction.OpenThread(item, atLastPage = true)) },
             longClickLabel = "打开最后一页",

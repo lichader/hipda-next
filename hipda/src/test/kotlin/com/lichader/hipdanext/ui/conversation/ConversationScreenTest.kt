@@ -54,7 +54,6 @@ class ConversationScreenTest {
     private val settings = SingletonEntryPoint.get().settings()
     private val server = MockWebServer()
     private val sent = CopyOnWriteArrayList<String>()
-    private lateinit var forumServer: String
 
     @Before
     fun setUp() {
@@ -73,15 +72,13 @@ class ConversationScreenTest {
             }
         }
         server.start()
-        forumServer = settings.forumServer
-        // Pages from the server; avatars and pictures nowhere, as the conversation's would come from the forum's.
+        // Avatars from nowhere, so only the conversation's pages reach the server.
         TestSetup.useForum(server.url("/").toString().trimEnd('/'), TestSetup.NOWHERE)
         settings.uid = "100001"
     }
 
     @After
     fun tearDown() {
-        settings.setForumServer(forumServer)
         server.shutdown()
         assertTrue("nothing but reading: $sent", sent.isEmpty())
     }

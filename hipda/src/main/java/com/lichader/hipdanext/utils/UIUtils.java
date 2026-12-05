@@ -34,6 +34,7 @@ import android.widget.Toast;
 
 import androidx.annotation.RequiresApi;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.TextViewCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.graphics.Insets;
 import androidx.annotation.NonNull;
@@ -54,7 +55,6 @@ import com.lichader.hipdanext.bean.Theme;
 import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
 import com.lichader.hipdanext.glide.ImageLoader;
-import com.lichader.hipdanext.di.SingletonEntryPoint;
 import com.lichader.hipdanext.ui.HiApplication;
 import com.lichader.hipdanext.ui.MainFrameActivity;
 
@@ -157,8 +157,7 @@ public class UIUtils {
 
         final TextView textView = (TextView) viewlayout.findViewById(R.id.tv_dialog_content);
         textView.setText(detail);
-        // Reached from errorSnack() all over the app, so the settings are looked up here.
-        UIUtils.setLineSpacing(textView, SingletonEntryPoint.get().settings());
+        UIUtils.setLineSpacing(textView);
 
         builder.setView(viewlayout);
         return builder;
@@ -227,20 +226,9 @@ public class UIUtils {
         return false;
     }
 
-    public static void setLineSpacing(TextView textView, HiSettingsHelper settings) {
-        float lineSpacingExtra = 2;
-        float lineSpacingMultiplier = 1.1f;
-        if (settings.getPostLineSpacing() == 1) {
-            lineSpacingExtra = 4;
-            lineSpacingMultiplier = 1.2f;
-        } else if (settings.getPostLineSpacing() == 2) {
-            lineSpacingExtra = 6;
-            lineSpacingMultiplier = 1.3f;
-        } else if (settings.getPostLineSpacing() == 3) {
-            lineSpacingExtra = 8;
-            lineSpacingMultiplier = 1.4f;
-        }
-        textView.setLineSpacing(lineSpacingExtra, lineSpacingMultiplier);
+    /** Lines one and a half times the text size apart, as post text has; set the text size first. */
+    public static void setLineSpacing(TextView textView) {
+        TextViewCompat.setLineHeight(textView, Math.round(textView.getTextSize() * 1.5f));
     }
 
     public static void hideSoftKeyboard(Activity activity) {

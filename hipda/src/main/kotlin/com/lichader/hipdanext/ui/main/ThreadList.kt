@@ -62,7 +62,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -149,7 +148,6 @@ private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> U
                 thread,
                 shape,
                 state.avatars,
-                state.appearance.titleSizeAdjust,
                 visited = thread.tid in state.visited,
                 seenReplies = state.seenReplies[thread.tid],
                 selected = thread.tid == state.selected,
@@ -312,7 +310,6 @@ internal fun ThreadRow(
     thread: ThreadSummary,
     shape: Shape,
     avatars: AvatarSource?,
-    titleSizeAdjust: Int,
     visited: Boolean,
     seenReplies: Int?,
     onClick: () -> Unit,
@@ -330,7 +327,6 @@ internal fun ThreadRow(
         title = thread.title,
         shape = shape,
         avatars = avatars,
-        titleSizeAdjust = titleSizeAdjust,
         onClick = onClick,
         onLongClick = onLongClick,
         longClickLabel = "打开最后一页",
@@ -378,7 +374,6 @@ internal fun CardRow(
     title: String,
     shape: Shape,
     avatars: AvatarSource?,
-    titleSizeAdjust: Int,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     longClickLabel: String?,
@@ -441,7 +436,7 @@ internal fun CardRow(
                 if (title.isNotBlank()) {
                     Text(
                         title,
-                        style = titleStyle(unread != null, titleSizeAdjust),
+                        style = if (unread != null) MaterialTheme.typography.bodyLargeEmphasized else MaterialTheme.typography.bodyLarge,
                         color = titleColor ?: colors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -458,15 +453,6 @@ internal fun CardRow(
             }
         }
     }
-}
-
-/** Thread titles: body large, emphasized when new, and as much larger or smaller as the title size setting asks. */
-@Composable
-private fun titleStyle(new: Boolean, sizeAdjust: Int): TextStyle {
-    val base = if (new) MaterialTheme.typography.bodyLargeEmphasized else MaterialTheme.typography.bodyLarge
-    if (sizeAdjust == 0) return base
-    val size = base.fontSize.value + sizeAdjust
-    return base.copy(fontSize = size.sp, lineHeight = (size * base.lineHeight.value / base.fontSize.value).sp)
 }
 
 @Composable

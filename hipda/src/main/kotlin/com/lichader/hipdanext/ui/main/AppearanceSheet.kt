@@ -1,37 +1,40 @@
 package com.lichader.hipdanext.ui.main
 
 import android.os.Build
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.UIUtils
+import kotlin.math.roundToInt
 
 /** How the app looks and the size of its text: the settings 外观与字号 changes. */
 data class Appearance(
@@ -40,9 +43,8 @@ data class Appearance(
     /** True for the black dark theme, false for the dark one. */
     val black: Boolean = false,
     val wallpaperColors: Boolean = false,
-    val titleSizeAdjust: Int = 0,
-    val postSizeAdjust: Int = 0,
-    val postLineSpacing: Int = 0,
+    /** 字体大小: [TextScale.FOLLOW_SYSTEM], or the percentage that takes the place of the system's text size. */
+    val fontScale: Int = TextScale.FOLLOW_SYSTEM,
 )
 
 /** The 外观与字号 settings as they are saved. */
@@ -50,18 +52,17 @@ internal fun readAppearance(settings: HiSettingsHelper) = Appearance(
     themeMode = settings.theme,
     black = settings.darkTheme == HiSettingsHelper.THEME_BLACK,
     wallpaperColors = settings.isWallpaperColors,
-    titleSizeAdjust = settings.titleTextSizeAdj,
-    postSizeAdjust = settings.postTextSizeAdj,
-    postLineSpacing = settings.postLineSpacing,
+    fontScale = settings.fontScale,
 )
 
-/** Saves the settings 外观与字号 changed from [old]. A new light or dark mode recreates the app's screens, as it does now. */
+/**
+ * Saves the settings 外观与字号 changed from [old]. A new light or dark mode recreates the app's screens, as it does
+ * now; so does a new 字体大小 ([TextScale]).
+ */
 internal fun saveAppearance(settings: HiSettingsHelper, old: Appearance, new: Appearance) {
     settings.setDarkTheme(if (new.black) HiSettingsHelper.THEME_BLACK else HiSettingsHelper.THEME_DARK)
     settings.setWallpaperColors(new.wallpaperColors)
-    settings.setTitleTextSizeAdj(new.titleSizeAdjust)
-    settings.setPostTextSizeAdj(new.postSizeAdjust)
-    settings.setPostLineSpacing(new.postLineSpacing)
+    settings.fontScale = new.fontScale
     if (new.themeMode != old.themeMode) {
         settings.setTheme(new.themeMode)
         UIUtils.setLightDarkThemeMode(settings)
@@ -74,7 +75,7 @@ private val ThemeModes = listOf(
     HiSettingsHelper.THEME_MODE_DARK to "深色",
 )
 
-/** 外观与字号: the theme, the dark theme's style, wallpaper colours, and text sizes. Each change applies at once. */
+/** 外观与字号: the theme, the dark theme's style, wallpaper colours, and 字体大小. Each change applies at once. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppearanceSheet(appearance: Appearance, onChange: (Appearance) -> Unit, onDismiss: () -> Unit) {
@@ -118,10 +119,8 @@ internal fun AppearanceSheet(appearance: Appearance, onChange: (Appearance) -> U
                 }
             }
 
-            Label("字号")
-            Stepper("标题字号", appearance.titleSizeAdjust, -3..8) { onChange(appearance.copy(titleSizeAdjust = it)) }
-            Stepper("帖子字号", appearance.postSizeAdjust, -3..8) { onChange(appearance.copy(postSizeAdjust = it)) }
-            Stepper("帖子行距", appearance.postLineSpacing, 0..3) { onChange(appearance.copy(postLineSpacing = it)) }
+            Label("字体大小")
+            FontSize(appearance.fontScale) { onChange(appearance.copy(fontScale = it)) }
         }
     }
 }
@@ -150,25 +149,43 @@ private fun <T> Choices(choices: List<Pair<T, String>>, selected: T, onSelect: (
     }
 }
 
-/** A setting changed a step at a time, as the current font dialog does, with its value between the buttons. */
+/**
+ * 字体大小: 跟随系统, or 自定义 with a slider from 90% to 200%. [onChange] hears a new size once the slider is let go;
+ * [onSliding] hears the size while it is being dragged, and null when it is let go.
+ */
 @Composable
-private fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        StepButton(R.drawable.ic_remove, "减小$label", enabled = value > range.first) { onChange(value - 1) }
-        Text(
-            if (value > 0) "+$value" else "$value",
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(40.dp),
-        )
-        StepButton(R.drawable.ic_add, "增大$label", enabled = value < range.last) { onChange(value + 1) }
+internal fun FontSize(percent: Int, onSliding: (Int?) -> Unit = {}, onChange: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Choices(listOf(true to "跟随系统", false to "自定义"), percent == TextScale.FOLLOW_SYSTEM) { follow ->
+            // 自定义 starts at the size the system has now.
+            onChange(if (follow) TextScale.FOLLOW_SYSTEM else TextScale.systemPercent().coerceIn(TextScale.MIN_PERCENT, TextScale.MAX_PERCENT))
+        }
+        if (percent != TextScale.FOLLOW_SYSTEM) FontSizeSlider(percent, onSliding, onChange)
     }
 }
 
+/** The 自定义 size, a percent at a time, with its value beside it. */
 @Composable
-private fun StepButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled) {
-        Icon(painterResource(icon), contentDescription = description)
+internal fun FontSizeSlider(percent: Int, onSliding: (Int?) -> Unit, onChange: (Int) -> Unit) {
+    var dragged by remember(percent) { mutableStateOf<Int?>(null) }
+    val shown = dragged ?: percent
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text("$shown%", style = MaterialTheme.typography.titleMedium, modifier = Modifier.widthIn(min = 56.dp))
+        Slider(
+            value = shown.toFloat(),
+            onValueChange = {
+                dragged = it.roundToInt()
+                onSliding(dragged)
+            },
+            onValueChangeFinished = {
+                dragged?.let(onChange)
+                onSliding(null)
+            },
+            valueRange = TextScale.MIN_PERCENT.toFloat()..TextScale.MAX_PERCENT.toFloat(),
+            steps = TextScale.MAX_PERCENT - TextScale.MIN_PERCENT - 1,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { contentDescription = "字体大小" },
+        )
     }
 }

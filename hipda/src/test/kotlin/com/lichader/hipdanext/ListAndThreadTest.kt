@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
@@ -75,6 +76,8 @@ class ListAndThreadTest {
                     "my.php?item=favorites" in path -> page("lists/favorites-real.html")
                     "my.php?item=attention" in path -> page("lists/attention-real.html")
                     "pm.php?filter=privatepm" in path -> page("lists/messages-real.html")
+                    "my.php?item=threads" in path -> page("lists/my-threads-real.html")
+                    "my.php?item=posts" in path -> page("lists/my-replies-real.html")
                     "notice.php" in path -> page("lists/notices-synthetic.html")
                     "search.php?srchtype=title" in path -> page("lists/search-title-p1-real.html")
                     "search.php?srchtype=fulltext" in path -> page("lists/search-fulltext-real.html")
@@ -320,6 +323,78 @@ class ListAndThreadTest {
             compose.onNodeWithText("选择一个帖子").assertIsDisplayed()
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             tab("论坛").assertIsSelected()
+        }
+    }
+
+    private fun signIn() {
+        settings.setUsername("someone")
+        settings.setUid("100001")
+        // Logged in means the forum's auth cookie is held; the app's cookie store is private to its HTTP helper.
+        val helper = SingletonEntryPoint.get().okHttpHelper()
+        val store = helper.javaClass.getDeclaredField("mCookiestore").apply { isAccessible = true }.get(helper) as java.net.CookieStore
+        store.add(java.net.URI.create(server.url("/").toString()), java.net.HttpCookie("cdb_auth", "test").apply { path = "/" })
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAPhoneMyPostsOpensFromTheAccountMenuOnItsTabAndSwitchesToMyReplies() {
+        signIn()
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            compose.onNodeWithContentDescription("我的账号").performClick()
+            compose.onNodeWithText("我的帖子").performClick()
+            waitFor("历史遗迹")
+            compose.onNodeWithText("在我的帖子中搜索").assertIsDisplayed()
+            listOf("论坛", "新帖", "收藏", "消息", "历史").forEach { tab(it).assertIsNotSelected() }
+            assertEquals("one request for the page", 1, requested.count { "my.php?item=threads" in it })
+
+            compose.onNode(hasText("我的回复") and isToggleable()).performClick()
+            waitFor("回复 1")
+            assertEquals("one request for the other list", 1, requested.count { "my.php?item=posts" in it })
+            assertEquals(1, requested.count { "my.php?item=threads" in it })
+
+            // The page and its tab last through recreation, without loading again.
+            val requests = server.requestCount
+            scenario.recreate()
+            waitFor("回复 1")
+            compose.onNode(hasText("我的回复") and isToggleable()).assertIsOn()
+            assertEquals(requests, server.requestCount)
+
+            // A reply opens its post.
+            compose.onNodeWithText("主题 1").performClick()
+            scenario.onActivity {
+                val started = shadowOf(it).nextStartedActivity
+                assertEquals(ThreadScreenActivity::class.java.name, started.component?.className)
+                assertEquals("2980736", started.getStringExtra("tid"))
+            }
+
+            // Back closes the page, back to 论坛.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            tab("论坛").assertIsSelected()
+            compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAPhoneAnyBarDestinationClosesMyPostsAndTheDrawersNoticesOpenMessages() {
+        signIn()
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            compose.onNodeWithContentDescription("我的账号").performClick()
+            compose.onNodeWithText("我的回复").performClick()
+            waitFor("回复 1")
+            compose.onNode(hasText("我的回复") and isToggleable()).assertIsOn()
+            tab("论坛").performClick()
+            compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
+
+            compose.onNodeWithContentDescription("论坛列表").performClick()
+            compose.onNodeWithText("信息提醒").performClick()
+            waitFor("回复了您的帖子")
+            tab("消息").assertIsSelected()
+            compose.onNode(hasText("信息提醒") and isToggleable()).assertIsOn()
+            assertEquals(1, requested.count { "notice.php" in it })
+            scenario.onActivity { assertNull("the old list screen is not used", shadowOf(it).nextStartedActivity) }
         }
     }
 

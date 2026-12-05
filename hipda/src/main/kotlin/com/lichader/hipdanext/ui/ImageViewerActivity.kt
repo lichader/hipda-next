@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.ui
 
+import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +16,7 @@ import androidx.core.content.IntentCompat
 import com.lichader.hipdanext.bean.ContentImg
 import com.lichader.hipdanext.glide.ImageLoader
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.AndroidEntryPoint
@@ -36,6 +38,9 @@ class ImageViewerActivity : AppCompatActivity() {
     internal var share: (String) -> Unit = { url -> UIUtils.shareImage(this, contentView(), url, imageLoader) }
 
     private fun contentView(): View = findViewById(android.R.id.content)
+
+    // The app's 字体大小, in place of the system's when the user chose one.
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(TextScale.wrap(this, newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Black bars with light icons: the pictures go behind them.

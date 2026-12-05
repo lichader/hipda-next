@@ -109,7 +109,6 @@ internal fun HistoryList(state: MainScreenState, query: String, contentPadding: 
                     title = entry.title,
                     shape = shape,
                     avatars = state.avatars,
-                    titleSizeAdjust = state.appearance.titleSizeAdjust,
                     onClick = { onAction(MainAction.OpenHistory(entry)) },
                     onLongClick = { onAction(MainAction.OpenHistory(entry, atLastPage = true)) },
                     longClickLabel = "打开最后一页",

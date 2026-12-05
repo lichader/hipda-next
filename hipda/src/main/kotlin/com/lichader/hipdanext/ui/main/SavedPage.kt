@@ -163,7 +163,6 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
                         title = item.title.orEmpty(),
                         shape = shape,
                         avatars = null,
-                        titleSizeAdjust = state.appearance.titleSizeAdjust,
                         onClick = { onAction(MainAction.OpenSaved(item)) },
                         onLongClick = { sheet = item },
                         longClickLabel = "更多操作",

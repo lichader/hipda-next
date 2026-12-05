@@ -26,6 +26,8 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -43,6 +45,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -60,6 +63,7 @@ import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.TextScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -476,24 +480,41 @@ class MainScreenTest {
     }
 
     @Test
-    fun theAppearanceSheetChangesTheThemeAndTextSizes() {
-        val appearance = Appearance(titleSizeAdjust = 8)
+    fun theAppearanceSheetChangesTheThemeAndTextSize() {
+        val appearance = Appearance()
         show(state().copy(appearance = appearance))
         compose.onNodeWithContentDescription("论坛列表").performClick()
         compose.onNodeWithText("外观与字号").performClick()
         // 深色 is both a mode under 主题 and a style under 深色主题; the mode comes first.
         compose.onAllNodesWithText("深色")[0].performScrollTo().performClick()
         compose.onNodeWithText("黑色").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("增大帖子字号").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("增大标题字号").performScrollTo().assertIsNotEnabled()
+        // Following the system, there is no slider; 自定义 starts at the system's size.
+        compose.onNodeWithContentDescription("字体大小").assertDoesNotExist()
+        compose.onNodeWithText("自定义").performScrollTo().performClick()
         compose.onNodeWithText("使用壁纸颜色").performScrollTo().performClick()
         assertEquals(
             listOf(
                 appearance.copy(themeMode = HiSettingsHelper.THEME_MODE_DARK),
                 appearance.copy(black = true),
-                appearance.copy(postSizeAdjust = 1),
+                appearance.copy(fontScale = 100),
                 appearance.copy(wallpaperColors = true),
             ).map { MainAction.ChangeAppearance(it) },
+            taps,
+        )
+    }
+
+    @Test
+    fun theAppearanceSheetSetsItsOwnTextSize() {
+        val appearance = Appearance(fontScale = 120)
+        show(state().copy(appearance = appearance))
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("外观与字号").performClick()
+        compose.onNodeWithText("120%").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("字体大小").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
+        // The second 跟随系统 is 字体大小's; the first is the theme's.
+        compose.onAllNodesWithText("跟随系统")[1].performScrollTo().performClick()
+        assertEquals(
+            listOf(appearance.copy(fontScale = 150), appearance.copy(fontScale = TextScale.FOLLOW_SYSTEM)).map { MainAction.ChangeAppearance(it) },
             taps,
         )
     }
@@ -1017,6 +1038,65 @@ class MainScreenTest {
         assertEquals(listOf(MainAction.LoadMoreNewPosts), actions)
     }
 
+    private val myReply = titleResult.copy(tid = "50", pid = "900", title = "出一台显示器", author = null, info = "我也想要", avatar = null)
+
+    private fun myPostsState(list: MyPosts = MyPosts.Threads, complete: Boolean = true) = state().copy(
+        myPosts = list,
+        myThreads = PostsList(listOf(titleResult.copy(author = null, avatar = null), titleResult.copy(tid = "42", title = "出一台显示器", author = null, avatar = null)), complete = complete),
+        myReplies = PostsList(listOf(myReply), complete = complete),
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun myPostsIsAPageWithNoBarItemSelectedThatFiltersAndOpensRows() {
+        show(myPostsState())
+        compose.onNode(hasText("我的帖子") and isToggleable().not()).assertIsDisplayed()
+        compose.onNodeWithText("在我的帖子中搜索").assertIsDisplayed()
+        compose.onNode(hasText("我的帖子") and isToggleable()).assertIsOn()
+        listOf("论坛", "新帖", "收藏", "消息", "历史").forEach { tab(it).assertIsNotSelected() }
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        compose.onNodeWithText("出一台显示器").performClick()
+        compose.onNodeWithText("周末骑车去哪里").performTouchInput { longClick() }
+        searchField().performTextInput("显示器")
+        compose.onNodeWithText("周末骑车去哪里").assertDoesNotExist()
+        val items = myPostsState().myThreads.items
+        assertEquals(listOf(MainAction.OpenPost(items[1]), MainAction.OpenPost(items[0], atLastPage = true)), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun myPostsSwitchesToMyRepliesAndOpensAReplyByItsPost() {
+        show(myPostsState(MyPosts.Replies))
+        compose.onNode(hasText("我的回复") and isToggleable()).assertIsOn()
+        compose.onNodeWithText("我也想要").assertIsDisplayed()
+        compose.onNodeWithText("周末骑车去哪里").assertDoesNotExist()
+        compose.onNodeWithText("出一台显示器").performClick()
+        compose.onNode(hasText("我的帖子") and isToggleable()).performClick()
+        assertEquals(listOf(MainAction.OpenPost(myReply), MainAction.SwitchMyPosts(MyPosts.Threads)), taps)
+    }
+
+    @Test
+    fun myPostsLoadsMoreNearTheEndButNotWhileFiltering() {
+        val items = (1..30).map { titleResult.copy(tid = "${100 + it}", title = "帖子 $it") }
+        show(myPostsState(complete = false).let { it.copy(myThreads = PostsList(items, complete = false)) })
+        searchField().performTextInput("帖子 3")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+        compose.waitForIdle()
+        assertEquals(emptyList<MainAction>(), actions)
+        searchField().performTextClearance()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(items.size + 1)
+        compose.waitForIdle()
+        assertEquals(listOf(MainAction.LoadMoreMyPosts), actions)
+    }
+
+    @Test
+    fun theAccountMenuOpensMyPostsOnItsTab() {
+        show(state())
+        compose.onNodeWithContentDescription("我的账号").performClick()
+        compose.onNodeWithText("我的帖子").performClick()
+        assertEquals(listOf(MainAction.MyThreads), taps)
+    }
+
     @Test
     fun aSearchWordMatchesAPostsText() {
         assertEquals(listOf(postResult), filterPosts(listOf(titleResult, postResult), "一起"))
@@ -1035,4 +1115,102 @@ class MainScreenTest {
         compose.onNodeWithText("今天读的").assertIsDisplayed()
     }
 
+    private fun loginButton() = compose.onNode(hasText("登录") and hasClickAction())
+
+    private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theLoginSheetAsksForTheAccountAndItsButtonWaitsForAUsernameAndAPassword() {
+        show(state().copy(login = LoginForm()))
+        compose.onNodeWithText("用户登录").assertIsDisplayed()
+        field("用户名").assertIsDisplayed()
+        field("密码").assertIsDisplayed()
+        compose.onNodeWithText("安全提问").assertIsDisplayed()
+        compose.onNodeWithText("无安全提问").assertIsDisplayed()
+        field("回答").assertIsDisplayed()
+        loginButton().assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theLoginButtonStaysDisabledWithoutAPassword() {
+        show(state().copy(login = LoginForm(username = "user_1")))
+        loginButton().assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theLoginButtonStaysDisabledWithoutAUsername() {
+        show(state().copy(login = LoginForm(password = "secret")))
+        loginButton().assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theLoginButtonIsEnabledOnceBothAreFilledAndSendsTheLogin() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret")))
+        loginButton().assertIsEnabled().performClick()
+        assertEquals(listOf(MainAction.SubmitLogin), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun typingAndPickingAQuestionAreReportedWithTheRestOfTheForm() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret")))
+        field("回答").performTextInput("答案")
+        compose.onNodeWithText("无安全提问").performClick()
+        assertEquals("the field and the menu's first entry", 2, compose.onAllNodesWithText("无安全提问").fetchSemanticsNodes().size)
+        compose.onNodeWithText("母亲的名字").performClick()
+        assertEquals(
+            listOf(
+                MainAction.EditLogin("user_1", "secret", "0", "答案"),
+                MainAction.EditLogin("user_1", "secret", "1", ""),
+            ),
+            taps,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun thePasswordIsHiddenUntilTheUserShowsIt() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret")))
+        fun shown() = field("密码").fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals("••••••", shown())
+        compose.onNodeWithContentDescription("显示密码").performClick()
+        assertEquals("secret", shown())
+        compose.onNodeWithContentDescription("隐藏密码").performClick()
+        assertEquals("••••••", shown())
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aRefusedLoginShowsTheForumsReasonInTheSheet() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "wrong", error = "登录失败，您还可以尝试 4 次")))
+        compose.onNodeWithText("登录失败，您还可以尝试 4 次").assertIsDisplayed()
+        loginButton().assertIsEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun whileTheLoginIsOnItsWayTheSheetShowsProgressAndTakesNoInput() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret", submitting = true)))
+        compose.onNodeWithText("正在登录...").assertIsDisplayed()
+        compose.onNode(hasText("正在登录...") and hasClickAction()).assertIsNotEnabled()
+        compose.onNodeWithText("用户名").assertIsNotEnabled()
+        compose.onNodeWithText("密码").assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowTheLoginSheetIsCentredAndNoWiderThan560dp() {
+        show(state().copy(login = LoginForm(username = "user_1", password = "secret")))
+        // The sheet is a window of its own, so there are two roots.
+        val window = compose.onAllNodes(isRoot())[0].getBoundsInRoot()
+        val button = loginButton().getBoundsInRoot()
+        val width = button.right - button.left
+        assertTrue("the sheet is limited to 560 dp, the button is $width", width <= 560.dp)
+        assertTrue("and uses the width, $width", width >= 400.dp)
+        assertEquals("centred", (window.right.value / 2), ((button.left + button.right).value / 2), 2f)
+    }
 }
