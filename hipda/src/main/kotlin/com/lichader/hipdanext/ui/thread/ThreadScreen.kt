@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -82,6 +83,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -440,12 +443,19 @@ private fun Posts(
     atTop: NestedScrollConnection,
     onAction: (ThreadAction) -> Unit,
 ) {
+    // The list keeps the post at the top of the screen where it is by its key, whatever the posts above it do. A
+    // picture in that post, above the screen, would still move what the reader sees: the list moves back by as much.
+    val listTop = remember { object { var y = 0f } }
+    val pictures = remember(listState) {
+        PictureAnchor { top, delta -> if (top < listTop.y) listState.dispatchRawDelta(delta.toFloat()) }
+    }
     LazyColumn(
         state = listState,
         // Room at the end for the toolbar, so it never covers the last post.
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { listTop.y = it.positionInRoot().y }
             .nestedScroll(atTop),
     ) {
         items(rows, key = { it.key }, contentType = { it.type }) { row ->
@@ -462,14 +472,16 @@ private fun Posts(
                     if (extras.blacklisted(post.author)) {
                         HiddenPost(post.floor, shape, modifier)
                     } else {
-                        PostCard(
-                            post,
-                            starter = post.uid == extras.starterUid || (row.page == 1 && row.first && post.floor == 1),
-                            extras,
-                            shape,
-                            onAction,
-                            modifier,
-                        )
+                        CompositionLocalProvider(LocalPictureAnchor provides pictures) {
+                            PostCard(
+                                post,
+                                starter = post.uid == extras.starterUid || (row.page == 1 && row.first && post.floor == 1),
+                                extras,
+                                shape,
+                                onAction,
+                                modifier,
+                            )
+                        }
                     }
                 }
             }
