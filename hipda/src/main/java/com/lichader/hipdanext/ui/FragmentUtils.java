@@ -296,9 +296,9 @@ public class FragmentUtils {
 
     public static void showNewPostActivity(Activity activity, int fid, String parentSessionId) {
         Intent intent = new Intent(activity, PostActivity.class);
-        intent.putExtra(PostFragment.ARG_MODE_KEY, PostHelper.MODE_NEW_THREAD);
-        intent.putExtra(PostFragment.ARG_FID_KEY, fid);
-        intent.putExtra(PostFragment.ARG_PARENT_ID, parentSessionId);
+        intent.putExtra(PostActivity.ARG_MODE_KEY, PostHelper.MODE_NEW_THREAD);
+        intent.putExtra(PostActivity.ARG_FID_KEY, fid);
+        intent.putExtra(PostActivity.ARG_PARENT_ID, parentSessionId);
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true));
     }
 
@@ -306,19 +306,19 @@ public class FragmentUtils {
                                         int fid, String tid, int page, String postId, int floor,
                                         String author, String text, String quoteText) {
         Intent intent = new Intent(activity, PostActivity.class);
-        intent.putExtra(PostFragment.ARG_MODE_KEY, mode);
-        intent.putExtra(PostFragment.ARG_FID_KEY, fid);
-        intent.putExtra(PostFragment.ARG_PARENT_ID, parentSessionId);
-        intent.putExtra(PostFragment.ARG_TID_KEY, tid);
-        intent.putExtra(PostFragment.ARG_PAGE_KEY, page);
-        intent.putExtra(PostFragment.ARG_PID_KEY, postId);
-        intent.putExtra(PostFragment.ARG_FLOOR_KEY, floor);
+        intent.putExtra(PostActivity.ARG_MODE_KEY, mode);
+        intent.putExtra(PostActivity.ARG_FID_KEY, fid);
+        intent.putExtra(PostActivity.ARG_PARENT_ID, parentSessionId);
+        intent.putExtra(PostActivity.ARG_TID_KEY, tid);
+        intent.putExtra(PostActivity.ARG_PAGE_KEY, page);
+        intent.putExtra(PostActivity.ARG_PID_KEY, postId);
+        intent.putExtra(PostActivity.ARG_FLOOR_KEY, floor);
         if (text != null)
-            intent.putExtra(PostFragment.ARG_TEXT_KEY, text);
+            intent.putExtra(PostActivity.ARG_TEXT_KEY, text);
         if (author != null)
-            intent.putExtra(PostFragment.ARG_FLOOR_AUTHOR_KEY, author);
+            intent.putExtra(PostActivity.ARG_FLOOR_AUTHOR_KEY, author);
         if (quoteText != null)
-            intent.putExtra(PostFragment.ARG_QUOTE_TEXT_KEY, quoteText);
+            intent.putExtra(PostActivity.ARG_QUOTE_TEXT_KEY, quoteText);
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true));
     }
 

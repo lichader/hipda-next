@@ -18,6 +18,9 @@ interface ReadingPositions {
 
     /** Remembers [floor] as where the reader is in thread [tid]. */
     fun save(tid: String, floor: Int)
+
+    /** The page floor [floor] is on, with the page size the forum last gave. */
+    fun pageOf(floor: Int): Int
 }
 
 @Singleton
@@ -29,11 +32,12 @@ class HistoryReadingPositions @Inject constructor(
     override suspend fun lastRead(tid: String): ReadingPosition? {
         val floor = withContext(Dispatchers.IO) { history.getReadFloorInBackground(tid).get() } ?: return null
         if (floor <= 1) return null
-        // The floor's page, with the page size the forum last gave.
-        return ReadingPosition((floor - 1) / settings.maxPostsInPage + 1, floor)
+        return ReadingPosition(pageOf(floor), floor)
     }
 
     override fun save(tid: String, floor: Int) {
         history.saveReadFloorInBackground(tid, floor)
     }
+
+    override fun pageOf(floor: Int) = (floor - 1) / settings.maxPostsInPage + 1
 }

@@ -1,0 +1,78 @@
+package com.lichader.hipdanext.ui
+
+import android.os.Bundle
+import android.view.View
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.ui.main.readAppearance
+import com.lichader.hipdanext.ui.post.EditorScreen
+import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.utils.UIUtils
+import com.vanniktech.emoji.EmojiHandler
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+
+/**
+ * The post editor, for a new thread, a reply, a reply to or a quote of a post, and an edit, drawn in Compose. The
+ * post is in [PostViewModel]; `PostSender` sends it and tells the screen that opened the editor ([ARG_PARENT_ID]).
+ */
+@AndroidEntryPoint
+class PostActivity : AppCompatActivity() {
+
+    @Inject lateinit var settings: HiSettingsHelper
+
+    private val viewModel: PostViewModel by viewModels()
+
+    private val pickImages = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        viewModel.uploadImages(uris)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        UIUtils.applyScreenOrientation(this, settings)
+        val appearance = readAppearance(settings)
+        setContent {
+            HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
+                EditorScreen(
+                    viewModel,
+                    settings,
+                    onPickImages = { pickImages.launch("image/*") },
+                    onUploadFailed = { message, detail -> UIUtils.errorSnack(findViewById<View>(android.R.id.content), message, detail) },
+                    onClose = ::finish,
+                )
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        viewModel.saveDraft()
+    }
+
+    override fun onDestroy() {
+        // A configuration change recreates the screen, whose text still draws the uploaded images' thumbnails: they
+        // are freed when the editor goes.
+        if (!isChangingConfigurations) EmojiHandler.cleanup()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ARG_FID_KEY = "fid"
+        const val ARG_TID_KEY = "tid"
+        const val ARG_PAGE_KEY = "page"
+        const val ARG_PID_KEY = "pid"
+        const val ARG_FLOOR_KEY = "floor"
+        const val ARG_FLOOR_AUTHOR_KEY = "floor_author"
+        const val ARG_TEXT_KEY = "text"
+        const val ARG_QUOTE_TEXT_KEY = "quote_text"
+        const val ARG_MODE_KEY = "mode"
+
+        /** The session of the screen that opened the editor, which hears how the post went. */
+        const val ARG_PARENT_ID = "parent_id"
+    }
+}

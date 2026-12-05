@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.thread
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,16 +22,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +55,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.viewinterop.AndroidView
@@ -289,17 +298,28 @@ private const val QUOTE_LINES = 3
 
 /**
  * A picture in a post: the forum's thumbnail where there is one, on any network, as the current thread screen
- * shows it; tapping opens the full size. It is as wide as the post and as tall as it needs.
+ * shows it; tapping opens the full size. It takes its place before it loads: its own size once it has loaded before,
+ * or else a placeholder [PICTURE_PLACEHOLDER] high, so a picture loading moves the posts as little as it can. Above
+ * the screen, in the post at the top, a picture that changes height moves the list as much ([LocalPictureAnchor]).
  */
 @Composable
 private fun Picture(url: String, onClick: () -> Unit) {
     if (LocalInspectionMode.current) return
-    // The loaded picture's width in pixels, 0 until it has loaded.
-    var natural by remember(url) { mutableIntStateOf(0) }
+    val size = PictureSizes[url]
+    val density = LocalDensity.current
+    val anchor = LocalPictureAnchor.current
+    val laidOut = remember(url) { LaidOutPicture() }
+    SideEffect {
+        if (laidOut.column == 0) return@SideEffect
+        val height = with(density) { pictureBox(size, laidOut.column).height }
+        if (height != laidOut.height) {
+            anchor?.resized(laidOut.top, height - laidOut.height)
+            laidOut.height = height
+        }
+    }
     AndroidView(
         factory = { context ->
             ImageView(context).apply {
-                adjustViewBounds = true
                 scaleType = ImageView.ScaleType.FIT_START
                 contentDescription = "图片"
             }
@@ -311,7 +331,9 @@ private fun Picture(url: String, onClick: () -> Unit) {
                 Glide.with(view).load(url).dontTransform().into(object : DrawableImageViewTarget(view) {
                     override fun setResource(resource: Drawable?) {
                         super.setResource(resource)
-                        if (resource != null) natural = resource.intrinsicWidth
+                        if (resource != null && resource.intrinsicWidth > 0 && resource.intrinsicHeight > 0) {
+                            PictureSizes[url] = IntSize(resource.intrinsicWidth, resource.intrinsicHeight)
+                        }
                     }
                 })
             }
@@ -321,12 +343,55 @@ private fun Picture(url: String, onClick: () -> Unit) {
             view.tag = null
             Glide.with(view).clear(view)
         },
-        modifier = Modifier.layout { measurable, constraints ->
-            val width = pictureWidth(natural.dp.roundToPx(), constraints.maxWidth)
-            val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-        },
+        modifier = Modifier
+            .then(if (size == null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)) else Modifier)
+            .onGloballyPositioned { laidOut.top = it.positionInRoot().y }
+            .layout { measurable, constraints ->
+                val box = pictureBox(size, constraints.maxWidth)
+                laidOut.column = constraints.maxWidth
+                laidOut.height = box.height
+                val placeable = measurable.measure(Constraints.fixed(box.width, box.height))
+                layout(box.width, box.height) { placeable.place(0, 0) }
+            },
     )
+}
+
+/** Where a picture was laid out last, in pixels: its top in the window's root, the column's width and its height. */
+private class LaidOutPicture {
+    var top = 0f
+    var column = 0
+    var height = 0
+}
+
+/** The sizes of the pictures loaded so far, by address, so a picture shown again takes its place at once. */
+internal object PictureSizes {
+    private val sizes = mutableStateMapOf<String, IntSize>()
+
+    operator fun get(url: String): IntSize? = sizes[url]
+
+    operator fun set(url: String, size: IntSize) {
+        if (sizes.size >= MAX_PICTURE_SIZES) sizes.clear()
+        sizes[url] = size
+    }
+}
+
+private const val MAX_PICTURE_SIZES = 2000
+
+/** The list the posts are in: it keeps what the reader sees in place when a picture above it changes height. */
+internal fun interface PictureAnchor {
+    /** A picture whose top was at [top] in the window's root changed height by [delta] pixels. */
+    fun resized(top: Float, delta: Int)
+}
+
+internal val LocalPictureAnchor = staticCompositionLocalOf<PictureAnchor?> { null }
+
+/** The height a picture takes before its size is known. */
+private val PICTURE_PLACEHOLDER = 200.dp
+
+/** The place a picture of [size], or of a size not known yet, takes in a column [column] pixels wide. */
+private fun Density.pictureBox(size: IntSize?, column: Int): IntSize {
+    val width = pictureWidth(size?.width?.dp?.roundToPx() ?: 0, column)
+    return IntSize(width, pictureHeight(width, size, PICTURE_PLACEHOLDER.roundToPx()))
 }
 
 /**
@@ -334,6 +399,14 @@ private fun Picture(url: String, onClick: () -> Unit) {
  * screen, a small one, such as an icon, stays small, and one wider than half the column fills it.
  */
 internal fun pictureWidth(natural: Int, column: Int): Int = if (natural <= 0 || natural > column / 2) column else natural
+
+/** How tall a picture of [size] shows at [width], in its own proportions; [placeholder] while its size isn't known. */
+internal fun pictureHeight(width: Int, size: IntSize?, placeholder: Int): Int =
+    if (size == null || size.width <= 0) placeholder
+    else (width.toLong() * size.height / size.width).coerceIn(1, MAX_PICTURE_HEIGHT.toLong()).toInt()
+
+/** The tallest a picture shows, in pixels, within what a layout can measure. */
+private const val MAX_PICTURE_HEIGHT = 32_000
 
 /** An attachment: its name and the forum's note on it, such as its size; tapping downloads it. */
 @Composable

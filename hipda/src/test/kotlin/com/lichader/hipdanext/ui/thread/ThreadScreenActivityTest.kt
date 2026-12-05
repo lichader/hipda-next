@@ -13,6 +13,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.utils.HiUtils
 import java.io.File
 import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
@@ -41,6 +42,7 @@ class ThreadScreenActivityTest {
     private val settings = entry.settings()
     private val server = MockWebServer()
     private lateinit var forumServer: String
+    private lateinit var imageHost: String
     private val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     /** The real page: the thread's only one, of 12 posts. */
@@ -56,22 +58,32 @@ class ThreadScreenActivityTest {
                 if (request.path.orEmpty().contains("viewthread.php")) {
                     asked += request.path.orEmpty()
                     val page = Regex("page=(\\d+)").find(request.path.orEmpty())?.groupValues?.get(1)?.toInt() ?: 1
-                    // The fixture is stored as UTF-8; the forum sends GBK, as the page says.
+                    // The fixture is stored as UTF-8; the forum sends GBK, as the page says. Its pictures come from
+                    // this server too, so no test asks the forum's image server for them.
+                    val html = pages(page).replace(HiUtils.ImageHost, base)
                     MockResponse().setHeader("Content-Type", "text/html; charset=gbk")
-                        .setBody(Buffer().write(pages(page).toByteArray(Charset.forName("GBK"))))                } else {
+                        .setBody(Buffer().write(html.toByteArray(Charset.forName("GBK"))))
+                } else {
                     MockResponse().setResponseCode(404)
                 }
         }
         server.start()
         forumServer = settings.forumServer
-        settings.setForumServer(server.url("/").toString().trimEnd('/'))
+        imageHost = settings.imageHost
+        settings.setForumServer(base)
+        // Avatars too.
+        settings.setImageHost(base)
     }
 
     @After
     fun tearDown() {
         settings.setForumServer(forumServer)
+        settings.setImageHost(imageHost)
         server.shutdown()
     }
+
+    /** The test server's address, in place of the forum's. */
+    private val base get() = server.url("/").toString().trimEnd('/')
 
     @Test
     fun theThreadShowsAndGoesIntoTheHistory() {

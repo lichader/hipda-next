@@ -15,7 +15,7 @@ import java.util.StringTokenizer;
 
 import androidx.annotation.NonNull;
 
-final class RecentEmojiManager implements RecentEmoji {
+public final class RecentEmojiManager implements RecentEmoji {
     private static final String PREFERENCE_NAME = "emoji-recent-manager";
     private static final String TIME_DELIMITER = ";";
     private static final String EMOJI_DELIMITER = "~";
@@ -28,7 +28,7 @@ final class RecentEmojiManager implements RecentEmoji {
     @NonNull
     private EmojiList emojiList = new EmojiList(0);
 
-    RecentEmojiManager(@NonNull final Context context) {
+    public RecentEmojiManager(@NonNull final Context context) {
         this.context = context.getApplicationContext();
     }
 
