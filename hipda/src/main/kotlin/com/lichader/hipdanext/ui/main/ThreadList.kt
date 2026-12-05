@@ -71,7 +71,6 @@ import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.glide.AvatarModel
 import com.lichader.hipdanext.ui.theme.avatarColors
-import com.lichader.hipdanext.ui.theme.avatarShape
 import com.lichader.hipdanext.utils.Utils
 
 /** The forum's name and types, then its threads in segmented lists: sticky threads first, then the latest. */
@@ -394,8 +393,8 @@ private fun SmallIcon(icon: Int, description: String) {
 }
 
 /**
- * A user's avatar picture, clipped to their avatar shape. Their initial shows while it loads, when they have none, and
- * when [avatars] is null.
+ * A user's avatar picture, in a circle. Their initial shows while it loads, when they have none, and when [avatars]
+ * is null.
  */
 @Composable
 internal fun Avatar(
@@ -410,7 +409,7 @@ internal fun Avatar(
     Box(
         modifier
             .size(size)
-            .clip(avatarShape(uid)),
+            .clip(CircleShape),
     ) {
         LetterAvatar(uid, name, size, contentDescription)
         if (url != null && !LocalInspectionMode.current) {
@@ -435,14 +434,14 @@ internal fun Avatar(
     }
 }
 
-/** A user's initial on their avatar shape and colours, which come from their user ID. */
+/** A user's initial in a circle, in colours that come from their user ID. */
 @Composable
 internal fun LetterAvatar(uid: String, name: String, size: Dp, contentDescription: String? = null) {
     val colors = avatarColors(uid)
     Box(
         Modifier
             .size(size)
-            .clip(avatarShape(uid))
+            .clip(CircleShape)
             .background(colors.container)
             .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
         Alignment.Center,
