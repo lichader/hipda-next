@@ -48,7 +48,10 @@ class NewMainScreenSwitchTest {
     }
 
     @Before
-    fun setUp() = TestSetup.initWorkManager()
+    fun setUp() {
+        TestSetup.initWorkManager()
+        TestSetup.offline()
+    }
 
     @After
     fun tearDown() {

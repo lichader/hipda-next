@@ -7,6 +7,8 @@ apply plugin: 'org.jetbrains.kotlin.jvm'
 apply plugin: 'ru.vyarus.animalsniffer'
 // Coverage of :forum:test, written by :forum:jacocoTestReport to build/reports/jacoco/test/.
 apply plugin: 'jacoco'
+// Test fixtures, shared with :hipda's tests: the name resolution that keeps every test off real hosts.
+apply plugin: 'java-test-fixtures'
 
 java {
     sourceCompatibility = JavaVersion.VERSION_21

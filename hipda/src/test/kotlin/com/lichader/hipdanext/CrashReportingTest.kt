@@ -42,6 +42,7 @@ class CrashReportingTest {
     fun setUp() {
         TestSetup.initWorkManager()
         TestSetup.useClassicMainScreen()
+        TestSetup.offline()
     }
 
     private fun writeCrashLog() = File(File(context.filesDir, "logs").apply { mkdirs() }, "crash-20261203-120000.log").writeText(

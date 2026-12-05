@@ -35,6 +35,22 @@ allprojects {
     }
 }
 
+// No test may reach the forum, its image server or any other real host. The tests resolve this machine's names only
+// (LocalOnlyResolverProvider in :forum's test fixtures), and log any real host they ask for; a test task that asked
+// for one fails. A Robolectric test that asks for one fails itself (GuardedTestRunner in :hipda's tests).
+subprojects {
+    tasks.withType(Test).configureEach { test ->
+        def log = layout.buildDirectory.file("real-hosts/${test.name}.txt").get().asFile
+        test.systemProperty 'hipda.realHostsLog', log.path
+        // A refused name is asked for again each time, so each test that asks is caught.
+        test.systemProperty 'sun.net.inetaddr.negative.ttl', '0'
+        test.doFirst { log.delete() }
+        test.doLast {
+            if (log.exists()) throw new GradleException("Tests asked for real hosts:\n" + log.readLines().unique().join("\n"))
+        }
+    }
+}
+
 ext {
     minSdkVersion = 24
     compileSdkVersion = 37
