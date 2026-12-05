@@ -1,17 +1,10 @@
 package com.lichader.hipdanext.utils
 
-import android.os.Build
 import android.text.Html
 import android.text.Spanned
 
 object HtmlCompat {
 
     @JvmStatic
-    @Suppress("DEPRECATION")
-    fun fromHtml(source: String?): Spanned =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            Html.fromHtml(source, Html.FROM_HTML_MODE_LEGACY)
-        } else {
-            Html.fromHtml(source)
-        }
+    fun fromHtml(source: String?): Spanned = Html.fromHtml(source, Html.FROM_HTML_MODE_LEGACY)
 }

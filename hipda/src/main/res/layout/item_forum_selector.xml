@@ -2,8 +2,9 @@
               android:layout_width="match_parent"
               android:layout_height="wrap_content"
               android:layout_centerVertical="true"
-              android:background="?attr/selectableItemBackground"
-              android:clickable="true">
+              android:clickable="true"
+              android:focusable="true"
+              android:foreground="?attr/selectableItemBackground">
 
     <CheckBox
         android:id="@+id/forum_enabled"

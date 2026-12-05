@@ -2,9 +2,9 @@ package com.lichader.hipdanext.glide
 
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.media.ExifInterface
 import androidx.annotation.WorkerThread
 import androidx.core.util.Consumer
+import androidx.exifinterface.media.ExifInterface
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
