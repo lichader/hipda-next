@@ -115,7 +115,9 @@
         <activity
             android:name=".ui.SettingActivity"
             android:theme="@style/Theme.HiPda.Compose" />
-        <activity android:name=".ui.setting.BlacklistActivity" />
+        <activity
+            android:name=".ui.setting.BlacklistActivity"
+            android:theme="@style/Theme.HiPda.Compose" />
         <!-- A private message conversation, drawn in Compose; its input sits on the keyboard. -->
         <activity
             android:name=".ui.SmsActivity"
