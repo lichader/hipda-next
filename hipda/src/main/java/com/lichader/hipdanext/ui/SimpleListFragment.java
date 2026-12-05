@@ -28,6 +28,7 @@ import com.lichader.hipdanext.async.SmsPostListener;
 import com.lichader.hipdanext.data.messages.ConversationsChanged;
 import com.lichader.hipdanext.bean.SimpleListItemBean;
 import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener;
+import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
 import com.lichader.hipdanext.ui.adapter.SimpleListAdapter;
 import com.lichader.hipdanext.ui.widget.ContentLoadingView;
 import com.lichader.hipdanext.ui.widget.HiProgressDialog;
@@ -210,10 +211,6 @@ public class SimpleListFragment extends BaseFragment
             // Implemented in activity
             return false;
         }
-        if (itemId == R.id.action_refresh) {
-            refresh();
-            return true;
-        }
         if (itemId == R.id.action_favories) {
             mLoadingView.setState(ContentLoadingView.LOAD_NOW);
             if (mFavoritesMenuItem.getTitle().toString().equals(getString(R.string.action_attention))) {
@@ -370,8 +367,8 @@ public class SimpleListFragment extends BaseFragment
         if (HiUtils.isValidId(item.getPid())) {
             postId = item.getPid();
         } else {
-            page = ThreadDetailFragment.LAST_PAGE;
-            floor = ThreadDetailFragment.LAST_FLOOR_OF_PAGE;
+            page = ThreadScreenActivity.LAST_PAGE;
+            floor = ThreadScreenActivity.LAST_FLOOR_OF_PAGE;
         }
         FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), page, floor, postId, -1);
     }

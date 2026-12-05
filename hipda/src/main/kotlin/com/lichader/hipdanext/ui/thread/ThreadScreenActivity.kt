@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lichader.hipdanext.ui.FragmentUtils
-import com.lichader.hipdanext.ui.ThreadDetailFragment
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.readAppearance
 import com.lichader.hipdanext.ui.main.saveAppearance
@@ -19,10 +18,7 @@ import com.lichader.hipdanext.ui.theme.TextScale
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
-/**
- * The redesigned thread screen. With the redesigned main screen, threads open here from everywhere; the user can go
- * back to the current thread screen (设置 → 使用新帖子页).
- */
+/** The thread screen: threads open here from everywhere, or beside the list on a wide main screen. */
 @AndroidEntryPoint
 class ThreadScreenActivity : AppCompatActivity() {
 
@@ -64,6 +60,12 @@ class ThreadScreenActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** The page to ask [intent] for to open a thread at its last page. */
+        const val LAST_PAGE = Int.MIN_VALUE
+
+        /** The floor to ask [intent] for to open a page at its last post. */
+        const val LAST_FLOOR_OF_PAGE = Int.MIN_VALUE
+
         private const val EXTRA_TID = "tid"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_PAGE = "page"
@@ -89,14 +91,15 @@ class ThreadScreenActivity : AppCompatActivity() {
 
         /**
          * Opens thread [tid] as `FragmentUtils.showThreadActivity` asks: at [page] (from 1; -1 for the first,
-         * [ThreadDetailFragment.LAST_PAGE] for the last), at the page's last post if [floor] says so, or at post [pid].
+         * [LAST_PAGE] for the last), at the page's last post if [floor] is [LAST_FLOOR_OF_PAGE], or at post [pid]. A link
+         * to a post may not name its thread: the screen finds it from the post.
          */
         @JvmStatic
-        fun intent(context: Context, tid: String, title: String?, page: Int, floor: Int, pid: String?): Intent {
-            val lastPage = page == ThreadDetailFragment.LAST_PAGE
-            val lastPost = floor == ThreadDetailFragment.LAST_FLOOR_OF_PAGE || lastPage
+        fun intent(context: Context, tid: String?, title: String?, page: Int, floor: Int, pid: String?): Intent {
+            val lastPage = page == LAST_PAGE
+            val lastPost = floor == LAST_FLOOR_OF_PAGE || lastPage
             return Intent(context, ThreadScreenActivity::class.java)
-                .putExtra(EXTRA_TID, tid)
+                .putExtra(EXTRA_TID, tid.orEmpty())
                 .putExtra(EXTRA_TITLE, title.orEmpty())
                 .putExtra(EXTRA_PAGE, if (lastPage) -1 else page.coerceAtLeast(1))
                 .putExtra(EXTRA_LAST_POST, lastPost)

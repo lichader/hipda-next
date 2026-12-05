@@ -1,6 +1,5 @@
 package com.lichader.hipdanext.async
 
-import com.lichader.hipdanext.bean.DetailListBean
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
@@ -11,11 +10,11 @@ import com.lichader.hipdanext.di.ApplicationScope
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
+import com.lichader.hipdanext.forum.thread.ThreadPage
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.job.ThreadUpdatedEvent
 import com.lichader.hipdanext.ui.EditorBeans
 import com.lichader.hipdanext.ui.ForumErrorFormatter
-import com.lichader.hipdanext.ui.ThreadDetailBeans
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
@@ -102,7 +101,8 @@ class PostSender @Inject constructor(
             }
         }
 
-        Sending(sendMode, editor, post).send()
+        val sending = Sending(sendMode, editor, post)
+        sending.send()
         event.mPostResult = post
         event.mStatus = post.status
         event.mMessage = post.message
@@ -110,13 +110,13 @@ class PostSender @Inject constructor(
         delay(MIN_SEND_TIME_MS - (System.currentTimeMillis() - start))
         events.send(event)
 
-        val data = post.detailListBean
-        if (data != null && data.page == data.lastPage && HiUtils.isForumValid(data.fid)) {
+        val page = sending.page
+        if (page != null && page.page == page.lastPage && HiUtils.isForumValid(page.fid)) {
             threadUpdates.send(ThreadUpdatedEvent().apply {
-                mFid = data.fid
-                mTid = data.tid
-                mTitle = data.title
-                mReplyCount = data.all[data.count - 1].floor - 1
+                mFid = page.fid
+                mTid = page.tid
+                mTitle = page.title?.let(EmojiParser::parseToUnicode)
+                mReplyCount = page.posts.last().floor - 1
             })
         }
     }
@@ -125,9 +125,12 @@ class PostSender @Inject constructor(
     private inner class Sending(private val mode: Int, private var info: PrePostInfoBean?, private val post: PostBean) {
         private var result: String? = null
         private var status = Constants.STATUS_FAIL
-        private var detail: DetailListBean? = null
         private var tid: String? = post.tid
         private var title: String? = null
+
+        /** The thread page the forum went on to after the post, if it has posts. */
+        var page: ThreadPage? = null
+            private set
 
         suspend fun send() {
             val tid = post.tid
@@ -170,7 +173,6 @@ class PostSender @Inject constructor(
             post.tid = this.tid
             post.message = result
             post.status = status
-            post.detailListBean = detail
         }
 
         private suspend fun send(target: PostTarget, message: String, subject: String? = null, typeId: String? = null, delete: Boolean = false) {
@@ -205,7 +207,7 @@ class PostSender @Inject constructor(
                     is PostResult.Posted -> {
                         tid = answer.tid
                         status = Constants.STATUS_SUCCESS
-                        detail = read(answer.html, answer.tid)
+                        page = read(answer.html, answer.tid)
                         "发表成功!"
                     }
                     PostResult.ThreadDeleted -> {
@@ -231,8 +233,8 @@ class PostSender @Inject constructor(
         }
 
         /** The thread page the forum went on to, if it has posts. */
-        private suspend fun read(html: String, tid: String): DetailListBean? = try {
-            ThreadDetailBeans.of(threads.read(html, tid), settings).takeIf { it.count > 0 }
+        private suspend fun read(html: String, tid: String): ThreadPage? = try {
+            threads.read(html, tid).takeIf { it.posts.isNotEmpty() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

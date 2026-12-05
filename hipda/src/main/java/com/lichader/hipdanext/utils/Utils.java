@@ -120,10 +120,6 @@ public class Utils {
         return Utils.shortyTime(Utils.formatDate(date, "yyyy-M-d HH:mm"));
     }
 
-    /**
-     * return parsable html for TextViewWithEmoticon
-     */
-
     public static CharSequence fromHtmlAndStrip(String s) {
         return HtmlCompat.fromHtml(s).toString().replace((char) 160, (char) 32).replace((char) 65532, (char) 32);
     }
@@ -339,11 +335,6 @@ public class Utils {
         }
     }
 
-    public static boolean isMemoryUsageHigh() {
-        Runtime runtime = Runtime.getRuntime();
-        return (runtime.totalMemory() - runtime.freeMemory()) > 0.6f * runtime.maxMemory();
-    }
-
     public static void printMemoryUsage() {
         Runtime runtime = Runtime.getRuntime();
 
@@ -440,26 +431,6 @@ public class Utils {
             }
         }
         return countText;
-    }
-
-    public static String removeLeadingBlank(String s) {
-        int cutIndex = 0;
-        boolean match = true;
-        String[] blanks = {"<br>", (char) 160 + "", (char) 32 + ""};
-        while (match) {
-            match = false;
-            for (String blank : blanks) {
-                if (s.length() > cutIndex + blank.length()
-                        && s.substring(cutIndex, cutIndex + blank.length()).equals(blank)) {
-                    cutIndex += blank.length();
-                    match = true;
-                    break;
-                }
-            }
-        }
-        if (cutIndex > 0)
-            s = s.substring(cutIndex);
-        return s;
     }
 
     public static String replaceUrlWithTag(String content) {

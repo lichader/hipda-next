@@ -24,7 +24,6 @@ public class HiUtils {
     public static final String CookieDomain = "4d4y.com";
     public static final String AvatarSuffix = "_avatar_middle.jpg";
     public static final String NewPMImage = "images/default/notice_newpm.gif";
-    public static final String SmiliesPattern = CookieDomain + "/forum/images/smilies/";
     public static final String ForumUrlPattern = "." + CookieDomain + "/forum/";
 
 
@@ -139,10 +138,6 @@ public class HiUtils {
             }
         }
         return -1;
-    }
-
-    public static String getFullUrl(String particalUrl) {
-        return BaseUrl + particalUrl;
     }
 
     public static String getAvatarUrlByUid(String uid) {

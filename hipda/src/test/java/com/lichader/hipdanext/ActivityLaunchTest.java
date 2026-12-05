@@ -30,8 +30,6 @@ import com.lichader.hipdanext.ui.SettingActivity;
 import com.lichader.hipdanext.ui.SimpleListActivity;
 import com.lichader.hipdanext.ui.SimpleListFragment;
 import com.lichader.hipdanext.ui.SmsActivity;
-import com.lichader.hipdanext.ui.ThreadDetailActivity;
-import com.lichader.hipdanext.ui.ThreadDetailFragment;
 import com.lichader.hipdanext.ui.ImageViewerActivity;
 import com.lichader.hipdanext.ui.UserInfoActivity;
 import com.lichader.hipdanext.ui.setting.BlacklistActivity;
@@ -160,14 +158,6 @@ public class ActivityLaunchTest {
     @Test
     public void settingsBlacklist() {
         assertLaunches(new Intent(context(), BlacklistActivity.class));
-    }
-
-    @Test
-    public void threadDetail() {
-        assertLaunches(new Intent(context(), ThreadDetailActivity.class)
-                .putExtra(ThreadDetailFragment.ARG_TID_KEY, "1")
-                .putExtra(ThreadDetailFragment.ARG_TITLE_KEY, "title")
-                .putExtra(ThreadDetailFragment.ARG_MAX_PAGE_KEY, 1));
     }
 
     @Test

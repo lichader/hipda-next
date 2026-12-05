@@ -7,7 +7,6 @@ import android.view.View;
 
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.vanniktech.emoji.EmojiPopup;
 
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
@@ -98,10 +97,6 @@ public class BaseActivity extends AppCompatActivity {
 
     public FloatingActionButton getNotificationFab() {
         return mNotiificationFab;
-    }
-
-    public EmojiPopup.Builder getEmojiBuilder() {
-        return EmojiPopup.Builder.fromRootView(mRootView);
     }
 
     public View getRootView() {

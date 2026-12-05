@@ -61,7 +61,6 @@ public class HiSettingsHelper {
     public static final String PERF_THEME_MODE = "PERF_THEME";
     public static final String PERF_NEW_MAIN_SCREEN = "PERF_NEW_MAIN_SCREEN";
     public static final String PERF_WALLPAPER_COLORS = "PERF_WALLPAPER_COLORS";
-    public static final String PERF_NEW_THREAD_SCREEN = "PERF_NEW_THREAD_SCREEN";
     public static final String PERF_DARK_THEME = "PERF_NIGHT_THEME";
     public static final String PERF_LIGHT_THEME = "PERF_DAY_THEME";
     public static final String PERF_NAVBAR_COLORED = "PERF_NAVBAR_COLORED";
@@ -574,11 +573,6 @@ public class HiSettingsHelper {
     /** Whether the main screen is the redesigned one, the default; the user can go back to the current one. */
     public boolean isNewMainScreen() {
         return mSharedPref.getBoolean(PERF_NEW_MAIN_SCREEN, true);
-    }
-
-    /** Whether threads open in the redesigned thread screen, the default with the redesigned main screen; the user can go back to the current one. */
-    public boolean isNewThreadScreen() {
-        return mSharedPref.getBoolean(PERF_NEW_THREAD_SCREEN, true);
     }
 
     /** Whether the redesigned screens take their colours from the wallpaper, on Android 12 and later. */
