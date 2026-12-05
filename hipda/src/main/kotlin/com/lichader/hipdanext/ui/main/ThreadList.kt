@@ -59,9 +59,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -359,8 +362,17 @@ internal fun ThreadRow(
                         thread.poll -> SmallIcon(R.drawable.outline_poll_24, "投票")
                         thread.withPictures -> SmallIcon(R.drawable.outline_image_24, "含图片")
                     }
+                    // Replies since the user last read the thread, from 浏览记录, so they can tell which are worth a look.
+                    val newReplies = if (seenReplies != null && replies != null) replies - seenReplies else 0
                     Text(
-                        "${Utils.toCountText(thread.replyCount)} 回复 · ${Utils.toCountText(thread.viewCount)} 浏览",
+                        buildAnnotatedString {
+                            append("${Utils.toCountText(thread.replyCount)} 回复")
+                            if (newReplies > 0) {
+                                append(" ")
+                                withStyle(SpanStyle(color = colors.primary, fontWeight = FontWeight.Bold)) { append("+$newReplies") }
+                            }
+                            append(" · ${Utils.toCountText(thread.viewCount)} 浏览")
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,

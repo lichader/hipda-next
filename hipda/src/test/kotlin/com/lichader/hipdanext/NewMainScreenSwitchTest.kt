@@ -91,6 +91,18 @@ class NewMainScreenSwitchTest {
     }
 
     @Test
+    fun aForumTheAppNoLongerListsOpensTheFirstForum() {
+        val settings = SingletonEntryPoint.get().settings()
+        settings.setLastForumId(59) // E-INK, which the forum closed.
+        ActivityScenario.launch<MainScreenActivity>(Intent(context, MainScreenActivity::class.java)).use { scenario ->
+            ShadowLooper.idleMainLooper()
+            scenario.onActivity {
+                assertEquals(settings.forums.first(), settings.lastForumId)
+            }
+        }
+    }
+
+    @Test
     fun flippingTheSwitchRestartsTheMainScreen() {
         ActivityScenario.launch<SettingActivity>(Intent(context, SettingActivity::class.java)).use { scenario ->
             ShadowLooper.idleMainLooper()

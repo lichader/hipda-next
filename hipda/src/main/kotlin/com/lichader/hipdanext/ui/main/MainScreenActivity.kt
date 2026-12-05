@@ -123,9 +123,13 @@ class MainScreenActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         sessionId = savedInstanceState?.getString(STATE_SESSION) ?: UUID.randomUUID().toString()
         val link = if (savedInstanceState == null) FragmentUtils.parse(intent) else null
-        forumId = savedInstanceState?.getInt(STATE_FORUM)
-            ?: link?.takeIf { it.type == FragmentArgs.TYPE_FORUM }?.fid
-            ?: settings.lastForumId
+        // A forum the app doesn't list, such as one the forum closed, opens the user's first forum instead,
+        // as the current main screen does.
+        forumId = (
+            savedInstanceState?.getInt(STATE_FORUM)
+                ?: link?.takeIf { it.type == FragmentArgs.TYPE_FORUM }?.fid
+                ?: settings.lastForumId
+            ).takeIf { HiUtils.isForumValid(it) } ?: settings.forums.first()
         // As the current main screen does, the forum shown is the one the app opens next time.
         settings.setLastForumId(forumId)
         typeId = savedInstanceState?.getString(STATE_TYPE).orEmpty()
