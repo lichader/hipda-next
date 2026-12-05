@@ -100,7 +100,9 @@ class MainScreenEntryTest {
         assertEquals(listOf("new_posts", "search", "sms", "favorite"), shortcuts.map { it.action })
         for (shortcut in shortcuts) {
             val target = context.packageManager.resolveActivity(shortcut, 0)?.activityInfo
-            assertEquals(shortcut.action, MainScreenActivity::class.java.name, target?.name)
+            // Through the exported alias, which a launcher may start, to the main screen.
+            assertEquals(shortcut.action, MainScreenActivity::class.java.name, target?.targetActivity ?: target?.name)
+            assertTrue("${shortcut.action} starts an exported activity", target?.exported == true)
             assertNotNull("the main screen knows what ${shortcut.action} asks for", FragmentUtils.parse(shortcut))
         }
     }
