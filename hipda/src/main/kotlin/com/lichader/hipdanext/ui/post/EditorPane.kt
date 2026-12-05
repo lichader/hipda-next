@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Bundle
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -84,7 +85,11 @@ fun EditorPane(args: Bundle, settings: HiSettingsHelper, onClose: () -> Unit, mo
         onDispose {
             viewModel.saveDraft()
             // A configuration change keeps the editor, whose text still draws the uploaded images' thumbnails.
-            if (!activity.isChangingConfigurations) EmojiHandler.cleanup()
+            if (!activity.isChangingConfigurations) {
+                EmojiHandler.cleanup()
+                // However it closes, the keyboard its text box opened goes too, instead of staying over the thread.
+                activity.hideKeyboard()
+            }
         }
     }
     Box(modifier) {
@@ -96,6 +101,12 @@ fun EditorPane(args: Bundle, settings: HiSettingsHelper, onClose: () -> Unit, mo
             onClose = onClose,
         )
     }
+}
+
+private fun Activity.hideKeyboard() {
+    val focused = currentFocus ?: window.decorView
+    getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(focused.windowToken, 0)
+    focused.clearFocus()
 }
 
 private tailrec fun Context.findActivity(): Activity = when (this) {

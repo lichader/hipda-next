@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -745,6 +746,154 @@ class MainScreenTest {
         compose.onNode(hasText("收藏的帖子二") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
         tab("论坛").performClick()
         assertEquals(listOf(MainAction.Open(Destination.Forums)), taps)
+    }
+
+    private val unreadMessage = ListItem(uid = "300001", title = "周末一起骑车吗", author = "骑行老张", time = "2024-11-28 10:00", isNew = true)
+    private val readMessage = ListItem(uid = "300002", title = "显示器还在吗", author = "小王", time = "2024-11-20 09:00")
+    private val replyNotice = ListItem(tid = "3000001", pid = "50001", title = "主题 1", time = "2024-11-28 10:00", info = "user_1 user_2 回复了您的帖子 ", isNew = true)
+    private val systemNotice = ListItem(tid = "3000005", title = "系统信息", info = "您的主题 主题 5 被移动")
+
+    private fun messagesState(list: MessageList = MessageList.Sms, items: List<ListItem>? = null, dialog: SmsDialog? = null) = state(unread = 3).copy(
+        page = Destination.Messages,
+        messages = MessagesPage(list, items ?: if (list == MessageList.Sms) listOf(unreadMessage, readMessage) else listOf(replyNotice, systemNotice), complete = true),
+        smsDialog = dialog,
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun messagesShowsTheConversationsUnreadFirstMarked() {
+        show(messagesState())
+        tab("消息").assertIsSelected()
+        compose.onNodeWithText("在消息中搜索").assertIsDisplayed()
+        // The heading, apart from the bar's 消息.
+        compose.onNode(hasText("消息") and SemanticsMatcher.keyNotDefined(SemanticsProperties.Role)).assertIsDisplayed()
+        // The bar's badge stays as it was.
+        compose.onNode(hasText("消息") and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 条新消息")).assertIsDisplayed()
+        compose.onNode(hasText("短消息") and isToggleable()).assertIsOn()
+        compose.onNode(hasText("周末一起骑车吗") and hasText("骑行老张") and hasContentDescription("未读")).assertIsDisplayed()
+        compose.onNode(hasText("显示器还在吗") and hasContentDescription("未读")).assertDoesNotExist()
+        // 写短消息 takes 发帖's place.
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        compose.onNodeWithContentDescription("写短消息").performClick()
+        compose.onNodeWithText("周末一起骑车吗").performClick()
+        compose.onNode(hasText("信息提醒") and isToggleable()).assertIsOff().performClick()
+        assertEquals(
+            listOf(MainAction.NewMessage, MainAction.OpenMessage(unreadMessage), MainAction.SwitchMessages(MessageList.Notices)),
+            taps,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun noticesSayWhatHappenedAndOpenWhereTheyLead() {
+        show(messagesState(MessageList.Notices))
+        compose.onNode(hasText("信息提醒") and isToggleable()).assertIsOn()
+        compose.onNode(hasText("主题 1") and hasText("user_1 user_2 回复了您的帖子") and hasContentDescription("未读")).assertIsDisplayed()
+        compose.onNode(hasText("系统信息") and hasText("您的主题 主题 5 被移动")).assertIsDisplayed()
+        compose.onNodeWithText("主题 1").performClick()
+        compose.onNodeWithText("系统信息").performTouchInput { longClick() }
+        assertEquals(listOf(MainAction.OpenMessage(replyNotice), MainAction.OpenMessage(systemNotice, atLastPage = true)), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun messagesSearchFiltersBySenderTitleOrText() {
+        show(messagesState(MessageList.Notices))
+        compose.onNode(hasSetTextAction()).performTextInput("被移动")
+        compose.onNodeWithText("系统信息").assertIsDisplayed()
+        compose.onNodeWithText("主题 1").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("没有的")
+        compose.onNodeWithText("没有找到符合的消息").assertIsDisplayed()
+        assertEquals(emptyList<MainAction>(), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aConversationWithoutItsLastMessageIsJustItsSenderAndTime() {
+        // The forum's list leaves the summary empty for some conversations.
+        val blank = readMessage.copy(title = "")
+        show(messagesState(items = listOf(unreadMessage, blank)))
+        val withText = compose.onNode(hasText("骑行老张") and hasText("周末一起骑车吗")).getBoundsInRoot()
+        val without = compose.onNode(hasText("小王")).assertIsDisplayed().getBoundsInRoot()
+        // 14 dp above and below the 40 dp avatar, and no empty line under the name.
+        assertEquals(68f, (without.bottom - without.top).value, 1f)
+        assertTrue("a summary keeps its line", withText.bottom - withText.top > without.bottom - without.top)
+    }
+
+    @Test
+    fun anEmptyListSaysSo() {
+        show(messagesState(items = emptyList()))
+        compose.onNodeWithText("没有短消息").assertIsDisplayed()
+    }
+
+    @Test
+    fun writingAMessageNeedsARecipientAndText() {
+        var current by mutableStateOf(messagesState(dialog = SmsDialog()))
+        compose.setContent { Main(current) }
+        compose.onNodeWithText("发送短消息").assertIsDisplayed()
+        compose.onNodeWithText("发送").assertIsNotEnabled()
+        compose.onNodeWithText("收件人").performTextInput("小王")
+        assertEquals(listOf(MainAction.EditSms("小王", "")), taps)
+
+        actions.clear()
+        current = messagesState(dialog = SmsDialog("小王", ""))
+        compose.onNodeWithText("发送").assertIsNotEnabled()
+        current = messagesState(dialog = SmsDialog("小王", "还在吗"))
+        compose.onNodeWithText("发送").performClick()
+        current = messagesState(dialog = SmsDialog("小王", "还在吗", sending = true))
+        compose.onNodeWithText("正在发送...").assertIsNotEnabled()
+        compose.onNodeWithText("取消").assertIsNotEnabled()
+        current = messagesState(dialog = SmsDialog("小王", "还在吗"))
+        compose.onNodeWithText("取消").performClick()
+        assertEquals(listOf(MainAction.SendSms, MainAction.CloseSmsDialog), taps)
+    }
+
+    @Test
+    fun theMessageDialogKeepsWhatIsTyped() {
+        // As the activity holds it: each edit goes into the state the dialog is drawn from.
+        var current by mutableStateOf(messagesState())
+        compose.setContent {
+            HiPdaTheme {
+                MainScreen(current, remember { SnackbarHostState() }) { action ->
+                    actions += action
+                    when (action) {
+                        MainAction.NewMessage -> current = current.copy(smsDialog = SmsDialog())
+                        is MainAction.EditSms -> current = current.copy(smsDialog = current.smsDialog?.copy(recipient = action.recipient, content = action.content))
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("写短消息").performClick()
+        compose.onNodeWithText("收件人").performTextInput("小王")
+        compose.onNodeWithText("内容").performTextInput("还在吗")
+        compose.onNodeWithText("发送").assertIsEnabled()
+        assertEquals(SmsDialog("小王", "还在吗"), current.smsDialog)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowMessagesAndItsButtonAreInTheList() {
+        show(messagesState(), listWidth = 328.dp)
+        tab("消息").assertIsSelected()
+        val button = compose.onNodeWithContentDescription("写短消息").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("写短消息 in the list", button.right <= 328.dp)
+        assertTrue("above the bar", button.bottom <= tab("论坛").getBoundsInRoot().top)
+        assertTrue("the thread's place is beside it", detailLeft() >= 328f)
+    }
+
+    @Test
+    fun loggedOutMessagesHasNoButtonToWrite() {
+        show(messagesState().copy(loggedOut = true, account = null))
+        compose.onNodeWithContentDescription("写短消息").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNoticesTextIsPlain() {
+        val quote = ListItem(tid = "3000003", pid = "50003", title = "主题 3", author = "user_4", info = "<u>您的帖子:</u>您的帖子 1<br><u>user_4 说:</u>回复 1")
+        assertEquals("您的帖子:您的帖子 1\nuser_4 说:回复 1", quote.text())
+        assertEquals("", replyNotice.copy(info = null).text())
+        assertEquals(listOf(readMessage), filterMessages(listOf(unreadMessage, readMessage), "小王"))
     }
 
     @Test
