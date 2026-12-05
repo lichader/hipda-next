@@ -55,4 +55,20 @@ class OpenUrlTest {
         assertEquals(ThreadScreenActivity::class.java.name, started.component?.className)
         assertEquals("3000001", started.getStringExtra("tid"))
     }
+
+    @Test
+    fun theLastReplyAddressOpensTheThreadAtItsLastPage() {
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("打开站内地址").performClick()
+        compose.onNodeWithText("地址").performTextReplacement(
+            "${HiUtils.ForumServer}/forum/redirect.php?tid=3000001&goto=lastpost#lastpost",
+        )
+        compose.onNodeWithText("打开").assertIsEnabled().performClick()
+
+        val started = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(ThreadScreenActivity::class.java.name, started.component?.className)
+        assertEquals("3000001", started.getStringExtra("tid"))
+        assertEquals(-1, started.getIntExtra("page", 0))
+        assertEquals(true, started.getBooleanExtra("last_post", false))
+    }
 }
