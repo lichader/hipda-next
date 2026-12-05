@@ -132,6 +132,65 @@ class ThreadScreenViewModelTest {
     }
 
     @Test
+    fun theFurthestFloorOnScreenOnlyGrowsAndIsSavedWithThePlace() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.reading(1, lastInView = 2)
+        vm.goTo(2)
+        advanceUntilIdle()
+        vm.reading(3, lastInView = 4)
+        vm.reading(2, lastInView = 3) // Back up: the furthest stays.
+        vm.saveReadingPosition()
+
+        assertEquals(listOf("100 2"), positions.saved)
+        assertEquals(listOf("100 4"), positions.savedSeen)
+    }
+
+    @Test
+    fun theFurthestFloorOfAnEarlierVisitIsReadOnceAndStaysWhileTheReaderScrolls() = runTest(dispatcher) {
+        positions.seen["100"] = 3
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertEquals(3, vm.state.value.seenFloor)
+
+        vm.reading(1, lastInView = 6)
+        vm.saveReadingPosition()
+        positions.seen["100"] = 6 // What was saved just now.
+        vm.goTo(2)
+        advanceUntilIdle()
+        vm.reading(3, lastInView = 4)
+        assertEquals("fixed for the visit", 3, vm.state.value.seenFloor)
+    }
+
+    @Test
+    fun theFurthestFloorIsReadWhicheverWayTheThreadOpens() = runTest(dispatcher) {
+        positions.seen["100"] = 3
+        val asked = listOf(
+            { vm: ThreadScreenViewModel -> vm.open("100", "标题", page = 2, atLastPost = false) },
+            { vm: ThreadScreenViewModel -> vm.open("100", "标题", page = -1, atLastPost = true) },
+            { vm: ThreadScreenViewModel -> vm.open("100", "标题", page = 1, atLastPost = false, pid = "1-2") },
+            { vm: ThreadScreenViewModel -> vm.open("", "", page = 1, atLastPost = false, pid = "1-2") }, // A link without its thread.
+        )
+        for (open in asked) {
+            val vm = viewModel()
+            open(vm)
+            advanceUntilIdle()
+            assertEquals(3, vm.state.value.seenFloor)
+        }
+    }
+
+    @Test
+    fun aThreadNotOpenedBeforeHasNoFurthestFloor() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.seenFloor)
+    }
+
+    @Test
     fun anyLoadedPostIsWhereTheReaderIs() = runTest(dispatcher) {
         val vm = viewModel()
         vm.open("100", "标题", page = 3, atLastPost = false)
@@ -660,10 +719,17 @@ class ThreadScreenViewModelTest {
         val floors = mutableMapOf<String, Int>()
         val saved = mutableListOf<String>()
 
+        /** The furthest floors known and saved, as "tid floor". */
+        val seen = mutableMapOf<String, Int>()
+        val savedSeen = mutableListOf<String>()
+
         override suspend fun lastRead(tid: String) = floors[tid]?.let { ReadingPosition((it - 1) / 2 + 1, it) }
 
-        override fun save(tid: String, floor: Int) {
+        override suspend fun furthestSeen(tid: String) = seen[tid]
+
+        override fun save(tid: String, floor: Int, seenFloor: Int) {
             saved += "$tid $floor"
+            savedSeen += "$tid $seenFloor"
         }
 
         override fun pageOf(floor: Int) = (floor - 1) / 2 + 1
