@@ -111,9 +111,12 @@
             android:name=".ui.SettingActivity"
             android:theme="@style/Theme.HiPda.Compose" />
         <activity android:name=".ui.setting.BlacklistActivity" />
+        <!-- A private message conversation, drawn in Compose; its input sits on the keyboard. -->
         <activity
             android:name=".ui.SmsActivity"
-            android:launchMode="singleTask" />
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.HiPda.Compose"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.SimpleListActivity"
             android:launchMode="singleTask" />

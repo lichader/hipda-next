@@ -103,8 +103,8 @@ class UserInfoActivityTest {
             compose.onNodeWithText("发短消息").performClick()
             val started = shadowOf(context).nextStartedActivity
             assertEquals(SmsActivity::class.java.name, started.component?.className)
-            assertEquals("100002", started.getStringExtra(SmsFragment.ARG_UID))
-            assertEquals("user_1", started.getStringExtra(SmsFragment.ARG_AUTHOR))
+            assertEquals("100002", started.getStringExtra(SmsActivity.ARG_UID))
+            assertEquals("user_1", started.getStringExtra(SmsActivity.ARG_AUTHOR))
         }
     }
 }
