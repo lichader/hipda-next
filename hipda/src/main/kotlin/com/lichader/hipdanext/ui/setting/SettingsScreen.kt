@@ -32,6 +32,7 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.update.UpdateChannel
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.main.Appearance
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
 import com.lichader.hipdanext.utils.Utils
@@ -90,12 +91,17 @@ sealed interface SettingsAction {
 }
 
 /**
- * The settings: the home list, and the page chosen from it. On a phone a page covers the list; on a wide window,
- * unfolded or a tablet, it shows beside the list. Back goes from a page to the home list, then out.
+ * The settings: the home list, and the page chosen from it, at first [startPage]. On a phone a page covers the list;
+ * on a wide window, unfolded or a tablet, it shows beside the list. Back goes from a page to the home list, then out.
  */
 @Composable
-fun SettingsScreen(state: SettingsState, checkingUpdates: Boolean, onAction: (SettingsAction) -> Unit) {
-    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+fun SettingsScreen(
+    state: SettingsState,
+    checkingUpdates: Boolean,
+    startPage: SettingsPage? = null,
+    onAction: (SettingsAction) -> Unit,
+) {
+    var page by rememberSaveable { mutableStateOf(startPage) }
     // On a phone the list goes while a page shows; back on it, the user is where they left it.
     val homeScroll = rememberScrollState()
     BackHandler(enabled = page != null) { page = null }
@@ -232,7 +238,8 @@ internal val ThemeModes = listOf(
 
 private fun appearanceSummary(appearance: Appearance): String {
     val theme = ThemeModes.firstOrNull { it.first == appearance.themeMode }?.second.orEmpty()
-    return "$theme${if (appearance.black) " · 黑色" else ""} · 标题字号 ${signed(appearance.titleSizeAdjust)} · 帖子字号 ${signed(appearance.postSizeAdjust)}"
+    val size = if (appearance.fontScale == TextScale.FOLLOW_SYSTEM) "跟随系统" else "${appearance.fontScale}%"
+    return "$theme${if (appearance.black) " · 黑色" else ""} · 字体大小 $size"
 }
 
 private fun notificationsSummary(state: SettingsState): String {

@@ -313,7 +313,7 @@ public class ThreadDetailAdapter extends BaseRvAdapter<DetailBean> {
             tv.setText(detail.getContents().getCopyText());
             tv.setTextSize(mSettings.getPostTextSize());
             tv.setPadding(8, 8, 8, 8);
-            UIUtils.setLineSpacing(tv, mSettings);
+            UIUtils.setLineSpacing(tv);
             tv.setTextIsSelectable(true);
 
             contentView.addView(tv);

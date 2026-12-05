@@ -104,6 +104,7 @@ import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.AppearanceSheet
 import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.AvatarSource
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import com.lichader.hipdanext.utils.Utils
@@ -787,7 +788,7 @@ private fun PostActions(
 
 /**
  * Below the fold of a half-folded phone, as the design's tabletop layout: where the reader is, which opens 跳转, and
- * 最新; 只看楼主, the post text size, and replying. The design's 倒序浏览 waits until the app can show a thread newest
+ * 最新; 只看楼主, 字体大小, and replying. The design's 倒序浏览 waits until the app can show a thread newest
  * first.
  */
 @Composable
@@ -828,29 +829,32 @@ private fun ReadingControls(
                     leadingIcon = { Icon(painterResource(R.drawable.ic_person), contentDescription = null, modifier = Modifier.size(18.dp)) },
                 )
                 Spacer(Modifier.weight(1f))
-                val size = appearance.postSizeAdjust
-                SingleChoiceSegmentedButtonRow(Modifier.semantics { contentDescription = "字号" }) {
+                // 字体大小 a step at a time from the size the text has now; 默认 follows the system.
+                val follow = appearance.fontScale == TextScale.FOLLOW_SYSTEM
+                val size = if (follow) TextScale.systemPercent() else appearance.fontScale
+                val change = { percent: Int -> onAction(ThreadAction.ChangeAppearance(appearance.copy(fontScale = percent))) }
+                SingleChoiceSegmentedButtonRow(Modifier.semantics { contentDescription = "字体大小" }) {
                     SegmentedButton(
                         selected = false,
-                        enabled = size > POST_SIZES.first,
-                        onClick = { onAction(ThreadAction.ChangeAppearance(appearance.copy(postSizeAdjust = size - 1))) },
+                        enabled = size > TextScale.MIN_PERCENT,
+                        onClick = { change((size - FONT_STEP).coerceAtLeast(TextScale.MIN_PERCENT)) },
                         shape = SegmentedButtonDefaults.itemShape(0, 3),
                         icon = {},
-                        modifier = Modifier.semantics { contentDescription = "减小帖子字号" },
+                        modifier = Modifier.semantics { contentDescription = "减小字体" },
                     ) { Text("A−") }
                     SegmentedButton(
-                        selected = size == 0,
-                        onClick = { onAction(ThreadAction.ChangeAppearance(appearance.copy(postSizeAdjust = 0))) },
+                        selected = follow,
+                        onClick = { change(TextScale.FOLLOW_SYSTEM) },
                         shape = SegmentedButtonDefaults.itemShape(1, 3),
                         icon = {},
                     ) { Text("默认") }
                     SegmentedButton(
                         selected = false,
-                        enabled = size < POST_SIZES.last,
-                        onClick = { onAction(ThreadAction.ChangeAppearance(appearance.copy(postSizeAdjust = size + 1))) },
+                        enabled = size < TextScale.MAX_PERCENT,
+                        onClick = { change((size + FONT_STEP).coerceAtMost(TextScale.MAX_PERCENT)) },
                         shape = SegmentedButtonDefaults.itemShape(2, 3),
                         icon = {},
-                        modifier = Modifier.semantics { contentDescription = "增大帖子字号" },
+                        modifier = Modifier.semantics { contentDescription = "增大字体" },
                     ) { Text("A+") }
                 }
             }
@@ -872,8 +876,8 @@ private fun ReadingControls(
     }
 }
 
-/** The post text sizes 外观与字号 offers. */
-private val POST_SIZES = -3..8
+/** How much A− and A+ change 字体大小, in percent. */
+private const val FONT_STEP = 10
 
 /** Where the reader is, as 第 3 页 · #52; it opens 跳转. */
 @Composable

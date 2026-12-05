@@ -24,6 +24,7 @@ import com.lichader.hipdanext.okhttp.OkHttpHelper;
 import com.lichader.hipdanext.okhttp.RetryIntercepter;
 import com.lichader.hipdanext.service.NotiWorker;
 import com.lichader.hipdanext.ui.HiApplication;
+import com.lichader.hipdanext.ui.theme.TextScale;
 import com.lichader.hipdanext.utils.HiUtils;
 
 import org.junit.Test;
@@ -124,13 +125,13 @@ public class AppStartupTest {
     }
 
     @Test
-    public void settingsKeepTextSizeAdjustment() {
+    public void settingsKeepTheFontScale() {
         HiSettingsHelper settings = SingletonEntryPoint.get().settings();
-        int base = settings.getPostTextSize() - settings.getPostTextSizeAdj();
-        int old = settings.getPostTextSizeAdj();
-        settings.setPostTextSizeAdj(old + 2);
-        assertEquals(base + old + 2, settings.getPostTextSize());
-        settings.setPostTextSizeAdj(old);
+        assertEquals(TextScale.FOLLOW_SYSTEM, settings.getFontScale());
+        settings.setFontScale(150);
+        assertEquals(150, settings.getFontScale());
+        // 字体大小 scales the post text, whose own size stays put.
+        assertEquals(17, settings.getPostTextSize());
     }
 
     @Test

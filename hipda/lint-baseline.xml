@@ -324,17 +324,6 @@
     <issue
         id="InflateParams"
         message="Avoid passing `null` as the view root (needed to resolve layout parameters on the inflated layout&apos;s root element)"
-        errorLine1="        final View view = inflater.inflate(R.layout.dialog_thread_font_size, null);"
-        errorLine2="                                                                             ~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/MainFrameActivity.java"
-            line="935"
-            column="78"/>
-    </issue>
-
-    <issue
-        id="InflateParams"
-        message="Avoid passing `null` as the view root (needed to resolve layout parameters on the inflated layout&apos;s root element)"
         errorLine1="            AppCompatTextView tv = (AppCompatTextView) mInflater.inflate(R.layout.item_textview, null, false);"
         errorLine2="                                                                                                 ~~~~">
         <location
@@ -630,17 +619,6 @@
             file="src/main/java/com/lichader/hipdanext/ui/adapter/ThreadDetailAdapter.java"
             line="228"
             column="9"/>
-    </issue>
-
-    <issue
-        id="NotifyDataSetChanged"
-        message="It will always be more efficient to use more specific change events if you can. Rely on `notifyDataSetChanged` as a last resort."
-        errorLine1="            mThreadListAdapter.notifyDataSetChanged();"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/ThreadListFragment.java"
-            line="229"
-            column="13"/>
     </issue>
 
     <issue
@@ -2642,39 +2620,6 @@
     </issue>
 
     <issue
-        id="HardcodedText"
-        message="Hardcoded string &quot;-&quot;, should use `@string` resource"
-        errorLine1="        android:text=&quot;-&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/vw_value_changer.xml"
-            line="24"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="HardcodedText"
-        message="Hardcoded string &quot;0&quot;, should use `@string` resource"
-        errorLine1="        android:text=&quot;0&quot;/>"
-        errorLine2="        ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/vw_value_changer.xml"
-            line="36"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="HardcodedText"
-        message="Hardcoded string &quot;+&quot;, should use `@string` resource"
-        errorLine1="        android:text=&quot;+&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/vw_value_changer.xml"
-            line="45"
-            column="9"/>
-    </issue>
-
-    <issue
         id="RelativeOverlap"
         message="`@id/userinfo_username` can overlap `@id/btn_search_threads` if @id/userinfo_username grows due to localized text expansion"
         errorLine1="        &lt;TextView"
@@ -3398,61 +3343,6 @@
             file="src/main/res/layout/spinner_row.xml"
             line="6"
             column="28"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_alignParentLeft` with `android:layout_alignParentStart=&quot;true&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_alignParentLeft=&quot;true&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/vw_value_changer.xml"
-            line="11"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_marginLeft` with `android:layout_marginStart=&quot;8dp&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_marginLeft=&quot;8dp&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/vw_value_changer.xml"
-            line="13"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_toLeftOf` with `android:layout_toStartOf=&quot;@+id/tv_value&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_toLeftOf=&quot;@+id/tv_value&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/vw_value_changer.xml"
-            line="22"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_toLeftOf` with `android:layout_toStartOf=&quot;@+id/btn_plus&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_toLeftOf=&quot;@+id/btn_plus&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/vw_value_changer.xml"
-            line="33"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_alignParentRight` with `android:layout_alignParentEnd=&quot;true&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_alignParentRight=&quot;true&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/vw_value_changer.xml"
-            line="42"
-            column="9"/>
     </issue>
 
     <issue

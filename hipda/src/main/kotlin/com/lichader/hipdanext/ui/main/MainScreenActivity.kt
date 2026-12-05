@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.ui.main
 
+import android.content.Context
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
@@ -68,6 +69,7 @@ import com.lichader.hipdanext.ui.SimpleListViewModel
 import com.lichader.hipdanext.ui.ThreadDetailFragment
 import com.lichader.hipdanext.ui.ThreadListViewModel
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
 import com.lichader.hipdanext.ui.thread.ThreadPane
@@ -92,6 +94,9 @@ import kotlinx.coroutines.withContext
  */
 @AndroidEntryPoint
 class MainScreenActivity : AppCompatActivity() {
+
+    // 字体大小 takes the place of the system's text size.
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(TextScale.wrap(this, newBase))
 
     @Inject lateinit var settings: HiSettingsHelper
     @Inject lateinit var loginHelper: LoginHelper
