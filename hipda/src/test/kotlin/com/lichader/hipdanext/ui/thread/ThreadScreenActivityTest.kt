@@ -58,8 +58,7 @@ class ThreadScreenActivityTest {
                     val page = Regex("page=(\\d+)").find(request.path.orEmpty())?.groupValues?.get(1)?.toInt() ?: 1
                     // The fixture is stored as UTF-8; the forum sends GBK, as the page says.
                     MockResponse().setHeader("Content-Type", "text/html; charset=gbk")
-                        .setBody(Buffer().write(pages(page).toByteArray(Charset.forName("GBK"))))
-                } else {
+                        .setBody(Buffer().write(pages(page).toByteArray(Charset.forName("GBK"))))                } else {
                     MockResponse().setResponseCode(404)
                 }
         }
@@ -156,10 +155,13 @@ class ThreadScreenActivityTest {
                 compose.waitUntil(10_000) { askedPages().size == 3 }
                 assertEquals(listOf("1", "2", "3"), settledPages())
 
-                // Page 3 is the thread's last: the replies seen go into the history.
-                val deadline = System.currentTimeMillis() + 5_000
-                while (entry.historyDao().seenReplies[LONG_TID] != 35 && System.currentTimeMillis() < deadline) Thread.sleep(50)
-                assertEquals(35, entry.historyDao().seenReplies[LONG_TID])
+                // Page 3 is the thread's last: the replies seen go into the history. The test runs on the main thread,
+                // which takes in the page and saves the history, so the main thread runs while the test waits, however
+                // long the page takes.
+                compose.waitUntil(10_000) {
+                    compose.waitForIdle()
+                    entry.historyDao().seenReplies[LONG_TID] == 35
+                }
             }
         } finally {
             settings.setMaxPostsInPage(pageSize)
