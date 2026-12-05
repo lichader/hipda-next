@@ -102,6 +102,9 @@ class ThreadScreenViewModel @Inject constructor(
     /** Loads pages in place of the ones shown: opening the thread, jumping in it, 只看楼主. */
     private var loadJob: Job? = null
 
+    /** What [open] was last asked for. */
+    private var opened: List<Any?>? = null
+
     /** The page [loadJob] jumps to, if it is a jump to a page. */
     private var jumping: Int? = null
 
@@ -128,7 +131,11 @@ class ThreadScreenViewModel @Inject constructor(
      * where the reader left it last time, which costs no more requests than its first page.
      */
     fun open(tid: String, title: String, page: Int, atLastPost: Boolean, pid: String? = null) {
-        if (_state.value.tid == tid) return // Already open, as after a rotation.
+        // Already open, as after a rotation. Compared by the whole request: a link to a post may come without its
+        // thread, whose id the page tells.
+        val request = listOf(tid, page, atLastPost, pid)
+        if (request == opened) return
+        opened = request
         saveReadingPosition() // Of the thread shown before, beside the thread list.
         _state.value = UiState(tid = tid, title = title)
         when {
