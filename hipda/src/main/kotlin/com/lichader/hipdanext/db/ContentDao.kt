@@ -1,125 +1,123 @@
-package com.lichader.hipdanext.db;
+package com.lichader.hipdanext.db
 
-import android.content.ContentValues;
-import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
-import android.os.Handler;
-import android.os.Looper;
-import android.text.TextUtils;
-
-import com.lichader.hipdanext.bean.HiSettingsHelper;
-import com.lichader.hipdanext.utils.Logger;
-
-import java.util.LinkedHashSet;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.function.Consumer;
-
-import javax.inject.Inject;
-import javax.inject.Singleton;
+import android.content.ContentValues
+import android.os.Handler
+import android.os.Looper
+import android.text.TextUtils
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.utils.Logger
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.function.Consumer
+import javax.inject.Inject
+import javax.inject.Singleton
 
 @Singleton
-public class ContentDao {
+class ContentDao @Inject constructor(
+    private val mDbHelper: ContentDBHelper,
+    private val mSettings: HiSettingsHelper,
+) {
 
-    private final static int MAX_SIZE = 10;
-
-    private final ContentDBHelper mDbHelper;
-    private final HiSettingsHelper mSettings;
     // Drafts are read and written here, one at a time, never on the main thread (TD-18).
-    private final ExecutorService mExecutor = Executors.newSingleThreadExecutor();
-    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
+    private val mExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val mMainHandler = Handler(Looper.getMainLooper())
 
-    @Inject
-    public ContentDao(ContentDBHelper dbHelper, HiSettingsHelper settings) {
-        mDbHelper = dbHelper;
-        mSettings = settings;
+    /** Saves [content], taken on the caller's thread, as the draft of [sessionId] in the background. */
+    fun saveContentInBackground(sessionId: String?, content: String?): Future<*> {
+        return mExecutor.submit(Runnable { saveContent(sessionId, content) })
     }
 
-    /** Saves {@code content}, taken on the caller's thread, as the draft of {@code sessionId} in the background. */
-    public Future<?> saveContentInBackground(String sessionId, String content) {
-        return mExecutor.submit(() -> saveContent(sessionId, content));
-    }
-
-    /** Reads the saved drafts in the background, then gives them to {@code onMain} on the main thread. */
-    public void getSavedContentsInBackground(String currentSessionId, Consumer<Content[]> onMain) {
-        mExecutor.execute(() -> {
-            Content[] contents = getSavedContents(currentSessionId);
-            mMainHandler.post(() -> onMain.accept(contents));
-        });
+    /**
+     * Reads the saved drafts in the background, then gives them to [onMain] on the main thread: null if they could not
+     * be read.
+     */
+    fun getSavedContentsInBackground(currentSessionId: String?, onMain: Consumer<Array<Content>?>) {
+        mExecutor.execute {
+            val contents = getSavedContents(currentSessionId)
+            mMainHandler.post { onMain.accept(contents) }
+        }
     }
 
     // The helper keeps one connection for the app; it is not closed after each call (TD-19).
-    synchronized void saveContent(String sessionId, String content) {
+    @Synchronized
+    internal fun saveContent(sessionId: String?, content: String?) {
         try {
-            SQLiteDatabase db = mDbHelper.getWritableDatabase();
+            val db = mDbHelper.writableDatabase
             if (!TextUtils.isEmpty(content)) {
-                ContentValues contentValues = new ContentValues();
-                contentValues.put("session_id", sessionId);
-                contentValues.put("username", mSettings.getUsername());
-                contentValues.put("time", System.currentTimeMillis());
-                contentValues.put("content", content);
-                db.replace(ContentDBHelper.TABLE_NAME, null, contentValues);
+                val contentValues = ContentValues()
+                contentValues.put("session_id", sessionId)
+                contentValues.put("username", mSettings.username)
+                contentValues.put("time", System.currentTimeMillis())
+                contentValues.put("content", content)
+                db.replace(ContentDBHelper.TABLE_NAME, null, contentValues)
             } else {
-                db.delete(ContentDBHelper.TABLE_NAME, "session_id=?", new String[]{sessionId});
+                db.delete(ContentDBHelper.TABLE_NAME, "session_id=?", arrayOf(sessionId))
             }
-        } catch (Exception e) {
-            Logger.e(e);
+        } catch (e: Exception) {
+            Logger.e(e)
         }
     }
 
-    public synchronized void cleanup() {
+    @Synchronized
+    fun cleanup() {
         try {
-            SQLiteDatabase db = mDbHelper.getWritableDatabase();
-            db.execSQL("delete from " + ContentDBHelper.TABLE_NAME
-                    + " where session_id not in " +
-                    "(select session_id from " + ContentDBHelper.TABLE_NAME +
-                    " order by time desc limit " + MAX_SIZE + ")" +
-                    " or session_id is null" +
-                    " or session_id=''");
-        } catch (Exception e) {
-            Logger.e(e);
+            val db = mDbHelper.writableDatabase
+            db.execSQL("delete from " + ContentDBHelper.TABLE_NAME +
+                " where session_id not in " +
+                "(select session_id from " + ContentDBHelper.TABLE_NAME +
+                " order by time desc limit " + MAX_SIZE + ")" +
+                " or session_id is null" +
+                " or session_id=''")
+        } catch (e: Exception) {
+            Logger.e(e)
         }
     }
 
-    synchronized Content[] getSavedContents(String currentSessionId) {
-        Content[] contents = null;
+    /** The newest drafts of other posts than [currentSessionId], or null if they could not be read. */
+    @Synchronized
+    internal fun getSavedContents(currentSessionId: String?): Array<Content>? {
+        var contents: Array<Content>? = null
         try {
-            SQLiteDatabase db = mDbHelper.getReadableDatabase();
+            val db = mDbHelper.readableDatabase
 
-            String[] projection = {
-                    "username",
-                    "session_id",
-                    "time",
-                    "content"
-            };
+            val projection = arrayOf(
+                "username",
+                "session_id",
+                "time",
+                "content",
+            )
 
-            try (Cursor cursor = db.query(
-                    ContentDBHelper.TABLE_NAME,
-                    projection,
-                    "content is not null and content<>'' and session_id<>?",
-                    new String[]{currentSessionId},
-                    null,
-                    null,
-                    "time desc",
-                    "" + MAX_SIZE
-            )) {
-                LinkedHashSet<Content> cnts = new LinkedHashSet<>();
+            db.query(
+                ContentDBHelper.TABLE_NAME,
+                projection,
+                "content is not null and content<>'' and session_id<>?",
+                arrayOf(currentSessionId),
+                null,
+                null,
+                "time desc",
+                "" + MAX_SIZE,
+            ).use { cursor ->
+                val cnts = LinkedHashSet<Content>()
                 while (cursor.moveToNext()) {
-                    String username = cursor.getString(cursor.getColumnIndexOrThrow("username"));
-                    long time = cursor.getLong(cursor.getColumnIndexOrThrow("time"));
-                    String sessionId = cursor.getString(cursor.getColumnIndexOrThrow("session_id"));
-                    String content = cursor.getString(cursor.getColumnIndexOrThrow("content"));
+                    val username: String? = cursor.getString(cursor.getColumnIndexOrThrow("username"))
+                    val time = cursor.getLong(cursor.getColumnIndexOrThrow("time"))
+                    val sessionId: String? = cursor.getString(cursor.getColumnIndexOrThrow("session_id"))
+                    // Never null: the query reads only drafts with text.
+                    val content: String = cursor.getString(cursor.getColumnIndexOrThrow("content"))
 
-                    cnts.add(new Content(sessionId, username, content, time));
+                    cnts.add(Content(sessionId, username, content, time))
                 }
 
-                contents = cnts.toArray(new Content[cnts.size()]);
+                contents = cnts.toTypedArray()
             }
-        } catch (Exception e) {
-            Logger.e(e);
+        } catch (e: Exception) {
+            Logger.e(e)
         }
-        return contents;
+        return contents
     }
 
+    private companion object {
+        const val MAX_SIZE = 10
+    }
 }

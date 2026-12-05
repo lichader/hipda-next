@@ -1,36 +1,43 @@
-package com.lichader.hipdanext.cache;
+package com.lichader.hipdanext.cache
 
 /**
  * downloaded image cache
  */
-public class ImageContainer {
+object ImageContainer {
 
-    private static LRUCache<String, ImageInfo> IMAGES = new LRUCache<>(1024);
+    private val IMAGES = LRUCache<String?, ImageInfo>(1024)
 
     // Synchronized: the image loader's threads and the main thread look up the same addresses, and a
     // lookup that creates an entry must not race another one (TD-31).
-    public static synchronized void markImageReady(String url, ImageInfo imageInfo) {
-        IMAGES.put(url, imageInfo);
+    @JvmStatic
+    @Synchronized
+    fun markImageReady(url: String?, imageInfo: ImageInfo) {
+        IMAGES.put(url, imageInfo)
     }
 
-    public static synchronized void markImageIdle(String url) {
+    @JvmStatic
+    @Synchronized
+    fun markImageIdle(url: String?) {
         if (IMAGES.containsKey(url)) {
-            IMAGES.get(url).setStatus(ImageInfo.IDLE);
+            IMAGES.get(url)?.setStatus(ImageInfo.IDLE)
         }
     }
 
-    public static synchronized ImageInfo getImageInfo(String url) {
-        ImageInfo imageInfo = IMAGES.get(url);
+    @JvmStatic
+    @Synchronized
+    fun getImageInfo(url: String?): ImageInfo {
+        var imageInfo = IMAGES.get(url)
         if (imageInfo == null) {
-            imageInfo = new ImageInfo(url);
-            IMAGES.put(url, imageInfo);
+            imageInfo = ImageInfo(url)
+            IMAGES.put(url, imageInfo)
         }
-        return imageInfo;
+        return imageInfo
     }
 
     /** Forgets every image, for when their files are deleted with the disk cache. */
-    public static synchronized void clear() {
-        IMAGES.clear();
+    @JvmStatic
+    @Synchronized
+    fun clear() {
+        IMAGES.clear()
     }
-
 }

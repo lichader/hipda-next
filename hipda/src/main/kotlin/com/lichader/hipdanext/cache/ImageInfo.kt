@@ -1,164 +1,144 @@
-package com.lichader.hipdanext.cache;
+package com.lichader.hipdanext.cache
 
-import com.lichader.hipdanext.utils.Utils;
-
-import java.io.File;
+import com.lichader.hipdanext.utils.Utils
+import java.io.File
 
 /**
  * store loaded image's size
+ *
+ * Each field is read as a property and written with its setter, as Kotlin and Java callers did when this class was
+ * Java (`ImageLoader` calls the setters).
  */
-public class ImageInfo {
+class ImageInfo(val url: String?) {
 
-    private final static int MAX_WIDTH = Math.min(getMaxBitmapWidth(), (int) (Utils.getScreenWidth() * 0.8));
-    private final static int MAX_HEIGHT = Utils.getScreenHeight();
+    private var mWidth = 0
+    private var mHeight = 0
+    private var mPath: String? = null
+    private var mMime: String? = null
+    private var mFileSize: Long = 0
+    private var mOrientation = 0
+    private var mProgress = 0
+    private var mStatus = IDLE
+    private var mMessage: String? = null
 
-
-    public static final int IDLE = 0;
-    public static final int IN_PROGRESS = 1;
-    public static final int FAIL = 2;
-    public static final int SUCCESS = 3;
-
-    private String mUrl;
-    private int mWidth;
-    private int mHeight;
-    private String mPath;
-    private String mMime;
-    private long mFileSize;
-    private int mOrientation;
-    private int mProgress;
-    private int mStatus = IDLE;
-    private String mMessage;
-
-    public ImageInfo(String url) {
-        mUrl = url;
+    fun setFileSize(fileSize: Long) {
+        mFileSize = fileSize
     }
 
-    public void setFileSize(long fileSize) {
-        mFileSize = fileSize;
+    fun setHeight(height: Int) {
+        mHeight = height
     }
 
-    public void setHeight(int height) {
-        mHeight = height;
+    fun setMime(mime: String?) {
+        mMime = mime
     }
 
-    public void setMime(String mime) {
-        mMime = mime;
+    fun setPath(path: String?) {
+        mPath = path
     }
 
-    public void setPath(String path) {
-        mPath = path;
+    fun setWidth(width: Int) {
+        mWidth = width
     }
 
-    public void setWidth(int width) {
-        mWidth = width;
-    }
+    val height: Int
+        get() = mHeight
 
-    public int getHeight() {
-        return mHeight;
-    }
+    val width: Int
+        get() = mWidth
 
-    public int getWidth() {
-        return mWidth;
-    }
+    val path: String?
+        get() = mPath
 
-    public String getPath() {
-        return mPath;
-    }
+    val mime: String?
+        get() = mMime
 
-    public String getMime() {
-        return mMime;
-    }
-
-    public long getFileSize() {
-        return mFileSize;
-    }
+    val fileSize: Long
+        get() = mFileSize
 
     /** Downloaded, and its file is still in the disk cache, which may have evicted or cleared it (TD-31). */
-    public boolean isSuccess() {
-        return mStatus == SUCCESS && mPath != null && new File(mPath).isFile();
+    val isSuccess: Boolean
+        get() = mStatus == SUCCESS && mPath != null && File(mPath!!).isFile
+
+    val isFail: Boolean
+        get() = mStatus == FAIL
+
+    val isGif: Boolean
+        get() = mMime != null && mMime!!.contains("gif")
+
+    val isLongImage: Boolean
+        get() = !isGif && mHeight >= 2.5 * mWidth
+
+    val orientation: Int
+        get() = mOrientation
+
+    fun setOrientation(orientation: Int) {
+        mOrientation = orientation
     }
 
-    public boolean isFail() {
-        return mStatus == FAIL;
+    val bitmapHeight: Int
+        get() = Math.round(height * maxBitmapScaleRate)
+
+    val bitmapWidth: Int
+        get() = Math.round(width * maxBitmapScaleRate)
+
+    val progress: Int
+        get() = mProgress
+
+    fun setProgress(progress: Int) {
+        mProgress = progress
     }
 
-    public boolean isGif() {
-        return mMime != null && mMime.contains("gif");
-    }
-
-    public boolean isLongImage() {
-        return !isGif() && mHeight >= 2.5 * mWidth;
-    }
-
-    public int getOrientation() {
-        return mOrientation;
-    }
-
-    public void setOrientation(int orientation) {
-        mOrientation = orientation;
-    }
-
-    public int getBitmapHeight() {
-        return Math.round(getHeight() * getMaxBitmapScaleRate());
-    }
-
-    public int getBitmapWidth() {
-        return Math.round(getWidth() * getMaxBitmapScaleRate());
-    }
-
-    public int getProgress() {
-        return mProgress;
-    }
-
-    public void setProgress(int progress) {
-        mProgress = progress;
-    }
-
-    public int getStatus() {
-        return mStatus;
-    }
+    val status: Int
+        get() = mStatus
 
     /**
      * A downloaded image stays downloaded while its file is there, whatever other requests for the
      * same address report. Once the file is gone, its state can change again, so it is fetched anew.
      */
-    public void setStatus(int status) {
-        if (status != SUCCESS && isSuccess())
-            return;
-        mStatus = status;
+    fun setStatus(status: Int) {
+        if (status != SUCCESS && isSuccess)
+            return
+        mStatus = status
     }
 
-    public String getMessage() {
-        return mMessage;
+    val message: String?
+        get() = mMessage
+
+    fun setMessage(message: String?) {
+        mMessage = message
     }
 
-    public void setMessage(String message) {
-        mMessage = message;
-    }
-
-    public String getUrl() {
-        return mUrl;
-    }
-
-    private float getMaxBitmapScaleRate() {
-        float scaleW = (float) MAX_WIDTH / getWidth();
-        float scaleH = (float) MAX_HEIGHT / getHeight();
-        float scale = (float) Math.round(Math.min(scaleH, scaleW) * 10) / 10;
-        if (scale > 1)
-            scale = 1;
-        if (scale < 0.1)
-            scale = 0.1f;
-        return scale;
-    }
-
-    private static int getMaxBitmapWidth() {
-        long maxMemory = Runtime.getRuntime().maxMemory();
-        if (maxMemory <= 128 * 1024 * 1024) {
-            return 560;
-        } else if (maxMemory <= 256 * 1024 * 1024) {
-            return 720;
+    private val maxBitmapScaleRate: Float
+        get() {
+            val scaleW = MAX_WIDTH.toFloat() / width
+            val scaleH = MAX_HEIGHT.toFloat() / height
+            var scale = Math.round(Math.min(scaleH, scaleW) * 10).toFloat() / 10
+            if (scale > 1)
+                scale = 1f
+            if (scale < 0.1)
+                scale = 0.1f
+            return scale
         }
-        return 800;
-    }
 
+    companion object {
+
+        private val MAX_WIDTH = Math.min(getMaxBitmapWidth(), (Utils.getScreenWidth() * 0.8).toInt())
+        private val MAX_HEIGHT = Utils.getScreenHeight()
+
+        const val IDLE = 0
+        const val IN_PROGRESS = 1
+        const val FAIL = 2
+        const val SUCCESS = 3
+
+        private fun getMaxBitmapWidth(): Int {
+            val maxMemory = Runtime.getRuntime().maxMemory()
+            if (maxMemory <= 128 * 1024 * 1024) {
+                return 560
+            } else if (maxMemory <= 256 * 1024 * 1024) {
+                return 720
+            }
+            return 800
+        }
+    }
 }

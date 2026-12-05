@@ -1,43 +1,37 @@
-package com.lichader.hipdanext.db;
+package com.lichader.hipdanext.db
 
-import android.content.Context;
-import android.database.sqlite.SQLiteDatabase;
-import android.database.sqlite.SQLiteOpenHelper;
-
-import javax.inject.Inject;
-import javax.inject.Singleton;
-
-import dagger.hilt.android.qualifiers.ApplicationContext;
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 
 @Singleton
-public class ContentDBHelper extends SQLiteOpenHelper {
+class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) :
+    SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
-    private static final int DATABASE_VERSION = 2;
-    private static final String DATABASE_NAME = "content.db";
-    public static final String TABLE_NAME = "Contents";
-
-    private static final String CONTENTS_TABLE_CREATE =
-            "CREATE TABLE " + TABLE_NAME + " (" +
-                    "session_id TEXT PRIMARY KEY, " +
-                    "username TEXT," +
-                    "time NUMERIC, " +
-                    "content TEXT);";
-
-    @Inject
-    public ContentDBHelper(@ApplicationContext Context context) {
-        super(context, DATABASE_NAME, null, DATABASE_VERSION);
+    override fun onCreate(sqLiteDatabase: SQLiteDatabase) {
+        sqLiteDatabase.execSQL(CONTENTS_TABLE_CREATE)
     }
 
-    @Override
-    public void onCreate(SQLiteDatabase sqLiteDatabase) {
-        sqLiteDatabase.execSQL(CONTENTS_TABLE_CREATE);
-    }
-
-    @Override
-    public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // One step per version, so a later version adds its own step instead of repeating this one (TD-19).
         if (oldVersion < 2) {
-            db.execSQL("ALTER TABLE " + TABLE_NAME + " ADD COLUMN username TEXT");
+            db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN username TEXT")
         }
+    }
+
+    companion object {
+        private const val DATABASE_VERSION = 2
+        private const val DATABASE_NAME = "content.db"
+        const val TABLE_NAME = "Contents"
+
+        private const val CONTENTS_TABLE_CREATE =
+            "CREATE TABLE " + TABLE_NAME + " (" +
+                "session_id TEXT PRIMARY KEY, " +
+                "username TEXT," +
+                "time NUMERIC, " +
+                "content TEXT);"
     }
 }

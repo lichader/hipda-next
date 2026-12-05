@@ -1,18 +1,18 @@
-package com.lichader.hipdanext.cache;
+package com.lichader.hipdanext.cache
 
-import com.lichader.hipdanext.utils.Utils;
+import com.lichader.hipdanext.utils.Utils
 
-public class SignatureContainer {
+object SignatureContainer {
 
-    private static LRUCache<String, String> SIGS = new LRUCache<>(128);
+    private val SIGS = LRUCache<String?, String?>(128)
 
-    public static void putSignature(String uid, String signature) {
-        SIGS.put(uid, signature);
+    @JvmStatic
+    fun putSignature(uid: String?, signature: String?) {
+        SIGS.put(uid, signature)
     }
 
-    public static String getSignature(String uid) {
-        return Utils.nullToText(SIGS.get(uid));
+    @JvmStatic
+    fun getSignature(uid: String?): String {
+        return Utils.nullToText(SIGS.get(uid))
     }
-
-
 }

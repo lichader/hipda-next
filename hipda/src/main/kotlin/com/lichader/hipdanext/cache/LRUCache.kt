@@ -12,51 +12,32 @@
 //
 // Please contact the author if you need another license.
 // This module is provided "as is", without warranties of any kind.
-package com.lichader.hipdanext.cache;
-
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.Map;
+package com.lichader.hipdanext.cache
 
 /**
- * An LRU cache, based on <code>LinkedHashMap</code>.
- * <p/>
- * <p/>
- * This cache has a fixed maximum number of elements (<code>cacheSize</code>).
+ * An LRU cache, based on `LinkedHashMap`.
+ *
+ * This cache has a fixed maximum number of elements (`cacheSize`).
  * If the cache is full and another entry is added, the LRU (least recently used) entry is dropped.
- * <p/>
- * <p/>
+ *
  * This class is thread-safe. All methods of this class are synchronized.
- * <p/>
- * <p/>
+ *
  * Author: Christian d'Heureuse, Inventec Informatik AG, Zurich, Switzerland<br>
  * Multi-licensed: EPL / LGPL / GPL / AL / BSD.
+ *
+ * @param cacheSize the maximum number of entries that will be kept in this cache.
  */
-public class LRUCache<K, V> {
+class LRUCache<K, V>(private val cacheSize: Int) {
 
-    private static final float hashTableLoadFactor = 0.75f;
+    private val map: LinkedHashMap<K, V>
 
-    private LinkedHashMap<K, V> map;
-    private int cacheSize;
-
-    /**
-     * Creates a new LRU cache.
-     *
-     * @param cacheSize the maximum number of entries that will be kept in this cache.
-     */
-    public LRUCache(int cacheSize) {
-        this.cacheSize = cacheSize;
-        int hashTableCapacity = (int) Math.ceil(cacheSize / hashTableLoadFactor) + 1;
-        map = new LinkedHashMap<K, V>(hashTableCapacity, hashTableLoadFactor, true) {
-            // (an anonymous inner class)
-            private static final long serialVersionUID = 1;
-
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
-                return size() > LRUCache.this.cacheSize;
+    init {
+        val hashTableCapacity = Math.ceil((cacheSize / hashTableLoadFactor).toDouble()).toInt() + 1
+        map = object : LinkedHashMap<K, V>(hashTableCapacity, hashTableLoadFactor, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean {
+                return size > this@LRUCache.cacheSize
             }
-        };
+        }
     }
 
     /**
@@ -66,8 +47,9 @@ public class LRUCache<K, V> {
      * @param key the key whose associated value is to be returned.
      * @return the value associated to this key, or null if no value with this key exists in the cache.
      */
-    public synchronized V get(K key) {
-        return map.get(key);
+    @Synchronized
+    fun get(key: K): V? {
+        return map[key]
     }
 
     /**
@@ -79,15 +61,17 @@ public class LRUCache<K, V> {
      * @param key   the key with which the specified value is to be associated.
      * @param value a value to be associated with the specified key.
      */
-    public synchronized void put(K key, V value) {
-        map.put(key, value);
+    @Synchronized
+    fun put(key: K, value: V) {
+        map[key] = value
     }
 
     /**
      * Clears the cache.
      */
-    public synchronized void clear() {
-        map.clear();
+    @Synchronized
+    fun clear() {
+        map.clear()
     }
 
     /**
@@ -95,22 +79,27 @@ public class LRUCache<K, V> {
      *
      * @return the number of entries currently in the cache.
      */
-    public synchronized int usedEntries() {
-        return map.size();
+    @Synchronized
+    fun usedEntries(): Int {
+        return map.size
     }
 
-    public synchronized boolean containsKey(K key) {
-        return map.containsKey(key);
+    @Synchronized
+    fun containsKey(key: K): Boolean {
+        return map.containsKey(key)
     }
-
 
     /**
-     * Returns a <code>Collection</code> that contains a copy of all cache entries.
+     * Returns a `Collection` that contains a copy of all cache entries.
      *
-     * @return a <code>Collection</code> with a copy of the cache content.
+     * @return a `Collection` with a copy of the cache content.
      */
-    public synchronized Collection<Map.Entry<K, V>> getAll() {
-        return new ArrayList<Map.Entry<K, V>>(map.entrySet());
+    @Synchronized
+    fun getAll(): Collection<Map.Entry<K, V>> {
+        return ArrayList<Map.Entry<K, V>>(map.entries)
     }
 
+    private companion object {
+        const val hashTableLoadFactor = 0.75f
+    }
 } // end class LRUCache

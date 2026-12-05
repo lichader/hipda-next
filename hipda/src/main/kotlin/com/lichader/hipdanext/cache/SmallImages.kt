@@ -1,41 +1,40 @@
-package com.lichader.hipdanext.cache;
+package com.lichader.hipdanext.cache
 
-import com.lichader.hipdanext.R;
-import com.lichader.hipdanext.utils.HiUtils;
-
-import java.util.HashMap;
-import java.util.Map;
+import com.lichader.hipdanext.R
+import com.lichader.hipdanext.utils.HiUtils
 
 /**
  * cache small images
  */
-public class SmallImages {
+object SmallImages {
 
-    private static Map<String, Integer> IMAGES = null;
+    private var IMAGES: MutableMap<String?, Int>? = null
 
-    private static Map<String, Integer> getImages() {
+    private fun getImages(): Map<String?, Int> {
         if (IMAGES == null) {
-            synchronized (SmallImages.class) {
+            synchronized(SmallImages::class.java) {
                 if (IMAGES == null) {
-                    IMAGES = new HashMap<>();
-                    IMAGES.put(HiUtils.ImageBaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png", R.drawable.win);
-                    IMAGES.put(HiUtils.BaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png", R.drawable.win);
+                    IMAGES = HashMap()
+                    IMAGES!![HiUtils.ImageBaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png"] = R.drawable.win
+                    IMAGES!![HiUtils.BaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png"] = R.drawable.win
                 }
             }
         }
-        return IMAGES;
+        return IMAGES!!
     }
 
-    public static boolean contains(String url) {
-        return getImages().containsKey(url);
+    @JvmStatic
+    fun contains(url: String?): Boolean {
+        return getImages().containsKey(url)
     }
 
-    public static int getDrawable(String url) {
-        return getImages().get(url);
+    @JvmStatic
+    fun getDrawable(url: String?): Int {
+        return getImages()[url]!!
     }
 
-    public static void clear() {
-        IMAGES = null;
+    @JvmStatic
+    fun clear() {
+        IMAGES = null
     }
-
 }

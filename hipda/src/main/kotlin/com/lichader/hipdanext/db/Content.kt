@@ -1,61 +1,22 @@
-package com.lichader.hipdanext.db;
+package com.lichader.hipdanext.db
 
-import android.text.TextUtils;
+import android.text.TextUtils
+import com.lichader.hipdanext.utils.Utils
+import java.util.Date
 
-import com.lichader.hipdanext.utils.Utils;
+/**
+ * A saved draft. [content] is never empty, as [ContentDao] reads only drafts with text; [username] is null for a
+ * draft saved before drafts kept their author.
+ */
+class Content(
+    var sessionId: String?,
+    var username: String?,
+    var content: String,
+    var time: Long,
+) {
 
-import java.util.Date;
-
-public class Content {
-
-    private String mSessionId;
-    private String mUsername;
-    private long mTime;
-    private String mContent;
-
-    public Content(String sessionId, String username, String content, long time) {
-        mContent = content;
-        mSessionId = sessionId;
-        mTime = time;
-        mUsername = username;
-    }
-
-    public String getContent() {
-        return mContent;
-    }
-
-    public void setContent(String content) {
-        mContent = content;
-    }
-
-    public String getSessionId() {
-        return mSessionId;
-    }
-
-    public void setSessionId(String sessionId) {
-        mSessionId = sessionId;
-    }
-
-    public long getTime() {
-        return mTime;
-    }
-
-    public void setTime(long time) {
-        mTime = time;
-    }
-
-    public String getUsername() {
-        return mUsername;
-    }
-
-    public void setUsername(String username) {
-        mUsername = username;
-    }
-
-    public String getDesc() {
-        return (TextUtils.isEmpty(mUsername) ? "" : "<" + mUsername + "> ") + "输入于 "
-                + Utils.shortyTime(new Date(mTime))
-                + "，共 " + Utils.getWordCount(mContent) + " 字";
-    }
-
+    val desc: String
+        get() = (if (TextUtils.isEmpty(username)) "" else "<$username> ") + "输入于 " +
+            Utils.shortyTime(Date(time)) +
+            "，共 " + Utils.getWordCount(content) + " 字"
 }
