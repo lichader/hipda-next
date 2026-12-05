@@ -46,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 import org.robolectric.annotation.Config
 
 /** The main screen against a forum serving real, scrubbed pages: the threads are 主题 N, their posts 内容 N. */
@@ -74,6 +75,7 @@ class ListAndThreadTest {
                 return when {
                     "forumdisplay.php" in path -> list
                     "viewthread.php" in path -> thread
+                    "action=add" in path -> xml("favorites/add-real.xml")
                     "my.php?item=favorites" in path -> page("lists/favorites-real.html")
                     "my.php?item=attention" in path -> page("lists/attention-real.html")
                     "pm.php?filter=privatepm" in path -> page("lists/messages-real.html")
@@ -91,6 +93,12 @@ class ListAndThreadTest {
         forumServer = settings.forumServer
         // Pictures and avatars load from nowhere: the tests count only the forum's pages.
         TestSetup.useForum(base, TestSetup.NOWHERE)
+    }
+
+    /** An `inajax` reply as the forum sends it, in GBK. */
+    private fun xml(fixture: String): MockResponse {
+        val text = File("../forum/src/test/resources/fixtures/$fixture").readText()
+        return MockResponse().setHeader("Content-Type", "application/xml; charset=gbk").setBody(Buffer().write(text.toByteArray(Charset.forName("GBK"))))
     }
 
     /** The test server's address, in place of the forum's. */
@@ -186,6 +194,26 @@ class ListAndThreadTest {
         SingletonEntryPoint.get().historyDao().saveHistoryInBackground(tid, "2", title, "200001", "作者甲", "2026-12-1").get()
 
     private fun tab(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun aThreadBesideTheListAddsItselfToFavorites() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use {
+            waitFor("主题 3")
+            compose.onNodeWithText("主题 3").performClick()
+            waitFor("内容 1")
+
+            ShadowToast.reset()
+            compose.onNodeWithContentDescription("更多").performClick()
+            compose.onNodeWithText("添加收藏").performClick()
+            compose.waitUntil(10_000) { compose.waitForIdle(); ShadowToast.getTextOfLatestToast() != null }
+
+            assertEquals("此主题已成功添加到收藏夹中", ShadowToast.getTextOfLatestToast().toString())
+            assertEquals("one request", 1, requested.count { "my.php?item=favorites&action=add" in it })
+            compose.onNodeWithContentDescription("更多").performClick()
+            compose.onNodeWithText("取消收藏").assertIsDisplayed()
+        }
+    }
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
