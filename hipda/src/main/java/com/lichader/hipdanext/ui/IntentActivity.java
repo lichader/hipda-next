@@ -5,6 +5,7 @@ import android.os.Bundle;
 
 import com.lichader.hipdanext.BuildConfig;
 import com.lichader.hipdanext.service.NotiHelper;
+import com.lichader.hipdanext.ui.main.MainScreenActivity;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -30,7 +31,7 @@ public class IntentActivity extends AppCompatActivity {
     }
 
     private void handleIntent() {
-        Intent intent = new Intent(this, MainFrameActivity.class);
+        Intent intent = new Intent(this, MainScreenActivity.class);
         Intent srcIntent = getIntent();
         if (srcIntent != null) {
             intent.setAction(srcIntent.getAction());

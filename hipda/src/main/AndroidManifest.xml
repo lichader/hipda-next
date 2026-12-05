@@ -27,11 +27,17 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/ThemeLight">
 
+        <!-- The main screen, drawn in Compose. It starts with the splash theme and takes its own in onCreate. -->
         <activity
+            android:name=".ui.main.MainScreenActivity"
+            android:theme="@style/AppTheme.Launcher" />
+
+        <!-- The launcher entry keeps the old main screen's name, which icons and shortcuts on the home screen point at. -->
+        <activity-alias
             android:name=".ui.MainFrameActivity"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:theme="@style/AppTheme.Launcher">
+            android:targetActivity=".ui.main.MainScreenActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -39,7 +45,7 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
+        </activity-alias>
 
         <activity
             android:name=".ui.IntentActivity"
@@ -102,7 +108,6 @@
             android:name=".ui.PostActivity"
             android:theme="@style/Theme.HiPda.Compose"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.ThreadDetailActivity" />
         <activity
             android:name=".ui.UserInfoActivity"
             android:theme="@style/Theme.HiPda.Compose" />
@@ -120,11 +125,6 @@
         <activity
             android:name=".ui.SimpleListActivity"
             android:launchMode="singleTask" />
-
-        <!-- The redesigned main screen, previewed from the settings while it is built. -->
-        <activity
-            android:name=".ui.main.MainScreenActivity"
-            android:theme="@style/Theme.HiPda.Compose" />
 
         <!-- The redesigned thread screen, previewed from the redesigned main screen while it is built. -->
         <activity

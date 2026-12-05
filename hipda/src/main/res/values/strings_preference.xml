@@ -2,10 +2,6 @@
 
     <!-- Account settings -->
     <string name="pref_category_account">账户信息</string>
-    <string name="pref_title_username">用户名</string>
-    <string name="pref_title_password">密码</string>
-    <string name="pref_title_login_question">安全提问</string>
-    <string name="pref_title_login_answer">回答</string>
 
     <string-array name="pref_login_question_list_titles">
         <item>无安全提问</item>
@@ -154,13 +150,9 @@
     <string name="pref_title_show_tail">显示帖子中小尾巴</string>
     <string name="pref_title_long_click_save_image">长按保存图片</string>
     <string name="pref_title_theme">主题模式</string>
-    <string name="pref_title_ligth_theme_color">浅色主题色调</string>
-    <string name="pref_title_dark_theme_color">深色主题色调</string>
     <string name="pref_title_navbar_colored">导航栏着色</string>
     <string name="pref_title_import_font">导入字体</string>
     <string name="title_choose_font">选择字体 (*ttf, *.otf)</string>
-    <string name="pref_summary_new_main_screen">新设计的主界面；关闭后使用原来的主界面</string>
-    <string name="pref_summary_new_thread_screen">新设计的帖子页；关闭后使用原来的帖子页</string>
     <string name="pref_title_animation_type">动画方式</string>
     <string name="pref_title_save_folder">文件保存目录</string>
     <string name="pref_image_host">图片服务器</string>

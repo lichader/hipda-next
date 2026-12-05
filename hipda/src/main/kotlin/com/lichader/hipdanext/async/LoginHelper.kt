@@ -12,10 +12,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * A bridge to [AccountRepository] for the Java code: jobs, `MainFrameActivity`, `LoginDialog`,
- * `NotiWorker` and `TaskHelper`. It keeps the old API: blocking calls, `Constants.STATUS_*` codes,
- * and [LoginEvent]s in [events], which `MainFrameActivity` shows. Delete it once those callers use
- * the repository.
+ * A bridge to [AccountRepository] for the older code: jobs, the main screen, `NotiWorker` and
+ * `TaskHelper`. It keeps the old API: blocking calls, `Constants.STATUS_*` codes, and [LoginEvent]s
+ * in [events], which the main screen shows. Delete it once those callers use the repository.
  */
 @Singleton
 class LoginHelper @Inject constructor(

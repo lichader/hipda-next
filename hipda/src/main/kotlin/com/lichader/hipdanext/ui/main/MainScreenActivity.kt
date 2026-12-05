@@ -37,6 +37,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.lichader.hipdanext.R
 import com.lichader.hipdanext.async.FavoriteHelper
 import com.lichader.hipdanext.async.LoginEvent
 import com.lichader.hipdanext.async.LoginHelper
@@ -61,12 +62,10 @@ import com.lichader.hipdanext.service.NotiHelper
 import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.HiApplication
-import com.lichader.hipdanext.ui.MainFrameActivity
 import com.lichader.hipdanext.ui.MainScreenStartup
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.SimpleListViewModel
-import com.lichader.hipdanext.ui.ThreadDetailFragment
 import com.lichader.hipdanext.ui.ThreadListViewModel
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
@@ -82,15 +81,14 @@ import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.UUID
 import javax.inject.Inject
-import kotlin.math.ceil
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The redesigned main screen, which the user can choose in the settings while it is built: the current main screen
- * then hands it every launch, link and notification. Screens without a new design open as they are.
+ * The main screen. It gets every launch, from the launcher's icon and shortcuts (through the old main screen's name,
+ * an alias), and every link and notification. Screens without a new design open as they are.
  */
 @AndroidEntryPoint
 class MainScreenActivity : AppCompatActivity() {
@@ -163,8 +161,16 @@ class MainScreenActivity : AppCompatActivity() {
     private var twoPanes = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The splash theme, which the launch shows, gives way to the screen's own before anything is drawn.
+        setTheme(R.style.Theme_HiPda_Compose)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // The launcher's icon, tapped after a link, notification or shortcut started the app: Android puts another main
+        // screen over the open ones. The app comes back as it was instead.
+        if (!isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish()
+            return
+        }
         sessionId = savedInstanceState?.getString(STATE_SESSION) ?: UUID.randomUUID().toString()
         val link = if (savedInstanceState == null) FragmentUtils.parse(intent) else null
         // A forum the app doesn't list, such as one the forum closed, opens the user's first forum instead,
@@ -348,8 +354,7 @@ class MainScreenActivity : AppCompatActivity() {
         when (HiApplication.getSettingStatus()) {
             HiApplication.RESTART -> {
                 HiApplication.setSettingStatus(HiApplication.IDLE)
-                // The current main screen decides which main screen the app starts with.
-                startActivity(Intent(this, MainFrameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                startActivity(Intent(this, MainScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 finish()
                 exitProcess(0)
             }
@@ -611,19 +616,7 @@ class MainScreenActivity : AppCompatActivity() {
 
     /** Opens [thread], at its last reply if [atLastPage], and records it in 浏览记录, as the current list does. */
     private fun openThread(thread: ThreadSummary, atLastPage: Boolean) {
-        var page = -1
-        var floor = -1
-        if (atLastPage) {
-            val replies = thread.replyCount.toIntOrNull()
-            val perPage = settings.maxPostsInPage
-            page = if (replies != null && perPage > 0) ceil((replies + 1).toDouble() / perPage).toInt() else 1
-            floor = ThreadDetailFragment.LAST_FLOOR_OF_PAGE
-        }
-        if (settings.isNewThreadScreen) {
-            showThread(ThreadRequest(thread.tid, thread.title, forumId, thread.authorId, if (atLastPage) -1 else 1, atLastPage))
-        } else {
-            FragmentUtils.showThreadActivity(this, false, thread.tid, thread.title, page, floor, null, thread.maxPage)
-        }
+        showThread(ThreadRequest(thread.tid, thread.title, forumId, thread.authorId, if (atLastPage) -1 else 1, atLastPage))
         visited = visited + thread.tid
         val replies = thread.replyCount.toIntOrNull()
         replies?.let { sawReplies(thread.tid, it) }
@@ -635,13 +628,7 @@ class MainScreenActivity : AppCompatActivity() {
      * records itself in the history as it loads.
      */
     private fun openThread(entry: HistoryEntry, atLastPage: Boolean) {
-        if (settings.isNewThreadScreen) {
-            showThread(ThreadRequest(entry.tid, entry.title, entry.fid, entry.uid, if (atLastPage) -1 else 1, atLastPage))
-        } else {
-            val page = if (atLastPage) ThreadDetailFragment.LAST_PAGE else -1
-            val floor = if (atLastPage) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
-            FragmentUtils.showThreadActivity(this, false, entry.tid, entry.title, page, floor, null, -1)
-        }
+        showThread(ThreadRequest(entry.tid, entry.title, entry.fid, entry.uid, if (atLastPage) -1 else 1, atLastPage))
     }
 
     /** Opens [request] beside the list on a wide window, or on its own screen. */
@@ -676,14 +663,7 @@ class MainScreenActivity : AppCompatActivity() {
     /** Opens [item]'s thread from 收藏与关注, at its last reply if [atLastPage], as the old lists do. */
     private fun openThread(item: SavedThread, atLastPage: Boolean) {
         val tid = item.tid ?: return
-        val title = item.title.orEmpty()
-        if (settings.isNewThreadScreen) {
-            showThread(ThreadRequest(tid, title, page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
-        } else {
-            val page = if (atLastPage) ThreadDetailFragment.LAST_PAGE else -1
-            val floor = if (atLastPage) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
-            FragmentUtils.showThreadActivity(this, false, tid, title, page, floor, null, -1)
-        }
+        showThread(ThreadRequest(tid, item.title.orEmpty(), page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
     }
 
     private val MessageList.type get() = if (this == MessageList.Sms) SimpleListTypes.TYPE_SMS else SimpleListTypes.TYPE_THREAD_NOTIFY
@@ -718,11 +698,11 @@ class MainScreenActivity : AppCompatActivity() {
         val uid = item.uid
         when {
             messageList == MessageList.Sms -> if (uid != null) FragmentUtils.showSmsActivity(this, false, uid, item.author)
-            HiUtils.isValidId(pid) -> FragmentUtils.showThreadActivity(this, false, tid, item.title, -1, -1, pid, -1)
+            HiUtils.isValidId(pid) -> FragmentUtils.showThreadActivity(this, false, tid, item.title, -1, -1, pid)
             HiUtils.isValidId(tid) -> {
-                val page = if (atLastPage) ThreadDetailFragment.LAST_PAGE else -1
-                val floor = if (atLastPage) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
-                FragmentUtils.showThreadActivity(this, false, tid, item.title, page, floor, null, -1)
+                val page = if (atLastPage) ThreadScreenActivity.LAST_PAGE else -1
+                val floor = if (atLastPage) ThreadScreenActivity.LAST_FLOOR_OF_PAGE else -1
+                FragmentUtils.showThreadActivity(this, false, tid, item.title, page, floor, null)
             }
             HiUtils.isValidId(uid) -> FragmentUtils.showUserInfoActivity(this, false, uid, item.author)
         }
@@ -789,11 +769,6 @@ class MainScreenActivity : AppCompatActivity() {
         when {
             tid == null && pid == null ->
                 item.from?.takeIf { HiUtils.isValidId(it) }?.let { FragmentUtils.showUserInfoActivity(this, false, it, item.author) }
-            !settings.isNewThreadScreen -> {
-                val page = if (atLastPage && pid == null) ThreadDetailFragment.LAST_PAGE else -1
-                val floor = if (atLastPage && pid == null) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
-                FragmentUtils.showThreadActivity(this, false, tid.orEmpty(), title, page, floor, pid, -1)
-            }
             pid != null -> showThread(ThreadRequest(tid.orEmpty(), title, pid = pid))
             else -> showThread(ThreadRequest(tid.orEmpty(), title, starterUid = item.from.orEmpty(), page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
         }
@@ -844,7 +819,7 @@ class MainScreenActivity : AppCompatActivity() {
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
                 showMessage(event.mMessage)
-                if (post != null) FragmentUtils.showThreadActivity(this, true, post.tid, post.subject, -1, -1, null, -1)
+                if (post != null) FragmentUtils.showThreadActivity(this, true, post.tid, post.subject, -1, -1, null)
                 threadList.refresh()
             }
             else -> showMessage(event.mMessage)

@@ -107,7 +107,6 @@ class PostSenderTest {
         assertEquals(listOf("r|200001|user_1", "内容 1", "[b]回复 [/b]"), listOf(form.noticeAuthor, form.noticeAuthorMsg, form.noticeTrimStr))
         assertEquals(listOf(listOf("9000001"), listOf("9000002")), listOf(form.newAttachments, form.deletedAttachments))
         assertEquals(listOf(Constants.STATUS_SUCCESS, "发表成功!", "3000002", null, 5), listOf(event.mStatus, event.mMessage, event.mPostResult.tid, event.mPostResult.subject, event.mPostResult.floor))
-        assertEquals(1, event.mPostResult.detailListBean.count)
         assertTrue(waiting)
     }
 

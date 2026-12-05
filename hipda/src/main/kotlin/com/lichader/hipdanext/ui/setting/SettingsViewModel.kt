@@ -47,8 +47,6 @@ data class SettingsState(
     val avatarLoadType: String,
     val font: String,
     val screenOrientation: Int,
-    val newMainScreen: Boolean,
-    val newThreadScreen: Boolean,
     val circleAvatar: Boolean,
     val appBarCollapsible: Boolean,
     val fabAutoHide: Boolean,
@@ -77,7 +75,7 @@ data class SettingsState(
 
 /** The settings that are switches. */
 enum class SettingSwitch {
-    AddTail, NewMainScreen, NewThreadScreen, CircleAvatar, AppBarCollapsible, FabAutoHide, FabLeftSide, ClickEffect,
+    AddTail, CircleAvatar, AppBarCollapsible, FabAutoHide, FabLeftSide, ClickEffect,
     Notifications, SilentMode, ErrorReportMode, EncodeUtf8, AutoCheckUpdates,
 }
 
@@ -131,8 +129,6 @@ class SettingsViewModel @Inject constructor(
         avatarLoadType = settings.avatarLoadType,
         font = settings.font,
         screenOrientation = settings.screenOrietation,
-        newMainScreen = settings.isNewMainScreen,
-        newThreadScreen = settings.isNewThreadScreen,
         circleAvatar = settings.isCircleAvatar,
         appBarCollapsible = settings.isAppBarCollapsible,
         fabAutoHide = settings.isFabAutoHide,
@@ -167,8 +163,6 @@ class SettingsViewModel @Inject constructor(
     fun toggle(switch: SettingSwitch, on: Boolean) {
         when (switch) {
             SettingSwitch.AddTail -> settings.isAddTail = on
-            SettingSwitch.NewMainScreen -> settings.setBooleanValue(HiSettingsHelper.PERF_NEW_MAIN_SCREEN, on)
-            SettingSwitch.NewThreadScreen -> settings.setBooleanValue(HiSettingsHelper.PERF_NEW_THREAD_SCREEN, on)
             SettingSwitch.CircleAvatar -> {
                 settings.setBooleanValue(HiSettingsHelper.PERF_CIRCLE_AVATAR, on)
                 GlideHelper.initDefaultFiles(settings)
@@ -302,8 +296,7 @@ class SettingsViewModel @Inject constructor(
     private fun askMainScreen() {
         HiApplication.setSettingStatus(
             when {
-                cacheCleared || settings.font != opened.font || settings.isNewMainScreen != opened.newMainScreen ->
-                    HiApplication.RESTART
+                cacheCleared || settings.font != opened.font -> HiApplication.RESTART
                 settings.screenOrietation != opened.screenOrientation || settings.forums != opened.forums ||
                     settings.freqMenus != opened.freqMenus || settings.forumServer != opened.forumServer ->
                     HiApplication.RECREATE
@@ -315,7 +308,6 @@ class SettingsViewModel @Inject constructor(
     /** The settings a change of which restarts the app or recreates its main screen. */
     private class Restartable(settings: HiSettingsHelper) {
         val font: String = settings.font
-        val newMainScreen = settings.isNewMainScreen
         val screenOrientation = settings.screenOrietation
         val forums = settings.forums.toList()
         val freqMenus = settings.freqMenus.toSet()

@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ContentResolver;
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -119,10 +118,6 @@ public class Utils {
             return " - ";
         return Utils.shortyTime(Utils.formatDate(date, "yyyy-M-d HH:mm"));
     }
-
-    /**
-     * return parsable html for TextViewWithEmoticon
-     */
 
     public static CharSequence fromHtmlAndStrip(String s) {
         return HtmlCompat.fromHtml(s).toString().replace((char) 160, (char) 32).replace((char) 65532, (char) 32);
@@ -265,15 +260,6 @@ public class Utils {
         return mScreenHeight;
     }
 
-    public static void restartActivity(Activity activity) {
-        activity.finish();
-        Intent intent = new Intent(activity.getApplicationContext(), activity.getClass());
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        activity.startActivity(intent);
-        activity.overridePendingTransition(0, 0);
-        System.exit(0);
-    }
-
     /**
      * Where copies of images being shared go: the only cache directory the file provider shares
      * (provider_paths.xml, TD-04). Null if external storage is unavailable.
@@ -337,11 +323,6 @@ public class Utils {
         } catch (Exception e) {
             Logger.e(e);
         }
-    }
-
-    public static boolean isMemoryUsageHigh() {
-        Runtime runtime = Runtime.getRuntime();
-        return (runtime.totalMemory() - runtime.freeMemory()) > 0.6f * runtime.maxMemory();
     }
 
     public static void printMemoryUsage() {
@@ -440,26 +421,6 @@ public class Utils {
             }
         }
         return countText;
-    }
-
-    public static String removeLeadingBlank(String s) {
-        int cutIndex = 0;
-        boolean match = true;
-        String[] blanks = {"<br>", (char) 160 + "", (char) 32 + ""};
-        while (match) {
-            match = false;
-            for (String blank : blanks) {
-                if (s.length() > cutIndex + blank.length()
-                        && s.substring(cutIndex, cutIndex + blank.length()).equals(blank)) {
-                    cutIndex += blank.length();
-                    match = true;
-                    break;
-                }
-            }
-        }
-        if (cutIndex > 0)
-            s = s.substring(cutIndex);
-        return s;
     }
 
     public static String replaceUrlWithTag(String content) {

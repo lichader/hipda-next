@@ -29,10 +29,7 @@ import com.lichader.hipdanext.utils.UIUtils
 import com.vanniktech.emoji.EmojiHandler
 import javax.inject.Inject
 
-/**
- * The app-wide work a main screen does as it starts: the current main screen and the redesigned one share it while
- * both exist.
- */
+/** The app-wide work the main screen does as it starts. */
 class MainScreenStartup @Inject constructor(
     private val settings: HiSettingsHelper,
     private val notiHelper: NotiHelper,

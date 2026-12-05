@@ -125,9 +125,9 @@ class TextScaleTest {
     @Test
     fun everyScreenOfTheAppTakesItsSize() {
         // Each of the app's activities puts 字体大小 in place when it starts: it or a class it extends overrides
-        // attachBaseContext. IntentActivity only passes links on.
+        // attachBaseContext. IntentActivity only passes links on. An alias is no class; its target is checked itself.
         val activities = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_ACTIVITIES).activities.orEmpty()
-        val missing = activities.map { it.name }
+        val missing = activities.filter { it.targetActivity == null }.map { it.name }
             .filter { it.startsWith("com.lichader.hipdanext.") && !it.endsWith(".IntentActivity") }
             .filterNot { name ->
                 generateSequence(Class.forName(name) as Class<*>?) { it.superclass }

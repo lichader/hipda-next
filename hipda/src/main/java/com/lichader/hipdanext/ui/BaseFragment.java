@@ -2,8 +2,6 @@ package com.lichader.hipdanext.ui;
 
 import android.content.Context;
 import android.content.DialogInterface;
-import android.graphics.Color;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -15,7 +13,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.ImageButton;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -23,24 +20,13 @@ import androidx.annotation.StringRes;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.mikepenz.google_material_typeface_library.GoogleMaterial;
-import com.mikepenz.iconics.IconicsDrawable;
-import com.vanniktech.emoji.EmojiEditText;
-import com.vanniktech.emoji.EmojiPopup;
-import com.vanniktech.emoji.emoji.Emoji;
-import com.vanniktech.emoji.listeners.OnEmojiClickedListener;
-import com.vanniktech.emoji.listeners.OnEmojiPopupDismissListener;
-import com.vanniktech.emoji.listeners.OnEmojiPopupShownListener;
-import com.vanniktech.emoji.listeners.OnSoftKeyboardCloseListener;
 
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.async.SmsPostListener;
 import com.lichader.hipdanext.async.SmsSender;
-import com.lichader.hipdanext.glide.GlideHelper;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
 import com.lichader.hipdanext.ui.widget.OnSingleClickListener;
 import com.lichader.hipdanext.utils.UIUtils;
@@ -65,9 +51,6 @@ public abstract class BaseFragment extends Fragment {
     private static final String STATE_SESSION_ID = "base_fragment_session_id";
 
     public String mSessionId;
-    protected EmojiPopup mEmojiPopup;
-    protected Drawable mKeyboardDrawable;
-    protected Drawable mFaceDrawable;
     protected FloatingActionButton mMainFab;
     protected FloatingActionButton mNotificationFab;
 
@@ -147,19 +130,6 @@ public abstract class BaseFragment extends Fragment {
                 setupFab();
             }
         }
-    }
-
-    @Override
-    public void onDestroy() {
-        if (mEmojiPopup != null) {
-            // A configuration change recreates the screen, whose restored text still draws the
-            // uploaded images' thumbnails: keep them until the screen goes.
-            if (getActivity() != null && getActivity().isChangingConfigurations())
-                mEmojiPopup.dismiss();
-            else
-                mEmojiPopup.cleanup();
-        }
-        super.onDestroy();
     }
 
     @Override
@@ -275,57 +245,6 @@ public abstract class BaseFragment extends Fragment {
         });
 
         theButton.setEnabled(false);
-    }
-
-    protected void setUpEmojiPopup(final EmojiEditText mEtContent, final ImageButton mIbEmojiSwitch) {
-        if (mKeyboardDrawable == null) {
-            mKeyboardDrawable = ContextCompat.getDrawable(getActivity(), R.drawable.outline_keyboard_alt_24);
-            mKeyboardDrawable.setTint(Color.GRAY);
-        }
-        if (GlideHelper.getCurrentUserIcon(mSettings) == null) {
-            mKeyboardDrawable = new IconicsDrawable(getActivity(), GoogleMaterial.Icon.gmd_tag_faces).sizeDp(28).color(Color.GRAY);
-        } else {
-            mFaceDrawable = GlideHelper.getCurrentUserIcon(mSettings);
-        }
-
-        mIbEmojiSwitch.setImageDrawable(mFaceDrawable);
-        mIbEmojiSwitch.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                mEmojiPopup.toggle();
-            }
-        });
-
-        mEtContent.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (mEmojiPopup.isShowing())
-                    mEmojiPopup.dismiss();
-            }
-        });
-
-        mEmojiPopup = ((BaseActivity) getActivity()).getEmojiBuilder()
-                .setOnEmojiClickedListener(new OnEmojiClickedListener() {
-                    @Override
-                    public void onEmojiClicked(final Emoji emoji) {
-                        mEtContent.requestFocus();
-                    }
-                }).setOnEmojiPopupShownListener(new OnEmojiPopupShownListener() {
-                    @Override
-                    public void onEmojiPopupShown() {
-                        mIbEmojiSwitch.setImageDrawable(mKeyboardDrawable);
-                    }
-                }).setOnEmojiPopupDismissListener(new OnEmojiPopupDismissListener() {
-                    @Override
-                    public void onEmojiPopupDismiss() {
-                        mIbEmojiSwitch.setImageDrawable(mFaceDrawable);
-                    }
-                }).setOnSoftKeyboardCloseListener(new OnSoftKeyboardCloseListener() {
-                    @Override
-                    public void onKeyboardClose() {
-                        mEmojiPopup.dismiss();
-                    }
-                }).build(mEtContent);
     }
 
 }
