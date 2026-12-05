@@ -87,26 +87,15 @@ class DefaultThreadListRepositoryTest {
     }
 
     @Test
-    fun onlyTheBuyAndSellForumUsesTheTypeFilter() = runBlocking {
-        settings.setBSTypeId("3")
-        repository.page(HiUtils.FID_BS, 1)
-        assertEquals("3", api.lastTypeId)
-
-        repository.page(2, 1)
-        assertEquals(null, api.lastTypeId)
-    }
-
-    @Test
-    fun aTypeAskedForReplacesTheSavedOne() = runBlocking {
-        settings.setBSTypeId("3")
+    fun theTypeAskedForIsTheFilterAndNoneOrEmptyMeansAllTypes() = runBlocking {
         repository.page(HiUtils.FID_BS, 1, "5")
         assertEquals("5", api.lastTypeId)
 
         repository.page(HiUtils.FID_BS, 1, "")
-        assertEquals("all types: no filter, whatever was saved", null, api.lastTypeId)
+        assertEquals(null, api.lastTypeId)
 
-        repository.page(2, 1, "9")
-        assertEquals("9", api.lastTypeId)
+        repository.page(HiUtils.FID_BS, 1)
+        assertEquals("no type asked for: no filter, Buy & Sell included", null, api.lastTypeId)
     }
 
     @Test

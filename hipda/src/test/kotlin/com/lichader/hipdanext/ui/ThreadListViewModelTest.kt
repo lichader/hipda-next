@@ -79,7 +79,7 @@ class ThreadListViewModelTest {
 
         viewModel.start()
         advanceUntilIdle()
-        assertEquals("no type yet keeps the saved filter", listOf<String?>(null), repository.requestedTypes)
+        assertEquals("no type yet", listOf<String?>(null), repository.requestedTypes)
 
         viewModel.setType("9")
         viewModel.refresh()
@@ -88,6 +88,25 @@ class ThreadListViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(null, "9", "9"), repository.requestedTypes)
         assertEquals("later pages don't replace them", repository.types[1], viewModel.state.value.types)
+    }
+
+    @Test
+    fun aTypeTheForumNoLongerOffersFallsBackToAllTypesAndIsForgotten() = runTest(dispatcher) {
+        repository.pages[1] = (1..10).map(Int::toString)
+        repository.types[1] = listOf(ThreadType("", "全部"), ThreadType("9", "聚会"))
+        val viewModel = createViewModel()
+        viewModel.setType("77")
+
+        viewModel.start()
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>("77", ""), repository.requestedTypes)
+        assertEquals(listOf(Event.StaleType, Event.Loaded(1)), events)
+        assertEquals(10, viewModel.tids().size)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals("later loads stay on all types", listOf<String?>("77", "", ""), repository.requestedTypes)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.data
 
 import android.content.Context
+import android.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
@@ -151,5 +152,34 @@ class UpgradeMigrationTest {
         assertFalse(UpgradeMigration.isNewer("5.0.05", "5.0.05"))
         assertFalse(UpgradeMigration.isNewer("5.0.05", null))
         assertFalse(UpgradeMigration.isNewer("5.0.05", "beta"))
+    }
+
+    @Test
+    fun buyAndSellsOldTypeBecomesItsRememberedTypeOnce() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit().putString("PERF_BS_TYPE_ID", "3").commit()
+
+        migration.migrate("5.0.05")
+
+        assertEquals("3", settings.getThreadTypeId(HiUtils.FID_BS))
+        assertEquals("", settings.getThreadTypeId(2))
+        assertFalse(prefs.contains("PERF_BS_TYPE_ID"))
+
+        // A type chosen since is not replaced by an old value that came back.
+        prefs.edit().putString("PERF_BS_TYPE_ID", "8").commit()
+        settings.setThreadTypeId(HiUtils.FID_BS, "5")
+        migration.migrate("5.0.05")
+        assertEquals("5", settings.getThreadTypeId(HiUtils.FID_BS))
+    }
+
+    @Test
+    fun anEmptyOldTypeLeavesNothingRemembered() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit().putString("PERF_BS_TYPE_ID", "").commit()
+
+        migration.migrate("5.0.05")
+
+        assertEquals("", settings.getThreadTypeId(HiUtils.FID_BS))
+        assertFalse(prefs.contains("PERF_BS_TYPE_ID"))
     }
 }
