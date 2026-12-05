@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -155,6 +156,8 @@ fun ThreadScreen(
     saved: SavedState = SavedState(),
     /** Half-folded, as on a table: the posts above the fold, the reading controls below it. */
     tabletop: Boolean = false,
+    /** Told the floor of the post at the top of the screen whenever it changes. */
+    onReading: (Int) -> Unit = {},
     onAction: (ThreadAction) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -178,8 +181,17 @@ fun ThreadScreen(
             ScrollTarget.LastPost -> listState.scrollToItem(HEADER_ITEMS + state.posts.lastIndex)
             is ScrollTarget.Post -> state.posts.indexOfFirst { it.pid == target.pid }
                 .takeIf { it >= 0 }?.let { listState.scrollToItem(HEADER_ITEMS + it) }
+            is ScrollTarget.Floor -> state.posts.indexOfLast { it.floor <= target.floor }
+                .takeIf { it >= 0 }?.let { listState.scrollToItem(HEADER_ITEMS + it) }
         }
         onScrolled()
+    }
+    // Tells which post is at the top of the screen, so the thread can open there next time.
+    val reading by rememberUpdatedState(onReading)
+    LaunchedEffect(listState, state.posts) {
+        val posts = state.posts
+        snapshotFlow { posts.getOrNull((listState.firstVisibleItemIndex - HEADER_ITEMS).coerceAtLeast(0))?.floor }
+            .collect { floor -> if (floor != null) reading(floor) }
     }
     LaunchedEffect(state.page) { if (state.scrollTo == ScrollTarget.Top) listState.scrollToItem(0) }
 

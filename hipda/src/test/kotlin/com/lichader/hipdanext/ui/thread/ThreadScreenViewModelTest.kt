@@ -1,5 +1,7 @@
 package com.lichader.hipdanext.ui.thread
 
+import com.lichader.hipdanext.data.thread.ReadingPosition
+import com.lichader.hipdanext.data.thread.ReadingPositions
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.forum.ForumException
@@ -30,6 +32,7 @@ class ThreadScreenViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeThreadRepository()
     private val updates = ThreadUpdates()
+    private val positions = FakeReadingPositions()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -37,7 +40,7 @@ class ThreadScreenViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates)
+    private fun viewModel() = ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions)
 
     @Test
     fun aThreadOpensAtItsFirstPage() = runTest(dispatcher) {
@@ -52,6 +55,68 @@ class ThreadScreenViewModelTest {
         assertEquals("the page's title replaces the list's", "主题 100", state.title)
         assertEquals(ScrollTarget.Top, state.scrollTo)
         assertEquals(listOf("page 100 1 null"), repository.calls)
+    }
+
+    @Test
+    fun aThreadOpensWhereTheReaderLeftItWithOneRequest() = runTest(dispatcher) {
+        positions.floors["100"] = 5
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        assertEquals(3, vm.state.value.page)
+        assertEquals(ScrollTarget.Floor(5), vm.state.value.scrollTo)
+        assertEquals("the floor's page, and no other", listOf("page 100 3 null"), repository.calls)
+    }
+
+    @Test
+    fun aPageALastPostOrAPostAskedForWinsOverWhereTheReaderLeft() = runTest(dispatcher) {
+        positions.floors["100"] = 5
+        val asked = listOf(
+            { vm: ThreadScreenViewModel -> vm.open("100", "标题", page = 2, atLastPost = false) },
+            { vm: ThreadScreenViewModel -> vm.open("100", "标题", page = -1, atLastPost = true) },
+            { vm: ThreadScreenViewModel -> vm.open("100", "标题", page = 1, atLastPost = false, pid = "1-2") },
+        )
+        for (open in asked) {
+            val vm = viewModel()
+            open(vm)
+            advanceUntilIdle()
+        }
+
+        assertEquals(listOf("page 100 2 null", "last 100", "post 1-2"), repository.calls)
+        assertEquals("nothing read, nothing saved", emptyList<String>(), positions.saved)
+    }
+
+    @Test
+    fun whereTheReaderIsIsSavedWhenTheyLeave() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.reading(1)
+        vm.reading(2)
+        vm.saveReadingPosition()
+        vm.saveReadingPosition()
+        assertEquals("once, the last floor", listOf("100 2"), positions.saved)
+
+        vm.goTo(2)
+        advanceUntilIdle()
+        vm.reading(3)
+        vm.reading(9) // Not on the page.
+        vm.open("200", "另一个", page = 1, atLastPost = false)
+        assertEquals("opening another thread keeps this one's place", listOf("100 2", "100 3"), positions.saved)
+    }
+
+    @Test
+    fun onlyTheAuthorsPostsDontMoveTheSavedPlace() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.toggleAuthorOnly()
+        advanceUntilIdle()
+        vm.reading(2)
+        vm.saveReadingPosition()
+
+        assertEquals(emptyList<String>(), positions.saved)
     }
 
     @Test
@@ -170,6 +235,18 @@ class ThreadScreenViewModelTest {
         assertEquals(ThreadScreenViewModel.WarningsText("警告", "一次\n\n\n说明"), vm.state.value.warnings)
         vm.closeWarnings()
         assertNull(vm.state.value.warnings)
+    }
+
+    /** Saved floors, on pages of two posts as in [FakeThreadRepository]. */
+    private class FakeReadingPositions : ReadingPositions {
+        val floors = mutableMapOf<String, Int>()
+        val saved = mutableListOf<String>()
+
+        override suspend fun lastRead(tid: String) = floors[tid]?.let { ReadingPosition((it - 1) / 2 + 1, it) }
+
+        override fun save(tid: String, floor: Int) {
+            saved += "$tid $floor"
+        }
     }
 
     /** Thread 100 in forum 2: three pages of two posts each, floors 1 to 6, started by user 200001. */

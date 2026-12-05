@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui.thread
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.thread.ReadingPositions
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.forum.ForumException
@@ -26,6 +27,7 @@ class ThreadScreenViewModel @Inject constructor(
     private val repository: ThreadRepository,
     private val errors: ForumErrorFormatter,
     private val threadUpdates: ThreadUpdates,
+    private val positions: ReadingPositions,
 ) : ViewModel() {
 
     data class UiState(
@@ -56,6 +58,8 @@ class ThreadScreenViewModel @Inject constructor(
         data object Top : ScrollTarget
         data object LastPost : ScrollTarget
         data class Post(val pid: String) : ScrollTarget
+        /** Where the reader left the thread: this floor, or the last one before it on the page. */
+        data class Floor(val floor: Int) : ScrollTarget
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -63,21 +67,46 @@ class ThreadScreenViewModel @Inject constructor(
 
     private var loadJob: Job? = null
 
+    /** The floor at the top of the screen, while it isn't saved yet. */
+    private var readFloor: Int? = null
+
     /**
      * Opens thread [tid] at [page], at its last post if [atLastPost], or at post [pid] when one is given, as a link
-     * or a notification can ask; [title] shows until the page tells it.
+     * or a notification can ask; [title] shows until the page tells it. Asked for its first page, the thread opens
+     * where the reader left it last time, which costs no more requests than its first page.
      */
     fun open(tid: String, title: String, page: Int, atLastPost: Boolean, pid: String? = null) {
         if (_state.value.tid == tid) return // Already open, as after a rotation.
+        saveReadingPosition() // Of the thread shown before, beside the thread list.
         _state.value = UiState(tid = tid, title = title)
-        if (pid != null) {
-            load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
-            return
-        }
-        load(if (atLastPost) ScrollTarget.LastPost else ScrollTarget.Top) {
-            if (page < 1) repository.lastPage(tid) else repository.page(tid, page, null)
+        when {
+            pid != null -> load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
+            atLastPost || page < 1 -> load(if (atLastPost) ScrollTarget.LastPost else ScrollTarget.Top) {
+                if (page < 1) repository.lastPage(tid) else repository.page(tid, page, null)
+            }
+            page > 1 -> load(ScrollTarget.Top) { repository.page(tid, page, null) }
+            else -> loadAt {
+                val left = positions.lastRead(tid)
+                if (left == null) ScrollTarget.Top to repository.page(tid, 1, null)
+                else ScrollTarget.Floor(left.floor) to repository.page(tid, left.page, null)
+            }
         }
     }
+
+    /** The reader has [floor] at the top of the screen; it is saved when they leave the thread. */
+    fun reading(floor: Int) {
+        // In 只看楼主 the pages hold other posts, so the place isn't kept.
+        if (_state.value.authorOnly == null && _state.value.posts.any { it.floor == floor }) readFloor = floor
+    }
+
+    /** Keeps where the reader is in the thread, for the next time it opens. */
+    fun saveReadingPosition() {
+        val floor = readFloor ?: return
+        readFloor = null
+        positions.save(_state.value.tid, floor)
+    }
+
+    override fun onCleared() = saveReadingPosition()
 
     /** Opens the page holding post [pid], with that post in view. */
     fun openPost(pid: String, tid: String?) {
@@ -150,12 +179,15 @@ class ThreadScreenViewModel @Inject constructor(
         _state.update { it.copy(scrollTo = ScrollTarget.Top) }
     }
 
-    private fun load(target: ScrollTarget, fetch: suspend () -> ThreadPage) {
+    private fun load(target: ScrollTarget, fetch: suspend () -> ThreadPage) = loadAt { target to fetch() }
+
+    /** Loads the page [fetch] gives, with what to bring into view on it. */
+    private fun loadAt(fetch: suspend () -> Pair<ScrollTarget, ThreadPage>) {
         loadJob?.cancel()
         _state.update { it.copy(loading = true, error = null) }
         loadJob = viewModelScope.launch {
             try {
-                val page = fetch()
+                val (target, page) = fetch()
                 _state.update {
                     it.copy(
                         tid = page.tid ?: it.tid,

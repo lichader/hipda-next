@@ -5,9 +5,12 @@ import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.data.thread.HistoryReadingPositions
+import com.lichader.hipdanext.data.thread.ReadingPosition
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,6 +70,51 @@ class DatabaseTest {
         upgraded.saveHistoryInBackground("3000031", "2", "主题 31", "", "", "", 4).get(5, TimeUnit.SECONDS)
         assertEquals(4, upgraded.seenReplies["3000031"])
         assertEquals(listOf("主题 31"), upgraded.histories.map { it.title })
+    }
+
+    @Test
+    fun whereTheReaderLeftAThreadIsKeptWithItsHistory() {
+        history.saveHistoryInBackground("3000041", "2", "主题 41", "", "", "")
+        history.saveReadFloorInBackground("3000041", 120)
+        history.saveReadFloorInBackground("3000042", 7) // Not in the history.
+
+        assertEquals("read after the writes before it", 120, history.getReadFloorInBackground("3000041").get(5, TimeUnit.SECONDS))
+        assertNull(history.getReadFloorInBackground("3000042").get(5, TimeUnit.SECONDS))
+        history.saveHistoryInBackground("3000041", "2", "主题 41", "", "", "", 130).get(5, TimeUnit.SECONDS)
+        assertEquals("a visit keeps it", 120, history.getReadFloorInBackground("3000041").get(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun theFloorsPageComesFromTheForumsPageSize() = runBlocking {
+        val settings = SingletonEntryPoint.get().settings()
+        settings.setMaxPostsInPage(50)
+        val positions = HistoryReadingPositions(history, settings)
+        history.saveHistoryInBackground("3000051", "2", "主题 51", "", "", "")
+        history.saveHistoryInBackground("3000052", "2", "主题 52", "", "", "")
+        history.saveHistoryInBackground("3000053", "2", "主题 53", "", "", "")
+        positions.save("3000051", 50)
+        positions.save("3000052", 51)
+        positions.save("3000053", 1)
+
+        assertEquals(ReadingPosition(1, 50), positions.lastRead("3000051"))
+        assertEquals(ReadingPosition(2, 51), positions.lastRead("3000052"))
+        assertNull("the first floor is the thread's start", positions.lastRead("3000053"))
+        assertNull("never read", positions.lastRead("3000054"))
+    }
+
+    @Test
+    fun aVersion2HistoryGainsTheReadFloor() {
+        context.openOrCreateDatabase("history.db", Context.MODE_PRIVATE, null).use { db ->
+            db.execSQL("CREATE TABLE History (tid TEXT PRIMARY KEY, fid TEXT, title TEXT, uid TEXT, username TEXT, post_time TEXT, visit_time NUMERIC, reply_count INTEGER)")
+            db.execSQL("INSERT INTO History (tid, title, visit_time, reply_count) VALUES ('3000061', '主题 61', 1, 8)")
+            db.version = 2
+        }
+        val upgraded = HistoryDao(HistoryDBHelper(context))
+
+        assertEquals(mapOf("3000061" to 8), upgraded.seenReplies)
+        assertNull(upgraded.getReadFloorInBackground("3000061").get(5, TimeUnit.SECONDS))
+        upgraded.saveReadFloorInBackground("3000061", 9)
+        assertEquals(9, upgraded.getReadFloorInBackground("3000061").get(5, TimeUnit.SECONDS))
     }
 
     @Test

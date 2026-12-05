@@ -99,6 +99,43 @@ public class HistoryDao {
         }
     }
 
+    /**
+     * Records where the user is in thread [tid]: the floor at the top of the screen. Only a thread in the history
+     * has one, so it goes when the thread leaves the history.
+     */
+    public Future<?> saveReadFloorInBackground(final String tid, final int floor) {
+        return mExecutor.submit(() -> saveReadFloor(tid, floor));
+    }
+
+    private synchronized void saveReadFloor(String tid, int floor) {
+        try {
+            ContentValues contentValues = new ContentValues();
+            contentValues.put("read_floor", floor);
+            mDbHelper.getWritableDatabase().update(HistoryDBHelper.TABLE_NAME, contentValues, "tid=?", new String[]{tid});
+        } catch (Exception e) {
+            Logger.e(e);
+        }
+    }
+
+    /**
+     * The floor the user was at when they last left thread [tid], or null. It is read after the writes already
+     * asked for, so a thread closed and opened again at once gets the floor it was closed at.
+     */
+    public Future<Integer> getReadFloorInBackground(final String tid) {
+        return mExecutor.submit(() -> getReadFloor(tid));
+    }
+
+    private synchronized Integer getReadFloor(String tid) {
+        try (Cursor cursor = mDbHelper.getReadableDatabase().rawQuery(
+                "select read_floor from " + HistoryDBHelper.TABLE_NAME + " where tid=?", new String[]{tid})) {
+            if (cursor.moveToFirst() && !cursor.isNull(0))
+                return cursor.getInt(0);
+        } catch (Exception e) {
+            Logger.e(e);
+        }
+        return null;
+    }
+
     public synchronized void cleanup() {
         try {
             SQLiteDatabase db = mDbHelper.getWritableDatabase();

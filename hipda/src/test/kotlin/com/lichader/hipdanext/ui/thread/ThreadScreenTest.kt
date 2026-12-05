@@ -78,6 +78,23 @@ class ThreadScreenTest {
     }
 
     @Test
+    fun theThreadOpensAtTheFloorTheReaderLeftAndTellsWhereTheyAre() {
+        val posts = (51..100).map { post("$it", it, "2", "user_$it", Part.Text("第 $it 楼", RunStyle())) }
+        val state = ThreadScreenViewModel.UiState(
+            tid = "100", title = "长帖", page = 2, lastPage = 3, posts = posts, scrollTo = ThreadScreenViewModel.ScrollTarget.Floor(80),
+        )
+        val read = mutableListOf<Int>()
+        compose.setContent {
+            HiPdaTheme {
+                ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, onReading = { read += it }) { actions += it }
+            }
+        }
+
+        compose.onNodeWithText("第 80 楼").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(80, read.last()) }
+    }
+
+    @Test
     fun aQuoteOpensTheQuotedPost() {
         show(listOf(post("11", 2, "2", "lichader", Part.Quote("最舍不得的是<br><br><br>以前买的 App", "lichader 发表于 2020-1-2 09:40", "100", "10"))))
         compose.onNodeWithText("最舍不得的是\n\n以前买的 App").performClick()
