@@ -206,8 +206,8 @@ class DatabaseTest {
 
         val upgraded = ContentDao(ContentDBHelper(context), SingletonEntryPoint.get().settings())
 
-        assertEquals(listOf("旧草稿"), upgraded.getSavedContents("other").map { it.content })
+        assertEquals(listOf("旧草稿"), upgraded.getSavedContents("other")!!.map { it.content })
         upgraded.saveContentInBackground("new", "新草稿").get(5, TimeUnit.SECONDS)
-        assertEquals(2, upgraded.getSavedContents("other").size)
+        assertEquals(2, upgraded.getSavedContents("other")!!.size)
     }
 }
