@@ -1,11 +1,13 @@
 package com.lichader.hipdanext.ui
 
+import com.lichader.hipdanext.data.threads.ThreadListCache
 import com.lichader.hipdanext.data.threads.ThreadListRepository
 import com.lichader.hipdanext.data.threads.ThreadListResult
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.ThreadListViewModel.Event
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -15,11 +17,13 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.net.UnknownHostException
@@ -29,6 +33,7 @@ class ThreadListViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeThreadListRepository()
+    private val saved = FakeThreadListCache()
     private val events = mutableListOf<Event>()
 
     @Before
@@ -38,7 +43,7 @@ class ThreadListViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.createViewModel(): ThreadListViewModel {
-        val viewModel = ThreadListViewModel(repository, ForumErrorFormatter { true })
+        val viewModel = ThreadListViewModel(repository, ForumErrorFormatter { true }, saved)
         viewModel.setForum(2)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
         return viewModel
@@ -153,23 +158,95 @@ class ThreadListViewModelTest {
         assertEquals("new title" to "7", thread.title to thread.replyCount)
     }
 
+    @Test
+    fun theListShowsWhatWasSavedWhileItsFirstPageLoads() = runTest(dispatcher) {
+        saved.lists[2 to null] = listOf(summary("1"), summary("2"))
+        repository.pages[1] = (1..10).map(Int::toString)
+        val gate = CompletableDeferred<Unit>()
+        repository.gate = gate
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        runCurrent()
+        assertEquals(listOf("1", "2"), viewModel.tids())
+        assertTrue(viewModel.state.value.refreshingSaved)
+        assertEquals("and the first page is asked for, once", listOf(1), repository.requested)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals((1..10).map(Int::toString), viewModel.tids())
+        assertFalse(viewModel.state.value.refreshingSaved)
+        assertEquals("the new first page is saved", (1..10).map(Int::toString), saved.lists[2 to null]!!.map { it.tid })
+    }
+
+    @Test
+    fun aFailedLoadKeepsTheSavedRows() = runTest(dispatcher) {
+        saved.lists[2 to null] = listOf(summary("1"))
+        repository.error = UnknownHostException()
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        advanceUntilIdle()
+
+        assertEquals(listOf("1"), viewModel.tids())
+        assertFalse(viewModel.state.value.refreshingSaved)
+        assertFalse(viewModel.isLoading)
+        assertTrue(events.single() is Event.Failed)
+    }
+
+    @Test
+    fun onlyAnEmptyListUsesTheSavedRowsAndOnlyTheFirstPageIsSaved() = runTest(dispatcher) {
+        repository.pages[1] = (1..10).map(Int::toString)
+        repository.pages[2] = (11..20).map(Int::toString)
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals("read once, when the list was empty", 1, saved.reads)
+        assertEquals(listOf(1, 1), saved.saves)
+    }
+
+    private class FakeThreadListCache : ThreadListCache {
+        val lists = mutableMapOf<Pair<Int, String?>, List<ThreadSummary>>()
+        var reads = 0
+        val saves = mutableListOf<Int>()
+
+        override suspend fun read(forumId: Int, typeId: String?): List<ThreadSummary>? {
+            reads++
+            return lists[forumId to typeId]
+        }
+
+        override suspend fun save(forumId: Int, typeId: String?, threads: List<ThreadSummary>) {
+            saves += 1
+            lists[forumId to typeId] = threads
+        }
+    }
+
     private class FakeThreadListRepository : ThreadListRepository {
         val pages = mutableMapOf<Int, List<String>>()
         val requested = mutableListOf<Int>()
         val requestedTypes = mutableListOf<String?>()
         val types = mutableMapOf<Int, List<ThreadType>>()
         var error: Exception? = null
+        /** Holds each answer until it completes, when set. */
+        var gate: CompletableDeferred<Unit>? = null
         override suspend fun page(forumId: Int, page: Int, typeId: String?): ThreadListResult {
             requested += page
             requestedTypes += typeId
+            gate?.await()
             error?.let { throw it }
             return ThreadListResult(pages[page].orEmpty().map(::summary), learnedUid = false, types = types[page].orEmpty())
         }
-
-        private fun summary(tid: String) = ThreadSummary(
-            tid = tid, title = "T", titleColor = null, type = null, isNew = false, sticky = false, poll = false,
-            author = "user_1", authorId = "200001", timeCreate = "2026-1-1", timeUpdate = null, replyCount = "0",
-            viewCount = "0", lastPost = "user_1", withPictures = false, maxPage = 1,
-        )
     }
 }
+
+private fun summary(tid: String) = ThreadSummary(
+    tid = tid, title = "T", titleColor = null, type = null, isNew = false, sticky = false, poll = false,
+    author = "user_1", authorId = "200001", timeCreate = "2026-1-1", timeUpdate = null, replyCount = "0",
+    viewCount = "0", lastPost = "user_1", withPictures = false, maxPage = 1,
+)
