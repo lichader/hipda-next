@@ -14,8 +14,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -36,6 +40,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -46,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.history.HistoryEntry
+import com.lichader.hipdanext.forum.lists.ListItem
+import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
@@ -613,6 +620,280 @@ class MainScreenTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("今天读的").assertDoesNotExist()
         compose.onNodeWithText("昨天读的").assertIsDisplayed()
+    }
+
+    private val savedOne = ListItem(tid = "21", title = "收藏的帖子一", time = "user_1 2024-6-30 09:51", forum = "Discovery")
+    private val savedTwo = ListItem(tid = "22", title = "收藏的帖子二", time = "小王2025-11-11 17:11", forum = "Buy & Sell")
+
+    /** 收藏与关注 showing [list]; of its threads, only 22 is in the other list too. */
+    private fun savedState(
+        items: List<ListItem> = listOf(savedOne, savedTwo),
+        list: SavedThreads = SavedThreads.FAVORITES,
+        loading: Boolean = false,
+        complete: Boolean = true,
+    ) = state().copy(
+        page = Destination.Favorites,
+        saved = SavedPage(list, items, loading, complete),
+        savedCheck = SavedCheck { other, tid -> other == list.other && tid == "22" },
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun savedShowsTheListWithItsCountAndSwitches() {
+        show(savedState())
+        tab("收藏").assertIsSelected()
+        compose.onNodeWithText("收藏与关注").assertIsDisplayed()
+        compose.onNodeWithText("在收藏中搜索").assertIsDisplayed()
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        // The whole list is loaded, so its count is known; the other's isn't.
+        compose.onNodeWithText("收藏 2").assertIsOn()
+        compose.onNode(hasText("收藏的帖子一") and hasText("user_1") and hasText("最后回复 2024-6-30 09:51") and hasText("Discovery"))
+            .assertIsDisplayed()
+        compose.onNode(hasText("收藏的帖子二") and hasText("小王")).assertIsDisplayed()
+        compose.onNode(hasText("关注") and isToggleable()).assertIsOff().performClick()
+        assertEquals(listOf(MainAction.SwitchSaved(SavedThreads.ATTENTION)), taps)
+    }
+
+    @Test
+    fun theSavedCountWaitsForTheWholeList() {
+        show(savedState(complete = false))
+        compose.onNode(hasText("收藏") and isToggleable()).assertIsOn()
+        compose.onNodeWithText("收藏 2").assertDoesNotExist()
+    }
+
+    @Test
+    fun savedSaysWhileItLoadsAndWhenItIsEmpty() {
+        var current by mutableStateOf(savedState(emptyList(), loading = true, complete = false))
+        compose.setContent { Main(current) }
+        compose.onNodeWithText("还没有收藏的帖子").assertDoesNotExist()
+        current = savedState(emptyList(), list = SavedThreads.ATTENTION)
+        compose.onNodeWithText("还没有关注的帖子").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun savedSearchFiltersTheLoadedThreads() {
+        show(savedState())
+        compose.onNode(hasSetTextAction()).performTextInput("buy")
+        compose.onNodeWithText("收藏的帖子二").assertIsDisplayed()
+        compose.onNodeWithText("收藏的帖子一").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("没有的")
+        compose.onNodeWithText("没有找到符合的帖子").assertIsDisplayed()
+        assertEquals("a search asks the forum for nothing", emptyList<MainAction>(), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun savedOpensAThreadAndALongPressOffersItsLastPageAndTheLists() {
+        show(savedState())
+        compose.onNodeWithText("收藏的帖子一").performClick()
+        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+        compose.onNodeWithText("打开最后一页").performClick()
+        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+        compose.onNodeWithText("取消关注").assertDoesNotExist()
+        compose.onNodeWithText("加入关注").performClick()
+        compose.onNodeWithText("收藏的帖子二").performTouchInput { longClick() }
+        compose.onNodeWithText("取消关注").performClick()
+        compose.onNodeWithText("收藏的帖子二").performTouchInput { longClick() }
+        compose.onNodeWithText("取消收藏").performClick()
+        assertEquals(
+            listOf(
+                MainAction.OpenSaved(savedOne),
+                MainAction.OpenSaved(savedOne, atLastPage = true),
+                MainAction.ChangeSaved(SavedThreads.ATTENTION, "21", add = true),
+                MainAction.ChangeSaved(SavedThreads.ATTENTION, "22", add = false),
+                MainAction.RemoveSaved(SavedThreads.FAVORITES, "22"),
+            ),
+            taps,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAttentionTheLongPressOffersFavorites() {
+        show(savedState(list = SavedThreads.ATTENTION))
+        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+        compose.onNodeWithText("加入收藏").performClick()
+        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+        compose.onNodeWithText("取消关注").performClick()
+        assertEquals(
+            listOf(MainAction.ChangeSaved(SavedThreads.FAVORITES, "21", add = true), MainAction.RemoveSaved(SavedThreads.ATTENTION, "21")),
+            taps,
+        )
+    }
+
+    @Test
+    fun savedLoadsMoreNearTheEndButNotWhileSearching() {
+        val items = (1..30).map { ListItem(tid = "$it", title = "收藏 $it", time = "user_1 2026-6-30 09:51", forum = "Discovery") }
+        var current by mutableStateOf(savedState(items, complete = false))
+        compose.setContent { Main(current) }
+        compose.onNode(hasSetTextAction()).performTextInput("收藏 3")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+        compose.waitForIdle()
+        assertEquals(emptyList<MainAction>(), actions)
+        compose.onNode(hasSetTextAction()).performTextClearance()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(items.size + 1)
+        compose.waitForIdle()
+        assertEquals(listOf(MainAction.LoadMoreSaved), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowSavedIsInTheListAndMarksTheOpenThread() {
+        show(savedState().copy(selected = "22"), listWidth = 328.dp)
+        assertTrue("in the list", compose.onNodeWithText("收藏与关注").getBoundsInRoot().right <= 328.dp)
+        tab("收藏").assertIsSelected()
+        compose.onNode(hasText("收藏的帖子二") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
+        tab("论坛").performClick()
+        assertEquals(listOf(MainAction.Open(Destination.Forums)), taps)
+    }
+
+    private val unreadMessage = ListItem(uid = "300001", title = "周末一起骑车吗", author = "骑行老张", time = "2024-11-28 10:00", isNew = true)
+    private val readMessage = ListItem(uid = "300002", title = "显示器还在吗", author = "小王", time = "2024-11-20 09:00")
+    private val replyNotice = ListItem(tid = "3000001", pid = "50001", title = "主题 1", time = "2024-11-28 10:00", info = "user_1 user_2 回复了您的帖子 ", isNew = true)
+    private val systemNotice = ListItem(tid = "3000005", title = "系统信息", info = "您的主题 主题 5 被移动")
+
+    private fun messagesState(list: MessageList = MessageList.Sms, items: List<ListItem>? = null, dialog: SmsDialog? = null) = state(unread = 3).copy(
+        page = Destination.Messages,
+        messages = MessagesPage(list, items ?: if (list == MessageList.Sms) listOf(unreadMessage, readMessage) else listOf(replyNotice, systemNotice), complete = true),
+        smsDialog = dialog,
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun messagesShowsTheConversationsUnreadFirstMarked() {
+        show(messagesState())
+        tab("消息").assertIsSelected()
+        compose.onNodeWithText("在消息中搜索").assertIsDisplayed()
+        // The heading, apart from the bar's 消息.
+        compose.onNode(hasText("消息") and SemanticsMatcher.keyNotDefined(SemanticsProperties.Role)).assertIsDisplayed()
+        // The bar's badge stays as it was.
+        compose.onNode(hasText("消息") and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 条新消息")).assertIsDisplayed()
+        compose.onNode(hasText("短消息") and isToggleable()).assertIsOn()
+        compose.onNode(hasText("周末一起骑车吗") and hasText("骑行老张") and hasContentDescription("未读")).assertIsDisplayed()
+        compose.onNode(hasText("显示器还在吗") and hasContentDescription("未读")).assertDoesNotExist()
+        // 写短消息 takes 发帖's place.
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        compose.onNodeWithContentDescription("写短消息").performClick()
+        compose.onNodeWithText("周末一起骑车吗").performClick()
+        compose.onNode(hasText("信息提醒") and isToggleable()).assertIsOff().performClick()
+        assertEquals(
+            listOf(MainAction.NewMessage, MainAction.OpenMessage(unreadMessage), MainAction.SwitchMessages(MessageList.Notices)),
+            taps,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun noticesSayWhatHappenedAndOpenWhereTheyLead() {
+        show(messagesState(MessageList.Notices))
+        compose.onNode(hasText("信息提醒") and isToggleable()).assertIsOn()
+        compose.onNode(hasText("主题 1") and hasText("user_1 user_2 回复了您的帖子") and hasContentDescription("未读")).assertIsDisplayed()
+        compose.onNode(hasText("系统信息") and hasText("您的主题 主题 5 被移动")).assertIsDisplayed()
+        compose.onNodeWithText("主题 1").performClick()
+        compose.onNodeWithText("系统信息").performTouchInput { longClick() }
+        assertEquals(listOf(MainAction.OpenMessage(replyNotice), MainAction.OpenMessage(systemNotice, atLastPage = true)), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun messagesSearchFiltersBySenderTitleOrText() {
+        show(messagesState(MessageList.Notices))
+        compose.onNode(hasSetTextAction()).performTextInput("被移动")
+        compose.onNodeWithText("系统信息").assertIsDisplayed()
+        compose.onNodeWithText("主题 1").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("没有的")
+        compose.onNodeWithText("没有找到符合的消息").assertIsDisplayed()
+        assertEquals(emptyList<MainAction>(), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aConversationWithoutItsLastMessageIsJustItsSenderAndTime() {
+        // The forum's list leaves the summary empty for some conversations.
+        val blank = readMessage.copy(title = "")
+        show(messagesState(items = listOf(unreadMessage, blank)))
+        val withText = compose.onNode(hasText("骑行老张") and hasText("周末一起骑车吗")).getBoundsInRoot()
+        val without = compose.onNode(hasText("小王")).assertIsDisplayed().getBoundsInRoot()
+        // 14 dp above and below the 40 dp avatar, and no empty line under the name.
+        assertEquals(68f, (without.bottom - without.top).value, 1f)
+        assertTrue("a summary keeps its line", withText.bottom - withText.top > without.bottom - without.top)
+    }
+
+    @Test
+    fun anEmptyListSaysSo() {
+        show(messagesState(items = emptyList()))
+        compose.onNodeWithText("没有短消息").assertIsDisplayed()
+    }
+
+    @Test
+    fun writingAMessageNeedsARecipientAndText() {
+        var current by mutableStateOf(messagesState(dialog = SmsDialog()))
+        compose.setContent { Main(current) }
+        compose.onNodeWithText("发送短消息").assertIsDisplayed()
+        compose.onNodeWithText("发送").assertIsNotEnabled()
+        compose.onNodeWithText("收件人").performTextInput("小王")
+        assertEquals(listOf(MainAction.EditSms("小王", "")), taps)
+
+        actions.clear()
+        current = messagesState(dialog = SmsDialog("小王", ""))
+        compose.onNodeWithText("发送").assertIsNotEnabled()
+        current = messagesState(dialog = SmsDialog("小王", "还在吗"))
+        compose.onNodeWithText("发送").performClick()
+        current = messagesState(dialog = SmsDialog("小王", "还在吗", sending = true))
+        compose.onNodeWithText("正在发送...").assertIsNotEnabled()
+        compose.onNodeWithText("取消").assertIsNotEnabled()
+        current = messagesState(dialog = SmsDialog("小王", "还在吗"))
+        compose.onNodeWithText("取消").performClick()
+        assertEquals(listOf(MainAction.SendSms, MainAction.CloseSmsDialog), taps)
+    }
+
+    @Test
+    fun theMessageDialogKeepsWhatIsTyped() {
+        // As the activity holds it: each edit goes into the state the dialog is drawn from.
+        var current by mutableStateOf(messagesState())
+        compose.setContent {
+            HiPdaTheme {
+                MainScreen(current, remember { SnackbarHostState() }) { action ->
+                    actions += action
+                    when (action) {
+                        MainAction.NewMessage -> current = current.copy(smsDialog = SmsDialog())
+                        is MainAction.EditSms -> current = current.copy(smsDialog = current.smsDialog?.copy(recipient = action.recipient, content = action.content))
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("写短消息").performClick()
+        compose.onNodeWithText("收件人").performTextInput("小王")
+        compose.onNodeWithText("内容").performTextInput("还在吗")
+        compose.onNodeWithText("发送").assertIsEnabled()
+        assertEquals(SmsDialog("小王", "还在吗"), current.smsDialog)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowMessagesAndItsButtonAreInTheList() {
+        show(messagesState(), listWidth = 328.dp)
+        tab("消息").assertIsSelected()
+        val button = compose.onNodeWithContentDescription("写短消息").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("写短消息 in the list", button.right <= 328.dp)
+        assertTrue("above the bar", button.bottom <= tab("论坛").getBoundsInRoot().top)
+        assertTrue("the thread's place is beside it", detailLeft() >= 328f)
+    }
+
+    @Test
+    fun loggedOutMessagesHasNoButtonToWrite() {
+        show(messagesState().copy(loggedOut = true, account = null))
+        compose.onNodeWithContentDescription("写短消息").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNoticesTextIsPlain() {
+        val quote = ListItem(tid = "3000003", pid = "50003", title = "主题 3", author = "user_4", info = "<u>您的帖子:</u>您的帖子 1<br><u>user_4 说:</u>回复 1")
+        assertEquals("您的帖子:您的帖子 1\nuser_4 说:回复 1", quote.text())
+        assertEquals("", replyNotice.copy(info = null).text())
+        assertEquals(listOf(readMessage), filterMessages(listOf(unreadMessage, readMessage), "小王"))
     }
 
     @Test

@@ -23,7 +23,6 @@ import com.lichader.hipdanext.ui.MainFrameActivity;
 import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
 import com.lichader.hipdanext.ui.PostActivity;
-import com.lichader.hipdanext.ui.PostFragment;
 import com.lichader.hipdanext.ui.SettingActivity;
 import com.lichader.hipdanext.ui.SimpleListActivity;
 import com.lichader.hipdanext.ui.SimpleListFragment;
@@ -196,8 +195,8 @@ public class ActivityLaunchTest {
     @Test
     public void newThread() {
         assertLaunches(new Intent(context(), PostActivity.class)
-                .putExtra(PostFragment.ARG_MODE_KEY, PostHelper.MODE_NEW_THREAD)
-                .putExtra(PostFragment.ARG_FID_KEY, 2)
-                .putExtra(PostFragment.ARG_PARENT_ID, "test"));
+                .putExtra(PostActivity.ARG_MODE_KEY, PostHelper.MODE_NEW_THREAD)
+                .putExtra(PostActivity.ARG_FID_KEY, 2)
+                .putExtra(PostActivity.ARG_PARENT_ID, "test"));
     }
 }

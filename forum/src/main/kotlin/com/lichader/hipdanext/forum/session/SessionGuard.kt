@@ -55,7 +55,7 @@ class SessionGuard(
 
     private suspend fun load(url: String): ServedPage {
         val response = transport.fetch(url)
-        return ServedPage(response.url, withContext(parseDispatcher) { Jsoup.parse(response.body) })
+        return ServedPage(response.url, withContext(parseDispatcher) { Jsoup.parse(response.body).also(Pages::revealEmails) })
     }
 
     /** Logs in again, unless another request already did since it read [seen]. One login at a time. */

@@ -884,17 +884,6 @@
     <issue
         id="Overdraw"
         message="Possible overdraw: Root element paints background `?attr/window_background` with a theme that also paints a background (inferred theme is `@style/ThemeLight`)"
-        errorLine1="    android:background=&quot;?attr/window_background&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_post.xml"
-            line="5"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="Overdraw"
-        message="Possible overdraw: Root element paints background `?attr/window_background` with a theme that also paints a background (inferred theme is `@style/ThemeLight`)"
         errorLine1="    android:background=&quot;?attr/window_background&quot;>"
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
@@ -1950,17 +1939,6 @@
         errorLine1="        app:showAsAction=&quot;always&quot; />"
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/menu/menu_reply.xml"
-            line="8"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="AlwaysShowAction"
-        message="Prefer &quot;`ifRoom`&quot; instead of &quot;`always`&quot;"
-        errorLine1="        app:showAsAction=&quot;always&quot; />"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
             file="src/main/res/menu/menu_thread_list.xml"
             line="9"
             column="9"/>
@@ -2033,17 +2011,6 @@
         <location
             file="src/main/res/layout/dialog_send_sms.xml"
             line="16"
-            column="6"/>
-    </issue>
-
-    <issue
-        id="Autofill"
-        message="Missing `autofillHints` attribute"
-        errorLine1="    &lt;EditText"
-        errorLine2="     ~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_post.xml"
-            line="10"
             column="6"/>
     </issue>
 
@@ -2196,17 +2163,6 @@
         errorLine1="        &lt;ImageButton"
         errorLine2="         ~~~~~~~~~~~">
         <location
-            file="src/main/res/layout/fragment_post.xml"
-            line="109"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
-        errorLine1="        &lt;ImageButton"
-        errorLine2="         ~~~~~~~~~~~">
-        <location
             file="src/main/res/layout/fragment_sms.xml"
             line="17"
             column="10"/>
@@ -2252,17 +2208,6 @@
         errorLine2="     ~~~~~~~~~">
         <location
             file="src/main/res/layout/item_forum_type.xml"
-            line="7"
-            column="6"/>
-    </issue>
-
-    <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
-        errorLine1="    &lt;ImageView"
-        errorLine2="     ~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_grid_image.xml"
             line="7"
             column="6"/>
     </issue>
@@ -2385,28 +2330,6 @@
         <location
             file="src/main/res/layout/activity_thread_detail.xml"
             line="37"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="KeyboardInaccessibleWidget"
-        message="&apos;clickable&apos; attribute found, please also add &apos;focusable&apos;"
-        errorLine1="    android:clickable=&quot;true&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_post.xml"
-            line="6"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="KeyboardInaccessibleWidget"
-        message="&apos;clickable&apos; attribute found, please also add &apos;focusable&apos;"
-        errorLine1="        android:clickable=&quot;true&quot;>"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_post.xml"
-            line="107"
             column="9"/>
     </issue>
 
@@ -2595,17 +2518,6 @@
             file="src/main/java/com/lichader/hipdanext/ui/ImageViewerActivity.java"
             line="108"
             column="34"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="            mTvImagesInfo.setText(&quot;图片 &lt;&quot; + mUploadImages.size() + &quot;>&quot;);"
-        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/PostFragment.java"
-            line="640"
-            column="35"/>
     </issue>
 
     <issue
@@ -3116,39 +3028,6 @@
 
     <issue
         id="RtlHardcoded"
-        message="Consider replacing `android:layout_toLeftOf` with `android:layout_toStartOf=&quot;@+id/countdown_button&quot;` to better support right-to-left layouts"
-        errorLine1="            android:layout_toLeftOf=&quot;@+id/countdown_button&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_post.xml"
-            line="124"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_toRightOf` with `android:layout_toEndOf=&quot;@+id/ib_emoji_switch&quot;` to better support right-to-left layouts"
-        errorLine1="            android:layout_toRightOf=&quot;@+id/ib_emoji_switch&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_post.xml"
-            line="125"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_alignParentRight` with `android:layout_alignParentEnd=&quot;true&quot;` to better support right-to-left layouts"
-        errorLine1="            android:layout_alignParentRight=&quot;true&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_post.xml"
-            line="140"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
         message="Consider replacing `android:layout_alignParentLeft` with `android:layout_alignParentStart=&quot;true&quot;` to better support right-to-left layouts"
         errorLine1="            android:layout_alignParentLeft=&quot;true&quot;"
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
@@ -3365,17 +3244,6 @@
             file="src/main/res/layout/item_quote_text.xml"
             line="34"
             column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`start`&quot; instead of &quot;`left`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        android:layout_gravity=&quot;left&quot;"
-        errorLine2="                                ~~~~">
-        <location
-            file="src/main/res/layout/item_saved_content.xml"
-            line="11"
-            column="33"/>
     </issue>
 
     <issue

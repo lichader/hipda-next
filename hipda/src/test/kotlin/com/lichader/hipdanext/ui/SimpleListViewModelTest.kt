@@ -68,6 +68,22 @@ class SimpleListViewModelTest {
     }
 
     @Test
+    fun theListIsCompleteOnceItsLastPageIsLoaded() = runTest(dispatcher) {
+        repository.pages = mapOf(1 to listOf("1", "2"), 2 to listOf("3"))
+        repository.maxPage = 2
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.complete)
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.complete)
+        viewModel.remove("2")
+        assertTrue("a row taken off keeps it whole", viewModel.state.value.complete)
+    }
+
+    @Test
     fun anEmptyFirstPageEmptiesTheList() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1"))
         val viewModel = createViewModel()

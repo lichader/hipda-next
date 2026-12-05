@@ -5,10 +5,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.ui.SmsActivity
+import com.lichader.hipdanext.ui.SmsFragment
 import com.lichader.hipdanext.ui.main.MainScreenActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
 import com.lichader.hipdanext.utils.HiUtils
@@ -65,6 +69,10 @@ class ListAndThreadTest {
                 return when {
                     "forumdisplay.php" in path -> list
                     "viewthread.php" in path -> thread
+                    "my.php?item=favorites" in path -> page("lists/favorites-real.html")
+                    "my.php?item=attention" in path -> page("lists/attention-real.html")
+                    "pm.php?filter=privatepm" in path -> page("lists/messages-real.html")
+                    "notice.php" in path -> page("lists/notices-synthetic.html")
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -214,6 +222,73 @@ class ListAndThreadTest {
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("选择一个帖子").assertIsDisplayed()
             tab("历史").assertIsSelected()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            tab("论坛").assertIsSelected()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAPhoneSavedLoadsItsListsOnceAndOpensTheirThreads() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            tab("收藏").performClick()
+            waitFor("收藏 71")
+            compose.onNode(hasText("关注") and isToggleable()).performClick()
+            waitFor("关注 5")
+
+            // The page and its list last through recreation, without loading again.
+            val requests = server.requestCount
+            scenario.recreate()
+            waitFor("关注 5")
+            tab("收藏").assertIsSelected()
+            assertEquals(requests, server.requestCount)
+
+            compose.onNodeWithText("主题 1").performClick()
+            scenario.onActivity {
+                val started = shadowOf(it).nextStartedActivity
+                assertEquals(ThreadScreenActivity::class.java.name, started.component?.className)
+                assertEquals("2586115", started.getStringExtra("tid"))
+            }
+
+            // Back to 论坛, and to 收藏 again: what it loaded shows, with no new request.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            tab("论坛").assertIsSelected()
+            tab("收藏").performClick()
+            waitFor("关注 5")
+            assertEquals(requests, server.requestCount)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAPhoneMessagesShowsItsListsOpensAConversationAndWritesAMessage() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            tab("消息").performClick()
+            waitFor("user_1")
+            compose.onNode(hasText("信息提醒") and isToggleable()).performClick()
+            waitFor("回复了您的帖子")
+
+            // The page and its list last through recreation.
+            scenario.recreate()
+            waitFor("回复了您的帖子")
+            tab("消息").assertIsSelected()
+            compose.onNode(hasText("信息提醒") and isToggleable()).assertIsOn()
+
+            compose.onNode(hasText("短消息") and isToggleable()).performClick()
+            waitFor("user_1")
+            compose.onNode(hasText("user_1")).performClick()
+            scenario.onActivity {
+                val started = shadowOf(it).nextStartedActivity
+                assertEquals(SmsActivity::class.java.name, started.component?.className)
+                assertEquals("200001", started.getStringExtra(SmsFragment.ARG_UID))
+            }
+
+            // 写短消息's dialog is checked in MainScreenTest: under ActivityScenario this harness never sees a dialog
+            // window settle.
+            compose.onNodeWithContentDescription("写短消息").assertIsDisplayed()
+
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             tab("论坛").assertIsSelected()
         }

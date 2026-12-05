@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -27,8 +28,11 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Part
@@ -352,6 +356,69 @@ class ThreadScreenTest {
         assertEquals("an icon", 48, pictureWidth(48, 1000))
         assertEquals("wider than half the column", 1000, pictureWidth(600, 1000))
         assertEquals("not loaded yet", 1000, pictureWidth(0, 1000))
+        assertEquals("its own proportions", 750, pictureHeight(1000, IntSize(400, 300), 200))
+        assertEquals("not loaded yet", 200, pictureHeight(1000, null, 200))
+        assertEquals("not taller than a layout can measure", 32_000, pictureHeight(1000, IntSize(10, 100_000), 200))
+    }
+
+    /** A post of words, a picture from [url], then more words, each as [lines] lines. */
+    private fun pictured(floor: Int, url: String, lines: Int = 1) = post(
+        "$floor", floor, "2", "user_$floor",
+        Part.Text("第 $floor 楼", RunStyle()), Part.ExternalImage(url),
+        *(1..lines).flatMap { listOf(Part.Text("第 $floor 楼第 $it 行", RunStyle()), Part.LineBreak) }.toTypedArray(),
+    )
+
+    /** Posts 1 to 20, the first with a picture from [url] and [lines] lines below it. */
+    private fun showPictured(url: String, lines: Int = 1) {
+        val posts = listOf(pictured(1, url, lines)) + (2..20).map { post("$it", it, "2", "user_$it", Part.Text("第 $it 楼", RunStyle())) }
+        showPages(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, pages = listOf(LoadedPage(1, posts))))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPictureKeepsItsPlaceBeforeItLoads() {
+        val url = "https://img.invalid/keeps-its-place.jpg"
+        showPictured(url)
+        val above = compose.onNodeWithText("第 1 楼").getUnclippedBoundsInRoot().bottom
+        val below = { compose.onNodeWithText("第 1 楼第 1 行", substring = true).getUnclippedBoundsInRoot().top }
+        val placeholder = below() - above
+        assertTrue("a placeholder 200 high, $placeholder", placeholder >= 200.dp)
+
+        // Loaded, or loaded before: a 40 × 100 picture shows 40 × 100 dp.
+        compose.runOnIdle { PictureSizes[url] = IntSize(40, 100) }
+        assertEquals("100 in place of 200", (placeholder - 100.dp).value, (below() - above).value, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPictureLoadingAboveThePostAtTheTopDoesNotMoveIt() {
+        val url = "https://img.invalid/above-the-top-post.jpg"
+        showPictured(url)
+        // The title, then posts 1 to 20: post 3 at the top, the picture's post above the screen.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+        val top = compose.onNodeWithText("第 3 楼").getUnclippedBoundsInRoot().top
+
+        compose.runOnIdle { PictureSizes[url] = IntSize(400, 4_000) }
+        assertEquals(top, compose.onNodeWithText("第 3 楼").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPictureLoadingAboveTheScreenInThePostAtTheTopDoesNotMoveWhatTheReaderSees() {
+        val url = "https://img.invalid/in-the-top-post.jpg"
+        showPictured(url, lines = 20)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
+        // A slow drag up, so the picture goes above the screen and the words below it stay in view.
+        compose.onNode(hasScrollToIndexAction()).performTouchInput {
+            swipe(Offset(centerX, bottom - 50f), Offset(centerX, bottom - 50f - 400.dp.toPx()), durationMillis = 2_000)
+        }
+        // The words above the picture are above the window, and so is the picture.
+        assertTrue(compose.onNodeWithText("第 1 楼").getUnclippedBoundsInRoot().bottom < 0.dp)
+        val words = { compose.onNodeWithText("第 1 楼第 1 行", substring = true).getUnclippedBoundsInRoot().top }
+        val before = words()
+
+        compose.runOnIdle { PictureSizes[url] = IntSize(400, 1_200) }
+        assertEquals("the words below it stay where they are", before.value, words().value, 1f)
     }
 
     @Test
