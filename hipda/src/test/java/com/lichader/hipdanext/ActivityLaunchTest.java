@@ -17,6 +17,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import com.lichader.hipdanext.async.PostHelper;
 import com.lichader.hipdanext.ui.SimpleListTypes;
+import com.lichader.hipdanext.bean.ContentImg;
+import com.lichader.hipdanext.cache.ImageContainer;
+import com.lichader.hipdanext.cache.ImageInfo;
 import com.lichader.hipdanext.ui.BaseActivity;
 import com.lichader.hipdanext.ui.BaseFragment;
 import com.lichader.hipdanext.ui.MainFrameActivity;
@@ -29,6 +32,7 @@ import com.lichader.hipdanext.ui.SimpleListFragment;
 import com.lichader.hipdanext.ui.SmsActivity;
 import com.lichader.hipdanext.ui.ThreadDetailActivity;
 import com.lichader.hipdanext.ui.ThreadDetailFragment;
+import com.lichader.hipdanext.ui.ImageViewerActivity;
 import com.lichader.hipdanext.ui.UserInfoActivity;
 import com.lichader.hipdanext.ui.setting.BlacklistActivity;
 
@@ -40,6 +44,7 @@ import org.robolectric.shadows.ShadowLooper;
 
 import dagger.hilt.internal.GeneratedComponentManagerHolder;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -170,6 +175,20 @@ public class ActivityLaunchTest {
         assertLaunches(new Intent(context(), UserInfoActivity.class)
                 .putExtra(UserInfoActivity.ARG_UID, "1")
                 .putExtra(UserInfoActivity.ARG_USERNAME, "user"));
+    }
+
+    @Test
+    public void imageViewer() {
+        ArrayList<ContentImg> images = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            String url = TestSetup.NOWHERE + "/image" + i + ".jpg";
+            // A picture that already failed is not asked for again, so the test starts no download.
+            ImageContainer.getImageInfo(url).setStatus(ImageInfo.FAIL);
+            images.add(new ContentImg(url, 0, ""));
+        }
+        assertLaunches(new Intent(context(), ImageViewerActivity.class)
+                .putExtra(ImageViewerActivity.KEY_IMAGE_INDEX, 1)
+                .putParcelableArrayListExtra(ImageViewerActivity.KEY_IMAGES, images));
     }
 
     @Test

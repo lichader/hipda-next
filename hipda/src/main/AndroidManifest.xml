@@ -93,9 +93,10 @@
                 android:resource="@xml/provider_paths" />
         </provider>
 
+        <!-- The picture viewer, drawn in Compose on black. -->
         <activity
             android:name=".ui.ImageViewerActivity"
-            android:theme="@style/ThemeImageViewer" />
+            android:theme="@style/Theme.HiPda.Viewer" />
         <!-- The post editor, drawn in Compose; its toolbar sits on the keyboard. -->
         <activity
             android:name=".ui.PostActivity"
