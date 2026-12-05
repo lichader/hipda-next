@@ -143,6 +143,8 @@ class MainScreenTest {
         show(state(listOf(thread("1", title = "有新回复的"), thread("2", title = "读完了的"))).copy(visited = setOf("1", "2"), seenReplies = mapOf("1" to 20, "2" to 23)))
         compose.onAllNodesWithContentDescription("有新回复").assertCountEquals(1)
         compose.onNode(hasText("有新回复的") and hasContentDescription("有新回复")).assertExists()
+        compose.onNodeWithText("23 回复 +3 · 1200 浏览").assertIsDisplayed()
+        compose.onAllNodesWithText("23 回复 · 1200 浏览").assertCountEquals(1)
     }
 
     @Test
