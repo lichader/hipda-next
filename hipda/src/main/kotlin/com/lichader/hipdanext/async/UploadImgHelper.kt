@@ -1,309 +1,297 @@
-package com.lichader.hipdanext.async;
+package com.lichader.hipdanext.async
 
-import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.Bitmap.CompressFormat;
-import android.graphics.BitmapFactory;
-import android.media.ThumbnailUtils;
-import android.net.Uri;
-import android.text.TextUtils;
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Bitmap.CompressFormat
+import android.graphics.BitmapFactory
+import android.media.ThumbnailUtils
+import android.net.Uri
+import androidx.annotation.WorkerThread
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.post.PostRepository
+import com.lichader.hipdanext.forum.post.ImageUpload
+import com.lichader.hipdanext.ui.ForumErrorFormatter
+import com.lichader.hipdanext.utils.CursorUtils
+import com.lichader.hipdanext.utils.ImageFileInfo
+import com.lichader.hipdanext.utils.Logger
+import com.lichader.hipdanext.utils.Utils
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.qualifiers.ApplicationContext
+import id.zelory.compressor.Compressor
+import kotlinx.coroutines.runBlocking
+import java.io.DataInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-import com.lichader.hipdanext.bean.HiSettingsHelper;
-import com.lichader.hipdanext.forum.post.ImageUpload;
-import com.lichader.hipdanext.ui.ForumErrorFormatter;
-import com.lichader.hipdanext.utils.CursorUtils;
-import com.lichader.hipdanext.utils.ImageFileInfo;
-import com.lichader.hipdanext.utils.Logger;
-import com.lichader.hipdanext.utils.Utils;
+/** Prepares a batch of images and uploads them one by one. Open, as the editor's tests stand in for an upload. */
+open class UploadImgHelper @AssistedInject constructor(
+    @ApplicationContext private val context: Context,
+    settings: HiSettingsHelper,
+    private val repository: PostRepository,
+    private val errors: ForumErrorFormatter,
+    @Assisted private val listener: UploadImgListener,
+    @Assisted("uid") private val uid: String?,
+    @Assisted("hash") private val hash: String?,
+    @Assisted private val uris: Array<Uri>,
+    @Assisted private val original: Boolean,
+) {
 
-import java.io.DataInputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
+    private var maxUploadSize = 2048 * 1024
 
-import dagger.assisted.Assisted;
-import dagger.assisted.AssistedFactory;
-import dagger.assisted.AssistedInject;
-import dagger.hilt.android.qualifiers.ApplicationContext;
-import id.zelory.compressor.Compressor;
-
-public class UploadImgHelper {
-
-    private final static int MAX_QUALITY = 80;
-    private final static int MAX_DIMENSION = 2560;
-    private static final int THUMB_SIZE = 256;
-    private static final String COMPRESSED_MIME = "image/jpeg";
-
-    private int mMaxUploadSize = 2048 * 1024;
-
-    private final Context mContext;
-    private final EditorBridge mEditorBridge;
-    private final ForumErrorFormatter mErrors;
-
-    private UploadImgListener mListener;
-
-    private String mUid;
-    private String mHash;
-    private Uri[] mUris;
-    private boolean mOriginal;
-
-    private String mMessage = "";
-    private String mDetail = "";
-    private Bitmap mThumb;
-    private int mTotal;
-    private int mCurrent;
+    private var message: String = ""
+    private var detail: String = ""
+    private var thumb: Bitmap? = null
+    private var total = 0
+    private var current = 0
 
     // This image's own directory for its copy and compressed versions, deleted when it is done.
-    private File mWorkDir;
-    private File mTempFile;
-    private File mCompressedFile;
+    private lateinit var workDir: File
+    private lateinit var tempFile: File
+    private var compressedFile: File? = null
 
-    /** Creates an {@link UploadImgHelper} for one batch of images. */
+    /** Creates an [UploadImgHelper] for one batch of images. */
     @AssistedFactory
-    public interface Factory {
-        UploadImgHelper create(UploadImgListener listener,
-                               @Assisted("uid") String uid,
-                               @Assisted("hash") String hash,
-                               Uri[] uris,
-                               boolean original);
+    fun interface Factory {
+        fun create(
+            listener: UploadImgListener,
+            @Assisted("uid") uid: String?,
+            @Assisted("hash") hash: String?,
+            uris: Array<Uri>,
+            original: Boolean,
+        ): UploadImgHelper
     }
 
-    @AssistedInject
-    public UploadImgHelper(@ApplicationContext Context context,
-                           HiSettingsHelper settings,
-                           EditorBridge editorBridge,
-                           ForumErrorFormatter errors,
-                           @Assisted UploadImgListener v,
-                           @Assisted("uid") String uid,
-                           @Assisted("hash") String hash,
-                           @Assisted Uri[] uris,
-                           @Assisted boolean original) {
-        mContext = context;
-        mEditorBridge = editorBridge;
-        mErrors = errors;
-        mListener = v;
-        mUid = uid;
-        mHash = hash;
-        mUris = uris;
-        mOriginal = original;
-
-        int maxUploadSize = settings.getMaxUploadFileSize();
+    init {
+        val maxUploadSize = settings.maxUploadFileSize
         if (maxUploadSize > 0) {
-            mMaxUploadSize = maxUploadSize;
+            this.maxUploadSize = maxUploadSize
         }
     }
 
-    public interface UploadImgListener {
-        void updateProgress(int total, int current, int percentage);
+    interface UploadImgListener {
+        fun updateProgress(total: Int, current: Int, percentage: Int)
 
-        void itemComplete(Uri uri, int total, int current, String message, String detail, String imgId, Bitmap thumbtail);
+        fun itemComplete(uri: Uri, total: Int, current: Int, message: String?, detail: String?, imgId: String?, thumbtail: Bitmap?)
     }
 
-    public void upload() {
-        mTotal = mUris.length;
+    /** Prepares and sends each image in turn; blocks, so call it on a worker thread. */
+    @WorkerThread
+    open fun upload() {
+        total = uris.size
 
-        int i = 0;
-        for (Uri uri : mUris) {
-            mCurrent = i++;
-            mListener.updateProgress(mTotal, mCurrent, -1);
-            String imgId = uploadImage(uri);
-            mListener.itemComplete(uri, mTotal, mCurrent, mMessage, mDetail, imgId, mThumb);
+        var i = 0
+        for (uri in uris) {
+            current = i++
+            listener.updateProgress(total, current, -1)
+            val imgId = uploadImage(uri)
+            listener.itemComplete(uri, total, current, message, detail, imgId, thumb)
         }
     }
 
-    private static String getRandonTempFilename(Uri uri) {
-        try {
-            return Utils.md5(uri.toString() + System.currentTimeMillis());
-        } catch (Exception e) {
-            return System.currentTimeMillis() + "";
-        }
-    }
-
-    private String uploadImage(Uri uri) {
-        mThumb = null;
-        mMessage = "";
-        mCompressedFile = null;
+    private fun uploadImage(uri: Uri): String? {
+        thumb = null
+        message = ""
+        compressedFile = null
         // Every file this image needs goes in its own directory, removed however the upload ends (TD-17).
-        mWorkDir = new File(Utils.getUploadDir(), getRandonTempFilename(uri));
-        mTempFile = new File(mWorkDir, "source");
+        workDir = File(Utils.getUploadDir(), getRandonTempFilename(uri))
+        tempFile = File(workDir, "source")
         try {
-            return prepareAndPost(uri);
+            return prepareAndPost(uri)
         } finally {
-            Utils.deleteDir(mWorkDir);
+            Utils.deleteDir(workDir)
         }
     }
 
-    private String prepareAndPost(Uri uri) {
+    private fun prepareAndPost(uri: Uri): String? {
         try {
-            if (!mWorkDir.mkdirs())
-                throw new IOException("Can't create " + mWorkDir);
-            Utils.copy(uri, mTempFile);
-        } catch (Exception e) {
-            mMessage = "无法读取选择的图片文件";
-            mDetail = "\n" + uri.toString()
-                    + "\n" + Utils.getStackTrace(e);
-            Logger.e(e);
-            return null;
+            if (!workDir.mkdirs())
+                throw IOException("Can't create $workDir")
+            Utils.copy(uri, tempFile)
+        } catch (e: Exception) {
+            message = "无法读取选择的图片文件"
+            detail = "\n" + uri.toString() +
+                "\n" + Utils.getStackTrace(e)
+            Logger.e(e)
+            return null
         }
 
-        ImageFileInfo imageFileInfo = CursorUtils.getImageFileInfo(mTempFile);
+        val imageFileInfo = CursorUtils.getImageFileInfo(tempFile)
         if (imageFileInfo == null) {
-            mMessage = "无法解析图片信息";
-            mDetail = "\n" + uri.toString();
-            return null;
+            message = "无法解析图片信息"
+            detail = "\n" + uri.toString()
+            return null
         }
 
-        if (imageFileInfo.isGif()
-                && imageFileInfo.getFileSize() > mMaxUploadSize) {
-            mMessage = "GIF图片大小不能超过" + Utils.toSizeText(mMaxUploadSize);
-            return null;
+        if (imageFileInfo.isGif &&
+            imageFileInfo.fileSize > maxUploadSize
+        ) {
+            message = "GIF图片大小不能超过" + Utils.toSizeText(maxUploadSize.toLong())
+            return null
         }
 
-        byte[] bytes;
-        String mime;
+        val bytes: ByteArray
+        val mime: String
         try {
-            String uploadPath;
+            val uploadPath: String
             if (isDirectUploadable(imageFileInfo)) {
-                mime = imageFileInfo.getMime();
-                uploadPath = imageFileInfo.getFilePath();
+                mime = imageFileInfo.mime
+                uploadPath = imageFileInfo.filePath
             } else {
-                mCompressedFile = compressImageFile(imageFileInfo);
-                if (mCompressedFile == null) {
-                    mMessage = "无法压缩图片至指定大小 " + Utils.toSizeText(mMaxUploadSize);
-                    mDetail = "\n" + uri.toString()
-                            + "\n文件类型 : " + imageFileInfo.getMime()
-                            + "\n原始大小 : " + Utils.toSizeText(imageFileInfo.getFileSize());
-                    return null;
+                val compressed = compressImageFile(imageFileInfo)
+                compressedFile = compressed
+                if (compressed == null) {
+                    message = "无法压缩图片至指定大小 " + Utils.toSizeText(maxUploadSize.toLong())
+                    detail = "\n" + uri.toString() +
+                        "\n文件类型 : " + imageFileInfo.mime +
+                        "\n原始大小 : " + Utils.toSizeText(imageFileInfo.fileSize)
+                    return null
                 }
                 // The compressor always writes JPEG, whatever the source was.
-                mime = COMPRESSED_MIME;
-                uploadPath = mCompressedFile.getAbsolutePath();
+                mime = COMPRESSED_MIME
+                uploadPath = compressed.absolutePath
             }
-            mThumb = thumbnail(uploadPath);
-            if (mThumb == null) {
-                mMessage = "无法解码图片";
-                mDetail = "\n" + uri.toString()
-                        + "\n文件类型 : " + imageFileInfo.getMime();
-                return null;
+            thumb = thumbnail(uploadPath)
+            if (thumb == null) {
+                message = "无法解码图片"
+                detail = "\n" + uri.toString() +
+                    "\n文件类型 : " + imageFileInfo.mime
+                return null
             }
-            bytes = readFile(uploadPath);
-        } catch (Exception e) {
-            mMessage = "处理图片发生错误";
-            mDetail = "\n" + uri.toString()
-                    + "\n" + Utils.getStackTrace(e);
-            return null;
+            bytes = readFile(uploadPath)
+        } catch (e: Exception) {
+            message = "处理图片发生错误"
+            detail = "\n" + uri.toString() +
+                "\n" + Utils.getStackTrace(e)
+            return null
         }
 
-        String imgId = null;
+        var imgId: String? = null
         try {
-            imgId = postImage(mime, bytes);
-        } catch (Exception e) {
-            Logger.e(e);
-            mMessage = mErrors.format(e);
-            mDetail = "原图限制：" + Utils.toSizeText(mMaxUploadSize)
-                    + "\n实际大小：" + Utils.toSizeText(bytes.length)
-                    + "\n" + e.getMessage();
+            imgId = postImage(mime, bytes)
+        } catch (e: Exception) {
+            Logger.e(e)
+            message = errors.format(e)
+            detail = "原图限制：" + Utils.toSizeText(maxUploadSize.toLong()) +
+                "\n实际大小：" + Utils.toSizeText(bytes.size.toLong()) +
+                "\n" + e.message
         }
-        return imgId;
+        return imgId
     }
 
-    /**
-     * The image's thumbnail, decoded at a reduced size: a photo of many megapixels is never decoded
-     * whole just to make a thumbnail (TD-32). Null if the image can't be decoded.
-     */
-    private static Bitmap thumbnail(String path) {
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(path, options);
-        options.inSampleSize = sampleSize(options.outWidth, options.outHeight, THUMB_SIZE);
-        options.inJustDecodeBounds = false;
-        Bitmap bitmap = BitmapFactory.decodeFile(path, options);
-        if (bitmap == null)
-            return null;
-        return ThumbnailUtils.extractThumbnail(bitmap, THUMB_SIZE, THUMB_SIZE, ThumbnailUtils.OPTIONS_RECYCLE_INPUT);
-    }
-
-    /** The largest power of two that keeps both sides of the decoded image at least {@code target} pixels. */
-    static int sampleSize(int width, int height, int target) {
-        int sample = 1;
-        while (width / (sample * 2) >= target && height / (sample * 2) >= target)
-            sample *= 2;
-        return sample;
-    }
-
-    /** Uploads the prepared bytes, which are in the format {@code mime}. */
-    private String postImage(String mime, byte[] bytes) {
-        SimpleDateFormat formatter = new SimpleDateFormat("yyMMdd_HHmmss", Locale.US);
-        String fileName = "Hi" + (mCompressedFile != null ? "_" : "-") + formatter.format(new Date()) + "." + Utils.getImageFileSuffix(mime);
-        ImageUpload upload = mEditorBridge.uploadImage(mUid, mHash, fileName, mime, bytes);
-        if (upload instanceof ImageUpload.Uploaded) {
-            return ((ImageUpload.Uploaded) upload).getImageId();
-        }
-        String response;
-        if (upload instanceof ImageUpload.NoImageId) {
-            mMessage = "无效上传图片ID";
-            response = ((ImageUpload.NoImageId) upload).getResponse();
-        } else {
-            mMessage = "无法获取图片ID";
-            response = ((ImageUpload.Unrecognized) upload).getResponse();
-        }
-        mDetail = "原图限制：" + Utils.toSizeText(mMaxUploadSize)
-                + "\n实际大小：" + Utils.toSizeText(bytes.length)
-                + "\n" + response;
-        return null;
-    }
-
-    private File compressImageFile(ImageFileInfo imageFileInfo) throws Exception {
-        int maxDimension = Math.max(imageFileInfo.getWidth(), imageFileInfo.getHeight());
-        maxDimension = Math.min(maxDimension, MAX_DIMENSION);
-        String compressedFilename = "compressed.jpg";
-        for (int i = 0; i < 5; i++) {
-            int dimension = (int) (maxDimension * (5 - i) * 0.1);
-            File compressedFile = new Compressor(mContext)
-                    .setMaxWidth(dimension)
-                    .setMaxHeight(dimension)
-                    .setQuality(MAX_QUALITY)
-                    .setCompressFormat(CompressFormat.JPEG)
-                    .setDestinationDirectoryPath(mWorkDir.getAbsolutePath())
-                    .compressToFile(mTempFile, compressedFilename);
-            if (compressedFile.length() <= mMaxUploadSize) {
-                return compressedFile;
+    /** Uploads the prepared bytes, which are in the format [mime], blocking until the forum answers. */
+    private fun postImage(mime: String, bytes: ByteArray): String? {
+        val formatter = SimpleDateFormat("yyMMdd_HHmmss", Locale.US)
+        val fileName = "Hi" + (if (compressedFile != null) "_" else "-") + formatter.format(Date()) + "." + Utils.getImageFileSuffix(mime)
+        // As before, an editor page without these fails the upload, with no request.
+        val response = when (val upload = runBlocking { repository.uploadImage(uid!!, hash!!, fileName, mime, bytes) }) {
+            is ImageUpload.Uploaded -> return upload.imageId
+            is ImageUpload.NoImageId -> {
+                message = "无效上传图片ID"
+                upload.response
+            }
+            is ImageUpload.Unrecognized -> {
+                message = "无法获取图片ID"
+                upload.response
             }
         }
-        return null;
+        detail = "原图限制：" + Utils.toSizeText(maxUploadSize.toLong()) +
+            "\n实际大小：" + Utils.toSizeText(bytes.size.toLong()) +
+            "\n" + response
+        return null
     }
 
-    private boolean isDirectUploadable(ImageFileInfo imageFileInfo) {
-        int w = imageFileInfo.getWidth();
-        int h = imageFileInfo.getHeight();
+    @Throws(Exception::class)
+    private fun compressImageFile(imageFileInfo: ImageFileInfo): File? {
+        var maxDimension = maxOf(imageFileInfo.width, imageFileInfo.height)
+        maxDimension = minOf(maxDimension, MAX_DIMENSION)
+        val compressedFilename = "compressed.jpg"
+        for (i in 0 until 5) {
+            val dimension = (maxDimension * (5 - i) * 0.1).toInt()
+            val compressedFile = Compressor(context)
+                .setMaxWidth(dimension)
+                .setMaxHeight(dimension)
+                .setQuality(MAX_QUALITY)
+                .setCompressFormat(CompressFormat.JPEG)
+                .setDestinationDirectoryPath(workDir.absolutePath)
+                .compressToFile(tempFile, compressedFilename)
+            if (compressedFile.length() <= maxUploadSize) {
+                return compressedFile
+            }
+        }
+        return null
+    }
+
+    private fun isDirectUploadable(imageFileInfo: ImageFileInfo): Boolean {
+        val w = imageFileInfo.width
+        val h = imageFileInfo.height
 
         //原图/gif/超长图
-        return (mOriginal || imageFileInfo.isGif() || (Math.max(w, h) * 1.0 / Math.min(w, h) >= 3))
-                && imageFileInfo.getOrientation() <= 0
-                && isMimeSupported(imageFileInfo.getMime())
-                && imageFileInfo.getFileSize() <= mMaxUploadSize;
+        return (original || imageFileInfo.isGif || (maxOf(w, h) * 1.0 / minOf(w, h) >= 3)) &&
+            imageFileInfo.orientation <= 0 &&
+            isMimeSupported(imageFileInfo.mime) &&
+            imageFileInfo.fileSize <= maxUploadSize
     }
 
-    private boolean isMimeSupported(String mime) {
-        return !TextUtils.isEmpty(mime)
-                && (mime.contains("jpg")
-                || mime.contains("jpeg")
-                || mime.contains("png")
-                || mime.contains("gif")
-                || mime.contains("bmp"));
+    private fun isMimeSupported(mime: String?): Boolean {
+        return !mime.isNullOrEmpty() &&
+            (
+                mime.contains("jpg") ||
+                    mime.contains("jpeg") ||
+                    mime.contains("png") ||
+                    mime.contains("gif") ||
+                    mime.contains("bmp")
+                )
     }
 
-    /** The file's bytes, read once into an array of its size. */
-    private static byte[] readFile(String path) throws IOException {
-        File file = new File(path);
-        byte[] bytes = new byte[(int) file.length()];
-        try (DataInputStream in = new DataInputStream(new FileInputStream(file))) {
-            in.readFully(bytes);
+    companion object {
+        private const val MAX_QUALITY = 80
+        private const val MAX_DIMENSION = 2560
+        private const val THUMB_SIZE = 256
+        private const val COMPRESSED_MIME = "image/jpeg"
+
+        private fun getRandonTempFilename(uri: Uri): String {
+            return try {
+                Utils.md5(uri.toString() + System.currentTimeMillis())
+            } catch (e: Exception) {
+                System.currentTimeMillis().toString()
+            }
         }
-        return bytes;
-    }
 
+        /**
+         * The image's thumbnail, decoded at a reduced size: a photo of many megapixels is never decoded
+         * whole just to make a thumbnail (TD-32). Null if the image can't be decoded.
+         */
+        private fun thumbnail(path: String): Bitmap? {
+            val options = BitmapFactory.Options()
+            options.inJustDecodeBounds = true
+            BitmapFactory.decodeFile(path, options)
+            options.inSampleSize = sampleSize(options.outWidth, options.outHeight, THUMB_SIZE)
+            options.inJustDecodeBounds = false
+            val bitmap = BitmapFactory.decodeFile(path, options) ?: return null
+            return ThumbnailUtils.extractThumbnail(bitmap, THUMB_SIZE, THUMB_SIZE, ThumbnailUtils.OPTIONS_RECYCLE_INPUT)
+        }
+
+        /** The largest power of two that keeps both sides of the decoded image at least [target] pixels. */
+        internal fun sampleSize(width: Int, height: Int, target: Int): Int {
+            var sample = 1
+            while (width / (sample * 2) >= target && height / (sample * 2) >= target)
+                sample *= 2
+            return sample
+        }
+
+        /** The file's bytes, read once into an array of its size. */
+        @Throws(IOException::class)
+        private fun readFile(path: String): ByteArray {
+            val file = File(path)
+            val bytes = ByteArray(file.length().toInt())
+            DataInputStream(FileInputStream(file)).use { input -> input.readFully(bytes) }
+            return bytes
+        }
+    }
 }
