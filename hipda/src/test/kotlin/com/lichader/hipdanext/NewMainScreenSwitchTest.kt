@@ -3,8 +3,14 @@ package com.lichader.hipdanext
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.preference.PreferenceManager
-import androidx.preference.SwitchPreference
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,13 +20,13 @@ import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.MainFrameActivity
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.main.MainScreenActivity
-import com.lichader.hipdanext.ui.setting.SettingMainFragment
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -30,6 +36,9 @@ import org.robolectric.shadows.ShadowLooper
 /** The setting that makes the redesigned main screen the app's main screen: on unless the user turns it off. */
 @RunWith(AndroidJUnit4::class)
 class NewMainScreenSwitchTest {
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
 
@@ -104,16 +113,13 @@ class NewMainScreenSwitchTest {
 
     @Test
     fun flippingTheSwitchRestartsTheMainScreen() {
-        ActivityScenario.launch<SettingActivity>(Intent(context, SettingActivity::class.java)).use { scenario ->
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                val fragment = activity.supportFragmentManager.findFragmentById(R.id.main_frame_container) as SettingMainFragment
-                val switch = fragment.findPreference<SwitchPreference>(HiSettingsHelper.PERF_NEW_MAIN_SCREEN)!!
-                assertTrue("on by default", switch.isChecked)
-                switch.performClick()
-                assertFalse(PreferenceManager.getDefaultSharedPreferences(context).getBoolean(HiSettingsHelper.PERF_NEW_MAIN_SCREEN, true))
-                assertEquals(HiApplication.RESTART, HiApplication.getSettingStatus())
-            }
+        ActivityScenario.launch<SettingActivity>(Intent(context, SettingActivity::class.java)).use {
+            compose.onNodeWithText("用户界面").performScrollTo().performClick()
+            val switch = compose.onNode(hasText("使用新界面") and isToggleable())
+            switch.performScrollTo().assertIsOn()
+            switch.performClick()
+            assertFalse(PreferenceManager.getDefaultSharedPreferences(context).getBoolean(HiSettingsHelper.PERF_NEW_MAIN_SCREEN, true))
+            assertEquals(HiApplication.RESTART, HiApplication.getSettingStatus())
         }
     }
 }

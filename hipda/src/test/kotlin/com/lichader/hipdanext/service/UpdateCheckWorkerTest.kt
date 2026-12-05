@@ -14,7 +14,7 @@ import com.lichader.hipdanext.data.update.UpdateChannel
 import com.lichader.hipdanext.data.update.UpdateCheck
 import com.lichader.hipdanext.data.update.UpdateChecker
 import com.lichader.hipdanext.data.update.UpdateSettings
-import com.lichader.hipdanext.ui.setting.SettingMainFragment
+import com.lichader.hipdanext.ui.SettingActivity
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -72,7 +72,7 @@ class UpdateCheckWorkerTest {
         val posted = notifications.allNotifications.single()
         assertEquals("HiPDA Next 有新版本", shadowOf(posted).contentTitle)
         assertEquals("正式版 2，点击查看", shadowOf(posted).contentText)
-        assertTrue(shadowOf(posted.contentIntent).savedIntent.getBooleanExtra(SettingMainFragment.EXTRA_CHECK_UPDATE, false))
+        assertTrue(shadowOf(posted.contentIntent).savedIntent.getBooleanExtra(SettingActivity.EXTRA_CHECK_UPDATE, false))
         assertEquals(1360, settings.notifiedVersionCode)
         assertTrue(settings.lastCheckMillis > 0)
 

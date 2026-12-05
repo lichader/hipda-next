@@ -6,19 +6,22 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.preference.Preference
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.data.feedback.CrashLogs
 import com.lichader.hipdanext.ui.MainFrameActivity
 import com.lichader.hipdanext.ui.SettingActivity
-import com.lichader.hipdanext.ui.setting.SettingMainFragment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -29,6 +32,9 @@ import java.io.File
 /** Reporting a crash after the next launch, and 意见反馈 on the settings screen (docs/feedback.md). */
 @RunWith(AndroidJUnit4::class)
 class CrashReportingTest {
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
 
@@ -88,12 +94,8 @@ class CrashReportingTest {
 
     /** Taps 意见反馈 on the settings screen, then does [then] while the screen is open. */
     private fun clickFeedback(then: () -> Unit = {}) {
-        ActivityScenario.launch<SettingActivity>(Intent(context, SettingActivity::class.java)).use { scenario ->
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                val fragment = activity.supportFragmentManager.findFragmentById(R.id.main_frame_container) as SettingMainFragment
-                fragment.findPreference<Preference>("PERF_FEEDBACK")!!.performClick()
-            }
+        ActivityScenario.launch<SettingActivity>(Intent(context, SettingActivity::class.java)).use {
+            compose.onNodeWithText("意见反馈").performScrollTo().performClick()
             ShadowLooper.idleMainLooper()
             then()
         }
