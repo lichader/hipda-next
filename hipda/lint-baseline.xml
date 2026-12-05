@@ -906,17 +906,6 @@
     <issue
         id="Overdraw"
         message="Possible overdraw: Root element paints background `?attr/window_background` with a theme that also paints a background (inferred theme is `@style/ThemeLight`)"
-        errorLine1="    android:background=&quot;?attr/window_background&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_sms.xml"
-            line="6"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="Overdraw"
-        message="Possible overdraw: Root element paints background `?attr/window_background` with a theme that also paints a background (inferred theme is `@style/ThemeLight`)"
         errorLine1="    android:background=&quot;?attr/window_background&quot;>"
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
@@ -956,17 +945,6 @@
             file="src/main/res/layout/item_forum_selector.xml"
             line="5"
             column="15"/>
-    </issue>
-
-    <issue
-        id="Overdraw"
-        message="Possible overdraw: Root element paints background `?android:attr/selectableItemBackground` with a theme that also paints a background (inferred theme is `@style/ThemeLight`)"
-        errorLine1="                android:background=&quot;?android:attr/selectableItemBackground&quot;"
-        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="5"
-            column="17"/>
     </issue>
 
     <issue
@@ -2160,17 +2138,6 @@
     <issue
         id="ContentDescription"
         message="Missing `contentDescription` attribute on image"
-        errorLine1="        &lt;ImageButton"
-        errorLine2="         ~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_sms.xml"
-            line="17"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
         errorLine1="        &lt;ImageView"
         errorLine2="         ~~~~~~~~~">
         <location
@@ -2242,39 +2209,6 @@
         <location
             file="src/main/res/layout/item_simple_list.xml"
             line="9"
-            column="6"/>
-    </issue>
-
-    <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
-        errorLine1="    &lt;ImageView"
-        errorLine2="     ~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="14"
-            column="6"/>
-    </issue>
-
-    <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
-        errorLine1="            &lt;ImageView"
-        errorLine2="             ~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="72"
-            column="14"/>
-    </issue>
-
-    <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
-        errorLine1="    &lt;ImageView"
-        errorLine2="     ~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="94"
             column="6"/>
     </issue>
 
@@ -2375,17 +2309,6 @@
             file="src/main/res/layout/item_grid_menu.xml"
             line="23"
             column="9"/>
-    </issue>
-
-    <issue
-        id="KeyboardInaccessibleWidget"
-        message="&apos;clickable&apos; attribute found, please also add &apos;focusable&apos;"
-        errorLine1="                android:clickable=&quot;true&quot;"
-        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="51"
-            column="17"/>
     </issue>
 
     <issue
@@ -2808,61 +2731,6 @@
 
     <issue
         id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="            holder.info_layout.setGravity(Gravity.RIGHT);"
-        errorLine2="                                                  ~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/adapter/SmsAdapter.java"
-            line="67"
-            column="51"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="            params.gravity = Gravity.RIGHT;"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/adapter/SmsAdapter.java"
-            line="72"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="            holder.info_layout.setGravity(Gravity.LEFT);"
-        errorLine2="                                                  ~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/adapter/SmsAdapter.java"
-            line="83"
-            column="51"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="            holder.bubble_layout.setForegroundGravity(Gravity.LEFT);"
-        errorLine2="                                                              ~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/adapter/SmsAdapter.java"
-            line="85"
-            column="63"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="            params.gravity = Gravity.LEFT;"
-        errorLine2="                                     ~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/adapter/SmsAdapter.java"
-            line="89"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
         message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
         errorLine1="            mainFabParams.anchorGravity = Gravity.BOTTOM | Gravity.LEFT | Gravity.END;"
         errorLine2="                                                                   ~~~~">
@@ -3056,50 +2924,6 @@
         <location
             file="src/main/res/layout/fragment_search.xml"
             line="71"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_alignParentLeft` with `android:layout_alignParentStart=&quot;true&quot;` to better support right-to-left layouts"
-        errorLine1="            android:layout_alignParentLeft=&quot;true&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_sms.xml"
-            line="22"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_toLeftOf` with `android:layout_toStartOf=&quot;@+id/countdown_button&quot;` to better support right-to-left layouts"
-        errorLine1="            android:layout_toLeftOf=&quot;@+id/countdown_button&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_sms.xml"
-            line="31"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_toRightOf` with `android:layout_toEndOf=&quot;@+id/ib_emoji_switch&quot;` to better support right-to-left layouts"
-        errorLine1="            android:layout_toRightOf=&quot;@+id/ib_emoji_switch&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_sms.xml"
-            line="32"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_alignParentRight` with `android:layout_alignParentEnd=&quot;true&quot;` to better support right-to-left layouts"
-        errorLine1="            android:layout_alignParentRight=&quot;true&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_sms.xml"
-            line="51"
             column="13"/>
     </issue>
 
@@ -3354,61 +3178,6 @@
             file="src/main/res/layout/item_simple_list.xml"
             line="69"
             column="13"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_alignParentLeft` with `android:layout_alignParentStart=&quot;true&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_alignParentLeft=&quot;true&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="18"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_toLeftOf` with `android:layout_toStartOf=&quot;@+id/iv_my_avatar&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_toLeftOf=&quot;@+id/iv_my_avatar&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="29"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_toRightOf` with `android:layout_toEndOf=&quot;@+id/iv_friend_avatar&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_toRightOf=&quot;@+id/iv_friend_avatar&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="30"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_alignParentRight` with `android:layout_alignParentEnd=&quot;true&quot;` to better support right-to-left layouts"
-        errorLine1="        android:layout_alignParentRight=&quot;true&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="98"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`end`&quot; instead of &quot;`right`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        android:layout_gravity=&quot;right&quot;"
-        errorLine2="                                ~~~~~">
-        <location
-            file="src/main/res/layout/item_sms_list.xml"
-            line="100"
-            column="33"/>
     </issue>
 
     <issue

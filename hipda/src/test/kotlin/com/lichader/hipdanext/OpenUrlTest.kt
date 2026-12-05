@@ -11,8 +11,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.main.MainScreenActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
+import com.lichader.hipdanext.utils.HiUtils
 import org.junit.Assert.assertEquals
-import org.junit.Before
+import org.junit.rules.ExternalResource
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,13 +23,19 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(AndroidJUnit4::class)
 class OpenUrlTest {
 
-    @get:Rule
+    // Before the screen starts, which loads the forum's lists: they fail offline.
+    @get:Rule(order = 0)
+    val offline = object : ExternalResource() {
+        override fun before() {
+            TestSetup.initWorkManager()
+            TestSetup.offline()
+        }
+    }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainScreenActivity>()
 
     private val server get() = SingletonEntryPoint.get().settings().forumServer
-
-    @Before
-    fun setUp() = TestSetup.initWorkManager()
 
     @Test
     fun aThreadsAddressOpensTheThread() {
@@ -40,7 +47,8 @@ class OpenUrlTest {
         compose.onNodeWithText("地址").performTextReplacement("https://example.invalid/forum/viewthread.php?tid=1")
         compose.onNodeWithText("打开").assertIsNotEnabled()
 
-        compose.onNodeWithText("地址").performTextReplacement("$server/forum/viewthread.php?tid=3000001")
+        // The forum's own address opens, whatever server the app is set to.
+        compose.onNodeWithText("地址").performTextReplacement("${HiUtils.ForumServer}/forum/viewthread.php?tid=3000001")
         compose.onNodeWithText("打开").assertIsEnabled().performClick()
 
         val started = shadowOf(compose.activity).nextStartedActivity
