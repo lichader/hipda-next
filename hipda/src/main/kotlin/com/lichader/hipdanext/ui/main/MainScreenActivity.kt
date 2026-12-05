@@ -39,6 +39,7 @@ import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.history.HistoryEntry
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.db.HistoryDao
 import com.lichader.hipdanext.forum.HiPdaEndpoints
@@ -95,6 +96,7 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var threadServices: ThreadServices
 
     private val threadList: ThreadListViewModel by viewModels()
+    private val historyPage: HistoryViewModel by viewModels()
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
     private var loginDialog: LoginDialog? = null
@@ -115,6 +117,8 @@ class MainScreenActivity : AppCompatActivity() {
     private var urlDialog by mutableStateOf<UrlDialog?>(null)
     /** The thread open beside the list, on a wide window. */
     private var openThread by mutableStateOf<ThreadRequest?>(null)
+    /** The page in the list's place. */
+    private var page by mutableStateOf(Destination.Forums)
     /** Whether the window is wide enough for the thread beside the list, as last laid out. */
     private var twoPanes = false
 
@@ -133,6 +137,7 @@ class MainScreenActivity : AppCompatActivity() {
         // As the current main screen does, the forum shown is the one the app opens next time.
         settings.setLastForumId(forumId)
         typeId = savedInstanceState?.getString(STATE_TYPE).orEmpty()
+        page = savedInstanceState?.getString(STATE_PAGE)?.let(Destination::valueOf) ?: Destination.Forums
         openThread = savedInstanceState?.getString(STATE_THREAD)?.let { tid ->
             ThreadRequest(
                 tid,
@@ -149,6 +154,7 @@ class MainScreenActivity : AppCompatActivity() {
 
         setContent {
             val list by threadList.state.collectAsStateWithLifecycle()
+            val history by historyPage.entries.collectAsStateWithLifecycle()
             val forums = forums()
             val state = MainScreenState(
                 forums = forums,
@@ -169,11 +175,16 @@ class MainScreenActivity : AppCompatActivity() {
                 visited = visited,
                 seenReplies = seenReplies,
                 urlDialog = urlDialog,
+                page = page,
+                history = history,
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 val layout = currentWindowLayout()
                 val wide = layout == WindowLayout.Expanded || layout == WindowLayout.Large
                 SideEffect { twoPanes = wide }
+                // Back from another page goes to 论坛, as Material's navigation does; a thread beside the list, the
+                // drawer and the sheets, composed later, close first.
+                BackHandler(enabled = page != Destination.Forums) { page = Destination.Forums }
                 // Kept here, so a list dragged or collapsed beside the thread stays so while the window is narrow.
                 val listPane = rememberListPaneState()
                 if (wide) {
@@ -266,6 +277,8 @@ class MainScreenActivity : AppCompatActivity() {
         }
         // The avatar setting can ask for pictures on Wi-Fi only, so the network decides each time.
         avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null
+        // A thread read meanwhile moved up in 浏览记录.
+        if (page == Destination.History) historyPage.load()
     }
 
     override fun onDestroy() {
@@ -280,6 +293,7 @@ class MainScreenActivity : AppCompatActivity() {
         outState.putString(STATE_SESSION, sessionId)
         outState.putInt(STATE_FORUM, forumId)
         outState.putString(STATE_TYPE, typeId)
+        outState.putString(STATE_PAGE, page.name)
         openThread?.let {
             outState.putString(STATE_THREAD, it.tid)
             outState.putString(STATE_THREAD_TITLE, it.title)
@@ -336,6 +350,7 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.Refresh -> threadList.refresh()
             MainAction.LoadMore -> threadList.loadMore()
             is MainAction.OpenThread -> openThread(action.thread, action.atLastPage)
+            is MainAction.OpenHistory -> openThread(action.entry, action.atLastPage)
             is MainAction.SortByPostTime -> {
                 settings.setSortByPostTime(forumId, action.byPostTime)
                 sortByPostTime = action.byPostTime
@@ -349,7 +364,7 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.NewThread -> FragmentUtils.showNewPostActivity(this, forumId, sessionId)
             MainAction.Search -> FragmentUtils.showSearchActivity(this, false, forumId, "")
             is MainAction.Open -> when (action.destination) {
-                Destination.Forums -> Unit
+                Destination.Forums -> page = Destination.Forums
                 Destination.NewPosts -> showList(SimpleListTypes.TYPE_NEW_POSTS)
                 // Until 消息 has its own screen: the private messages, or the thread notifications if only they are new.
                 Destination.Messages -> {
@@ -357,7 +372,10 @@ class MainScreenActivity : AppCompatActivity() {
                     showList(if (noti.smsCount == 0 && noti.threadCount > 0) SimpleListTypes.TYPE_THREAD_NOTIFY else SimpleListTypes.TYPE_SMS)
                 }
                 Destination.Favorites -> showList(SimpleListTypes.TYPE_FAVORITES)
-                Destination.History -> showList(SimpleListTypes.TYPE_HISTORIES)
+                Destination.History -> {
+                    page = Destination.History
+                    historyPage.load()
+                }
             }
             MainAction.MyThreads -> showList(SimpleListTypes.TYPE_MYPOST)
             MainAction.MyReplies -> showList(SimpleListTypes.TYPE_MYREPLY)
@@ -430,8 +448,7 @@ class MainScreenActivity : AppCompatActivity() {
             floor = ThreadDetailFragment.LAST_FLOOR_OF_PAGE
         }
         if (settings.isNewThreadScreen) {
-            val request = ThreadRequest(thread.tid, thread.title, forumId, thread.authorId, if (atLastPage) -1 else 1, atLastPage)
-            if (twoPanes) openThread = request else startActivity(ThreadScreenActivity.intent(this, request))
+            showThread(ThreadRequest(thread.tid, thread.title, forumId, thread.authorId, if (atLastPage) -1 else 1, atLastPage))
         } else {
             FragmentUtils.showThreadActivity(this, false, thread.tid, thread.title, page, floor, null, thread.maxPage)
         }
@@ -439,6 +456,25 @@ class MainScreenActivity : AppCompatActivity() {
         val replies = thread.replyCount.toIntOrNull()
         replies?.let { sawReplies(thread.tid, it) }
         history.saveHistoryInBackground(thread.tid, forumId.toString(), thread.title, thread.authorId, thread.author, thread.timeCreate, replies)
+    }
+
+    /**
+     * Opens [entry]'s thread from 浏览记录, at its last reply if [atLastPage], as the old 浏览记录 screen does. The thread
+     * records itself in the history as it loads.
+     */
+    private fun openThread(entry: HistoryEntry, atLastPage: Boolean) {
+        if (settings.isNewThreadScreen) {
+            showThread(ThreadRequest(entry.tid, entry.title, entry.fid, entry.uid, if (atLastPage) -1 else 1, atLastPage))
+        } else {
+            val page = if (atLastPage) ThreadDetailFragment.LAST_PAGE else -1
+            val floor = if (atLastPage) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
+            FragmentUtils.showThreadActivity(this, false, entry.tid, entry.title, page, floor, null, -1)
+        }
+    }
+
+    /** Opens [request] beside the list on a wide window, or on its own screen. */
+    private fun showThread(request: ThreadRequest) {
+        if (twoPanes) openThread = request else startActivity(ThreadScreenActivity.intent(this, request))
     }
 
     /** The user has seen thread [tid] with [replies] replies; a thread's count only grows. */
@@ -570,6 +606,7 @@ class MainScreenActivity : AppCompatActivity() {
         const val STATE_SESSION = "session"
         const val STATE_FORUM = "forum"
         const val STATE_TYPE = "type"
+        const val STATE_PAGE = "page"
         const val STATE_THREAD = "thread"
         const val STATE_THREAD_TITLE = "thread_title"
         const val STATE_THREAD_FORUM = "thread_forum"

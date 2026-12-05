@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -142,9 +143,22 @@ private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> U
             }
             return@LazyColumn
         }
-        val rows = RowLook(state.avatars, state.appearance.titleSizeAdjust, state.visited, state.seenReplies, state.selected)
+        val row = @Composable { thread: ThreadSummary, shape: Shape, modifier: Modifier ->
+            ThreadRow(
+                thread,
+                shape,
+                state.avatars,
+                state.appearance.titleSizeAdjust,
+                visited = thread.tid in state.visited,
+                seenReplies = state.seenReplies[thread.tid],
+                selected = thread.tid == state.selected,
+                onClick = { onAction(MainAction.OpenThread(thread)) },
+                onLongClick = { onAction(MainAction.OpenThread(thread, atLastPage = true)) },
+                modifier = modifier,
+            )
+        }
         if (state.showSticky && sticky.isNotEmpty()) {
-            segment("置顶", sticky, rows, onAction) {
+            segment("置顶", sticky, { it.tid }, row) {
                 TextButton(onClick = { onAction(MainAction.ShowSticky(false)) }) { Text("隐藏") }
             }
         }
@@ -153,7 +167,7 @@ private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> U
                 TextButton(onClick = { onAction(MainAction.ShowSticky(true)) }) { Text("显示置顶帖") }
             }
         }
-        segment("最新", latest, rows, onAction) {
+        segment("最新", latest, { it.tid }, row) {
             TextButton(onClick = { onAction(MainAction.SortByPostTime(!state.sortByPostTime)) }) {
                 Icon(painterResource(R.drawable.ic_sort), contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
@@ -237,21 +251,15 @@ private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (St
     }
 }
 
-/** What the rows share: avatar pictures, the title size setting, which threads the user has opened and which shows. */
-private class RowLook(
-    val avatars: AvatarSource?,
-    val titleSizeAdjust: Int,
-    val visited: Set<String>,
-    val seenReplies: Map<String, Int>,
-    val selected: String?,
-)
-
-/** A labelled segmented list: rows 2 dp apart, 24 dp corners at its ends and 6 dp between rows. */
-private fun LazyListScope.segment(
+/**
+ * A labelled segmented list of [items], each drawn by [row] in the shape it is given: rows 2 dp apart, 24 dp corners
+ * at its ends and 6 dp between rows.
+ */
+internal fun <T> LazyListScope.segment(
     label: String,
-    threads: List<ThreadSummary>,
-    look: RowLook,
-    onAction: (MainAction) -> Unit,
+    items: List<T>,
+    key: (T) -> Any,
+    row: @Composable (item: T, shape: Shape, modifier: Modifier) -> Unit,
     labelAction: @Composable () -> Unit = {},
 ) {
     item(key = "label-$label") {
@@ -266,20 +274,13 @@ private fun LazyListScope.segment(
             labelAction()
         }
     }
-    itemsIndexed(threads, key = { _, thread -> thread.tid }) { index, thread ->
+    itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
         val top = if (index == 0) 24.dp else 6.dp
-        val bottom = if (index == threads.lastIndex) 24.dp else 6.dp
-        ThreadRow(
-            thread,
+        val bottom = if (index == items.lastIndex) 24.dp else 6.dp
+        row(
+            item,
             RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-            look.avatars,
-            look.titleSizeAdjust,
-            visited = thread.tid in look.visited,
-            seenReplies = look.seenReplies[thread.tid],
-            selected = thread.tid == look.selected,
-            onClick = { onAction(MainAction.OpenThread(thread)) },
-            onLongClick = { onAction(MainAction.OpenThread(thread, atLastPage = true)) },
-            modifier = Modifier.padding(bottom = if (index == threads.lastIndex) 0.dp else 2.dp),
+            Modifier.padding(bottom = if (index == items.lastIndex) 0.dp else 2.dp),
         )
     }
 }
@@ -288,8 +289,7 @@ private fun LazyListScope.segment(
  * A thread: who started it and when, its title, its type and counts. A thread with posts the user hasn't read has a
  * bold title and a dot: one the forum marks as having new posts that the user hasn't opened (the forum's mark means
  * new posts since the user's last visit to the forum, and stays after they read it), or one with more replies than
- * it had when the user last read to its end ([seenReplies]). A thread the user has opened is a shade darker, between
- * the unopened rows and the page; the one open beside the list is in the secondary container colour.
+ * it had when the user last read to its end ([seenReplies]).
  */
 @Composable
 internal fun ThreadRow(
@@ -307,6 +307,71 @@ internal fun ThreadRow(
     val colors = MaterialTheme.colorScheme
     val replies = thread.replyCount.toIntOrNull()
     val unread = (thread.isNew && !visited) || (seenReplies != null && replies != null && replies > seenReplies)
+    CardRow(
+        uid = thread.authorId,
+        author = thread.author,
+        time = Utils.shortyTime(thread.timeCreate),
+        title = thread.title,
+        shape = shape,
+        avatars = avatars,
+        titleSizeAdjust = titleSizeAdjust,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        longClickLabel = "打开最后一页",
+        modifier = modifier,
+        titleColor = thread.titleColor?.let(::parseColor),
+        unread = "有新回复".takeIf { unread },
+        visited = visited,
+        selected = selected,
+    ) {
+        thread.type?.takeIf { it.isNotBlank() }?.let { Tag(it) }
+        when {
+            thread.poll -> SmallIcon(R.drawable.outline_poll_24, "投票")
+            thread.withPictures -> SmallIcon(R.drawable.outline_image_24, "含图片")
+        }
+        // Replies since the user last read the thread, from 浏览记录, so they can tell which are worth a look.
+        val newReplies = if (seenReplies != null && replies != null) replies - seenReplies else 0
+        Text(
+            buildAnnotatedString {
+                append("${Utils.toCountText(thread.replyCount)} 回复")
+                if (newReplies > 0) {
+                    append(" ")
+                    withStyle(SpanStyle(color = colors.primary, fontWeight = FontWeight.Bold)) { append("+$newReplies") }
+                }
+                append(" · ${Utils.toCountText(thread.viewCount)} 浏览")
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * A row in the thread list's style: an avatar, who and when, a title, then [details]. An [unread] row has a bold title
+ * and a dot, which a screen reader reads as [unread]. A [visited] row is a shade darker, between the unvisited rows
+ * and the page; a [selected] one, such as the thread open beside the list, is in the secondary container colour.
+ */
+@Composable
+internal fun CardRow(
+    uid: String,
+    author: String,
+    time: String,
+    title: String,
+    shape: Shape,
+    avatars: AvatarSource?,
+    titleSizeAdjust: Int,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    longClickLabel: String,
+    modifier: Modifier = Modifier,
+    titleColor: Color? = null,
+    unread: String? = null,
+    visited: Boolean = false,
+    selected: Boolean = false,
+    details: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         shape = shape,
         color = when {
@@ -317,7 +382,7 @@ internal fun ThreadRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "打开最后一页")
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longClickLabel)
             // The shade alone doesn't reach screen readers.
             .semantics {
                 if (visited) stateDescription = "已浏览"
@@ -325,31 +390,31 @@ internal fun ThreadRow(
             },
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Avatar(thread.authorId, thread.author, 40.dp, avatars)
+            Avatar(uid, author, 40.dp, avatars)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        thread.author,
+                        author,
                         style = MaterialTheme.typography.titleSmallEmphasized,
                         color = colors.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    Text(Utils.shortyTime(thread.timeCreate), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    if (unread) {
+                    Text(time, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (unread != null) {
                         Box(
                             Modifier
                                 .size(8.dp)
                                 .background(colors.primary, CircleShape)
-                                .semantics { contentDescription = "有新回复" },
+                                .semantics { contentDescription = unread },
                         )
                     }
                 }
                 Text(
-                    thread.title,
-                    style = titleStyle(unread, titleSizeAdjust),
-                    color = thread.titleColor?.let(::parseColor) ?: colors.onSurface,
+                    title,
+                    style = titleStyle(unread != null, titleSizeAdjust),
+                    color = titleColor ?: colors.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -357,28 +422,8 @@ internal fun ThreadRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(top = 4.dp),
-                ) {
-                    thread.type?.takeIf { it.isNotBlank() }?.let { Tag(it) }
-                    when {
-                        thread.poll -> SmallIcon(R.drawable.outline_poll_24, "投票")
-                        thread.withPictures -> SmallIcon(R.drawable.outline_image_24, "含图片")
-                    }
-                    // Replies since the user last read the thread, from 浏览记录, so they can tell which are worth a look.
-                    val newReplies = if (seenReplies != null && replies != null) replies - seenReplies else 0
-                    Text(
-                        buildAnnotatedString {
-                            append("${Utils.toCountText(thread.replyCount)} 回复")
-                            if (newReplies > 0) {
-                                append(" ")
-                                withStyle(SpanStyle(color = colors.primary, fontWeight = FontWeight.Bold)) { append("+$newReplies") }
-                            }
-                            append(" · ${Utils.toCountText(thread.viewCount)} 浏览")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
+                    content = details,
+                )
             }
         }
     }
@@ -394,7 +439,7 @@ private fun titleStyle(new: Boolean, sizeAdjust: Int): TextStyle {
 }
 
 @Composable
-private fun Tag(text: String) {
+internal fun Tag(text: String) {
     Box(
         Modifier
             .height(20.dp)

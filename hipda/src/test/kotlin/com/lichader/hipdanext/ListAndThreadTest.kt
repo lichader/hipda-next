@@ -5,7 +5,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
@@ -156,6 +159,63 @@ class ListAndThreadTest {
             scenario.onActivity {
                 assertEquals(ThreadScreenActivity::class.java.name, shadowOf(it).nextStartedActivity.component?.className)
             }
+        }
+    }
+
+    private fun saveHistory(tid: String, title: String) =
+        SingletonEntryPoint.get().historyDao().saveHistoryInBackground(tid, "2", title, "200001", "作者甲", "2026-12-1").get()
+
+    private fun tab(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAPhoneHistoryOpensItsThreadsAndBackGoesToTheForum() {
+        saveHistory("3000001", "看过的帖子")
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            tab("历史").performClick()
+            waitFor("看过的帖子")
+            tab("历史").assertIsSelected()
+            compose.onNodeWithText("浏览记录").assertIsDisplayed()
+
+            // The page and its search last through recreation.
+            compose.onNode(hasSetTextAction()).performTextInput("看过")
+            scenario.recreate()
+            waitFor("看过的帖子")
+            tab("历史").assertIsSelected()
+            compose.onNode(hasSetTextAction() and hasText("看过")).assertExists()
+
+            compose.onNodeWithText("看过的帖子").performClick()
+            scenario.onActivity {
+                val started = shadowOf(it).nextStartedActivity
+                assertEquals(ThreadScreenActivity::class.java.name, started.component?.className)
+                assertEquals("3000001", started.getStringExtra("tid"))
+            }
+
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            tab("论坛").assertIsSelected()
+            compose.onNodeWithText("主题 3").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowHistoryOpensItsThreadBesideTheList() {
+        saveHistory("3000001", "看过的帖子")
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            tab("历史").performClick()
+            waitFor("看过的帖子")
+            compose.onNodeWithText("看过的帖子").performClick()
+            waitFor("内容 1")
+            scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
+
+            // Back closes the thread first, then goes to 论坛.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithText("选择一个帖子").assertIsDisplayed()
+            tab("历史").assertIsSelected()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            tab("论坛").assertIsSelected()
         }
     }
 }

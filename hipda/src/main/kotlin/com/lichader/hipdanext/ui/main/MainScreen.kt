@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,6 +25,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -63,19 +67,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.max
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.data.history.HistoryEntry
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import kotlinx.coroutines.launch
@@ -94,7 +102,10 @@ fun interface AvatarSource {
 /** 打开站内地址: the address typed so far, and whether the app can open it. */
 data class UrlDialog(val text: String, val valid: Boolean)
 
-/** The navigation bar's destinations. 论坛 is this screen; the others open their screens. */
+/**
+ * The navigation bar's destinations. 论坛 and 历史 are pages of this screen, which show in the list's place; the others
+ * open their screens.
+ */
 enum class Destination(val label: String, @param:DrawableRes val icon: Int) {
     Forums("论坛", R.drawable.ic_forum),
     NewPosts("新帖", R.drawable.ic_bolt),
@@ -137,6 +148,10 @@ data class MainScreenState(
     val urlDialog: UrlDialog? = null,
     /** The thread open beside the list, on a wide window. */
     val selected: String? = null,
+    /** The page in the list's place: 论坛, the forum's threads, or 历史. */
+    val page: Destination = Destination.Forums,
+    /** 浏览记录, the last opened first; null until it is read. */
+    val history: List<HistoryEntry>? = null,
 )
 
 /** What the user asked the main screen to do. */
@@ -147,6 +162,8 @@ sealed interface MainAction {
     data object LoadMore : MainAction
     /** Opens [thread], at its last reply if [atLastPage]. */
     data class OpenThread(val thread: ThreadSummary, val atLastPage: Boolean = false) : MainAction
+    /** Opens [entry]'s thread from 浏览记录, at its last reply if [atLastPage]. */
+    data class OpenHistory(val entry: HistoryEntry, val atLastPage: Boolean = false) : MainAction
     data class SortByPostTime(val byPostTime: Boolean) : MainAction
     data class ShowSticky(val show: Boolean) : MainAction
     data object NewThread : MainAction
@@ -218,8 +235,13 @@ fun MainScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var appearanceSheet by rememberSaveable { mutableStateOf(false) }
-    // The list keeps its place, such as how far it was scrolled, while it is collapsed.
+    // The list keeps its place, such as how far it was scrolled, while it is collapsed, and each page while another
+    // shows.
     val listStates = rememberSaveableStateHolder()
+    val pageStates = rememberSaveableStateHolder()
+    // What 浏览记录 is filtered by; it starts empty each time the page opens.
+    var historyQuery by rememberSaveable(state.page) { mutableStateOf("") }
+    val openDrawer = { scope.launch { drawerState.open() }; Unit }
     val showAppearance = {
         scope.launch { drawerState.close() }
         appearanceSheet = true
@@ -247,10 +269,26 @@ fun MainScreen(
                     listStates.SaveableStateProvider("list") {
                         Scaffold(
                             containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            topBar = { SearchAppBar(state, onMenu = { scope.launch { drawerState.open() } }, onAction = onAction) },
-                            bottomBar = { FloatingNavigationBar(state.unreadMessages, onAction) },
+                            topBar = {
+                                when (state.page) {
+                                    Destination.History -> SearchAppBar(state, openDrawer, onAction) {
+                                        SearchField(historyQuery, { historyQuery = it }, "在浏览记录中搜索")
+                                    }
+                                    else -> SearchAppBar(state, openDrawer, onAction, onClick = { onAction(MainAction.Search) }) {
+                                        Text(
+                                            "在 ${state.forum.name} 中搜索",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(start = 4.dp, end = 12.dp),
+                                        )
+                                    }
+                                }
+                            },
+                            bottomBar = { FloatingNavigationBar(state.page, state.unreadMessages, onAction) },
                             floatingActionButton = {
-                                if (!state.loggedOut) {
+                                if (state.page == Destination.Forums && !state.loggedOut) {
                                     ExtendedFloatingActionButton(
                                         onClick = { onAction(MainAction.NewThread) },
                                         icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
@@ -263,7 +301,12 @@ fun MainScreen(
                             snackbarHost = { SnackbarHost(snackbar) },
                             modifier = listModifier,
                         ) { padding ->
-                            ThreadList(state, padding, onAction)
+                            pageStates.SaveableStateProvider(state.page.name) {
+                                when (state.page) {
+                                    Destination.History -> HistoryList(state, historyQuery, padding, onAction)
+                                    else -> ThreadList(state, padding, onAction)
+                                }
+                            }
                         }
                     }
                 }
@@ -289,11 +332,17 @@ fun MainScreen(
 }
 
 /**
- * A search field shaped bar, with the forums button and a tap target that opens search in this forum, and the
- * account beside it.
+ * A search field shaped bar, with the forums button and [field], and the account beside it. With [onClick], as on
+ * 论坛, the whole bar is a tap target that opens search in the forum.
  */
 @Composable
-private fun SearchAppBar(state: MainScreenState, onMenu: () -> Unit, onAction: (MainAction) -> Unit) {
+private fun SearchAppBar(
+    state: MainScreenState,
+    onMenu: () -> Unit,
+    onAction: (MainAction) -> Unit,
+    onClick: (() -> Unit)? = null,
+    field: @Composable RowScope.() -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -303,29 +352,62 @@ private fun SearchAppBar(state: MainScreenState, onMenu: () -> Unit, onAction: (
             .fillMaxWidth()
             .height(56.dp),
     ) {
-        Surface(
-            onClick = { onAction(MainAction.Search) },
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, end = 16.dp)) {
+        val shape = MaterialTheme.shapes.extraLarge
+        val color = MaterialTheme.colorScheme.surfaceContainerLowest
+        val pill = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+        val content = @Composable {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                 IconButton(onClick = onMenu) {
                     Icon(painterResource(R.drawable.ic_menu), contentDescription = "论坛列表")
                 }
-                Text(
-                    "在 ${state.forum.name} 中搜索",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
+                field()
             }
         }
+        if (onClick != null) {
+            Surface(onClick = onClick, shape = shape, color = color, modifier = pill, content = content)
+        } else {
+            Surface(shape = shape, color = color, modifier = pill, content = content)
+        }
         AccountButton(state.account, state.avatars, onAction)
+    }
+}
+
+/**
+ * A text field that filters the page as the user types, showing [placeholder] until they do, and a button that
+ * clears it. Tapping anywhere on it brings up the keyboard.
+ */
+@Composable
+private fun RowScope.SearchField(query: String, onQuery: (String) -> Unit, placeholder: String) {
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    BasicTextField(
+        value = query,
+        onValueChange = onQuery,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        // The rows filter as the user types, so the keyboard's search key only puts the keyboard away.
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        decorationBox = { field ->
+            Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) {
+                    Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, maxLines = 1)
+                }
+                field()
+            }
+        },
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .padding(start = 4.dp, end = if (query.isEmpty()) 12.dp else 0.dp),
+    )
+    if (query.isNotEmpty()) {
+        IconButton(onClick = { onQuery("") }) {
+            Icon(painterResource(R.drawable.ic_action_cancel), contentDescription = "清除搜索")
+        }
     }
 }
 
@@ -402,7 +484,7 @@ private fun LogoutDialog(username: String, onDismiss: () -> Unit, onLogout: (for
  * its icon above its label, the selected one's icon on a filled indicator.
  */
 @Composable
-private fun FloatingNavigationBar(unreadMessages: Int, onAction: (MainAction) -> Unit) {
+private fun FloatingNavigationBar(page: Destination, unreadMessages: Int, onAction: (MainAction) -> Unit) {
     ShortNavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         // The margins around the pill keep it off the system bars.
@@ -416,8 +498,8 @@ private fun FloatingNavigationBar(unreadMessages: Int, onAction: (MainAction) ->
         Destination.entries.forEach { destination ->
             val unread = destination == Destination.Messages && unreadMessages > 0
             ShortNavigationBarItem(
-                selected = destination == Destination.Forums,
-                onClick = { if (destination != Destination.Forums) onAction(MainAction.Open(destination)) },
+                selected = destination == page,
+                onClick = { if (destination != page) onAction(MainAction.Open(destination)) },
                 icon = {
                     BadgedBox(badge = { if (unread) Badge { Text("$unreadMessages") } }) {
                         Icon(painterResource(destination.icon), contentDescription = null)
