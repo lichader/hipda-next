@@ -2,7 +2,6 @@
 <resources>
 
     <item name="red" type="color">#FFFF4444</item>
-    <item name="silver" type="color">#FFC0C0C0</item>
 
 
     <item name="textColorPrimary" type="color">#333333</item>
@@ -14,7 +13,6 @@
     <item name="icon_blue" type="color">#2196F3</item>
     <item name="light_theme_background" type="color">#E8E8E8</item>
 
-    <color name="nearly_black">#080808</color>
 
     <color name="splash_background">@color/ic_launcher_background</color>
     <!-- HiPdaTheme's surface container, the background of the Compose screens. -->
