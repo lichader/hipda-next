@@ -378,12 +378,6 @@
             column="13"/>
     </issue>
 
-    <issue
-        id="ObsoleteSdkInt"
-        message="This folder configuration (`v13`) is unnecessary; `minSdkVersion` is 24. Merge all the resources in this folder into `values-sw360dp`.">
-        <location
-            file="src/main/res/values-sw360dp-v13"/>
-    </issue>
 
     <issue
         id="StaticFieldLeak"
