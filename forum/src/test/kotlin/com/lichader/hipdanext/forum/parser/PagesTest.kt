@@ -11,6 +11,25 @@ import org.junit.Test
 class PagesTest {
 
     @Test
+    fun namesCloudflareHidAsEmailsAreRevealed() {
+        // "user@example.com" as Cloudflare encodes it, with the key 0x5a.
+        val code = "5a2f293f281a3f223b372a363f74393537"
+        val doc = Jsoup.parse(
+            """<cite><a href="space.php?username=user%40example.com"><span class="__cf_email__" data-cfemail="$code">[email&#160;protected]</span></a></cite>""" +
+                """<p><a href="/cdn-cgi/l/email-protection#$code"><span class="__cf_email__" data-cfemail="$code">[email&#160;protected]</span></a></p>""" +
+                """<em><span class="__cf_email__" data-cfemail="00">[email&#160;protected]</span></em>""",
+        )
+
+        Pages.revealEmails(doc)
+
+        assertEquals("user@example.com", doc.selectFirst("cite")!!.text())
+        assertEquals("user@example.com", doc.selectFirst("p")!!.text())
+        assertEquals("mailto:user@example.com", doc.selectFirst("p a")!!.attr("href"))
+        assertTrue("a code that is not one stays as it was", doc.selectFirst("em")!!.text().endsWith("protected]"))
+        assertNull(Pages.cloudflareEmail("zz"))
+    }
+
+    @Test
     fun formhashIsReadFromTheFirstFormhashInput() {
         assertEquals("a1b2c3d4", Pages.formhash(Jsoup.parse(fixture("blacklist/list.html"))))
     }
