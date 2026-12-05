@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -43,8 +42,6 @@ import com.lichader.hipdanext.async.LoginEvent
 import com.lichader.hipdanext.async.LoginHelper
 import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.async.PostSender
-import com.lichader.hipdanext.async.SmsPostListener
-import com.lichader.hipdanext.async.SmsSender
 import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.SearchBean
@@ -66,6 +63,7 @@ import com.lichader.hipdanext.ui.MainScreenStartup
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.SimpleListViewModel
+import com.lichader.hipdanext.ui.SmsOutcome
 import com.lichader.hipdanext.ui.ThreadListViewModel
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
@@ -108,7 +106,6 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var history: HistoryDao
     @Inject lateinit var threadServices: ThreadServices
     @Inject lateinit var favorites: FavoriteHelper
-    @Inject lateinit var smsSender: SmsSender
     @Inject lateinit var conversationsChanged: ConversationsChanged
 
     private val threadList: ThreadListViewModel by viewModels()
@@ -127,6 +124,7 @@ class MainScreenActivity : AppCompatActivity() {
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
     private val login: LoginViewModel by viewModels()
+    private val smsSending: SmsDialogViewModel by viewModels()
 
     private var forumId by mutableIntStateOf(0)
     private var typeId by mutableStateOf("")
@@ -290,6 +288,8 @@ class MainScreenActivity : AppCompatActivity() {
             }
         }
 
+        // A message's result is taken at once, even while the screen is stopped, as before.
+        lifecycleScope.launch { smsSending.results.collect(::onSmsSent) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { threadList.events.collect(::onListEvent) }
@@ -738,19 +738,17 @@ class MainScreenActivity : AppCompatActivity() {
     private fun sendSms() {
         val dialog = smsDialog?.takeIf { !it.sending } ?: return
         smsDialog = dialog.copy(sending = true)
-        smsSender.send(null, dialog.recipient.trim(), dialog.content.trim(), object : SmsPostListener {
-            override fun onSmsPrePost() = Unit
+        smsSending.send(dialog.recipient.trim(), dialog.content.trim())
+    }
 
-            override fun onSmsPostDone(status: Int, message: String, dialog: AlertDialog?) {
-                if (status == Constants.STATUS_SUCCESS) {
-                    smsDialog = null
-                    if (messages.type == SimpleListTypes.TYPE_SMS) messages.refresh()
-                } else {
-                    smsDialog = smsDialog?.copy(sending = false)
-                }
-                showMessage(message)
-            }
-        }, null)
+    private fun onSmsSent(outcome: SmsOutcome) {
+        if (outcome.sent) {
+            smsDialog = null
+            if (messages.type == SimpleListTypes.TYPE_SMS) messages.refresh()
+        } else {
+            smsDialog = smsDialog?.copy(sending = false)
+        }
+        showMessage(outcome.message)
     }
 
     private fun onMessagesEvent(event: SimpleListViewModel.Event) {
