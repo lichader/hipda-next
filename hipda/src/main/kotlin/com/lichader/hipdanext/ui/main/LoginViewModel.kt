@@ -1,0 +1,120 @@
+package com.lichader.hipdanext.ui.main
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.async.LoginHelper
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.utils.Constants
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+/** 登录, while its sheet is open: what the user has typed, and how the login they sent is going. */
+data class LoginForm(
+    val username: String = "",
+    val password: String = "",
+    /** The security question's value, `"0"` for none. */
+    val question: String = NO_QUESTION,
+    val answer: String = "",
+    /** The login is on its way; the sheet stays, and nothing can be changed or closed. */
+    val submitting: Boolean = false,
+    /** The forum's or the app's reason the last login failed. */
+    val error: String? = null,
+) {
+    /** As the old dialog asked: a username and a password. */
+    val canSubmit: Boolean get() = username.isNotEmpty() && password.isNotEmpty() && !submitting
+
+    companion object {
+        const val NO_QUESTION = "0"
+
+        /** How many security questions the forum has, with "none" first. */
+        const val QUESTIONS = 8
+    }
+}
+
+/**
+ * The login sheet: it keeps what is typed through a configuration change, and sends the login through the same
+ * [LoginHelper] the current dialog does. Its result comes back as [LoginHelper]'s events, which the main screen
+ * also hears to reload its list. The password and the answer stay in memory (#4); nothing more is saved than the
+ * dialog saved.
+ */
+@HiltViewModel
+class LoginViewModel @Inject constructor(
+    private val settings: HiSettingsHelper,
+    private val loginHelper: LoginHelper,
+) : ViewModel() {
+
+    private val _form = MutableStateFlow<LoginForm?>(null)
+
+    /** The open sheet's form, or null while it is closed. */
+    val form: StateFlow<LoginForm?> = _form.asStateFlow()
+
+    private val _messages = Channel<String>(Channel.BUFFERED)
+
+    /** Notices to show once. */
+    val messages: Flow<String> = _messages.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            loginHelper.events.events.collect { event ->
+                // Only the answer to the login this sheet sent; an automatic login does not touch the sheet.
+                if (!event.mManual || _form.value?.submitting != true) return@collect
+                when (event.mStatus) {
+                    Constants.STATUS_IN_PROGRESS -> Unit
+                    Constants.STATUS_SUCCESS -> _form.value = null
+                    else -> _form.update { it?.copy(submitting = false, error = event.mMessage.ifEmpty { "登录失败" }) }
+                }
+            }
+        }
+    }
+
+    /** Opens the sheet for an account, with its username and security question filled in; nothing if it is open. */
+    fun open(username: String?, question: String?) {
+        if (_form.value != null) return
+        val index = question?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.toIntOrNull()
+        _form.value = LoginForm(
+            username = username.orEmpty(),
+            question = if (index != null && index > 0 && index < LoginForm.QUESTIONS) index.toString() else LoginForm.NO_QUESTION,
+        )
+    }
+
+    fun edit(username: String, password: String, question: String, answer: String) {
+        _form.update { form ->
+            if (form == null || form.submitting) form else form.copy(username = username, password = password, question = question, answer = answer)
+        }
+    }
+
+    /** Closes the sheet and forgets what was typed, unless a login is on its way. */
+    fun close() {
+        if (_form.value?.submitting != true) _form.value = null
+    }
+
+    /**
+     * Sends the login once, as the dialog's button did: the typed account becomes the current one, and the login runs
+     * in the background even if the screen goes. The answer comes as an event.
+     */
+    fun submit() {
+        val form = _form.value ?: return
+        if (!form.canSubmit) return
+        _form.value = form.copy(submitting = true, error = null)
+
+        if (loginHelper.isLoggedIn()) loginHelper.logout()
+        settings.setUsername(form.username)
+        settings.setPassword(form.password)
+        settings.setSecQuestion(form.question)
+        settings.setSecAnswer(form.answer)
+        settings.setUid("")
+        if (!settings.isCredentialStorageAvailable) _messages.trySend("无法加密保存登录信息，下次启动需要重新登录")
+
+        viewModelScope.launch { withContext(NonCancellable) { loginHelper.loginAndAnnounce(true) } }
+    }
+}

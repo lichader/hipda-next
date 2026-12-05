@@ -163,6 +163,8 @@ data class MainScreenState(
     val messages: MessagesPage = MessagesPage(),
     /** 写短消息, while it is open. */
     val smsDialog: SmsDialog? = null,
+    /** 登录, while its sheet is open. */
+    val login: LoginForm? = null,
     /** 论坛's search is open, in the forum's threads' place. */
     val searching: Boolean = false,
     /** The last search sent, and its results. */
@@ -221,7 +223,11 @@ sealed interface MainAction {
     data object MyReplies : MainAction
     data object ThreadNotifications : MainAction
     data object Settings : MainAction
+    /** Open the login sheet. */
     data object Login : MainAction
+    data class EditLogin(val username: String, val password: String, val question: String, val answer: String) : MainAction
+    data object SubmitLogin : MainAction
+    data object CloseLogin : MainAction
     data class ChangeAppearance(val appearance: Appearance) : MainAction
     /** 打开站内地址: ask for an address, as typed, to open. */
     data object AskForUrl : MainAction
@@ -430,6 +436,7 @@ fun MainScreen(
     }
     state.urlDialog?.let { OpenUrlDialog(it, onAction) }
     state.smsDialog?.let { SendSmsDialog(it, onAction) }
+    state.login?.let { LoginSheet(it, onAction) }
     if (appearanceSheet) {
         AppearanceSheet(
             state.appearance,
