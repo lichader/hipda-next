@@ -85,6 +85,8 @@ internal fun PageScaffold(
             Text(
                 title,
                 style = MaterialTheme.typography.displaySmallEmphasized,
+                // On the window's background, not in a card: without its colour, it would be black in the dark theme.
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 8.dp, top = if (onBack != null) 4.dp else 20.dp, bottom = 8.dp),
             )
             content()
