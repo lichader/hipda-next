@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -92,6 +93,22 @@ class ThreadScreenTest {
 
         compose.onNodeWithText("第 80 楼").assertIsDisplayed()
         compose.runOnIdle { assertEquals(80, read.last()) }
+    }
+
+    @Test
+    fun aLongQuoteIsFoldedUntilTheReaderUnfoldsIt() {
+        val long = (1..10).joinToString("<br>") { "引用的第 $it 行" }
+        show(
+            listOf(
+                post("11", 2, "2", "lichader", Part.Quote(long, "lichader 发表于 2020-1-2 09:40", "100", "10")),
+                post("12", 3, "3", "mosquito", Part.Quote("短引用", "mosquito 发表于 2020-1-2 09:41", "100", "11")),
+            ),
+        )
+        compose.onAllNodesWithContentDescription("展开引用").assertCountEquals(1)
+        // By its action: in the test's small window the paging toolbar covers it.
+        compose.onNodeWithContentDescription("展开引用").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("收起引用").assertExists()
+        assertEquals("unfolding doesn't open the quoted post", emptyList<ThreadAction>(), actions)
     }
 
     @Test
