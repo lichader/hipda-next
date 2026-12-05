@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -64,6 +65,8 @@ class ListAndThreadTest {
                 return when {
                     "forumdisplay.php" in path -> list
                     "viewthread.php" in path -> thread
+                    "my.php?item=favorites" in path -> page("lists/favorites-real.html")
+                    "my.php?item=attention" in path -> page("lists/attention-real.html")
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -216,6 +219,39 @@ class ListAndThreadTest {
             tab("历史").assertIsSelected()
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             tab("论坛").assertIsSelected()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAPhoneSavedLoadsItsListsOnceAndOpensTheirThreads() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            tab("收藏").performClick()
+            waitFor("收藏 71")
+            compose.onNode(hasText("关注") and isToggleable()).performClick()
+            waitFor("关注 5")
+
+            // The page and its list last through recreation, without loading again.
+            val requests = server.requestCount
+            scenario.recreate()
+            waitFor("关注 5")
+            tab("收藏").assertIsSelected()
+            assertEquals(requests, server.requestCount)
+
+            compose.onNodeWithText("主题 1").performClick()
+            scenario.onActivity {
+                val started = shadowOf(it).nextStartedActivity
+                assertEquals(ThreadScreenActivity::class.java.name, started.component?.className)
+                assertEquals("2586115", started.getStringExtra("tid"))
+            }
+
+            // Back to 论坛, and to 收藏 again: what it loaded shows, with no new request.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            tab("论坛").assertIsSelected()
+            tab("收藏").performClick()
+            waitFor("关注 5")
+            assertEquals(requests, server.requestCount)
         }
     }
 }
