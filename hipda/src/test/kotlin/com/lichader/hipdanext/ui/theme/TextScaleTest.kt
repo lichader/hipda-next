@@ -1,10 +1,13 @@
 package com.lichader.hipdanext.ui.theme
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.view.LayoutInflater
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.core.content.edit
@@ -117,6 +120,21 @@ class TextScaleTest {
         TextScale.set(context, 150)
         // Android 14 makes large text grow less than small text, as it does at the system's own sizes.
         viewTextSizes().zip(system).forEach { (size, base) -> assertTrue(size > base * 1.2f) }
+    }
+
+    @Test
+    fun everyScreenOfTheAppTakesItsSize() {
+        // Each of the app's activities puts 字体大小 in place when it starts: it or a class it extends overrides
+        // attachBaseContext. IntentActivity only passes links on.
+        val activities = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_ACTIVITIES).activities.orEmpty()
+        val missing = activities.map { it.name }
+            .filter { it.startsWith("com.lichader.hipdanext.") && !it.endsWith(".IntentActivity") }
+            .filterNot { name ->
+                generateSequence(Class.forName(name) as Class<*>?) { it.superclass }
+                    .takeWhile { it != AppCompatActivity::class.java && it != Activity::class.java }
+                    .any { type -> type.declaredMethods.any { it.name == "attachBaseContext" } }
+            }
+        assertEquals("screens that ignore 字体大小", emptyList<String>(), missing)
     }
 
     @Test

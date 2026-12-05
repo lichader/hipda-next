@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.ui
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,6 +16,7 @@ import com.lichader.hipdanext.bean.SearchBean
 import com.lichader.hipdanext.glide.GlideHelper
 import com.lichader.hipdanext.ui.main.readAppearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -33,6 +35,9 @@ class UserInfoActivity : AppCompatActivity() {
     private val viewModel: UserInfoViewModel by viewModels()
     private val threadsViewModel: SimpleListViewModel by viewModels()
 
+    // The app's 字体大小, in place of the system's when the user chose one.
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(TextScale.wrap(this, newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -42,7 +47,7 @@ class UserInfoActivity : AppCompatActivity() {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val threads by threadsViewModel.state.collectAsStateWithLifecycle()
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
-                UserInfoScreen(viewModel.uid, state, threads, settings.isLoadAvatar, appearance.titleSizeAdjust, ::onAction)
+                UserInfoScreen(viewModel.uid, state, threads, settings.isLoadAvatar, ::onAction)
             }
         }
 

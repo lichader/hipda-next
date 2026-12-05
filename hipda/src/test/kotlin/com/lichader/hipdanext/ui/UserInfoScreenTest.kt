@@ -47,7 +47,7 @@ class UserInfoScreenTest {
 
     @Composable
     private fun Screen(state: UserInfoViewModel.UiState, threads: SimpleListViewModel.UiState) {
-        HiPdaTheme { UserInfoScreen("100002", state, threads, avatars = false, titleSizeAdjust = 0) { actions += it } }
+        HiPdaTheme { UserInfoScreen("100002", state, threads, avatars = false) { actions += it } }
     }
 
     private fun show(state: UserInfoViewModel.UiState, threads: SimpleListViewModel.UiState = SimpleListViewModel.UiState()) {
