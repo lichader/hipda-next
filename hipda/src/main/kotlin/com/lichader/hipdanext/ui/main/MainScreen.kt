@@ -115,6 +115,8 @@ data class MainScreenState(
     val typeId: String = "",
     /** The list is loading again from its first page, for another type: the rows give way to a loading indicator. */
     val reloading: Boolean = false,
+    /** The rows are the ones saved when the list was last shown, while its first page loads again. */
+    val refreshingSaved: Boolean = false,
     /** The forum said the session is gone. */
     val loggedOut: Boolean,
     val account: AccountEntry?,
