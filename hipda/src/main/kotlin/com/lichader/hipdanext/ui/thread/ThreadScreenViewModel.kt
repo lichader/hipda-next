@@ -54,6 +54,11 @@ class ThreadScreenViewModel @Inject constructor(
         val authorOnly: String? = null,
         /** What to bring into view, such as the last post or one a link points at; null once it is in view. */
         val scrollTo: ScrollTarget? = null,
+        /**
+         * The furthest floor the reader had seen when they opened the thread, fixed for this visit; null when that
+         * isn't known, as for a thread not opened before. The unread divider goes after it.
+         */
+        val seenFloor: Int? = null,
         /** A user's warnings in the thread, while they are shown. */
         val warnings: WarningsText? = null,
         /** Loading the page before the loaded ones. */
@@ -125,6 +130,12 @@ class ThreadScreenViewModel @Inject constructor(
     /** The floor at the top of the screen, while it isn't saved yet. */
     private var readFloor: Int? = null
 
+    /** The furthest floor that has been on screen in this visit. */
+    private var furthest = 0
+
+    /** The thread whose furthest floor was read for this visit, so it is read once. */
+    private var seenFloorOf: String? = null
+
     /**
      * Opens thread [tid] at [page], at its last post if [atLastPost], or at post [pid] when one is given, as a link
      * or a notification can ask; [title] shows until the page tells it. Asked for its first page, the thread opens
@@ -137,7 +148,10 @@ class ThreadScreenViewModel @Inject constructor(
         if (request == opened) return
         opened = request
         saveReadingPosition() // Of the thread shown before, beside the thread list.
+        furthest = 0
+        seenFloorOf = null
         _state.value = UiState(tid = tid, title = title)
+        loadSeenFloor(tid)
         when {
             pid != null -> load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
             atLastPost || page < 1 -> load(if (atLastPost) ScrollTarget.LastPost else ScrollTarget.Top) {
@@ -161,7 +175,10 @@ class ThreadScreenViewModel @Inject constructor(
         val state = _state.value
         val page = state.pages.firstOrNull { page -> page.posts.any { it.floor == floor } }?.page ?: return
         // In 只看楼主 the pages hold other posts, so the place isn't kept.
-        if (state.authorOnly == null) readFloor = floor
+        if (state.authorOnly == null) {
+            readFloor = floor
+            furthest = maxOf(furthest, lastInView)
+        }
         if (page != state.page) _state.update { it.copy(page = page) }
         this.lastInView = lastInView
         loadNextIfNear()
@@ -171,7 +188,17 @@ class ThreadScreenViewModel @Inject constructor(
     fun saveReadingPosition() {
         val floor = readFloor ?: return
         readFloor = null
-        positions.save(_state.value.tid, floor)
+        positions.save(_state.value.tid, floor, maxOf(furthest, floor))
+    }
+
+    /** Reads once how far the reader got in thread [tid] last time, for the unread divider. */
+    private fun loadSeenFloor(tid: String) {
+        if (tid.isEmpty() || seenFloorOf == tid) return
+        seenFloorOf = tid
+        viewModelScope.launch {
+            val seen = positions.furthestSeen(tid)
+            _state.update { if (it.tid == tid || it.tid.isEmpty()) it.copy(seenFloor = seen) else it }
+        }
     }
 
     override fun onCleared() = saveReadingPosition()
@@ -438,6 +465,7 @@ class ThreadScreenViewModel @Inject constructor(
             try {
                 val (target, page) = fetch()
                 lastInView = 0
+                page.tid?.let { loadSeenFloor(it) } // A link to a post comes without its thread.
                 _state.update {
                     it.copy(
                         tid = page.tid ?: it.tid,

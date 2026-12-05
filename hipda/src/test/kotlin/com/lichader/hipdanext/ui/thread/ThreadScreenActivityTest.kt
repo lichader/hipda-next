@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.utils.HiUtils
 import java.io.File
@@ -29,6 +30,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** The thread screen against a forum that serves a real, scrubbed thread page. */
 @RunWith(AndroidJUnit4::class)
@@ -177,6 +179,97 @@ class ThreadScreenActivityTest {
             }
         } finally {
             settings.setMaxPostsInPage(pageSize)
+        }
+    }
+
+    private fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+
+    private fun scrollToRow(index: Int) {
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
+        compose.waitForIdle()
+    }
+
+    /** Opens thread [TID], and waits until its first post shows. */
+    private fun openThread(block: (ActivityScenario<ThreadScreenActivity>) -> Unit) {
+        ActivityScenario.launch<ThreadScreenActivity>(ThreadScreenActivity.intent(context, TID, "", 0, "", false)).use { scenario ->
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("#2").fetchSemanticsNodes().isNotEmpty() }
+            block(scenario)
+        }
+    }
+
+    private fun seenFloor(scenario: ActivityScenario<ThreadScreenActivity>): Int? {
+        var seen: Int? = null
+        scenario.onActivity { seen = ViewModelProvider(it)[ThreadScreenViewModel::class.java].state.value.seenFloor }
+        return seen
+    }
+
+    /**
+     * The rows are the title, then one post each for floors 1 to 12 (the posts are tall, so only some are on screen at
+     * a time): the divider after floor 4 is the sixth row, and floor 5 the seventh.
+     */
+    private fun assertDividerBetweenFloors4And5() {
+        scrollToRow(5)
+        compose.onNodeWithText("以下未读").assertIsDisplayed()
+        assertTrue("before floor 5", top("以下未读") < top("#5"))
+        scrollToRow(4)
+        compose.onNodeWithText("#4").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun reopeningAThreadMarksWhereTheUnreadPostsStart() {
+        TestSetup.useForum(base)
+        entry.historyDao().saveHistoryInBackground(TID, "2", "主题 1", "", "", "")
+        entry.historyDao().saveReadFloorInBackground(TID, 2, 4).get(5, TimeUnit.SECONDS)
+        openThread { scenario ->
+            compose.waitUntil(10_000) { compose.waitForIdle(); seenFloor(scenario) != null }
+            assertDividerBetweenFloors4And5()
+            assertEquals("one page, no more requests", 1, asked.size)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theFirstTimeAThreadOpensNothingIsMarked() {
+        TestSetup.useForum(base)
+        openThread { scenario ->
+            compose.waitForIdle()
+            for (row in listOf(2, 5, 8, 12)) {
+                scrollToRow(row)
+                assertEquals(0, compose.onAllNodesWithText("以下未读").fetchSemanticsNodes().size)
+            }
+            assertEquals(null, seenFloor(scenario))
+            assertEquals(1, asked.size)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun nothingIsMarkedWhenNothingFollowsTheFurthestFloor() {
+        TestSetup.useForum(base)
+        entry.historyDao().saveHistoryInBackground(TID, "2", "主题 1", "", "", "")
+        entry.historyDao().saveReadFloorInBackground(TID, 2, 12).get(5, TimeUnit.SECONDS)
+        openThread { scenario ->
+            compose.waitUntil(10_000) { compose.waitForIdle(); seenFloor(scenario) != null }
+            for (row in listOf(2, 5, 8, 12)) {
+                scrollToRow(row)
+                assertEquals(0, compose.onAllNodesWithText("以下未读").fetchSemanticsNodes().size)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theMarkStaysWhereItWasWhileTheReaderScrollsOn() {
+        TestSetup.useForum(base)
+        entry.historyDao().saveHistoryInBackground(TID, "2", "主题 1", "", "", "")
+        entry.historyDao().saveReadFloorInBackground(TID, 2, 4).get(5, TimeUnit.SECONDS)
+        openThread { scenario ->
+            compose.waitUntil(10_000) { compose.waitForIdle(); seenFloor(scenario) != null }
+            scrollToRow(12)
+            assertEquals("the saved floor, not how far the reader is now", 4, seenFloor(scenario))
+            assertDividerBetweenFloors4And5()
+            assertEquals(1, asked.size)
         }
     }
 
