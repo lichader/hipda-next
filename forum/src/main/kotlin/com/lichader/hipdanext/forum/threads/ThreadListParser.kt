@@ -51,7 +51,7 @@ internal object ThreadListParser {
             if (!tbody.hasAttr("id")) {
                 if (tbody.selectFirst("th.subject")?.text() == "版块主题") return pinned
             } else {
-                pinned += tbody
+                pinned.add(tbody)
             }
         }
         return emptySet()

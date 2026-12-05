@@ -36,11 +36,11 @@ internal object ListParsers {
                 item = ListItem()
                 val links = row.selectFirst("th")?.select("a") ?: continue
                 if (links.size != 1) continue
-                val href = links.first().attr("href")
+                val href = links.first()!!.attr("href")
                 if (!href.contains("redirect.php?goto=")) continue
                 item = item.copy(tid = href.between("ptid=", "&"), pid = href.between("pid=", "&"))
                 val time = row.selectFirst("td.lastpost")?.text() ?: continue
-                item = item.copy(title = links.first().text(), time = time, forum = row.selectFirst("td.forum")?.text())
+                item = item.copy(title = links.first()!!.text(), time = time, forum = row.selectFirst("td.forum")?.text())
             } else {
                 // As before, the reply row adds the thread row's item, even one that was incomplete.
                 val th = row.selectFirst("th")
@@ -58,12 +58,12 @@ internal object ListParsers {
             val row = rows[i]
             val links = row.selectFirst("th")?.select("a") ?: return@mapNotNull null
             if (links.size != 1) return@mapNotNull null
-            val href = links.first().attr("href")
+            val href = links.first()!!.attr("href")
             if (!href.contains("viewthread.php?tid=")) return@mapNotNull null
             val time = row.selectFirst("td.lastpost")?.text() ?: return@mapNotNull null
             ListItem(
                 tid = href.between("viewthread.php?tid=", "&"),
-                title = links.first().text(),
+                title = links.first()!!.text(),
                 time = time,
                 forum = row.selectFirst("td.forum")?.text(),
             )
@@ -164,7 +164,7 @@ internal object ListParsers {
             if (dds.size == 2) {
                 "<u>您的帖子:</u>" + dds[0].text() + "<br><u>" + item.author + " 说:</u>" + dds[1].text()
             } else {
-                summaries.first().text()
+                summaries.first()!!.text()
             }
         }
         return item.copy(time = time, info = info, isNew = root.isNewNotice())
