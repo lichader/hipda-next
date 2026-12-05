@@ -96,17 +96,6 @@
         <item name="drawerArrowStyle">@style/MaterialDrawer.DrawerArrowStyle.Dark</item>
     </style>
 
-    <style name="ThemeImageViewer" parent="ThemeLight">
-        <item name="colorPrimary">@color/transparent</item>
-        <item name="colorPrimaryDark">@color/transparent</item>
-        <item name="android:windowBackground">@color/transparent</item>
-        <item name="android:navigationBarColor">@color/transparent</item>
-        <item name="android:statusBarColor">@color/transparent</item>
-        <item name="android:windowTranslucentNavigation">true</item>
-        <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
-    </style>
-
     <style name="MyAutoCompleteTextView" parent="Widget.AppCompat.AutoCompleteTextView">
         <item name="android:popupBackground">?background</item>
     </style>
@@ -152,6 +141,11 @@
     <!-- Screens drawn in Compose with HiPdaTheme. The window shows the screen's background until the first frame. -->
     <style name="Theme.HiPda.Compose" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/compose_window_background</item>
+    </style>
+
+    <!-- The picture viewer is black from its first frame. -->
+    <style name="Theme.HiPda.Viewer" parent="Theme.HiPda.Compose">
+        <item name="android:windowBackground">@android:color/black</item>
     </style>
 
     <style name="Popup.Matisse" parent="Widget.AppCompat.ListPopupWindow">
