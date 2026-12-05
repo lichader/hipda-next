@@ -189,7 +189,7 @@ class PostSender @Inject constructor(
                 else -> Unit
             }
             val form = PostForm(
-                formhash = editor.formhash,
+                formhash = editor.formhash!!,
                 message = message,
                 subject = subject,
                 typeId = typeId,

@@ -74,7 +74,7 @@ class DefaultSimpleListRepository @Inject constructor(
                 SimpleListTypes.TYPE_FAVORITES -> favoritesCache.addAll(SavedThreads.FAVORITES, tids(result.items))
                 SimpleListTypes.TYPE_ATTENTION -> favoritesCache.addAll(SavedThreads.ATTENTION, tids(result.items))
                 SimpleListTypes.TYPE_SMS -> notiHelper.currentNotification.clearSmsCount()
-                SimpleListTypes.TYPE_THREAD_NOTIFY -> notiHelper.currentNotification.setThreadCount(0)
+                SimpleListTypes.TYPE_THREAD_NOTIFY -> notiHelper.currentNotification.threadCount = 0
             }
         }
         return SimpleListResult(result.items, result.maxPage, result.searchId)
