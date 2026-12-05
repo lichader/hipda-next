@@ -28,7 +28,6 @@ public class BaseActivity extends AppCompatActivity {
     protected HiSettingsHelper mSettings;
 
     public String mSessionId;
-    protected View mRootView;
     protected View mMainFrameContainer;
     protected Toolbar mToolbar;
     protected AppBarLayout mAppBarLayout;
@@ -97,10 +96,6 @@ public class BaseActivity extends AppCompatActivity {
 
     public FloatingActionButton getNotificationFab() {
         return mNotiificationFab;
-    }
-
-    public View getRootView() {
-        return mRootView;
     }
 
     public View getToolbar() {

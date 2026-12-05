@@ -555,7 +555,7 @@ public class SearchFragment extends BaseFragment implements SwipeRefreshLayout.O
             if (item == null)
                 return;
             if (HiUtils.isValidId(item.getTid()) || HiUtils.isValidId(item.getPid())) {
-                FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), -1, -1, item.getPid(), -1);
+                FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), -1, -1, item.getPid());
             }
         }
 
@@ -614,7 +614,7 @@ public class SearchFragment extends BaseFragment implements SwipeRefreshLayout.O
             page = ThreadScreenActivity.LAST_PAGE;
             floor = ThreadScreenActivity.LAST_FLOOR_OF_PAGE;
         }
-        FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), page, floor, postId, -1);
+        FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), page, floor, postId);
     }
 
     private void saveQueries() {

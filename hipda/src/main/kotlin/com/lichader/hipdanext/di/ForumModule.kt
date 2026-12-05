@@ -70,7 +70,7 @@ object ForumModule {
 
     /**
      * Logs in again through [LoginHelper], so a renewal looks to the UI like the jobs' relogin:
-     * the same `LoginEvent`s reach `MainFrameActivity`.
+     * the same `LoginEvent`s reach the main screen.
      */
     @Provides
     @Singleton

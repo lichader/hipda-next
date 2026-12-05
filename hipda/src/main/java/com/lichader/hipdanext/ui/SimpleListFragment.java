@@ -289,7 +289,7 @@ public class SimpleListFragment extends BaseFragment
                 FragmentUtils.showSmsActivity(getActivity(), false, item.getUid(), item.getAuthor());
             } else {
                 if (HiUtils.isValidId(item.getTid()) || HiUtils.isValidId(item.getPid())) {
-                    FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), -1, -1, item.getPid(), -1);
+                    FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), -1, -1, item.getPid());
                 } else if (HiUtils.isValidId(item.getUid())) {
                     FragmentUtils.showUserInfoActivity(getActivity(), false, item.getUid(), item.getAuthor());
                 }
@@ -370,7 +370,7 @@ public class SimpleListFragment extends BaseFragment
             page = ThreadScreenActivity.LAST_PAGE;
             floor = ThreadScreenActivity.LAST_FLOOR_OF_PAGE;
         }
-        FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), page, floor, postId, -1);
+        FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), page, floor, postId);
     }
 
     @Override

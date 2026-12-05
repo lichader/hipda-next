@@ -38,7 +38,7 @@ class ThreadScreenRoutingTest {
 
     /** Opens a thread as the other screens do, and returns the screen that was started. */
     private fun open(page: Int, floor: Int, pid: String?): Intent = started {
-        FragmentUtils.showThreadActivity(it, false, "3000001", "主题", page, floor, pid, 3)
+        FragmentUtils.showThreadActivity(it, false, "3000001", "主题", page, floor, pid)
     }
 
     /** Opens [url] as a link from inside or outside the app does, and returns the screen that was started. */
@@ -93,7 +93,7 @@ class ThreadScreenRoutingTest {
     }
 
     private companion object {
-        /** The keys of 使用新帖子页, which is gone, and of 使用新界面. */
+        /** The keys of 使用新帖子页 and 使用新界面, which are gone. */
         const val OLD_THREAD_SCREEN_KEY = "PERF_NEW_THREAD_SCREEN"
         const val OLD_MAIN_SCREEN_KEY = "PERF_NEW_MAIN_SCREEN"
     }

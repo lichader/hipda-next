@@ -3,7 +3,6 @@ package com.lichader.hipdanext.utils;
 import android.text.TextUtils;
 
 import com.mikepenz.fontawesome_typeface_library.FontAwesome;
-import com.mikepenz.iconics.typeface.IIcon;
 
 import com.lichader.hipdanext.bean.Forum;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
@@ -115,29 +114,6 @@ public class HiUtils {
 
     public static Forum getForumByFid(int fid) {
         return FORUMS_MAP.get(fid);
-    }
-
-    public final static String[] BS_TYPES = {"全部", "手机", "掌上电脑", "笔记本电脑", "无线产品", "数码相机、摄像机", "MP3随身听", "各类配件", "其他好玩的"};
-    public final static String[] BS_TYPE_IDS = {"", "1", "2", "3", "4", "5", "6", "7", "8"};
-    public final static IIcon[] BS_TYPE_ICONS = {
-            FontAwesome.Icon.faw_tags,
-            FontAwesome.Icon.faw_mobile,
-            FontAwesome.Icon.faw_tablet,
-            FontAwesome.Icon.faw_laptop,
-            FontAwesome.Icon.faw_wifi,
-            FontAwesome.Icon.faw_camera_retro,
-            FontAwesome.Icon.faw_music,
-            FontAwesome.Icon.faw_desktop,
-            FontAwesome.Icon.faw_gamepad
-    };
-
-    public static int getBSTypeIndexByFid(String typeId) {
-        for (int i = 0; i < BS_TYPE_IDS.length; i++) {
-            if (BS_TYPE_IDS[i].equals(typeId)) {
-                return i;
-            }
-        }
-        return -1;
     }
 
     public static String getAvatarUrlByUid(String uid) {

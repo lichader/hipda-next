@@ -18,16 +18,8 @@ public class ColorHelper {
         return getColor(ctx, attrId);
     }
 
-    public static int getTextColorPrimary(Context ctx) {
-        return ContextCompat.getColor(ctx, R.color.textColorPrimary);
-    }
-
     public static int getTextColorSecondary(Context ctx) {
         return ContextCompat.getColor(ctx, R.color.textColorSecondary);
-    }
-
-    public static int getColorAccent(Context ctx) {
-        return ContextCompat.getColor(ctx, R.color.colorAccent);
     }
 
     public static int getColorPrimary(Context ctx) {

@@ -23,7 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.SocketTimeoutException
 
-/** The bridge keeps the old LoginHelper contract: status codes and LoginEvents for MainFrameActivity. */
+/** The bridge keeps the old LoginHelper contract: status codes and LoginEvents for the main screen. */
 @RunWith(AndroidJUnit4::class)
 class LoginHelperTest {
 

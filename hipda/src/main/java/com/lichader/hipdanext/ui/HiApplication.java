@@ -154,7 +154,6 @@ public class HiApplication extends Application
 
     private static int visibleActivityCount = 0;
     private static int foregroundActivityCount = 0;
-    private static int mainActivityCount = 0;
 
     public static boolean isAppInForeground() {
         return foregroundActivityCount > 0;
@@ -164,21 +163,11 @@ public class HiApplication extends Application
         return visibleActivityCount > 0;
     }
 
-    public static int getMainActivityCount() {
-        return mainActivityCount;
-    }
-
     public void onActivityCreated(Activity activity, Bundle bundle) {
-        if (activity instanceof MainFrameActivity) {
-            mainActivityCount++;
-        }
     }
 
     public void onActivityDestroyed(Activity activity) {
-        if (activity instanceof MainFrameActivity) {
-            mainActivityCount--;
-            mCachedDns.get().clearCache();
-        } else if (activity instanceof MainScreenActivity) {
+        if (activity instanceof MainScreenActivity) {
             mCachedDns.get().clearCache();
         }
     }

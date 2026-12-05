@@ -14,7 +14,6 @@ class BlacklistActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_post)
-        mRootView = findViewById(R.id.main_activity_root_view)
         mAppBarLayout = findViewById<AppBarLayout>(R.id.appbar_layout)
         mToolbar = findViewById<Toolbar>(R.id.toolbar)
         setSupportActionBar(mToolbar)

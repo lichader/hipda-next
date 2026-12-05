@@ -152,11 +152,6 @@
         <item name="android:popupBackground">@color/md_grey_100</item>
     </style>
 
-    <style name="ThemeTransitionAnimation">
-        <item name="android:windowEnterAnimation">@anim/window_fade_in</item>
-        <item name="android:windowExitAnimation">@anim/window_fade_out</item>
-    </style>
-
     <style name="BottomDialog" parent="Theme.Design.Light.BottomSheetDialog">
         <!--<item name="android:windowCloseOnTouchOutside">false</item>-->
         <item name="android:windowIsTranslucent">true</item>

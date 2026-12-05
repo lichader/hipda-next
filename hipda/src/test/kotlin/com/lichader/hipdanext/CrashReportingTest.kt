@@ -14,8 +14,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.data.feedback.CrashLogs
-import com.lichader.hipdanext.ui.MainFrameActivity
 import com.lichader.hipdanext.ui.SettingActivity
+import com.lichader.hipdanext.ui.main.MainScreenActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -41,7 +41,6 @@ class CrashReportingTest {
     @Before
     fun setUp() {
         TestSetup.initWorkManager()
-        TestSetup.useClassicMainScreen()
         TestSetup.offline()
     }
 
@@ -68,7 +67,7 @@ class CrashReportingTest {
     @Test
     fun theLaunchAfterACrashOffersToReportIt() {
         writeCrashLog()
-        ActivityScenario.launch<MainFrameActivity>(Intent(context, MainFrameActivity::class.java)).use {
+        ActivityScenario.launch<MainScreenActivity>(Intent(context, MainScreenActivity::class.java)).use {
             ShadowLooper.idleMainLooper()
             val dialog = shownDialog("上次意外退出")
             assertNotNull("the crash dialog", dialog)
@@ -87,7 +86,7 @@ class CrashReportingTest {
 
     @Test
     fun withoutACrashTheLaunchAsksNothing() {
-        ActivityScenario.launch<MainFrameActivity>(Intent(context, MainFrameActivity::class.java)).use {
+        ActivityScenario.launch<MainScreenActivity>(Intent(context, MainScreenActivity::class.java)).use {
             ShadowLooper.idleMainLooper()
             assertNull(shownDialog("上次意外退出"))
         }

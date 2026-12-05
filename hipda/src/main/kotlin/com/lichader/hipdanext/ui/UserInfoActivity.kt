@@ -88,10 +88,10 @@ class UserInfoActivity : AppCompatActivity() {
         if (action.atLastPage) {
             FragmentUtils.showThreadActivity(
                 this, false, tid, item.title,
-                ThreadScreenActivity.LAST_PAGE, ThreadScreenActivity.LAST_FLOOR_OF_PAGE, null, -1,
+                ThreadScreenActivity.LAST_PAGE, ThreadScreenActivity.LAST_FLOOR_OF_PAGE, null,
             )
         } else {
-            FragmentUtils.showThreadActivity(this, false, tid, item.title, -1, -1, null, -1)
+            FragmentUtils.showThreadActivity(this, false, tid, item.title, -1, -1, null)
         }
     }
 
