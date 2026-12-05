@@ -21,7 +21,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** The redesigned thread screen: one page of a thread at a time, drawn from the structured posts. */
+/**
+ * The redesigned thread screen: a thread as one list, drawn from the structured posts. It holds a run of pages one
+ * after another. The page after them loads when the reader comes near their end, and the page before them when the
+ * reader scrolls up to their start. Each page loads once, one at a time on each side and only while the screen
+ * shows; a page that failed loads again only when the reader asks.
+ */
 @HiltViewModel
 class ThreadScreenViewModel @Inject constructor(
     private val repository: ThreadRepository,
@@ -35,37 +40,84 @@ class ThreadScreenViewModel @Inject constructor(
         val title: String = "",
         /** The thread's forum, once a page told it; 0 before. */
         val fid: Int = 0,
-        /** The page shown, from 1; 0 before the first page loads. */
+        /** The page of the post at the top of the screen, from 1; 0 before the first page loads. */
         val page: Int = 0,
         val lastPage: Int = 0,
-        val posts: List<Post> = emptyList(),
+        /** The pages loaded, one after another without a gap. */
+        val pages: List<LoadedPage> = emptyList(),
+        /** Pages are loading in place of the ones shown, or one of them is loading again. */
         val loading: Boolean = false,
         /** Why the last load failed, until the next one. */
         val error: String? = null,
         val loggedOut: Boolean = false,
         /** Only the thread author's posts, whose uid this is; null for everyone's. */
         val authorOnly: String? = null,
-        /** The post to bring into view when the page shows, such as the last post or one a link points at. */
-        val scrollTo: ScrollTarget = ScrollTarget.Top,
+        /** What to bring into view, such as the last post or one a link points at; null once it is in view. */
+        val scrollTo: ScrollTarget? = null,
         /** A user's warnings in the thread, while they are shown. */
         val warnings: WarningsText? = null,
-    )
+        /** Loading the page before the loaded ones. */
+        val previous: PageLoad = PageLoad.Idle,
+        /** Loading the page after the loaded ones. */
+        val next: PageLoad = PageLoad.Idle,
+    ) {
+        /** The loaded posts, in order. */
+        val posts: List<Post> = pages.flatMap { it.posts }
+
+        /** The loaded page that holds post [pid], or null. */
+        fun pageOf(pid: String): Int? = pages.firstOrNull { page -> page.posts.any { it.pid == pid } }?.page
+    }
+
+    /** Page [page] of the thread, as it loaded. */
+    data class LoadedPage(val page: Int, val posts: List<Post>)
+
+    /** Loading a page beside the loaded ones. */
+    sealed interface PageLoad {
+        data object Idle : PageLoad
+        data object Loading : PageLoad
+
+        /** It failed, for this reason; it loads again only when the reader asks. */
+        data class Failed(val message: String) : PageLoad
+    }
 
     /** Warnings as the current thread screen shows them: the box's title, then its lines and notes. */
     data class WarningsText(val title: String, val text: String)
 
     sealed interface ScrollTarget {
+        /** The top of the loaded pages, with the title. */
         data object Top : ScrollTarget
+
+        /** Where loaded page [page] starts. */
+        data class Page(val page: Int) : ScrollTarget
         data object LastPost : ScrollTarget
         data class Post(val pid: String) : ScrollTarget
-        /** Where the reader left the thread: this floor, or the last one before it on the page. */
+
+        /** Where the reader left the thread: this floor, or the last one before it. */
         data class Floor(val floor: Int) : ScrollTarget
     }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    /** Loads pages in place of the ones shown: opening the thread, jumping in it, 只看楼主. */
     private var loadJob: Job? = null
+
+    /** The page [loadJob] jumps to, if it is a jump to a page. */
+    private var jumping: Int? = null
+
+    /** Loads a loaded page again, in place. */
+    private var reloadJob: Job? = null
+    private var previousJob: Job? = null
+    private var nextJob: Job? = null
+
+    /** A page the reader jumped to while it was loading beside the loaded ones; it comes into view once it is in. */
+    private var jumpTo: Int? = null
+
+    /** The floor of the last post on the screen. */
+    private var lastInView = 0
+
+    /** Whether the screen is in front of the reader; no page loads beside the loaded ones while it isn't. */
+    private var showing = false
 
     /** The floor at the top of the screen, while it isn't saved yet. */
     private var readFloor: Int? = null
@@ -93,10 +145,19 @@ class ThreadScreenViewModel @Inject constructor(
         }
     }
 
-    /** The reader has [floor] at the top of the screen; it is saved when they leave the thread. */
-    fun reading(floor: Int) {
+    /**
+     * The reader has [floor] at the top of the screen and sees down to [lastInView]. The top post's page is the page
+     * shown, and its floor is saved when they leave the thread. Two-thirds of the way through the last loaded page,
+     * the page after it loads.
+     */
+    fun reading(floor: Int, lastInView: Int = floor) {
+        val state = _state.value
+        val page = state.pages.firstOrNull { page -> page.posts.any { it.floor == floor } }?.page ?: return
         // In 只看楼主 the pages hold other posts, so the place isn't kept.
-        if (_state.value.authorOnly == null && _state.value.posts.any { it.floor == floor }) readFloor = floor
+        if (state.authorOnly == null) readFloor = floor
+        if (page != state.page) _state.update { it.copy(page = page) }
+        this.lastInView = lastInView
+        loadNextIfNear()
     }
 
     /** Keeps where the reader is in the thread, for the next time it opens. */
@@ -108,7 +169,34 @@ class ThreadScreenViewModel @Inject constructor(
 
     override fun onCleared() = saveReadingPosition()
 
-    /** Opens the page holding post [pid], with that post in view. */
+    /** The screen is in front of the reader, or no longer is; pages load beside the loaded ones only while it is. */
+    fun showing(showing: Boolean) {
+        this.showing = showing
+        if (showing) loadNextIfNear()
+    }
+
+    /** The reader scrolled up to the top of the loaded pages: the page before them loads. */
+    fun loadPrevious() {
+        val state = _state.value
+        val first = state.pages.firstOrNull() ?: return
+        // Only for a reader on the first loaded page, so never more than one page behind them.
+        if (!showing || loadJob?.isActive == true || state.previous != PageLoad.Idle || first.page <= 1 || state.page != first.page) return
+        loadBeside(first.page - 1, before = true)
+    }
+
+    /** Loads the page before the loaded ones again, after it failed. */
+    fun retryPrevious() {
+        val first = _state.value.pages.firstOrNull() ?: return
+        if (_state.value.previous is PageLoad.Failed) loadBeside(first.page - 1, before = true)
+    }
+
+    /** Loads the page after the loaded ones again, after it failed. */
+    fun retryNext() {
+        val last = _state.value.pages.lastOrNull() ?: return
+        if (_state.value.next is PageLoad.Failed) loadBeside(last.page + 1, before = false)
+    }
+
+    /** Opens the page holding post [pid], with that post in view; a loaded post only comes into view. */
     fun openPost(pid: String, tid: String?) {
         if (_state.value.posts.any { it.pid == pid }) {
             _state.update { it.copy(scrollTo = ScrollTarget.Post(pid)) }
@@ -117,10 +205,26 @@ class ThreadScreenViewModel @Inject constructor(
         load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
     }
 
+    /**
+     * Shows page [page]. A loaded page, or one loading beside them, only comes into view; any other loads in place of
+     * the loaded pages.
+     */
     fun goTo(page: Int) {
         val state = _state.value
         if (page < 1 || page > state.lastPage || state.tid.isEmpty()) return
-        load(ScrollTarget.Top) { repository.page(state.tid, page, state.authorOnly) }
+        val jumpingAway = loadJob?.isActive == true
+        when {
+            jumpingAway && jumping == page -> Unit // Already on its way.
+            !jumpingAway && state.pages.any { it.page == page } -> {
+                jumpTo = null
+                _state.update { it.copy(scrollTo = ScrollTarget.Page(page)) }
+            }
+            !jumpingAway && (
+                (state.next == PageLoad.Loading && page == state.pages.last().page + 1) ||
+                    (state.previous == PageLoad.Loading && page == state.pages.first().page - 1)
+                ) -> jumpTo = page
+            else -> loadAt(jump = page) { ScrollTarget.Top to repository.page(state.tid, page, state.authorOnly) }
+        }
     }
 
     /** Opens the thread's last page at its last post, as after the user replied. */
@@ -131,10 +235,54 @@ class ThreadScreenViewModel @Inject constructor(
         load(ScrollTarget.LastPost) { repository.lastPage(state.tid) }
     }
 
+    /** Loads the last loaded page again in place, so new replies show at the end; with none loaded, loads again. */
     fun refresh() {
         val state = _state.value
         if (state.tid.isEmpty()) return
-        load(ScrollTarget.Top) { repository.page(state.tid, state.page.coerceAtLeast(1), state.authorOnly) }
+        val last = state.pages.lastOrNull()
+        if (last == null) load(ScrollTarget.Top) { repository.page(state.tid, state.page.coerceAtLeast(1), state.authorOnly) }
+        else reload(last.page)
+    }
+
+    /**
+     * Loads [page] again, as after a vote or an edit on it: in place and without moving the reader if it is loaded,
+     * or else in place of the loaded pages.
+     */
+    fun reload(page: Int) {
+        val state = _state.value
+        if (state.tid.isEmpty()) return
+        if (state.pages.none { it.page == page }) {
+            load(ScrollTarget.Top) { repository.page(state.tid, page, state.authorOnly) }
+            return
+        }
+        // One at a time, and not for pages on their way out.
+        if (reloadJob?.isActive == true || loadJob?.isActive == true) return
+        _state.update { it.copy(loading = true, error = null) }
+        reloadJob = viewModelScope.launch {
+            val loaded = try {
+                repository.page(state.tid, page, state.authorOnly)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed(e)
+                return@launch
+            }
+            _state.update {
+                // Its posts in its place, less any another loaded page shows.
+                val others = it.pages.filter { p -> p.page != page }.flatMapTo(HashSet()) { p -> p.posts.map(Post::pid) }
+                it.copy(
+                    title = loaded.title ?: it.title,
+                    fid = if (loaded.fid > 0) loaded.fid else it.fid,
+                    lastPage = loaded.lastPage,
+                    pages = if (loaded.page != page) it.pages else it.pages.map { p ->
+                        if (p.page == page) LoadedPage(page, loaded.posts.filter { post -> post.pid !in others }) else p
+                    },
+                    loading = false,
+                    loggedOut = false,
+                )
+            }
+            if (state.authorOnly == null) announceUpdate(loaded)
+        }
     }
 
     /** Shows only the thread author's posts, from their first page, or everyone's again. */
@@ -174,20 +322,85 @@ class ThreadScreenViewModel @Inject constructor(
         _state.update { it.copy(warnings = null) }
     }
 
-    /** The screen brought [ScrollTarget] into view. */
+    /** The screen brought [UiState.scrollTo] into view. */
     fun scrolled() {
-        _state.update { it.copy(scrollTo = ScrollTarget.Top) }
+        _state.update { it.copy(scrollTo = null) }
+    }
+
+    /**
+     * Loads the page after the loaded ones once the reader sees two-thirds of the way through the last of them, and
+     * only while that page is the one shown, so never more than one page ahead of them.
+     */
+    private fun loadNextIfNear() {
+        val state = _state.value
+        val last = state.pages.lastOrNull() ?: return
+        if (!showing || loadJob?.isActive == true || state.next != PageLoad.Idle || last.page >= state.lastPage || state.page != last.page) return
+        val seen = last.posts.indexOfFirst { it.floor == lastInView }
+        if (seen < 0 || seen < last.posts.size * 2 / 3) return
+        loadBeside(last.page + 1, before = false)
+    }
+
+    /** Loads page [number], just [before] the loaded pages or just after them, and adds it to them. */
+    private fun loadBeside(number: Int, before: Boolean) {
+        val state = _state.value
+        setLoad(before, PageLoad.Loading)
+        val job = viewModelScope.launch {
+            val loaded = try {
+                repository.page(state.tid, number, state.authorOnly)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (jumpTo == number) jumpTo = null
+                setLoad(before, PageLoad.Failed(message(e)))
+                return@launch
+            }
+            val jump = jumpTo == number
+            if (jump) jumpTo = null
+            _state.update {
+                // For a page past its last, as when posts were deleted meanwhile, the forum gives its last page.
+                val added = loaded.page == number
+                val pages = if (!added) it.pages else {
+                    // Deleted posts move the others to an earlier page, so the loaded pages can show some already.
+                    val shown = it.posts.mapTo(HashSet(), Post::pid)
+                    val page = LoadedPage(number, loaded.posts.filter { post -> post.pid !in shown })
+                    if (before) listOf(page) + it.pages else it.pages + page
+                }
+                val done = if (added || pages.last().page >= loaded.lastPage) PageLoad.Idle else PageLoad.Failed("页面加载失败")
+                it.copy(
+                    title = loaded.title ?: it.title,
+                    fid = if (loaded.fid > 0) loaded.fid else it.fid,
+                    lastPage = loaded.lastPage,
+                    pages = pages,
+                    previous = if (before) done else it.previous,
+                    next = if (before) it.next else done,
+                    scrollTo = if (jump && added) ScrollTarget.Page(number) else it.scrollTo,
+                )
+            }
+            if (state.authorOnly == null) announceUpdate(loaded)
+        }
+        if (before) previousJob = job else nextJob = job
+    }
+
+    private fun setLoad(before: Boolean, load: PageLoad) {
+        _state.update { if (before) it.copy(previous = load) else it.copy(next = load) }
     }
 
     private fun load(target: ScrollTarget, fetch: suspend () -> ThreadPage) = loadAt { target to fetch() }
 
-    /** Loads the page [fetch] gives, with what to bring into view on it. */
-    private fun loadAt(fetch: suspend () -> Pair<ScrollTarget, ThreadPage>) {
+    /** Loads the page [fetch] gives, with what to bring into view on it, in place of the loaded pages. */
+    private fun loadAt(jump: Int? = null, fetch: suspend () -> Pair<ScrollTarget, ThreadPage>) {
+        // What was loading belongs to the pages this replaces.
         loadJob?.cancel()
-        _state.update { it.copy(loading = true, error = null) }
+        reloadJob?.cancel()
+        previousJob?.cancel()
+        nextJob?.cancel()
+        jumping = jump
+        jumpTo = null
+        _state.update { it.copy(loading = true, error = null, previous = PageLoad.Idle, next = PageLoad.Idle) }
         loadJob = viewModelScope.launch {
             try {
                 val (target, page) = fetch()
+                lastInView = 0
                 _state.update {
                     it.copy(
                         tid = page.tid ?: it.tid,
@@ -195,7 +408,7 @@ class ThreadScreenViewModel @Inject constructor(
                         fid = if (page.fid > 0) page.fid else it.fid,
                         page = page.page,
                         lastPage = page.lastPage,
-                        posts = page.posts,
+                        pages = listOf(LoadedPage(page.page, page.posts)),
                         loading = false,
                         loggedOut = false,
                         scrollTo = target,
@@ -204,13 +417,18 @@ class ThreadScreenViewModel @Inject constructor(
                 if (_state.value.authorOnly == null) announceUpdate(page)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: ForumException.NotLoggedIn) {
-                _state.update { it.copy(loading = false, loggedOut = true) }
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = if (e is ForumException.Parse) "页面加载失败" else errors.format(e)) }
+                failed(e)
             }
         }
     }
+
+    private fun failed(e: Exception) {
+        if (e is ForumException.NotLoggedIn) _state.update { it.copy(loading = false, loggedOut = true) }
+        else _state.update { it.copy(loading = false, error = message(e)) }
+    }
+
+    private fun message(e: Exception) = if (e is ForumException.Parse) "页面加载失败" else errors.format(e)
 
     /** Tells the thread list the thread's title and reply count, read from its last page, as the current screen does. */
     private fun announceUpdate(page: ThreadPage) {
