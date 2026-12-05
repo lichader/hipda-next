@@ -54,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -105,10 +108,7 @@ fun interface AvatarSource {
 /** 打开站内地址: the address typed so far, and whether the app can open it. */
 data class UrlDialog(val text: String, val valid: Boolean)
 
-/**
- * The navigation bar's destinations. 论坛, 消息, 收藏 and 历史 are pages of this screen, which show in the list's place;
- * 新帖 opens its screen.
- */
+/** The navigation bar's destinations: pages of this screen, which show in the list's place. */
 enum class Destination(val label: String, @param:DrawableRes val icon: Int) {
     Forums("论坛", R.drawable.ic_forum),
     NewPosts("新帖", R.drawable.ic_bolt),
@@ -151,7 +151,7 @@ data class MainScreenState(
     val urlDialog: UrlDialog? = null,
     /** The thread open beside the list, on a wide window. */
     val selected: String? = null,
-    /** The page in the list's place: 论坛, the forum's threads, 消息, 收藏 or 历史. */
+    /** The page in the list's place: 论坛, the forum's threads, or another of the bar's destinations. */
     val page: Destination = Destination.Forums,
     /** 浏览记录, the last opened first; null until it is read. */
     val history: List<HistoryEntry>? = null,
@@ -163,6 +163,12 @@ data class MainScreenState(
     val messages: MessagesPage = MessagesPage(),
     /** 写短消息, while it is open. */
     val smsDialog: SmsDialog? = null,
+    /** 论坛's search is open, in the forum's threads' place. */
+    val searching: Boolean = false,
+    /** The last search sent, and its results. */
+    val search: SearchResults = SearchResults(),
+    /** 今日新帖. */
+    val newPosts: PostsList = PostsList(),
 )
 
 /** What the user asked the main screen to do. */
@@ -199,7 +205,17 @@ sealed interface MainAction {
     data class SortByPostTime(val byPostTime: Boolean) : MainAction
     data class ShowSticky(val show: Boolean) : MainAction
     data object NewThread : MainAction
+    /** Opens 论坛's search, in the forum's threads' place. */
     data object Search : MainAction
+    /** Sends a search for [query], in the full text or the titles, in all forums or the one shown. */
+    data class SubmitSearch(val query: String, val fullText: Boolean, val allForums: Boolean) : MainAction
+    data object CloseSearch : MainAction
+    data object LoadMoreSearch : MainAction
+    /** Opens a search result, a new post or one of the user's own: the thread or the post, or with [atLastPage] the
+     * thread's last page. */
+    data class OpenPost(val item: Message, val atLastPage: Boolean = false) : MainAction
+    data object RefreshNewPosts : MainAction
+    data object LoadMoreNewPosts : MainAction
     data class Open(val destination: Destination) : MainAction
     data object MyThreads : MainAction
     data object MyReplies : MainAction
@@ -273,6 +289,11 @@ fun MainScreen(
     val pageStates = rememberSaveableStateHolder()
     // What the page is filtered by; it starts empty each time a page opens.
     var query by rememberSaveable(state.page) { mutableStateOf("") }
+    // The search being written, and its choices, from the last one sent each time the search opens.
+    var searchText by rememberSaveable(state.searching) { mutableStateOf(state.search.query) }
+    var fullText by rememberSaveable(state.searching) { mutableStateOf(state.search.fullText) }
+    var allForums by rememberSaveable(state.searching) { mutableStateOf(state.search.allForums) }
+    val submitSearch = { if (searchText.isNotBlank()) onAction(MainAction.SubmitSearch(searchText.trim(), fullText, allForums)) }
     val openDrawer = { scope.launch { drawerState.open() }; Unit }
     val showAppearance = {
         scope.launch { drawerState.close() }
@@ -302,14 +323,30 @@ fun MainScreen(
                         Scaffold(
                             containerColor = MaterialTheme.colorScheme.surfaceContainer,
                             topBar = {
-                                when (state.page) {
-                                    Destination.History -> SearchAppBar(state, openDrawer, onAction) {
+                                when {
+                                    state.searching -> SearchAppBar(state, openDrawer, onAction, leading = {
+                                        IconButton(onClick = { onAction(MainAction.CloseSearch) }) {
+                                            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "关闭搜索")
+                                        }
+                                    }) {
+                                        SearchField(
+                                            searchText,
+                                            { searchText = it },
+                                            if (allForums) "在全部论坛中搜索" else "在 ${state.forum.name} 中搜索",
+                                            onSubmit = submitSearch,
+                                            focused = true,
+                                        )
+                                    }
+                                    state.page == Destination.NewPosts -> SearchAppBar(state, openDrawer, onAction) {
+                                        SearchField(query, { query = it }, "在新帖中搜索")
+                                    }
+                                    state.page == Destination.History -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在浏览记录中搜索")
                                     }
-                                    Destination.Favorites -> SearchAppBar(state, openDrawer, onAction) {
+                                    state.page == Destination.Favorites -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在收藏中搜索")
                                     }
-                                    Destination.Messages -> SearchAppBar(state, openDrawer, onAction) {
+                                    state.page == Destination.Messages -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在消息中搜索")
                                     }
                                     else -> SearchAppBar(state, openDrawer, onAction, onClick = { onAction(MainAction.Search) }) {
@@ -327,9 +364,10 @@ fun MainScreen(
                             bottomBar = { FloatingNavigationBar(state.page, state.unreadMessages, onAction) },
                             floatingActionButton = {
                                 // Each page's own action: 发帖 on 论坛, 写短消息 on 消息.
-                                val primary = when (state.page) {
-                                    Destination.Forums -> "发帖" to MainAction.NewThread
-                                    Destination.Messages -> "写短消息" to MainAction.NewMessage
+                                val primary = when {
+                                    state.searching -> null
+                                    state.page == Destination.Forums -> "发帖" to MainAction.NewThread
+                                    state.page == Destination.Messages -> "写短消息" to MainAction.NewMessage
                                     else -> null
                                 }
                                 if (primary != null && !state.loggedOut) {
@@ -346,11 +384,33 @@ fun MainScreen(
                             snackbarHost = { SnackbarHost(snackbar) },
                             modifier = listModifier,
                         ) { padding ->
-                            pageStates.SaveableStateProvider(state.page.name) {
-                                when (state.page) {
-                                    Destination.History -> HistoryList(state, query, padding, onAction)
-                                    Destination.Favorites -> SavedList(state, query, padding, onAction)
-                                    Destination.Messages -> MessagesList(state, query, padding, onAction)
+                            pageStates.SaveableStateProvider(if (state.searching) "Search" else state.page.name) {
+                                when {
+                                    state.searching -> PostItems(
+                                        state, state.search.list,
+                                        heading = null,
+                                        emptyText = if (state.search.query.isEmpty()) "" else "没有找到符合的帖子",
+                                        filter = "",
+                                        contentPadding = padding,
+                                        onOpen = { item, last -> onAction(MainAction.OpenPost(item, last)) },
+                                        onRefresh = null,
+                                        onLoadMore = { onAction(MainAction.LoadMoreSearch) },
+                                    ) {
+                                        SearchOptions(state.forum.name, fullText, allForums, { fullText = it }, { allForums = it })
+                                    }
+                                    state.page == Destination.NewPosts -> PostItems(
+                                        state, state.newPosts,
+                                        heading = "今日新帖",
+                                        emptyText = "今天还没有新帖",
+                                        filter = query,
+                                        contentPadding = padding,
+                                        onOpen = { item, last -> onAction(MainAction.OpenPost(item, last)) },
+                                        onRefresh = { onAction(MainAction.RefreshNewPosts) },
+                                        onLoadMore = { onAction(MainAction.LoadMoreNewPosts) },
+                                    )
+                                    state.page == Destination.History -> HistoryList(state, query, padding, onAction)
+                                    state.page == Destination.Favorites -> SavedList(state, query, padding, onAction)
+                                    state.page == Destination.Messages -> MessagesList(state, query, padding, onAction)
                                     else -> ThreadList(state, padding, onAction)
                                 }
                             }
@@ -380,8 +440,8 @@ fun MainScreen(
 }
 
 /**
- * A search field shaped bar, with the forums button and [field], and the account beside it. With [onClick], as on
- * 论坛, the whole bar is a tap target that opens search in the forum.
+ * A search field shaped bar, with the forums button, or [leading] instead, and [field], and the account beside it.
+ * With [onClick], as on 论坛, the whole bar is a tap target that opens search in the forum.
  */
 @Composable
 private fun SearchAppBar(
@@ -389,6 +449,7 @@ private fun SearchAppBar(
     onMenu: () -> Unit,
     onAction: (MainAction) -> Unit,
     onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
     field: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -407,8 +468,12 @@ private fun SearchAppBar(
             .fillMaxHeight()
         val content = @Composable {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                IconButton(onClick = onMenu) {
-                    Icon(painterResource(R.drawable.ic_menu), contentDescription = "论坛列表")
+                if (leading != null) {
+                    leading()
+                } else {
+                    IconButton(onClick = onMenu) {
+                        Icon(painterResource(R.drawable.ic_menu), contentDescription = "论坛列表")
+                    }
                 }
                 field()
             }
@@ -423,13 +488,22 @@ private fun SearchAppBar(
 }
 
 /**
- * A text field that filters the page as the user types, showing [placeholder] until they do, and a button that
- * clears it. Tapping anywhere on it brings up the keyboard.
+ * A text field that filters the page as the user types, or with [onSubmit] sends a search with the keyboard's search
+ * key, showing [placeholder] until they type, and a button that clears it. Tapping anywhere on it brings up the
+ * keyboard; a [focused] one has it up from the start.
  */
 @Composable
-private fun RowScope.SearchField(query: String, onQuery: (String) -> Unit, placeholder: String) {
+private fun RowScope.SearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    placeholder: String,
+    onSubmit: (() -> Unit)? = null,
+    focused: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    if (focused) LaunchedEffect(Unit) { requester.requestFocus() }
     BasicTextField(
         value = query,
         onValueChange = onQuery,
@@ -437,8 +511,11 @@ private fun RowScope.SearchField(query: String, onQuery: (String) -> Unit, place
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        // The rows filter as the user types, so the keyboard's search key only puts the keyboard away.
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        // A filter works as the user types, so there the keyboard's search key only puts the keyboard away.
+        keyboardActions = KeyboardActions(onSearch = {
+            onSubmit?.invoke()
+            focus.clearFocus()
+        }),
         decorationBox = { field ->
             Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) {
@@ -450,6 +527,7 @@ private fun RowScope.SearchField(query: String, onQuery: (String) -> Unit, place
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
+            .focusRequester(requester)
             .padding(start = 4.dp, end = if (query.isEmpty()) 12.dp else 0.dp),
     )
     if (query.isNotEmpty()) {
