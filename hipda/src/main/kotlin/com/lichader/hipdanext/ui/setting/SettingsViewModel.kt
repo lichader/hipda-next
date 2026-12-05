@@ -38,13 +38,9 @@ data class SettingsState(
     val addTail: Boolean,
     val tailText: String,
     val tailUrl: String,
-    val blacklistSize: Int,
-    val blacklistSynced: Date?,
     // 外观与字号
     val appearance: Appearance,
     // 用户界面
-    val avatarLoadType: String,
-    val screenOrientation: Int,
     // 消息通知
     val notifications: Boolean,
     val notificationsChecked: Date?,
@@ -114,11 +110,7 @@ class SettingsViewModel @Inject constructor(
         addTail = settings.isAddTail,
         tailText = settings.tailText,
         tailUrl = settings.tailUrl,
-        blacklistSize = settings.blacklists.size,
-        blacklistSynced = settings.blacklistSyncTime,
         appearance = readAppearance(settings),
-        avatarLoadType = settings.avatarLoadType,
-        screenOrientation = settings.screenOrietation,
         notifications = settings.isNotiTaskEnabled,
         notificationsChecked = settings.notiJobLastRunTime,
         notificationSound = settings.getStringValue(HiSettingsHelper.PERF_NOTI_SOUND, ""),
@@ -183,16 +175,6 @@ class SettingsViewModel @Inject constructor(
 
     fun changeAppearance(new: Appearance) {
         saveAppearance(settings, _state.value.appearance, new)
-        changed()
-    }
-
-    fun setAvatarLoadType(type: String) {
-        settings.avatarLoadType = type
-        changed()
-    }
-
-    fun setScreenOrientation(orientation: Int) {
-        settings.screenOrietation = orientation
         changed()
     }
 
@@ -264,8 +246,7 @@ class SettingsViewModel @Inject constructor(
         HiApplication.setSettingStatus(
             when {
                 cacheCleared -> HiApplication.RESTART
-                settings.screenOrietation != opened.screenOrientation || settings.forums != opened.forums ||
-                    settings.forumServer != opened.forumServer ->
+                settings.forums != opened.forums || settings.forumServer != opened.forumServer ->
                     HiApplication.RECREATE
                 else -> HiApplication.RELOAD
             },
@@ -277,7 +258,6 @@ class SettingsViewModel @Inject constructor(
      * screen made with others is made again when it shows (TextScale).
      */
     private class Restartable(settings: HiSettingsHelper) {
-        val screenOrientation = settings.screenOrietation
         val forums = settings.forums.toList()
         val forumServer: String = settings.forumServer
     }

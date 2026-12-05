@@ -230,7 +230,7 @@ sealed interface MainAction {
     data class Open(val destination: Destination) : MainAction
     data object MyThreads : MainAction
     data object MyReplies : MainAction
-    data object ThreadNotifications : MainAction
+    data object Blacklist : MainAction
     data object Settings : MainAction
     /** Open the login sheet. */
     data object Login : MainAction
@@ -781,7 +781,7 @@ private fun ForumsDrawer(state: MainScreenState, onAppearance: () -> Unit, onAct
                 )
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            DrawerLink("信息提醒", R.drawable.ic_notifications) { onAction(MainAction.ThreadNotifications) }
+            DrawerLink("黑名单", R.drawable.ic_block) { onAction(MainAction.Blacklist) }
             DrawerLink("外观与字号", R.drawable.ic_text_format, onAppearance)
             DrawerLink("打开站内地址", R.drawable.ic_link) { onAction(MainAction.AskForUrl) }
             DrawerLink("设置", R.drawable.ic_settings) { onAction(MainAction.Settings) }

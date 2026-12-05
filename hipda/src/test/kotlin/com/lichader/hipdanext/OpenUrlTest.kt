@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.main.MainScreenActivity
+import com.lichader.hipdanext.ui.setting.BlacklistActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
 import com.lichader.hipdanext.utils.HiUtils
 import org.junit.Assert.assertEquals
@@ -70,5 +71,16 @@ class OpenUrlTest {
         assertEquals("3000001", started.getStringExtra("tid"))
         assertEquals(-1, started.getIntExtra("page", 0))
         assertEquals(true, started.getBooleanExtra("last_post", false))
+    }
+
+    @Test
+    fun theDrawerOpensTheBlacklistAndHasNoNotices() {
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        // 信息提醒 is a tab of 消息, not a drawer item.
+        compose.onNodeWithText("信息提醒").assertDoesNotExist()
+        compose.onNodeWithText("黑名单").performClick()
+
+        val started = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(BlacklistActivity::class.java.name, started.component?.className)
     }
 }

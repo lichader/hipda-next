@@ -34,7 +34,6 @@ import com.lichader.hipdanext.data.feedback.CrashLogs
 import com.lichader.hipdanext.data.update.UpdateCheck
 import com.lichader.hipdanext.data.update.UpdateInstallException
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
-import com.lichader.hipdanext.ui.setting.BlacklistActivity
 import com.lichader.hipdanext.ui.setting.CacheCleared
 import com.lichader.hipdanext.ui.setting.FontsViewModel
 import com.lichader.hipdanext.ui.setting.SettingSwitch
@@ -100,7 +99,6 @@ class SettingActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        UIUtils.applyScreenOrientation(this, settings)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val checking by updates.checking.collectAsStateWithLifecycle()
@@ -157,10 +155,7 @@ class SettingActivity : AppCompatActivity() {
                 UIUtils.toast("小尾巴文字限制最长 ${HiSettingsHelper.MAX_TAIL_TEXT_LENGTH} 字符，中文视为 2 个字符")
             }
             is SettingsAction.TailUrl -> viewModel.setTailUrl(action.url)
-            SettingsAction.Blacklist -> startActivity(Intent(this, BlacklistActivity::class.java))
             is SettingsAction.ChangeAppearance -> viewModel.changeAppearance(action.appearance)
-            is SettingsAction.AvatarLoadType -> viewModel.setAvatarLoadType(action.type)
-            is SettingsAction.ScreenOrientation -> viewModel.setScreenOrientation(action.orientation)
             is SettingsAction.ChooseFont -> fonts.choose(action.name)
             is SettingsAction.DeleteFont -> if (!fonts.delete(action.name)) UIUtils.toast(action.name + " 删除失败")
             is SettingsAction.DownloadFont -> fonts.download(action.font)

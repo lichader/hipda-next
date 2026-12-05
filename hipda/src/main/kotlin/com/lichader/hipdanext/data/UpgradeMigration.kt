@@ -47,6 +47,11 @@ class UpgradeMigration @Inject constructor(
             }
             // The old search screen kept its last queries in this file; nothing has read it since that screen went.
             context.deleteSharedPreferences(OLD_SEARCH_QUERIES)
+            // 头像显示 and 屏幕方向 went: avatars always show and the screen follows the system's rotation.
+            prefs.edit {
+                remove(OLD_AVATAR_LOAD_TYPE)
+                remove(OLD_SCREEN_ORIENTATION)
+            }
             settings.setInstalledVersion(currentVersion)
         }
         // The commit after "+" doesn't make a version newer.
@@ -56,6 +61,8 @@ class UpgradeMigration @Inject constructor(
     companion object {
         private const val OLD_SEARCH_QUERIES = "saved_historty"
         private const val OLD_BS_TYPE_ID = "PERF_BS_TYPE_ID"
+        private const val OLD_AVATAR_LOAD_TYPE = "PERF_AVATAR_LOAD_TYPE"
+        private const val OLD_SCREEN_ORIENTATION = "PERF_SCREEN_ORIENTATION"
 
 
         /**
