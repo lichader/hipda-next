@@ -30,7 +30,6 @@ import com.lichader.hipdanext.ui.SmsActivity;
 import com.lichader.hipdanext.ui.ThreadDetailActivity;
 import com.lichader.hipdanext.ui.ThreadDetailFragment;
 import com.lichader.hipdanext.ui.UserInfoActivity;
-import com.lichader.hipdanext.ui.UserinfoFragment;
 import com.lichader.hipdanext.ui.setting.BlacklistActivity;
 
 import org.junit.Before;
@@ -169,8 +168,8 @@ public class ActivityLaunchTest {
     @Test
     public void userInfo() {
         assertLaunches(new Intent(context(), UserInfoActivity.class)
-                .putExtra(UserinfoFragment.ARG_UID, "1")
-                .putExtra(UserinfoFragment.ARG_USERNAME, "user"));
+                .putExtra(UserInfoActivity.ARG_UID, "1")
+                .putExtra(UserInfoActivity.ARG_USERNAME, "user"));
     }
 
     @Test

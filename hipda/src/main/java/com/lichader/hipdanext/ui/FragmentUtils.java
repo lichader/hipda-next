@@ -231,20 +231,10 @@ public class FragmentUtils {
         return options.toBundle();
     }
 
-    public static void showUserInfo(FragmentManager fragmentManager, boolean skipEnterAnim, String uid, String username) {
-        Bundle arguments = new Bundle();
-        arguments.putString(UserinfoFragment.ARG_UID, uid);
-        arguments.putString(UserinfoFragment.ARG_USERNAME, username);
-        UserinfoFragment fragment = new UserinfoFragment();
-        fragment.setArguments(arguments);
-
-        showFragment(fragmentManager, fragment, skipEnterAnim);
-    }
-
     public static void showUserInfoActivity(Activity activity, boolean skipEnterAnim, String uid, String username) {
         Intent intent = new Intent(activity, UserInfoActivity.class);
-        intent.putExtra(UserinfoFragment.ARG_UID, uid);
-        intent.putExtra(UserinfoFragment.ARG_USERNAME, username);
+        intent.putExtra(UserInfoActivity.ARG_UID, uid);
+        intent.putExtra(UserInfoActivity.ARG_USERNAME, username);
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
     }
 
