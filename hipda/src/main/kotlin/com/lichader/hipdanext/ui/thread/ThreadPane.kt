@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -240,11 +241,8 @@ fun ThreadPane(
     }
 }
 
-/** The reader's post text size and line spacing settings, on the design's 17/26. */
-private fun postStyle(settings: HiSettingsHelper): TextStyle {
-    val size = settings.postTextSize.toFloat()
-    return TextStyle(fontSize = size.sp, lineHeight = (size * (1.5f + 0.12f * settings.postLineSpacing)).sp)
-}
+/** Post text, with lines one and a half times its size apart, on the design's 17/26; 字体大小 scales it. */
+private fun postStyle(settings: HiSettingsHelper) = TextStyle(fontSize = settings.postTextSize.sp, lineHeight = 1.5.em)
 
 private tailrec fun Context.findActivity(): FragmentActivity = when (this) {
     is FragmentActivity -> this

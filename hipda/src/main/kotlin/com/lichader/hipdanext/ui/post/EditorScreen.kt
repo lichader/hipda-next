@@ -148,7 +148,7 @@ internal fun EditorScreen(
             setHintTextColor(hintColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.postTextSize.toFloat())
             setEmojiSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 26f, resources.displayMetrics).toInt())
-            UIUtils.setLineSpacing(this, settings)
+            UIUtils.setLineSpacing(this)
             setText(viewModel.content)
             doAfterTextChanged { viewModel.setContent(it.toString()) }
             onSelection = viewModel::setCursor

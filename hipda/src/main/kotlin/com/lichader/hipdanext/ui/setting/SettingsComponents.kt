@@ -48,7 +48,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.R
@@ -120,7 +119,7 @@ internal fun SettingsGroup(label: String? = null, content: @Composable ColumnSco
     )
 }
 
-private val RowShape = RoundedCornerShape(6.dp)
+internal val RowShape = RoundedCornerShape(6.dp)
 
 /**
  * A row of a group: an icon if it has one, the title and a summary, and [trailing] at its end. [modifier] makes it
@@ -369,27 +368,6 @@ internal fun TextRow(title: String, value: String, onChange: (String) -> Unit) {
     }
 }
 
-/** A setting changed a step at a time, with its value between the buttons. */
-@Composable
-internal fun StepperRow(title: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
-    SettingRow(title) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onChange(value - 1) }, enabled = value > range.first) {
-                Icon(painterResource(R.drawable.ic_remove), contentDescription = "减小$title")
-            }
-            Text(
-                signed(value),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.width(40.dp),
-            )
-            IconButton(onClick = { onChange(value + 1) }, enabled = value < range.last) {
-                Icon(painterResource(R.drawable.ic_add), contentDescription = "增大$title")
-            }
-        }
-    }
-}
-
 /** A question before a step that can't be undone. */
 @Composable
 internal fun ConfirmDialog(title: String, message: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -406,6 +384,3 @@ internal fun ConfirmDialog(title: String, message: String, onConfirm: () -> Unit
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }
-
-/** A size or spacing step as the settings show it: +1, 0, -1. */
-internal fun signed(value: Int) = if (value > 0) "+$value" else "$value"

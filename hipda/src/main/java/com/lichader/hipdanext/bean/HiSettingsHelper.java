@@ -16,6 +16,7 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 
 import com.lichader.hipdanext.R;
+import com.lichader.hipdanext.ui.theme.TextScale;
 import com.lichader.hipdanext.service.NotiHelper;
 import com.lichader.hipdanext.utils.Connectivity;
 import com.lichader.hipdanext.utils.Constants;
@@ -68,15 +69,12 @@ public class HiSettingsHelper {
     public static final String PERF_FORUMS = "PERF_FORUMS2";
     public static final String PERF_FREQ_MENUS = "PERF_FREQ_MENUS";
     public static final String PERF_ENCODEUTF8 = "PERF_ENCODEUTF8";
-    public static final String PERF_TEXTSIZE_POST_ADJ = "PERF_TEXTSIZE_POST_ADJ";
-    public static final String PERF_TEXTSIZE_TITLE_ADJ = "PERF_TEXTSIZE_TITLE_ADJ";
     public static final String PERF_SCREEN_ORIENTATION = "PERF_SCREEN_ORIENTATION";
     public static final String PERF_APP_BAR_COLLAPSIBLE = "PERF_APP_BAR_COLLAPSIBLE";
     public static final String PERF_FAB_LEFT_SIDE = "PERF_FAB_LEFT_SIDE";
     public static final String PERF_FAB_AUTO_HIDE = "PERF_FAB_AUTO_HIDE";
     public static final String PERF_CLICK_EFFECT = "PERF_CLICK_EFFECT";
     public static final String PERF_MAX_POSTS_IN_PAGE = "PERF_MAX_POSTS_IN_PAGE";
-    public static final String PERF_POST_LINE_SPACING = "PERF_POST_LINE_SPACING";
     public static final String PERF_LAST_FORUM_ID = "PERF_LAST_FORUM_ID";
     public static final String PERF_ERROR_REPORT_MODE = "PERF_ERROR_REPORT_MODE";
     public static final String PERF_INSTALLED_VERSION = "PERF_INSTALLED_VERSION";
@@ -138,9 +136,6 @@ public class HiSettingsHelper {
 
     private List<String> mBlacklists;
 
-    private int mPostTextSizeAdj = 0;
-    private int mPostLineSpacing = 0;
-    private int mTitleTextSizeAdj = 0;
     private int mScreenOrientation = ActivityInfo.SCREEN_ORIENTATION_USER;
     private int mMaxPostsInPage;
     private int mLastForumId = 0;
@@ -289,10 +284,7 @@ public class HiSettingsHelper {
         isNavBarColoredFromPref();
         getFontFromPref();
         isEncodeUtf8FromPref();
-        getPostTextSizeAdjFromPref();
-        getTitleTextSizeAdjFromPref();
         getScreenOrietationFromPref();
-        getPostLineSpacingFromPref();
         getLastForumIdFromPerf();
         isErrorReportModeFromPref();
         getForumsFromPref();
@@ -824,53 +816,13 @@ public class HiSettingsHelper {
         }
     }
 
-    public int getPostTextSizeAdj() {
-        return mPostTextSizeAdj;
+    /** 字体大小: {@link TextScale#FOLLOW_SYSTEM}, or the percentage the app's text takes in place of the system's. */
+    public int getFontScale() {
+        return TextScale.percent(mCtx);
     }
 
-    private int getPostTextSizeAdjFromPref() {
-        mPostTextSizeAdj = Utils.parseInt(mSharedPref.getString(PERF_TEXTSIZE_POST_ADJ, "0"));
-        return mPostTextSizeAdj;
-    }
-
-    public void setPostTextSizeAdj(int adj) {
-        mPostTextSizeAdj = adj;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.putString(PERF_TEXTSIZE_POST_ADJ, String.valueOf(adj)).apply();
-    }
-
-
-    public void setPostLineSpacing(int lineSpacing) {
-        mPostLineSpacing = lineSpacing;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.putString(PERF_POST_LINE_SPACING, lineSpacing + "").apply();
-    }
-
-    public int getPostLineSpacing() {
-        return mPostLineSpacing;
-    }
-
-    private int getPostLineSpacingFromPref() {
-        String value = mSharedPref.getString(PERF_POST_LINE_SPACING, "0");
-        if (TextUtils.isDigitsOnly(value)) {
-            mPostLineSpacing = Integer.parseInt(value);
-        }
-        return mPostLineSpacing;
-    }
-
-    public int getTitleTextSizeAdj() {
-        return mTitleTextSizeAdj;
-    }
-
-    private int getTitleTextSizeAdjFromPref() {
-        mTitleTextSizeAdj = Utils.parseInt(mSharedPref.getString(PERF_TEXTSIZE_TITLE_ADJ, "0"));
-        return mTitleTextSizeAdj;
-    }
-
-    public void setTitleTextSizeAdj(int adj) {
-        mTitleTextSizeAdj = adj;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.putString(PERF_TEXTSIZE_TITLE_ADJ, String.valueOf(adj)).apply();
+    public void setFontScale(int percent) {
+        TextScale.set(mCtx, percent);
     }
 
     public int getScreenOrietation() {
@@ -947,16 +899,18 @@ public class HiSettingsHelper {
         return mSharedPref.getString(PERF_INSTALLED_VERSION, "");
     }
 
+    /** Post text, in sp; 字体大小 scales it with all the app's text. */
     public int getPostTextSize() {
         if (mBasePostTextSize <= 0)
             mBasePostTextSize = mCtx.getResources().getInteger(R.integer.post_text_size);
-        return mBasePostTextSize + getPostTextSizeAdj();
+        return mBasePostTextSize;
     }
 
+    /** Thread titles in lists, in sp; 字体大小 scales it with all the app's text. */
     public int getTitleTextSize() {
         if (mBaseTitleTextSize <= 0)
             mBaseTitleTextSize = mCtx.getResources().getInteger(R.integer.title_text_size);
-        return mBaseTitleTextSize + getTitleTextSizeAdj();
+        return mBaseTitleTextSize;
     }
 
 

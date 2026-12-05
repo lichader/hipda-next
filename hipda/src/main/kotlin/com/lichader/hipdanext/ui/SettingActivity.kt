@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.RingtoneManager
@@ -37,6 +38,7 @@ import com.lichader.hipdanext.ui.setting.BlacklistActivity
 import com.lichader.hipdanext.ui.setting.CacheCleared
 import com.lichader.hipdanext.ui.setting.SettingSwitch
 import com.lichader.hipdanext.ui.setting.SettingsAction
+import com.lichader.hipdanext.ui.setting.SettingsPage
 import com.lichader.hipdanext.ui.setting.SettingsScreen
 import com.lichader.hipdanext.ui.setting.SettingsViewModel
 import com.lichader.hipdanext.ui.setting.UpdateDownload
@@ -47,6 +49,7 @@ import com.lichader.hipdanext.ui.setting.showFontDialog
 import com.lichader.hipdanext.ui.setting.showForumsDialog
 import com.lichader.hipdanext.ui.setting.showTimeDialog
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.widget.HiProgressDialog
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
@@ -60,6 +63,9 @@ import kotlinx.coroutines.launch
  */
 @AndroidEntryPoint
 class SettingActivity : AppCompatActivity() {
+
+    // 字体大小 takes the place of the system's text size.
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(TextScale.wrap(this, newBase))
 
     @Inject lateinit var settings: HiSettingsHelper
     @Inject lateinit var crashLogs: CrashLogs
@@ -98,7 +104,7 @@ class SettingActivity : AppCompatActivity() {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val checking by updates.checking.collectAsStateWithLifecycle()
             HiPdaTheme(black = state.appearance.black, wallpaperColors = state.appearance.wallpaperColors) {
-                SettingsScreen(state, checking, onAction = ::onAction)
+                SettingsScreen(state, checking, SettingsPage.Appearance.takeIf { intent.getBooleanExtra(EXTRA_APPEARANCE, false) }, ::onAction)
             }
         }
 
@@ -285,6 +291,9 @@ class SettingActivity : AppCompatActivity() {
     companion object {
         /** An extra that makes the screen check for an update at once, as the update notification does. */
         const val EXTRA_CHECK_UPDATE = "check_update"
+
+        /** An extra that opens the screen at 外观与字号. */
+        const val EXTRA_APPEARANCE = "appearance"
         private const val MAX_UPDATE_NOTES_SHOWN = 20
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -56,6 +57,7 @@ import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.TextScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -472,24 +474,41 @@ class MainScreenTest {
     }
 
     @Test
-    fun theAppearanceSheetChangesTheThemeAndTextSizes() {
-        val appearance = Appearance(titleSizeAdjust = 8)
+    fun theAppearanceSheetChangesTheThemeAndTextSize() {
+        val appearance = Appearance()
         show(state().copy(appearance = appearance))
         compose.onNodeWithContentDescription("论坛列表").performClick()
         compose.onNodeWithText("外观与字号").performClick()
         // 深色 is both a mode under 主题 and a style under 深色主题; the mode comes first.
         compose.onAllNodesWithText("深色")[0].performScrollTo().performClick()
         compose.onNodeWithText("黑色").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("增大帖子字号").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("增大标题字号").performScrollTo().assertIsNotEnabled()
+        // Following the system, there is no slider; 自定义 starts at the system's size.
+        compose.onNodeWithContentDescription("字体大小").assertDoesNotExist()
+        compose.onNodeWithText("自定义").performScrollTo().performClick()
         compose.onNodeWithText("使用壁纸颜色").performScrollTo().performClick()
         assertEquals(
             listOf(
                 appearance.copy(themeMode = HiSettingsHelper.THEME_MODE_DARK),
                 appearance.copy(black = true),
-                appearance.copy(postSizeAdjust = 1),
+                appearance.copy(fontScale = 100),
                 appearance.copy(wallpaperColors = true),
             ).map { MainAction.ChangeAppearance(it) },
+            taps,
+        )
+    }
+
+    @Test
+    fun theAppearanceSheetSetsItsOwnTextSize() {
+        val appearance = Appearance(fontScale = 120)
+        show(state().copy(appearance = appearance))
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("外观与字号").performClick()
+        compose.onNodeWithText("120%").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("字体大小").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
+        // The second 跟随系统 is 字体大小's; the first is the theme's.
+        compose.onAllNodesWithText("跟随系统")[1].performScrollTo().performClick()
+        assertEquals(
+            listOf(appearance.copy(fontScale = 150), appearance.copy(fontScale = TextScale.FOLLOW_SYSTEM)).map { MainAction.ChangeAppearance(it) },
             taps,
         )
     }

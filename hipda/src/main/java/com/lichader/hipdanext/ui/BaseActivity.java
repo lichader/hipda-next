@@ -11,6 +11,7 @@ import com.vanniktech.emoji.EmojiPopup;
 
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
+import com.lichader.hipdanext.ui.theme.TextScale;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
 
@@ -57,10 +58,12 @@ public class BaseActivity extends AppCompatActivity {
 
     @Override
     protected void attachBaseContext(Context newBase) {
+        // 字体大小 takes the place of the system's text size.
+        Context scaled = TextScale.wrap(this, newBase);
         if (HiApplication.isFontSet())
-            super.attachBaseContext(ViewPumpContextWrapper.wrap(newBase));
+            super.attachBaseContext(ViewPumpContextWrapper.wrap(scaled));
         else
-            super.attachBaseContext(newBase);
+            super.attachBaseContext(scaled);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.ui
 
+import android.content.Context
 import android.os.Bundle
 import android.view.View
 import androidx.activity.compose.setContent
@@ -11,6 +12,7 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.main.readAppearance
 import com.lichader.hipdanext.ui.post.EditorScreen
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.UIUtils
 import com.vanniktech.emoji.EmojiHandler
 import dagger.hilt.android.AndroidEntryPoint
@@ -22,6 +24,9 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class PostActivity : AppCompatActivity() {
+
+    // 字体大小 takes the place of the system's text size.
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(TextScale.wrap(this, newBase))
 
     @Inject lateinit var settings: HiSettingsHelper
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.SmsActivity
 import com.lichader.hipdanext.ui.post.PostTextBox
@@ -53,7 +54,6 @@ class ConversationScreenTest {
     private val settings = SingletonEntryPoint.get().settings()
     private val server = MockWebServer()
     private val sent = CopyOnWriteArrayList<String>()
-    private lateinit var forumServer: String
 
     @Before
     fun setUp() {
@@ -72,14 +72,13 @@ class ConversationScreenTest {
             }
         }
         server.start()
-        forumServer = settings.forumServer
-        settings.setForumServer(server.url("/").toString().trimEnd('/'))
+        // Avatars from nowhere, so only the conversation's pages reach the server.
+        TestSetup.useForum(server.url("/").toString().trimEnd('/'), TestSetup.NOWHERE)
         settings.uid = "100001"
     }
 
     @After
     fun tearDown() {
-        settings.setForumServer(forumServer)
         server.shutdown()
         assertTrue("nothing but reading: $sent", sent.isEmpty())
     }

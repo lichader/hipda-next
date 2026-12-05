@@ -77,6 +77,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
@@ -341,8 +342,8 @@ private fun Notice(text: String, action: String? = null, onAction: () -> Unit = 
     }
 }
 
-/** The post text size, as the old screen drew messages. */
-private fun messageStyle(settings: HiSettingsHelper) = TextStyle(fontSize = settings.postTextSize.sp, lineHeight = (settings.postTextSize * 1.5f).sp)
+/** The post text size, as the old screen drew messages, with lines one and a half times its size apart. */
+private fun messageStyle(settings: HiSettingsHelper) = TextStyle(fontSize = settings.postTextSize.sp, lineHeight = 1.5.em)
 
 private val TheirShape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
 private val MyShape = RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomEnd = 20.dp, bottomStart = 20.dp)

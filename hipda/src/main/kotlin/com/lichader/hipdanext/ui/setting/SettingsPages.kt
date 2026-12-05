@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.ui.setting
 
+import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,18 +27,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.integerResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.lichader.hipdanext.BuildConfig
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.Avatar
+import com.lichader.hipdanext.ui.main.FontSize
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Utils
 
@@ -64,14 +71,15 @@ internal fun ForumPage(state: SettingsState, onBack: (() -> Unit)?, onAction: (S
 }
 
 /**
- * 外观与字号: a post drawn as the settings make it, then the theme and the text sizes, as the main screen's sheet
- * offers them. Each change applies at once.
+ * 外观与字号: a post drawn as the settings make it, then the theme and 字体大小, as the main screen's sheet offers
+ * them. Each change applies at once; the post follows the 字体大小 slider while it is dragged.
  */
 @Composable
 internal fun AppearancePage(appearance: Appearance, onBack: (() -> Unit)?, onAction: (SettingsAction) -> Unit) {
     val change = { new: Appearance -> onAction(SettingsAction.ChangeAppearance(new)) }
+    var sliding by remember { mutableStateOf<Int?>(null) }
     PageScaffold(SettingsPage.Appearance.title, onBack) {
-        PreviewPost(appearance)
+        PreviewPost(sliding ?: appearance.fontScale)
         SettingsGroup("主题") {
             SegmentedChoice("主题", ThemeModes, appearance.themeMode) { change(appearance.copy(themeMode = it)) }
             SegmentedChoice("深色主题", listOf(false to "深色", true to "黑色"), appearance.black) {
@@ -84,20 +92,34 @@ internal fun AppearancePage(appearance: Appearance, onBack: (() -> Unit)?, onAct
             }
         }
         SettingsGroup("字号") {
-            StepperRow("标题字号", appearance.titleSizeAdjust, -3..8) { change(appearance.copy(titleSizeAdjust = it)) }
-            StepperRow("帖子字号", appearance.postSizeAdjust, -3..8) { change(appearance.copy(postSizeAdjust = it)) }
-            StepperRow("帖子行距", appearance.postLineSpacing, 0..3) { change(appearance.copy(postLineSpacing = it)) }
+            Surface(shape = RowShape, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("字体大小", style = MaterialTheme.typography.bodyLarge)
+                    FontSize(appearance.fontScale, onSliding = { sliding = it }) { change(appearance.copy(fontScale = it)) }
+                }
+            }
         }
     }
 }
 
-/** A sample post in the post text size and line spacing chosen, as the thread screen draws posts. */
+/**
+ * A sample post as the thread screen draws posts, in 字体大小 [percent]. The screen around it takes a new size only
+ * once it is chosen, so the post shows it first.
+ */
 @Composable
-private fun PreviewPost(appearance: Appearance) {
+private fun PreviewPost(percent: Int) {
+    val context = LocalContext.current
+    val density = remember(context, percent) {
+        Density(context.createConfigurationContext(Configuration().apply { fontScale = TextScale.scale(percent) }))
+    }
+    CompositionLocalProvider(LocalDensity provides density) { PreviewPostCard() }
+}
+
+@Composable
+private fun PreviewPostCard() {
     val colors = MaterialTheme.colorScheme
-    val size = integerResource(R.integer.post_text_size) + appearance.postSizeAdjust
-    // The thread screen's post style: the size, and the line spacing on top of one and a half lines.
-    val style = TextStyle(fontSize = size.sp, lineHeight = (size * (1.5f + 0.12f * appearance.postLineSpacing)).sp)
+    // The thread screen's post style.
+    val style = TextStyle(fontSize = integerResource(R.integer.post_text_size).sp, lineHeight = 1.5.em)
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = colors.surfaceContainerLowest,
@@ -124,7 +146,7 @@ private fun PreviewPost(appearance: Appearance) {
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
-            Text("帖子的字号和行距预览。\n调整下面的设置，这里会跟着变化。", style = style)
+            Text("帖子文字预览。\n调整下面的字体大小，这里会跟着变化。", style = style)
         }
     }
 }

@@ -138,7 +138,6 @@ internal fun MessagesList(state: MainScreenState, query: String, contentPadding:
                         title = item.title.orEmpty(),
                         shape = shape,
                         avatars = state.avatars,
-                        titleSizeAdjust = state.appearance.titleSizeAdjust,
                         onClick = { onAction(MainAction.OpenMessage(item)) },
                         // As the old list's long press: a notice's last page, or the post it is about.
                         onLongClick = { onAction(MainAction.OpenMessage(item, atLastPage = true)) }.takeIf { page.list == MessageList.Notices },

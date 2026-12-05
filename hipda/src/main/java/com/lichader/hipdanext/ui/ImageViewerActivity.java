@@ -17,6 +17,7 @@ import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.ContentImg;
 import com.lichader.hipdanext.ui.adapter.ImageViewerAdapter;
+import com.lichader.hipdanext.ui.theme.TextScale;
 import com.lichader.hipdanext.ui.widget.ImageViewerLayout;
 import com.lichader.hipdanext.utils.UIUtils;
 import com.lichader.hipdanext.utils.Utils;
@@ -153,10 +154,12 @@ public class ImageViewerActivity extends AppCompatActivity {
 
     @Override
     protected void attachBaseContext(Context newBase) {
+        // 字体大小 takes the place of the system's text size.
+        Context scaled = TextScale.wrap(this, newBase);
         if (HiApplication.isFontSet())
-            super.attachBaseContext(ViewPumpContextWrapper.wrap(newBase));
+            super.attachBaseContext(ViewPumpContextWrapper.wrap(scaled));
         else
-            super.attachBaseContext(newBase);
+            super.attachBaseContext(scaled);
     }
 
     public void animImageThenFinish(ImageViewerLayout view) {

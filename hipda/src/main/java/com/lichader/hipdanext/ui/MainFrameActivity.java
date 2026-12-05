@@ -17,7 +17,6 @@ import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ImageView;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
@@ -28,7 +27,6 @@ import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 
 import com.bumptech.glide.Glide;
-import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.mikepenz.google_material_typeface_library.GoogleMaterial;
@@ -60,14 +58,12 @@ import com.lichader.hipdanext.bean.ProfileComparator;
 import com.lichader.hipdanext.glide.GlideHelper;
 import com.lichader.hipdanext.service.NotiHelper;
 import com.lichader.hipdanext.ui.main.MainScreenActivity;
-import com.lichader.hipdanext.ui.widget.BottomDialog;
 import com.lichader.hipdanext.ui.widget.FABHideOnScrollBehavior;
 import com.lichader.hipdanext.ui.widget.HiProgressDialog;
 import com.lichader.hipdanext.ui.widget.LoginDialog;
 import com.lichader.hipdanext.ui.widget.OnSingleClickListener;
 import com.lichader.hipdanext.ui.widget.SettingSwitchDrawerItem;
 import com.lichader.hipdanext.ui.widget.ThemeSettingDialog;
-import com.lichader.hipdanext.ui.widget.ValueChagerView;
 import com.lichader.hipdanext.utils.Constants;
 import com.lichader.hipdanext.utils.DrawerHelper;
 import com.lichader.hipdanext.utils.HiUtils;
@@ -893,61 +889,9 @@ public class MainFrameActivity extends BaseActivity {
         dialog.show();
     }
 
+    /** 字体大小 lives in the settings' 外观与字号 page; this screen takes a new size when it shows again. */
     private void showFontSettingDialog() {
-        final LayoutInflater inflater = (LayoutInflater) getSystemService(Context.LAYOUT_INFLATER_SERVICE);
-        final View view = inflater.inflate(R.layout.dialog_thread_font_size, null);
-
-        final ValueChagerView titleSizeValueChanger = view.findViewById(R.id.title_size_value_changer);
-        final ValueChagerView postSizeValueChanger = view.findViewById(R.id.post_size_value_changer);
-        final ValueChagerView postSpacingValueChanger = view.findViewById(R.id.post_spacing_value_changer);
-        final TextView sampleTitleTextView = view.findViewById(R.id.tv_sample_title_text);
-        final TextView samplePostTextView = view.findViewById(R.id.tv_sample_post_text);
-
-        sampleTitleTextView.setTextSize(mSettings.getTitleTextSize());
-        samplePostTextView.setTextSize(mSettings.getPostTextSize());
-        UIUtils.setLineSpacing(samplePostTextView, mSettings);
-
-        Fragment fragment = getSupportFragmentManager().findFragmentById(R.id.main_frame_container);
-
-        titleSizeValueChanger.setCurrentValue(mSettings.getTitleTextSizeAdj());
-        titleSizeValueChanger.setOnChangeListener(new ValueChagerView.OnChangeListener() {
-            @Override
-            public void onChange(int currentValue) {
-                mSettings.setTitleTextSizeAdj(currentValue);
-                sampleTitleTextView.setTextSize(mSettings.getTitleTextSize());
-                if (fragment instanceof ThreadListFragment)
-                    ((ThreadListFragment) fragment).notifyDataChanged();
-            }
-        });
-
-        postSizeValueChanger.setCurrentValue(mSettings.getPostTextSizeAdj());
-        postSizeValueChanger.setOnChangeListener(new ValueChagerView.OnChangeListener() {
-            @Override
-            public void onChange(int currentValue) {
-                mSettings.setPostTextSizeAdj(currentValue);
-                samplePostTextView.setTextSize(mSettings.getPostTextSize());
-                UIUtils.setLineSpacing(samplePostTextView, mSettings);
-                if (fragment instanceof ThreadListFragment)
-                    ((ThreadListFragment) fragment).notifyDataChanged();
-            }
-        });
-
-        postSpacingValueChanger.setCurrentValue(mSettings.getPostLineSpacing());
-        postSpacingValueChanger.setOnChangeListener(new ValueChagerView.OnChangeListener() {
-            @Override
-            public void onChange(int currentValue) {
-                mSettings.setPostLineSpacing(currentValue);
-                UIUtils.setLineSpacing(samplePostTextView, mSettings);
-                if (fragment instanceof ThreadListFragment)
-                    ((ThreadListFragment) fragment).notifyDataChanged();
-            }
-        });
-
-        final BottomSheetDialog dialog = new BottomDialog(this);
-        dialog.setContentView(view);
-        BottomSheetBehavior mBehavior = BottomSheetBehavior.from((View) view.getParent());
-        mBehavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-        dialog.show();
+        startActivity(new Intent(this, SettingActivity.class).putExtra(SettingActivity.EXTRA_APPEARANCE, true));
     }
 
 }

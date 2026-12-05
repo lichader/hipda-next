@@ -42,6 +42,7 @@ import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.RunStyle
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.LoadedPage
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.utils.HiUtils
@@ -310,13 +311,13 @@ class ThreadScreenTest {
         val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, pages = listOf(LoadedPage(1, listOf(post("10", 1, "1", "a")))))
         compose.setContent {
             HiPdaTheme {
-                ThreadScreen(state, ThreadScreenExtras(appearance = Appearance(postLineSpacing = 1)), SnackbarHostState(), {}) { actions += it }
+                ThreadScreen(state, ThreadScreenExtras(appearance = Appearance(black = true)), SnackbarHostState(), {}) { actions += it }
             }
         }
         compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("外观与字号").performClick()
-        compose.onNodeWithContentDescription("增大帖子字号").performScrollTo().performClick()
-        assertEquals(listOf(ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 1, postLineSpacing = 1))), actions)
+        compose.onNodeWithText("自定义").performScrollTo().performClick()
+        assertEquals(listOf(ThreadAction.ChangeAppearance(Appearance(black = true, fontScale = 100))), actions)
     }
 
     @Test
@@ -432,7 +433,7 @@ class ThreadScreenTest {
         val state = ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 8, pages = listOf(LoadedPage(2, listOf(post("10", 21, "1", "a")))))
         compose.setContent {
             HiPdaTheme {
-                ThreadScreen(state, ThreadScreenExtras(appearance = Appearance(postSizeAdjust = 1)), SnackbarHostState(), {}, tabletop = true) {
+                ThreadScreen(state, ThreadScreenExtras(appearance = Appearance(fontScale = 120)), SnackbarHostState(), {}, tabletop = true) {
                     actions += it
                 }
             }
@@ -444,7 +445,8 @@ class ThreadScreenTest {
         compose.onNodeWithContentDescription("第 2 页，第 21 楼，跳转").performClick()
         compose.onNodeWithContentDescription("第 5 页").performClick()
         compose.onNodeWithText("只看楼主").performClick()
-        compose.onNodeWithContentDescription("增大帖子字号").performClick()
+        compose.onNodeWithContentDescription("增大字体").performClick()
+        compose.onNodeWithContentDescription("减小字体").performClick()
         compose.onNodeWithText("默认").performClick()
         compose.onNodeWithText("写回复…").performScrollTo().performClick()
         assertEquals(
@@ -452,8 +454,9 @@ class ThreadScreenTest {
                 ThreadAction.Latest,
                 ThreadAction.GoTo(5),
                 ThreadAction.AuthorOnly,
-                ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 2)),
-                ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 0)),
+                ThreadAction.ChangeAppearance(Appearance(fontScale = 130)),
+                ThreadAction.ChangeAppearance(Appearance(fontScale = 110)),
+                ThreadAction.ChangeAppearance(Appearance(fontScale = TextScale.FOLLOW_SYSTEM)),
                 ThreadAction.Reply,
             ),
             actions,

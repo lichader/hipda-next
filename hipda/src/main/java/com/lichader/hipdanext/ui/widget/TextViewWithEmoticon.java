@@ -17,7 +17,6 @@ import android.widget.TextView;
 import com.vanniktech.emoji.EmojiHandler;
 
 import com.lichader.hipdanext.bean.DetailBean;
-import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.cache.SmallImages;
 import com.lichader.hipdanext.di.SingletonEntryPoint;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
@@ -39,7 +38,6 @@ public class TextViewWithEmoticon extends AppCompatTextView {
     private Context mCtx;
     private BaseFragment mFragment;
     // Inflated from layouts, so Hilt cannot pass the services in.
-    private final HiSettingsHelper mSettings = SingletonEntryPoint.get().settings();
     private final OkHttpHelper mOkHttpHelper = SingletonEntryPoint.get().okHttpHelper();
 
     private static int TRIM_LENGTH = 80;
@@ -64,7 +62,14 @@ public class TextViewWithEmoticon extends AppCompatTextView {
         setTextColor(ColorHelper.getTextColorPrimary(mCtx));
         setLinkTextColor(ColorHelper.getColorAccent(mCtx));
 
-        UIUtils.setLineSpacing(this, mSettings);
+        UIUtils.setLineSpacing(this);
+    }
+
+    @Override
+    public void setTextSize(int unit, float size) {
+        super.setTextSize(unit, size);
+        // The lines stay one and a half times the new size apart.
+        UIUtils.setLineSpacing(this);
     }
 
     public void setFragment(BaseFragment fragment) {
