@@ -68,7 +68,7 @@ jobs:
         run: python3 scripts/coverage-summary.py >> "$GITHUB_STEP_SUMMARY"
 
       - name: Lint
-        run: ./gradlew --continue :hipda:lintDebug :emoji:lintDebug
+        run: ./gradlew :hipda:lintDebug
 
       # Each push uploads these three artifacts; keep them 14 days rather than the repository's 90. On master, the alpha
       # job below also uploads the signed release APK.
@@ -101,7 +101,6 @@ jobs:
           retention-days: 14
           path: |
             hipda/build/reports/lint-results-debug.*
-            emoji/build/reports/lint-results-debug.*
           if-no-files-found: ignore
 
   # Each push to master builds its signed alpha APK, uploads it as the artifact alpha-<commit>, and publishes it as the

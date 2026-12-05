@@ -15,9 +15,9 @@ import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.db.Content
 import com.lichader.hipdanext.db.ContentDao
+import com.lichader.hipdanext.ui.smiley.SmileySpans
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Utils
-import com.vanniktech.emoji.EmojiHandler
 import com.vdurmont.emoji.EmojiParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
@@ -286,7 +286,7 @@ class PostViewModel @Inject constructor(
         }
         uploaded += uri
         // The text box draws the image where its code is.
-        EmojiHandler.addImage(imgId, thumb)
+        SmileySpans.addThumbnail(imgId, thumb)
         _state.update { it.copy(images = it.images + EditorImage(imgId, thumb)) }
         insertImage(imgId)
     }

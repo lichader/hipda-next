@@ -17,4 +17,6 @@ Source: [hipda/build.gradle:21](../../hipda/build.gradle#L21), [proguard-rules.t
 
 Still open: the broad keep rules for `com.lichader.hipdanext.**` and `androidx.**`. Narrowing them changes what R8 may remove, and the release has crashed at start from that before (#53), so it needs the minified release exercised on a device.
 
+**Update 2026-12-05:** the `emoji` module is gone, and with it `emoji/lint-baseline.xml`; CI lints `:hipda` only.
+
 [Review context, evidence definitions, and priorities](README.md).

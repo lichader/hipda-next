@@ -10,7 +10,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -176,7 +175,6 @@ internal fun ConversationScreen(
             setTextColor(textColor)
             setHintTextColor(hintColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.postTextSize.toFloat())
-            setEmojiSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 26f, resources.displayMetrics).toInt())
             setText(viewModel.input)
             doAfterTextChanged {
                 viewModel.setInput(it.toString())
@@ -256,8 +254,7 @@ internal fun ConversationScreen(
                 }
                 if (panel) {
                     EmojiPanel(
-                        dark = isSystemInDarkTheme(),
-                        onEmoji = { box.input(it) },
+                        onSmiley = box::input,
                         onBackspace = box::backspace,
                         modifier = Modifier
                             .fillMaxWidth()

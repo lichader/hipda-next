@@ -120,10 +120,10 @@ Logging in, posting, and most forum flows need a HiPDA forum account.
 ## 6. Lint and Tests
 
 ```sh
-./gradlew :hipda:lintDebug :emoji:lintDebug
+./gradlew :hipda:lintDebug
 ```
 
-A new lint error fails the build. Findings that predate each module's `lint-baseline.xml` are listed there; the HTML reports are under `hipda/build/reports/` and `emoji/build/reports/`.
+A new lint error fails the build. Findings that predate `hipda/lint-baseline.xml` are listed there; the HTML report is under `hipda/build/reports/`.
 
 ```sh
 ./gradlew :forum:test :hipda:testDebugUnitTest
@@ -131,7 +131,7 @@ A new lint error fails the build. Findings that predate each module's `lint-base
 python3 scripts/coverage-summary.py
 ```
 
-The first command runs the JVM tests: the site adapter's parser and API tests, and the app's Robolectric tests. The `emoji` module has none. The second runs them again and records coverage, with HTML reports in `forum/build/reports/jacoco/test/html/` and `hipda/build/reports/coverage/test/debug/`; the script prints the totals. The app's figures include code that Hilt and Glide generate. The tests cannot reach the forum, so also verify changes manually on a device, covering whichever of the forum, login, posting, image, emoji, and theme flows the change touches.
+The first command runs the JVM tests: the site adapter's parser and API tests, and the app's Robolectric tests. The second runs them again and records coverage, with HTML reports in `forum/build/reports/jacoco/test/html/` and `hipda/build/reports/coverage/test/debug/`; the script prints the totals. The app's figures include code that Hilt and Glide generate. The tests cannot reach the forum, so also verify changes manually on a device, covering whichever of the forum, login, posting, image, emoji, and theme flows the change touches.
 
 ## Using Android Studio
 

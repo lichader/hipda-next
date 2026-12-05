@@ -69,7 +69,7 @@ import com.lichader.hipdanext.R
 import com.lichader.hipdanext.cache.SmallImages
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.RunStyle
-import com.vanniktech.emoji.EmojiHandler
+import com.lichader.hipdanext.ui.smiley.Smileys
 
 /** What a tap in a post asks for. */
 sealed interface PostTap {
@@ -158,7 +158,7 @@ internal fun smileyRes(src: String): Int {
     if (SmallImages.contains(src)) return SmallImages.getDrawable(src)
     val start = src.indexOf(SMILIES_PATH).takeIf { it >= 0 }?.plus(SMILIES_PATH.length) ?: return 0
     val end = src.lastIndexOf('.').takeIf { it > start } ?: return 0
-    return EmojiHandler.getDrawableResId(src.substring(start, end).replace('/', '_'))
+    return Smileys.withName(src.substring(start, end).replace('/', '_'))?.picture ?: 0
 }
 
 private const val SMILIES_PATH = "/forum/images/smilies/"

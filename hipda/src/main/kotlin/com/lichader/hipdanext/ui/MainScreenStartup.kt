@@ -26,7 +26,6 @@ import com.lichader.hipdanext.service.NotiWorker
 import com.lichader.hipdanext.service.UpdateCheckWorker
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
 import com.lichader.hipdanext.utils.UIUtils
-import com.vanniktech.emoji.EmojiHandler
 import javax.inject.Inject
 
 /** The app-wide work the main screen does as it starts. */
@@ -47,7 +46,6 @@ class MainScreenStartup @Inject constructor(
     fun onCreate(activity: AppCompatActivity, firstStart: Boolean) {
         GlideHelper.initDefaultFiles()
         GlideHelper.refreshUserIcon(activity, settings)
-        EmojiHandler.init(UIUtils.isInLightThemeMode(activity))
         notiHelper.initNotificationChannel()
         val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (!granted) UIUtils.toast("未授予通知权限，将无法显示新消息提醒")

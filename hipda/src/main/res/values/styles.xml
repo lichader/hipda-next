@@ -26,7 +26,6 @@
 
         <item name="background">@color/light_theme_background</item>
         <item name="window_background">@color/window_background</item>
-        <item name="emojiBackground">@color/md_grey_200</item>
     </style>
 
     <style name="MyAutoCompleteTextView" parent="Widget.AppCompat.AutoCompleteTextView">
