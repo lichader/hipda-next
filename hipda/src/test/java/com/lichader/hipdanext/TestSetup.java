@@ -8,9 +8,11 @@ import androidx.work.Configuration;
 import androidx.work.testing.SynchronousExecutor;
 import androidx.work.testing.WorkManagerTestInitHelper;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
+import com.lichader.hipdanext.di.SingletonEntryPoint;
+import com.lichader.hipdanext.utils.HiUtils;
 
 /** Shared set-up for Robolectric tests. */
-final class TestSetup {
+public final class TestSetup {
 
     private TestSetup() {
     }
@@ -37,5 +39,32 @@ final class TestSetup {
                         .setWorkerFactory(appConfig.getWorkerFactory())
                         .setExecutor(new SynchronousExecutor())
                         .build());
+    }
+
+    /** An address that never resolves: what loads from it fails, as offline, without asking any real host. */
+    public static final String NOWHERE = "https://forum.invalid";
+
+    /**
+     * The forum at {@code server}, such as a MockWebServer's address, and its pictures and avatars at
+     * {@code imageHost}. The image host counts as read just now, so start-up doesn't read it from the forum and reset
+     * the forum's address (TaskHelper.updateImageHost). Each test that starts a screen sets the forum up so; the
+     * tests may not reach the real forum (LocalOnlyResolverProvider).
+     */
+    public static void useForum(String server, String imageHost) {
+        HiSettingsHelper settings = SingletonEntryPoint.get().settings();
+        settings.setForumServer(server);
+        settings.setImageHost(imageHost);
+        settings.setLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, System.currentTimeMillis());
+        HiUtils.updateBaseUrls(settings);
+    }
+
+    /** The forum and its pictures and avatars at {@code server}. */
+    public static void useForum(String server) {
+        useForum(server, server);
+    }
+
+    /** The forum and its images {@link #NOWHERE}: what a screen loads fails, as offline. */
+    public static void offline() {
+        useForum(NOWHERE);
     }
 }

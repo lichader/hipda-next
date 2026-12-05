@@ -17,12 +17,13 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.main.MainScreenActivity
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
+import com.lichader.hipdanext.utils.HiUtils
 import java.io.File
 import java.nio.charset.Charset
 import java.util.concurrent.CopyOnWriteArrayList
@@ -78,10 +79,8 @@ class EditorPaneTest {
         }
         server.start()
         forumServer = settings.forumServer
-        settings.setForumServer(server.url("/").toString().trimEnd('/'))
-        // The main screen's start-up resets the forum's address when it refreshes the image host, done just now.
-        settings.setStringValue(HiSettingsHelper.PERF_IMAGE_HOST, server.url("/").toString().trimEnd('/'))
-        settings.setLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, System.currentTimeMillis())
+        // Pictures and avatars load from nowhere.
+        TestSetup.useForum(server.url("/").toString().trimEnd('/'), TestSetup.NOWHERE)
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
     }
 
@@ -92,9 +91,9 @@ class EditorPaneTest {
         assertTrue("nothing is ever sent: $sent", sent.isEmpty())
     }
 
-    /** A fixture as the forum sends it: the files are UTF-8, the forum's pages GBK. */
+    /** A fixture as the forum sends it: the files are UTF-8, the forum's pages GBK. Its pictures load from nowhere. */
     private fun page(fixture: String): MockResponse {
-        val text = File("../forum/src/test/resources/fixtures/$fixture").readText()
+        val text = File("../forum/src/test/resources/fixtures/$fixture").readText().replace(HiUtils.ImageHost, TestSetup.NOWHERE)
         return MockResponse().setHeader("Content-Type", "text/html; charset=gbk").setBody(Buffer().write(text.toByteArray(Charset.forName("GBK"))))
     }
 

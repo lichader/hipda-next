@@ -19,7 +19,10 @@ import org.robolectric.shadows.ShadowLooper
 class PostEditorRecreationTest {
 
     @Before
-    fun setUp() = TestSetup.initWorkManager()
+    fun setUp() {
+        TestSetup.initWorkManager()
+        TestSetup.offline()
+    }
 
     @Test
     fun anUploadedImagesThumbnailSurvivesARecreationAndGoesWithTheEditor() {
