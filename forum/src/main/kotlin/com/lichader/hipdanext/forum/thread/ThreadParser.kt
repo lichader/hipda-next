@@ -8,7 +8,7 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
-import org.jsoup.safety.Whitelist
+import org.jsoup.safety.Safelist
 
 /**
  * Parses a thread page (`viewthread.php`) into posts with structured content. Same rules as the
@@ -20,7 +20,7 @@ internal object ThreadParser {
     private const val SMILIES = "4d4y.com/forum/images/smilies/"
     private const val FORUM_IMAGES = "4d4y.com/forum/images/"
     private val URL = Regex("[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)")
-    private val QUOTE_TAGS: Whitelist = Whitelist()
+    private val QUOTE_TAGS: Safelist = Safelist()
         .addTags("a", "br", "p", "b", "i", "strike", "strong", "u", "font")
         .addAttributes("a", "href")
         .addAttributes("font", "color")
@@ -62,7 +62,7 @@ internal object ThreadParser {
 
         val lists = doc.select("div#wrap div#postlist")
         if (lists.size != 1) throw ForumException.Parse("No post list on the thread page")
-        val list = lists.first()
+        val list = lists.first()!!
         val posts = mutableListOf<Post>()
         var postsPerPage: Int? = null
         // Elements only: whitespace or comments between the posts are not posts (TD-12).
@@ -126,7 +126,7 @@ internal object ThreadParser {
             )
         }
         if (messages.isEmpty()) return post(parts + Part.Missing, poll)
-        val message = messages.first()
+        val message = messages.first()!!
         if (message.childNodeSize() == 0) return post(parts + Part.Empty, poll)
 
         // The status line is a field, not content.
@@ -354,7 +354,7 @@ internal object ThreadParser {
             val id = img.attr("id")
             when {
                 id.startsWith("aimg") || src.contains("images/common/none.gif") -> {
-                    val menu = img.parent().parent().select("div#${id}_menu").firstOrNull()
+                    val menu = img.parent()!!.parent()!!.select("div#${id}_menu").firstOrNull()
                     val size = menu?.let { sizeInBytes(it.text().between("(", ")")) } ?: 0L
                     parts += attachedImage(img, size, baseUrl)
                 }

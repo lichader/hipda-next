@@ -1,20 +1,18 @@
 package com.lichader.hipdanext.ui
 
-import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.lichader.hipdanext.async.SmsPostListener
-import com.lichader.hipdanext.async.SmsSender
 import com.lichader.hipdanext.data.messages.MessageRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem
-import com.lichader.hipdanext.utils.Constants
+import com.lichader.hipdanext.forum.messages.Recipient
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** A message the user sent from this screen that the conversation doesn't show yet. */
@@ -40,15 +39,14 @@ data class OutgoingMessage(val text: String, val time: String, val status: Statu
 }
 
 /**
- * A private message conversation: loading it, clearing it, and sending messages through [SmsSender], as the old
- * screen did: a sent message shows at once, the conversation loads again a second after the forum took it, and a
- * message the forum refused stays, marked, for sending again.
+ * A private message conversation: loading it, clearing it, and sending messages, as the old screen did: a sent
+ * message shows at once, the conversation loads again a second after the forum took it, and a message the forum
+ * refused stays, marked, for sending again. A message on its way goes on even if the screen goes.
  */
 @HiltViewModel
 class ConversationViewModel @Inject constructor(
     private val repository: MessageRepository,
     private val errors: ForumErrorFormatter,
-    private val sender: SmsSender,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
@@ -147,13 +145,15 @@ class ConversationViewModel @Inject constructor(
         if (text.isEmpty() || sending || _waitSeconds.value > 0) return false
         _outgoing.update { it + OutgoingMessage(text, Utils.formatDate(Date(), "yyyy-M-d HH:mm")) }
         setInput("")
-        sender.send(uid, null, text, listener, null)
+        viewModelScope.launch {
+            onSent(withContext(NonCancellable) { repository.sendSms(Recipient.Uid(uid), text, errors) })
+        }
         return true
     }
 
     /** 重新发送: a message that failed goes again, if nothing else is on its way and the forum allows. */
     fun resend(message: OutgoingMessage) {
-        if (sending || sender.waitSecondsToSend > 0) {
+        if (sending || repository.waitSecondsToSend() > 0) {
             _events.trySend(Event.Message("短消息发送时间限制"))
             return
         }
@@ -161,22 +161,18 @@ class ConversationViewModel @Inject constructor(
         send(message.text)
     }
 
-    private val listener = object : SmsPostListener {
-        override fun onSmsPrePost() = Unit
-
-        override fun onSmsPostDone(status: Int, message: String, dialog: AlertDialog?) {
-            if (status == Constants.STATUS_SUCCESS) {
-                markSending(OutgoingMessage.Status.Sent)
-                countDown()
-                // The forum shows a new message after a moment, as the old screen found.
-                viewModelScope.launch {
-                    delay(RELOAD_DELAY_MS)
-                    refresh()
-                }
-            } else {
-                markSending(OutgoingMessage.Status.Failed)
-                _events.trySend(Event.Message(message))
+    private fun onSent(outcome: SmsOutcome) {
+        if (outcome.sent) {
+            markSending(OutgoingMessage.Status.Sent)
+            countDown()
+            // The forum shows a new message after a moment, as the old screen found.
+            viewModelScope.launch {
+                delay(RELOAD_DELAY_MS)
+                refresh()
             }
+        } else {
+            markSending(OutgoingMessage.Status.Failed)
+            _events.trySend(Event.Message(outcome.message))
         }
     }
 
@@ -187,7 +183,7 @@ class ConversationViewModel @Inject constructor(
     private fun countDown() {
         countdown?.cancel()
         countdown = viewModelScope.launch {
-            for (left in sender.waitSecondsToSend downTo 1) {
+            for (left in repository.waitSecondsToSend() downTo 1) {
                 _waitSeconds.value = left
                 delay(1000)
             }

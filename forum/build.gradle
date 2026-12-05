@@ -39,7 +39,9 @@ dependencies {
     api "com.squareup.okhttp3:okhttp"
     api "org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutines_version"
 
-    implementation 'org.jsoup:jsoup:1.11.3'
+    implementation 'org.jsoup:jsoup:1.24.1'
+    // jsoup's nullability annotations, which Kotlin reads from its types
+    implementation 'org.jspecify:jspecify:1.0.0'
     implementation 'com.google.code.gson:gson:2.9.0'
 
     testImplementation 'junit:junit:4.13.2'

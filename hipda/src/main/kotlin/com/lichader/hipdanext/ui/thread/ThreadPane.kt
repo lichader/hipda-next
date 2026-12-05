@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.lichader.hipdanext.async.FavoriteHelper
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.bean.ContentImg
@@ -55,10 +54,12 @@ import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.db.HistoryDao
 import com.lichader.hipdanext.forum.HiPdaEndpoints
+import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.okhttp.OkHttpHelper
+import com.lichader.hipdanext.ui.FavoritesViewModel
 import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.ImageViewerActivity
@@ -104,7 +105,6 @@ class ThreadServices @Inject constructor(
     val endpoints: HiPdaEndpoints,
     val postSender: PostSender,
     val okHttpHelper: OkHttpHelper,
-    val favorites: FavoriteHelper,
     val history: HistoryDao,
 )
 
@@ -127,6 +127,7 @@ fun ThreadPane(
 ) {
     val activity = LocalContext.current.findActivity()
     val viewModel: ThreadScreenViewModel = viewModel()
+    val favorites: FavoritesViewModel = viewModel()
     val sessionId = rememberSaveable { UUID.randomUUID().toString() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -136,7 +137,7 @@ fun ThreadPane(
     val write by rememberUpdatedState { args: Bundle ->
         if (layout == WindowLayout.Compact) FragmentUtils.showPostActivity(activity, args) else editor = paneEditorArgs(args)
     }
-    val actions = remember(viewModel) { ThreadActions(activity, services, viewModel, sessionId, snackbar, scope) { write(it) } }
+    val actions = remember(viewModel) { ThreadActions(activity, services, viewModel, favorites, sessionId, snackbar, scope) { write(it) } }
     val editorShown = editor != null
     val shownChanged by rememberUpdatedState(onEditorShown)
     DisposableEffect(editorShown) {
@@ -260,6 +261,7 @@ private class ThreadActions(
     private val activity: FragmentActivity,
     private val services: ThreadServices,
     private val viewModel: ThreadScreenViewModel,
+    private val favorites: FavoritesViewModel,
     private val sessionId: String,
     private val snackbar: SnackbarHostState,
     private val scope: CoroutineScope,
@@ -275,7 +277,7 @@ private class ThreadActions(
 
     fun updateSaved() {
         val tid = viewModel.state.value.tid
-        saved = SavedState(services.favorites.isInFavorite(tid), services.favorites.isInAttention(tid))
+        saved = SavedState(favorites.isSaved(SavedThreads.FAVORITES, tid), favorites.isSaved(SavedThreads.ATTENTION, tid))
     }
 
     fun handle(action: ThreadAction) {
@@ -317,15 +319,13 @@ private class ThreadActions(
             is ThreadAction.UserInfo -> FragmentUtils.showUserInfoActivity(activity, false, action.uid, action.name)
             is ThreadAction.Warnings -> viewModel.showWarnings(action.uid)
             ThreadAction.CloseWarnings -> viewModel.closeWarnings()
-            // The helper sends it and says how it went.
+            // The view model sends it and says how it went.
             ThreadAction.ToggleFavorite -> {
-                if (saved.favorite) services.favorites.removeFavorite(FavoriteHelper.TYPE_FAVORITE, state.tid)
-                else services.favorites.addFavorite(FavoriteHelper.TYPE_FAVORITE, state.tid)
+                if (saved.favorite) favorites.remove(SavedThreads.FAVORITES, state.tid) else favorites.add(SavedThreads.FAVORITES, state.tid)
                 saved = saved.copy(favorite = !saved.favorite)
             }
             ThreadAction.ToggleAttention -> {
-                if (saved.attention) services.favorites.removeFavorite(FavoriteHelper.TYPE_ATTENTION, state.tid)
-                else services.favorites.addFavorite(FavoriteHelper.TYPE_ATTENTION, state.tid)
+                if (saved.attention) favorites.remove(SavedThreads.ATTENTION, state.tid) else favorites.add(SavedThreads.ATTENTION, state.tid)
                 saved = saved.copy(attention = !saved.attention)
             }
             ThreadAction.OpenInBrowser -> UIUtils.openUrlInApp(

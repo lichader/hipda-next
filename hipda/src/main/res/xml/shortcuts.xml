@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Static shortcuts exist from API 25; API 24 ignores this file, so the attributes are harmless there. -->
     <shortcut
+        tools:targetApi="25"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_wb_sunny"
         android:shortcutId="new_posts"
@@ -11,6 +14,7 @@
             android:targetPackage="com.lichader.hipdanext"/>
     </shortcut>
     <shortcut
+        tools:targetApi="25"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_search"
         android:shortcutId="search"
@@ -21,6 +25,7 @@
             android:targetPackage="com.lichader.hipdanext"/>
     </shortcut>
     <shortcut
+        tools:targetApi="25"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_mail"
         android:shortcutId="sms"
@@ -31,6 +36,7 @@
             android:targetPackage="com.lichader.hipdanext"/>
     </shortcut>
     <shortcut
+        tools:targetApi="25"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_favorite"
         android:shortcutId="favorite"

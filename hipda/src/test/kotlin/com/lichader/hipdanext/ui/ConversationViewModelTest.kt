@@ -1,14 +1,18 @@
 package com.lichader.hipdanext.ui
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.lichader.hipdanext.async.SmsSender
 import com.lichader.hipdanext.data.messages.MessageRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.messages.Recipient
 import com.lichader.hipdanext.forum.messages.SendResult
 import com.lichader.hipdanext.ui.ConversationViewModel.Event
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -48,9 +52,8 @@ class ConversationViewModelTest {
     private val saved = SavedStateHandle()
 
     private fun TestScope.createViewModel(): ConversationViewModel {
-        // The sender is the app's, on a repository that never sends anything to anyone.
-        val sender = SmsSender(repository, ForumErrorFormatter { true }, backgroundScope)
-        val viewModel = ConversationViewModel(repository, ForumErrorFormatter { true }, sender, saved)
+        // The repository never sends anything to anyone.
+        val viewModel = ConversationViewModel(repository, ForumErrorFormatter { true }, saved)
         viewModel.setUser("200001")
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
         return viewModel
@@ -141,7 +144,6 @@ class ConversationViewModelTest {
         repository.result = SendResult.Refused("您不能给自己发消息")
 
         viewModel.send("你好")
-        // The sender works in the application's scope, a background scope here.
         runCurrent()
         val failed = viewModel.outgoing.value.single()
         assertEquals(OutgoingMessage.Status.Failed, failed.status)
@@ -152,6 +154,27 @@ class ConversationViewModelTest {
         runCurrent()
         assertEquals(listOf("你好", "你好"), repository.sent.map { it.second })
         assertEquals(listOf(OutgoingMessage.Status.Sent), viewModel.outgoing.value.map { it.status })
+    }
+
+    @Test
+    fun aMessageOnItsWayGoesOnWhenTheScreenGoes() = runTest(dispatcher) {
+        val store = ViewModelStore()
+        val viewModel = ViewModelProvider.create(
+            store,
+            viewModelFactory { initializer { ConversationViewModel(repository, ForumErrorFormatter { true }, saved) } },
+        )[ConversationViewModel::class]
+        viewModel.setUser("200001")
+        val reply = CompletableDeferred<SendResult>()
+        repository.reply = reply
+
+        viewModel.send("你好")
+        runCurrent()
+        store.clear()
+        reply.complete(SendResult.Sent)
+        advanceUntilIdle()
+
+        assertEquals("the forum's answer was waited for", listOf(SendResult.Sent), repository.answered)
+        assertEquals("nothing loads for a screen that went", emptyList<String>(), repository.loaded)
     }
 
     @Test
@@ -181,6 +204,10 @@ class ConversationViewModelTest {
         var error: Exception? = null
         var result: SendResult = SendResult.Sent
         var wait = 0
+
+        /** The forum's answer to a message, which waits for the test if set. */
+        var reply: CompletableDeferred<SendResult>? = null
+        val answered = mutableListOf<SendResult>()
         val loaded = mutableListOf<String>()
         val cleared = mutableListOf<String>()
 
@@ -193,7 +220,7 @@ class ConversationViewModelTest {
         }
         override suspend fun send(to: Recipient, content: String): SendResult {
             sent += to to content
-            return result
+            return (reply?.await() ?: result).also { answered += it }
         }
         override suspend fun clear(uid: String) {
             cleared += uid
