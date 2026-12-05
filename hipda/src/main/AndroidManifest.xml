@@ -122,9 +122,6 @@
             android:launchMode="singleTask"
             android:theme="@style/Theme.HiPda.Compose"
             android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".ui.SimpleListActivity"
-            android:launchMode="singleTask" />
 
         <!-- The redesigned thread screen, previewed from the redesigned main screen while it is built. -->
         <activity

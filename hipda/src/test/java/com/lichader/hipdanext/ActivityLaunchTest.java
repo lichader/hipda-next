@@ -16,7 +16,6 @@ import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import com.lichader.hipdanext.async.PostHelper;
-import com.lichader.hipdanext.ui.SimpleListTypes;
 import com.lichader.hipdanext.bean.ContentImg;
 import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
@@ -26,12 +25,11 @@ import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
 import com.lichader.hipdanext.ui.PostActivity;
 import com.lichader.hipdanext.ui.SettingActivity;
-import com.lichader.hipdanext.ui.SimpleListActivity;
-import com.lichader.hipdanext.ui.SimpleListFragment;
 import com.lichader.hipdanext.ui.SmsActivity;
 import com.lichader.hipdanext.ui.ImageViewerActivity;
 import com.lichader.hipdanext.ui.UserInfoActivity;
 import com.lichader.hipdanext.ui.setting.BlacklistActivity;
+import com.lichader.hipdanext.utils.Constants;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -181,14 +179,12 @@ public class ActivityLaunchTest {
                 .putExtra(SmsActivity.ARG_UID, "1"));
     }
 
+    /** The lists are pages of the main screen: each opens as a shortcut asks for it. */
     @Test
-    public void simpleLists() {
-        int[] types = {SimpleListTypes.TYPE_MYREPLY, SimpleListTypes.TYPE_MYPOST, SimpleListTypes.TYPE_SMS,
-                SimpleListTypes.TYPE_THREAD_NOTIFY, SimpleListTypes.TYPE_FAVORITES,
-                SimpleListTypes.TYPE_ATTENTION, SimpleListTypes.TYPE_HISTORIES};
-        for (int type : types) {
-            assertLaunches(new Intent(context(), SimpleListActivity.class)
-                    .putExtra(SimpleListFragment.ARG_TYPE, type));
+    public void mainScreenPages() {
+        String[] pages = {Constants.INTENT_NEW_POSTS, Constants.INTENT_SEARCH, Constants.INTENT_SMS, Constants.INTENT_FAVORITE};
+        for (String page : pages) {
+            assertLaunches(new Intent(context(), MainScreenActivity.class).setAction(page));
         }
     }
 

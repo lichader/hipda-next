@@ -16,10 +16,7 @@ import com.lichader.hipdanext.utils.Utils;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.ActivityOptionsCompat;
-import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
-import androidx.fragment.app.FragmentManager;
-import androidx.fragment.app.FragmentTransaction;
 
 /**
  * utils to deal with fragments
@@ -199,32 +196,10 @@ public class FragmentUtils {
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
     }
 
-    public static void showThreadNotify(FragmentManager fragmentManager, boolean skipEnterAnim) {
-        Bundle notifyBundle = new Bundle();
-        notifyBundle.putInt(SimpleListFragment.ARG_TYPE, SimpleListTypes.TYPE_THREAD_NOTIFY);
-        SimpleListFragment fragment = new SimpleListFragment();
-        fragment.setArguments(notifyBundle);
-        showFragment(fragmentManager, fragment, skipEnterAnim);
-    }
-
-    public static void showSmsList(FragmentManager fragmentManager, boolean skipEnterAnim) {
-        Bundle smsBundle = new Bundle();
-        smsBundle.putInt(SimpleListFragment.ARG_TYPE, SimpleListTypes.TYPE_SMS);
-        SimpleListFragment fragment = new SimpleListFragment();
-        fragment.setArguments(smsBundle);
-        showFragment(fragmentManager, fragment, skipEnterAnim);
-    }
-
     public static void showSmsActivity(Activity activity, boolean skipEnterAnim, String uid, String author) {
         Intent intent = new Intent(activity, SmsActivity.class);
         intent.putExtra(SmsActivity.ARG_AUTHOR, author);
         intent.putExtra(SmsActivity.ARG_UID, uid);
-        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
-    }
-
-    public static void showSimpleListActivity(Activity activity, boolean skipEnterAnim, int type) {
-        Intent intent = new Intent(activity, SimpleListActivity.class);
-        intent.putExtra(SimpleListFragment.ARG_TYPE, type);
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
     }
 
@@ -249,24 +224,10 @@ public class FragmentUtils {
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true));
     }
 
-    public static void showFragment(FragmentManager fragmentManager, Fragment fragment, boolean skipEnterAnim) {
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-
-        if (skipEnterAnim) {
-            transaction.setCustomAnimations(0, 0, 0, R.anim.slide_out_right);
-        } else {
-            transaction.setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_right, R.anim.slide_in_right, R.anim.slide_out_right);
-        }
-
-        transaction.add(R.id.main_frame_container, fragment, fragment.getClass().getName())
-                .addToBackStack(fragment.getClass().getName())
-                .commitAllowingStateLoss();
-    }
-
-    public static void showFragment(FragmentManager fragmentManager, Fragment fragment) {
-        showFragment(fragmentManager, fragment, false);
-    }
-
+    /**
+     * Opens the screen {@code args} names. A page of the main screen ({@link FragmentArgs#isMainScreenPage()}) is not
+     * a screen of its own: the main screen opens it.
+     */
     public static void show(FragmentActivity activity, FragmentArgs args) {
         if (args == null)
             return;
@@ -274,22 +235,12 @@ public class FragmentUtils {
             showThreadActivity(activity, args.isSkipEnterAnim(), args.getTid(), "", args.getPage(), args.getFloor(), args.getPostId());
         } else if (args.getType() == FragmentArgs.TYPE_USER_INFO) {
             showUserInfoActivity(activity, args.isSkipEnterAnim(), args.getUid(), args.getUsername());
-        } else if (args.getType() == FragmentArgs.TYPE_SMS) {
-            showSimpleListActivity(activity, args.isSkipEnterAnim(), SimpleListTypes.TYPE_SMS);
-        } else if (args.getType() == FragmentArgs.TYPE_SEARCH) {
-            showSimpleListActivity(activity, args.isSkipEnterAnim(), SimpleListTypes.TYPE_SEARCH);
-        } else if (args.getType() == FragmentArgs.TYPE_FAVORITE) {
-            showSimpleListActivity(activity, args.isSkipEnterAnim(), SimpleListTypes.TYPE_FAVORITES);
         } else if (args.getType() == FragmentArgs.TYPE_SMS_DETAIL) {
             showSmsActivity(activity, args.isSkipEnterAnim(), args.getUid(), args.getUsername());
-        } else if (args.getType() == FragmentArgs.TYPE_THREAD_NOTIFY) {
-            showSimpleListActivity(activity, args.isSkipEnterAnim(), SimpleListTypes.TYPE_THREAD_NOTIFY);
         } else if (args.getType() == FragmentArgs.TYPE_FORUM) {
             showForum(activity, args.getFid());
         } else if (args.getType() == FragmentArgs.TYPE_NEW_THREAD) {
             showNewPostActivity(activity, args.getFid(), args.getParentId());
-        } else if (args.getType() == FragmentArgs.TYPE_NEW_POSTS) {
-            showSimpleListActivity(activity, args.isSkipEnterAnim(), SimpleListTypes.TYPE_NEW_POSTS);
         }
     }
 
