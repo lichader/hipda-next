@@ -1,11 +1,7 @@
 <resources>
 
     <!-- Default screen margins, per the Android Design guidelines. -->
-    <dimen name="header_height">60dp</dimen>
-    <dimen name="footer_height">90dp</dimen>
-    <dimen name="footer_padding">10dp</dimen>
 
     <integer name="post_text_size">21</integer>
 
-    <dimen name="post_type_spinner_width">150dp</dimen>
 </resources>
