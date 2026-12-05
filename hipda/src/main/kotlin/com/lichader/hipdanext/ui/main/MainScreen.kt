@@ -171,6 +171,11 @@ data class MainScreenState(
     val search: SearchResults = SearchResults(),
     /** 今日新帖. */
     val newPosts: PostsList = PostsList(),
+    /** 我的帖子 or 我的回复, in the page's place while it is open; no bar destination is then selected. */
+    val myPosts: MyPosts? = null,
+    /** The user's threads, and their replies. */
+    val myThreads: PostsList = PostsList(),
+    val myReplies: PostsList = PostsList(),
 )
 
 /** What the user asked the main screen to do. */
@@ -218,6 +223,10 @@ sealed interface MainAction {
     data class OpenPost(val item: Message, val atLastPage: Boolean = false) : MainAction
     data object RefreshNewPosts : MainAction
     data object LoadMoreNewPosts : MainAction
+    /** Shows [list] on the 我的帖子 page. */
+    data class SwitchMyPosts(val list: MyPosts) : MainAction
+    data object RefreshMyPosts : MainAction
+    data object LoadMoreMyPosts : MainAction
     data class Open(val destination: Destination) : MainAction
     data object MyThreads : MainAction
     data object MyReplies : MainAction
@@ -294,7 +303,7 @@ fun MainScreen(
     val listStates = rememberSaveableStateHolder()
     val pageStates = rememberSaveableStateHolder()
     // What the page is filtered by; it starts empty each time a page opens.
-    var query by rememberSaveable(state.page) { mutableStateOf("") }
+    var query by rememberSaveable(state.page, state.myPosts) { mutableStateOf("") }
     // The search being written, and its choices, from the last one sent each time the search opens.
     var searchText by rememberSaveable(state.searching) { mutableStateOf(state.search.query) }
     var fullText by rememberSaveable(state.searching) { mutableStateOf(state.search.fullText) }
@@ -343,6 +352,9 @@ fun MainScreen(
                                             focused = true,
                                         )
                                     }
+                                    state.myPosts != null -> SearchAppBar(state, openDrawer, onAction) {
+                                        SearchField(query, { query = it }, "在我的帖子中搜索")
+                                    }
                                     state.page == Destination.NewPosts -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在新帖中搜索")
                                     }
@@ -367,11 +379,11 @@ fun MainScreen(
                                     }
                                 }
                             },
-                            bottomBar = { FloatingNavigationBar(state.page, state.unreadMessages, onAction) },
+                            bottomBar = { FloatingNavigationBar(state.page.takeIf { state.myPosts == null }, state.unreadMessages, onAction) },
                             floatingActionButton = {
                                 // Each page's own action: 发帖 on 论坛, 写短消息 on 消息.
                                 val primary = when {
-                                    state.searching -> null
+                                    state.searching || state.myPosts != null -> null
                                     state.page == Destination.Forums -> "发帖" to MainAction.NewThread
                                     state.page == Destination.Messages -> "写短消息" to MainAction.NewMessage
                                     else -> null
@@ -390,7 +402,7 @@ fun MainScreen(
                             snackbarHost = { SnackbarHost(snackbar) },
                             modifier = listModifier,
                         ) { padding ->
-                            pageStates.SaveableStateProvider(if (state.searching) "Search" else state.page.name) {
+                            pageStates.SaveableStateProvider(if (state.searching) "Search" else state.myPosts?.name ?: state.page.name) {
                                 when {
                                     state.searching -> PostItems(
                                         state, state.search.list,
@@ -403,6 +415,24 @@ fun MainScreen(
                                         onLoadMore = { onAction(MainAction.LoadMoreSearch) },
                                     ) {
                                         SearchOptions(state.forum.name, fullText, allForums, { fullText = it }, { allForums = it })
+                                    }
+                                    state.myPosts != null -> {
+                                        val mine = state.myPosts
+                                        PostItems(
+                                            state, if (mine == MyPosts.Threads) state.myThreads else state.myReplies,
+                                            heading = "我的帖子",
+                                            emptyText = if (mine == MyPosts.Threads) "还没有发过帖子" else "还没有回复过",
+                                            filter = query,
+                                            contentPadding = padding,
+                                            onOpen = { item, last -> onAction(MainAction.OpenPost(item, last)) },
+                                            onRefresh = { onAction(MainAction.RefreshMyPosts) },
+                                            onLoadMore = { onAction(MainAction.LoadMoreMyPosts) },
+                                        ) {
+                                            val lists = MyPosts.entries
+                                            ConnectedButtons(lists.map { it.label }, lists.indexOf(mine)) {
+                                                onAction(MainAction.SwitchMyPosts(lists[it]))
+                                            }
+                                        }
                                     }
                                     state.page == Destination.NewPosts -> PostItems(
                                         state, state.newPosts,
@@ -617,7 +647,7 @@ private fun LogoutDialog(username: String, onDismiss: () -> Unit, onLogout: (for
  * its icon above its label, the selected one's icon on a filled indicator.
  */
 @Composable
-private fun FloatingNavigationBar(page: Destination, unreadMessages: Int, onAction: (MainAction) -> Unit) {
+private fun FloatingNavigationBar(page: Destination?, unreadMessages: Int, onAction: (MainAction) -> Unit) {
     ShortNavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         // The margins around the pill keep it off the system bars.
