@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.SmsActivity
 import com.lichader.hipdanext.ui.post.PostTextBox
@@ -73,7 +74,8 @@ class ConversationScreenTest {
         }
         server.start()
         forumServer = settings.forumServer
-        settings.setForumServer(server.url("/").toString().trimEnd('/'))
+        // Pages from the server; avatars and pictures nowhere, as the conversation's would come from the forum's.
+        TestSetup.useForum(server.url("/").toString().trimEnd('/'), TestSetup.NOWHERE)
         settings.uid = "100001"
     }
 
