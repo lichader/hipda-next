@@ -86,12 +86,13 @@ import com.lichader.hipdanext.utils.Utils
  */
 @Composable
 internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, onAction: (MainAction) -> Unit) {
-    // Pulling shows the indicator until that load ends; loads of later pages show their own at the bottom.
+    // Pulling shows the indicator until that load ends, as does refreshing the rows saved from last time; loads of
+    // later pages show their own at the bottom.
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(state.loading) { if (!state.loading) pulled = false }
     val direction = LocalLayoutDirection.current
     PullToRefreshBox(
-        isRefreshing = pulled,
+        isRefreshing = pulled || state.refreshingSaved,
         onRefresh = {
             pulled = true
             onAction(MainAction.Refresh)
@@ -173,7 +174,7 @@ private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> U
                 Text(if (state.sortByPostTime) "按发表时间" else "按回复时间")
             }
         }
-        if (state.loading) {
+        if (state.loading && !state.refreshingSaved) {
             item(key = "loading") {
                 Box(
                     Modifier

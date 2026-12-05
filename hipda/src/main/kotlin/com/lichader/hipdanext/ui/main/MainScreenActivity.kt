@@ -164,6 +164,7 @@ class MainScreenActivity : AppCompatActivity() {
                 types = list.types,
                 typeId = typeId,
                 reloading = reloading,
+                refreshingSaved = list.refreshingSaved,
                 loggedOut = loggedOut,
                 account = account,
                 unreadMessages = unreadMessages,
