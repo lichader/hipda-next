@@ -1,0 +1,194 @@
+package com.lichader.hipdanext.ui.post
+
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.ui.PostActivity
+import com.lichader.hipdanext.ui.main.MainScreenActivity
+import com.lichader.hipdanext.ui.theme.WindowLayout
+import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
+import java.io.File
+import java.nio.charset.Charset
+import java.util.concurrent.CopyOnWriteArrayList
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Replying from a thread: on a wide window the editor opens beside the thread, on a phone on its own screen. The
+ * forum here serves a real thread page and the captured editors, and refuses anything else; nothing is ever sent.
+ */
+@RunWith(AndroidJUnit4::class)
+class EditorPaneTest {
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val settings = SingletonEntryPoint.get().settings()
+    private val server = MockWebServer()
+    private val sent = CopyOnWriteArrayList<String>()
+    private lateinit var forumServer: String
+
+    @Before
+    fun setUp() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                if (request.method != "GET") {
+                    sent += path
+                    return MockResponse().setResponseCode(403)
+                }
+                return when {
+                    "forumdisplay.php" in path -> page("threads/forumdisplay-real.html")
+                    "viewthread.php" in path -> page("thread/thread-real.html")
+                    "post.php" in path && "action=reply" in path -> page("post/editor-reply.html")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        forumServer = settings.forumServer
+        settings.setForumServer(server.url("/").toString().trimEnd('/'))
+        // The main screen's start-up resets the forum's address when it refreshes the image host, done just now.
+        settings.setStringValue(HiSettingsHelper.PERF_IMAGE_HOST, server.url("/").toString().trimEnd('/'))
+        settings.setLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, System.currentTimeMillis())
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+    }
+
+    @After
+    fun tearDown() {
+        settings.setForumServer(forumServer)
+        server.shutdown()
+        assertTrue("nothing is ever sent: $sent", sent.isEmpty())
+    }
+
+    /** A fixture as the forum sends it: the files are UTF-8, the forum's pages GBK. */
+    private fun page(fixture: String): MockResponse {
+        val text = File("../forum/src/test/resources/fixtures/$fixture").readText()
+        return MockResponse().setHeader("Content-Type", "text/html; charset=gbk").setBody(Buffer().write(text.toByteArray(Charset.forName("GBK"))))
+    }
+
+    private fun openThread(): ActivityScenario<ThreadScreenActivity> =
+        ActivityScenario.launch<ThreadScreenActivity>(ThreadScreenActivity.intent(context, TID, "", 0, "", false)).also {
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("主题 1").fetchSemanticsNodes().isNotEmpty() }
+        }
+
+    private fun find(view: View): PostTextBox? = when (view) {
+        is PostTextBox -> view
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { find(view.getChildAt(it)) }
+        else -> null
+    }
+
+    @Test
+    fun theEditorGoesBesideAThreadOnAWideWindow() {
+        assertEquals(EditorPlacement.Beside, editorPlacement(WindowLayout.Expanded, 1000.dp))
+        assertEquals(EditorPlacement.Beside, editorPlacement(WindowLayout.Large, 880.dp))
+        assertEquals("a thread beside the list, too narrow to share", EditorPlacement.Over, editorPlacement(WindowLayout.Expanded, 512.dp))
+        assertEquals(EditorPlacement.Below, editorPlacement(WindowLayout.Tabletop, 400.dp))
+        assertEquals(450.dp, editorWidth(1000.dp))
+        assertEquals(320.dp, editorWidth(600.dp))
+        assertEquals(480.dp, editorWidth(1400.dp))
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowReplyingOpensTheEditorBesideTheThread() {
+        openThread().use { scenario ->
+            compose.onNodeWithContentDescription("回复").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
+            scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
+
+            // Both show: the thread on the left, the editor on the right.
+            val editor = compose.onNodeWithText("回复帖子").assertIsDisplayed().getBoundsInRoot()
+            val thread = compose.onAllNodesWithText("主题 1")[0].assertIsDisplayed().getBoundsInRoot()
+            assertTrue("the editor is beside the thread", editor.left >= thread.right)
+
+            // What is written survives a rotation.
+            scenario.onActivity { find(it.window.decorView)!!.setText("边看边回复") }
+            compose.waitForIdle()
+            scenario.recreate()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
+            scenario.onActivity { assertEquals("边看边回复", find(it.window.decorView)!!.text.toString()) }
+
+            // With text, Back asks first; leaving closes the editor, not the thread.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithText("放弃发表？").assertIsDisplayed()
+            compose.onNodeWithText("确定").performClick()
+            compose.onNodeWithText("回复帖子").assertDoesNotExist()
+            compose.onAllNodesWithText("主题 1")[0].assertIsDisplayed()
+            scenario.onActivity { assertTrue("the thread stays", !it.isFinishing) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun backWithNothingWrittenClosesTheEditorOnly() {
+        openThread().use { scenario ->
+            compose.onNodeWithContentDescription("回复").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            compose.onNodeWithText("回复帖子").assertDoesNotExist()
+            scenario.onActivity { assertTrue("the thread stays", !it.isFinishing) }
+        }
+    }
+
+    @Test
+    fun onAPhoneReplyingOpensTheEditorsOwnScreen() {
+        openThread().use { scenario ->
+            compose.onNodeWithContentDescription("回复").performClick()
+            compose.waitForIdle()
+            scenario.onActivity { assertEquals(PostActivity::class.java.name, shadowOf(it).nextStartedActivity?.component?.className) }
+            compose.onNodeWithText("回复帖子").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1300dp-h900dp")
+    fun besideTheListTheEditorSharesTheThreadsPane() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("主题 3").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("主题 3").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("内容 1").fetchSemanticsNodes().isNotEmpty() }
+
+            compose.onNodeWithContentDescription("回复").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
+            scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
+            val editor = compose.onNodeWithText("回复帖子").assertIsDisplayed().getBoundsInRoot()
+            val post = compose.onAllNodesWithText("内容 1")[0].assertIsDisplayed().getBoundsInRoot()
+            assertTrue("the editor is beside the thread", editor.left >= post.right)
+            compose.onNodeWithText("主题 3").assertIsDisplayed()
+        }
+    }
+
+    private companion object {
+        const val TID = "3478387"
+    }
+}
