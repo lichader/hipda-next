@@ -366,9 +366,10 @@ class ListAndThreadTest {
 
             // A full-text result names its post, not its thread; the post opens beside the list all the same.
             compose.onAllNodesWithText("主题 1", substring = false)[0].performClick()
-            waitFor("内容 1")
+            // The results already show the post's words, so wait for the post's page itself, then its floors.
+            compose.waitUntil(10_000) { compose.waitForIdle(); requested.any { "gotopost.php" in it || "viewthread.php" in it } }
+            waitFor("#1")
             scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
-            assertTrue("the post was asked for", requested.any { "gotopost.php" in it || "viewthread.php" in it })
         }
     }
 }
