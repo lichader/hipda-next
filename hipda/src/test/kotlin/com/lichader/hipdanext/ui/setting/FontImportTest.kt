@@ -20,9 +20,9 @@ class FontImportTest {
     fun anImportedFontKeepsOnlyItsNameAndStaysInTheFontsDirectory() {
         val fonts = folder.newFolder("fonts")
 
-        assertEquals(File(fonts, "evil.ttf"), SettingNestedFragment.fontDestination(fonts, "../../evil.ttf"))
-        assertEquals(File(fonts, "a.ttf"), SettingNestedFragment.fontDestination(fonts, "/sdcard/Fonts/a.ttf"))
-        assertNull(SettingNestedFragment.fontDestination(fonts, ".."))
-        assertNull(SettingNestedFragment.fontDestination(fonts, ""))
+        assertEquals(File(fonts, "evil.ttf"), fontDestination(fonts, "../../evil.ttf"))
+        assertEquals(File(fonts, "a.ttf"), fontDestination(fonts, "/sdcard/Fonts/a.ttf"))
+        assertNull(fontDestination(fonts, ".."))
+        assertNull(fontDestination(fonts, ""))
     }
 }

@@ -25,7 +25,6 @@ import com.lichader.hipdanext.data.update.UpdateCheck
 import com.lichader.hipdanext.data.update.UpdateChecker
 import com.lichader.hipdanext.data.update.UpdateSettings
 import com.lichader.hipdanext.ui.SettingActivity
-import com.lichader.hipdanext.ui.setting.SettingMainFragment
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
@@ -90,7 +89,7 @@ class UpdateCheckWorker @AssistedInject constructor(
                 }
             }
             val intent = Intent(context, SettingActivity::class.java)
-                .putExtra(SettingMainFragment.EXTRA_CHECK_UPDATE, true)
+                .putExtra(SettingActivity.EXTRA_CHECK_UPDATE, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val pendingIntent = PendingIntent.getActivity(
                 context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

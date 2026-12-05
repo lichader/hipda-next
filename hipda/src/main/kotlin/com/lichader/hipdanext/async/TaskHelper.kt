@@ -1,7 +1,6 @@
 package com.lichader.hipdanext.async
 
 import android.app.Activity
-import androidx.preference.Preference
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.db.ContentDao
@@ -65,9 +64,9 @@ class TaskHelper @Inject constructor(
 
     /**
      * Resets the forum server and reads the image host from the site, at most once an hour unless
-     * [activity] asks for it, which then shows the progress and result; [preference] shows the server.
+     * [activity] asks for it, which then shows the progress and result; [onUpdated] runs once both are saved.
      */
-    fun updateImageHost(activity: Activity?, preference: Preference?) {
+    fun updateImageHost(activity: Activity?, onUpdated: (() -> Unit)?) {
         val imageHost = settings.getStringValue(HiSettingsHelper.PERF_IMAGE_HOST, "")
         val updatedAt = settings.getLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, 0)
         if (activity == null && !imageHost.isNullOrEmpty() && imageHost.contains("://") &&
@@ -82,7 +81,7 @@ class TaskHelper @Inject constructor(
                 HiUtils.updateBaseUrls(settings)
                 settings.setLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, System.currentTimeMillis())
                 dialog?.dismiss("服务器已更新 \n\n论坛:${settings.forumServer}\n图片:${settings.imageHost}", 2000)
-                preference?.summary = settings.forumServer
+                onUpdated?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

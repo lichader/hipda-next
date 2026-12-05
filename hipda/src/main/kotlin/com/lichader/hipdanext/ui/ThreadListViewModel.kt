@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.threads.ThreadListCache
 import com.lichader.hipdanext.data.threads.ThreadListRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.threads.ThreadSummary
@@ -24,6 +25,7 @@ import javax.inject.Inject
 class ThreadListViewModel @Inject constructor(
     private val repository: ThreadListRepository,
     private val errors: ForumErrorFormatter,
+    private val saved: ThreadListCache,
 ) : ViewModel() {
 
     data class UiState(
@@ -31,6 +33,8 @@ class ThreadListViewModel @Inject constructor(
         val loading: Boolean = false,
         /** The forum's thread types, 全部 first, from its first page; empty if it has none. */
         val types: List<ThreadType> = emptyList(),
+        /** The threads are the ones saved when the list was last shown, while the first page loads again. */
+        val refreshingSaved: Boolean = false,
     )
 
     sealed interface Event {
@@ -97,9 +101,18 @@ class ThreadListViewModel @Inject constructor(
         _state.value = UiState()
     }
 
+    /** Loads page [page]. An empty list first shows the first page as it was last shown, if it was. */
     private fun load(page: Int) {
+        val showSaved = page == 1 && _state.value.threads.isEmpty()
         _state.update { it.copy(loading = true) }
-        loadJob = viewModelScope.launch { fetch(page) }
+        loadJob = viewModelScope.launch {
+            if (showSaved) {
+                saved.read(forumId, typeId)?.takeIf { it.isNotEmpty() }?.let { threads ->
+                    _state.update { it.copy(threads = threads, refreshingSaved = true) }
+                }
+            }
+            fetch(page)
+        }
     }
 
     private suspend fun fetch(page: Int) {
@@ -110,6 +123,7 @@ class ThreadListViewModel @Inject constructor(
             val threads = if (page == 1) result.threads else old + result.threads.filter { new -> old.none { it.tid == new.tid } }
             val types = if (page == 1) result.types else _state.value.types
             _state.value = UiState(threads, loading = page <= AUTO_LOAD_PAGES && threads.size < MIN_THREADS, types = types)
+            if (page == 1) saved.save(forumId, typeId, result.threads)
             if (result.learnedUid) _events.send(Event.UidLearned)
             _events.send(Event.Loaded(page))
             // Fill a short list, as when many sticky or blacklisted threads were left out.
@@ -123,7 +137,7 @@ class ThreadListViewModel @Inject constructor(
             _state.value = UiState()
             _events.send(Event.NotLoggedIn)
         } catch (e: Exception) {
-            _state.update { it.copy(loading = false) }
+            _state.update { it.copy(loading = false, refreshingSaved = false) }
             _events.send(Event.Failed(if (e is ForumException.Parse) "页面加载失败" else errors.format(e)))
         }
     }

@@ -46,7 +46,6 @@ public class HiUtils {
             new Forum(FID_DISCOVERY, "Discovery", FontAwesome.Icon.faw_cc_discover),
             new Forum(FID_BS, "Buy & Sell", FontAwesome.Icon.faw_shopping_cart),
             new Forum(7, "Geek Talks", FontAwesome.Icon.faw_forumbee),
-            new Forum(59, "E-INK", FontAwesome.Icon.faw_book),
             new Forum(12, "PalmOS", FontAwesome.Icon.faw_mobile),
             new Forum(57, "疑似机器人", FontAwesome.Icon.faw_reddit),
             new Forum(63, "已完成交易", FontAwesome.Icon.faw_check_square),
