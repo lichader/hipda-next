@@ -410,17 +410,6 @@
     </issue>
 
     <issue
-        id="SourceLockedOrientationActivity"
-        message="You should not lock orientation of your activities, so that you can support a good user experience for any device or orientation"
-        errorLine1="                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);"
-        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/BaseActivity.java"
-            line="47"
-            column="17"/>
-    </issue>
-
-    <issue
         id="UseCompatLoadingForDrawables"
         message="Use `ResourcesCompat.getDrawable()`"
         errorLine1="            mIdleIcon = res.getDrawable(icIdleDrawableId);"
@@ -878,17 +867,6 @@
         <location
             file="src/main/res/layout/activity_image_viewer.xml"
             line="7"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="Overdraw"
-        message="Possible overdraw: Root element paints background `?attr/window_background` with a theme that also paints a background (inferred theme is `@style/ThemeLight`)"
-        errorLine1="    android:background=&quot;?attr/window_background&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_about.xml"
-            line="8"
             column="5"/>
     </issue>
 
@@ -2215,17 +2193,6 @@
     <issue
         id="ContentDescription"
         message="Missing `contentDescription` attribute on image"
-        errorLine1="    &lt;ImageView"
-        errorLine2="     ~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_about.xml"
-            line="13"
-            column="6"/>
-    </issue>
-
-    <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
         errorLine1="        &lt;ImageButton"
         errorLine2="         ~~~~~~~~~~~">
         <location
@@ -2411,17 +2378,6 @@
     </issue>
 
     <issue
-        id="ContentDescription"
-        message="Missing `contentDescription` attribute on image"
-        errorLine1="&lt;ImageView xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
-        errorLine2=" ~~~~~~~~~">
-        <location
-            file="src/main/res/layout/layout_preference.xml"
-            line="2"
-            column="2"/>
-    </issue>
-
-    <issue
         id="KeyboardInaccessibleWidget"
         message="&apos;clickable&apos; attribute found, please also add &apos;focusable&apos;"
         errorLine1="        android:clickable=&quot;true&quot;"
@@ -2429,28 +2385,6 @@
         <location
             file="src/main/res/layout/activity_thread_detail.xml"
             line="37"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="KeyboardInaccessibleWidget"
-        message="&apos;clickable&apos; attribute found, please also add &apos;focusable&apos;"
-        errorLine1="    android:clickable=&quot;true&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_about.xml"
-            line="9"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="KeyboardInaccessibleWidget"
-        message="&apos;clickable&apos; attribute found, please also add &apos;focusable&apos;"
-        errorLine1="        android:clickable=&quot;true&quot;>"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/fragment_about.xml"
-            line="47"
             column="9"/>
     </issue>
 
@@ -2573,17 +2507,6 @@
             file="src/main/res/layout/vw_countdown_button.xml"
             line="17"
             column="9"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                getResources().getString(R.string.app_name) + &quot; &quot; + (metadata >= 0 ? version.substring(0, metadata) : version)"
-        errorLine2="                ^">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/setting/AboutFragment.java"
-            line="38"
-            column="17"/>
     </issue>
 
     <issue
@@ -3695,17 +3618,6 @@
             file="src/main/res/layout/item_thread_list.xml"
             line="65"
             column="9"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Consider replacing `android:layout_alignParentRight` with `android:layout_alignParentEnd=&quot;true&quot;` to better support right-to-left layouts"
-        errorLine1="    android:layout_alignParentRight=&quot;true&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/layout_preference.xml"
-            line="5"
-            column="5"/>
     </issue>
 
     <issue

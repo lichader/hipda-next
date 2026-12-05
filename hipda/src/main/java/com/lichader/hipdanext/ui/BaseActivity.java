@@ -1,7 +1,6 @@
 package com.lichader.hipdanext.ui;
 
 import android.content.Context;
-import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
@@ -41,18 +40,7 @@ public class BaseActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         mSessionId = UUID.randomUUID().toString();
         UIUtils.setActivityTheme(this, mSettings);
-
-        try {
-            if (ActivityInfo.SCREEN_ORIENTATION_PORTRAIT == mSettings.getScreenOrietation()) {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-            } else if (ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE == mSettings.getScreenOrietation()) {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-            } else {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER);
-            }
-        } catch (Exception ignored) {
-            //avoid android 8.0 bug
-        }
+        UIUtils.applyScreenOrientation(this, mSettings);
     }
 
     @Override
