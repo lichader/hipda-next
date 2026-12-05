@@ -14,15 +14,15 @@ enum class WindowLayout {
     Compact,
 
     /**
-     * 840 dp wide and up, such as an unfolded inner screen: a navigation rail, and the thread list and the thread
-     * side by side, split on the fold so no text crosses the hinge.
+     * 840 dp wide and up, such as an unfolded inner screen: the thread list, with its navigation bar and 发帖, and the
+     * thread side by side, split on the fold so no text crosses the hinge.
      */
     Expanded,
 
     /** Half-folded with the hinge across: the thread reads on the top half, its controls sit on the bottom half. */
     Tabletop,
 
-    /** 1200 dp wide and up, a tablet: a permanent drawer of forums, the thread list and the thread, all on screen. */
+    /** 1200 dp wide and up, a tablet: a wider thread list, with its navigation bar and 发帖, and the thread. */
     Large,
 }
 

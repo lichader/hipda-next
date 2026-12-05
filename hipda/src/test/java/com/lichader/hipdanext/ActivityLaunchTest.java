@@ -41,6 +41,7 @@ import com.lichader.hipdanext.ui.setting.SettingNestedFragment;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
 
 import dagger.hilt.internal.GeneratedComponentManagerHolder;
@@ -128,6 +129,20 @@ public class ActivityLaunchTest {
 
     @Test
     public void mainScreenPreview() {
+        assertLaunches(new Intent(context(), MainScreenActivity.class));
+    }
+
+    /** An unfolded foldable's width: the list and the thread side by side. */
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    public void mainScreenPreviewUnfolded() {
+        assertLaunches(new Intent(context(), MainScreenActivity.class));
+    }
+
+    /** A tablet's width: a wider list beside the thread. */
+    @Test
+    @Config(qualifiers = "w1300dp-h900dp")
+    public void mainScreenPreviewTablet() {
         assertLaunches(new Intent(context(), MainScreenActivity.class));
     }
 

@@ -282,21 +282,21 @@ class MainScreenActivity : AppCompatActivity() {
     }
 
     /**
-     * On a wide window, as the design's unfolded and tablet layouts: a rail or a drawer that stays open, the list,
-     * and the thread open beside it.
+     * On a wide window, as the design's unfolded and tablet layouts: the list, with its navigation bar and 发帖, and
+     * the thread open beside it. The list is wider on a tablet.
      */
     @Composable
     private fun ListAndThread(state: MainScreenState, layout: WindowLayout) {
         // Back closes the thread first; the drawer's and the sheets' own Back, composed later, come before it.
         BackHandler(enabled = openThread != null) { openThread = null }
-        val rail = layout == WindowLayout.Expanded
-        MainScreen(state, snackbar, navigation = if (rail) MainNavigation.Rail else MainNavigation.Drawer, onAction = ::onAction, detail = {
+        val expanded = layout == WindowLayout.Expanded
+        MainScreen(state, snackbar, listWidth = if (expanded) 328.dp else 400.dp, onAction = ::onAction, detail = {
             Box(
                 Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
-                    .padding(start = if (rail) 24.dp else 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
-                    .clip(RoundedCornerShape(if (rail) 28.dp else 24.dp)),
+                    .padding(start = if (expanded) 24.dp else 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .clip(RoundedCornerShape(if (expanded) 28.dp else 24.dp)),
             ) {
                 val request = openThread
                 if (request == null) {

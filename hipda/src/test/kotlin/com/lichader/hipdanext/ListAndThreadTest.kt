@@ -1,14 +1,18 @@
 package com.lichader.hipdanext
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
@@ -25,6 +29,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -81,20 +86,29 @@ class ListAndThreadTest {
     private fun waitFor(text: String) =
         compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
+    /** The navigation bar and 发帖 are at the bottom of the list, [width] wide, not across the window. */
+    private fun assertInTheList(width: Dp) {
+        val bar = compose.onNode(hasText("历史") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertIsDisplayed().getBoundsInRoot()
+        val button = compose.onNodeWithContentDescription("发帖").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("the bar ends near the list's edge", bar.right <= width && bar.right > width - 40.dp)
+        assertTrue("发帖 is in the list", button.right <= width)
+        assertTrue("the thread's place is beside the list", compose.onNodeWithText("选择一个帖子").getBoundsInRoot().left >= width)
+    }
+
     @Test
     @Config(qualifiers = "w1000dp-h800dp")
     fun onAWideWindowTheThreadOpensBesideTheList() {
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
             compose.onNodeWithText("选择一个帖子").assertIsDisplayed()
+            // An unfolded foldable's width: the bar and 发帖 at the bottom of a list 328 dp wide.
+            assertInTheList(328.dp)
 
             compose.onNodeWithText("主题 3").performClick()
             waitFor("内容 1")
             scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
             compose.onNode(hasText("主题 3") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
             compose.onNodeWithContentDescription("返回").assertDoesNotExist()
-            // An unfolded foldable's width: a rail beside the list.
-            compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
 
             scenario.recreate()
             waitFor("内容 1")
@@ -106,19 +120,26 @@ class ListAndThreadTest {
 
     @Test
     @Config(qualifiers = "w1300dp-h900dp")
-    fun onATabletTheDrawerStaysOpenBesideTheListAndTheThread() {
+    fun onATabletTheListIsWiderAndTheForumsAreBehindTheMenu() {
         ActivityScenario.launch(MainScreenActivity::class.java).use {
             waitFor("主题 3")
-            compose.onNodeWithText("浏览记录").assertIsDisplayed()
+            assertInTheList(400.dp)
+            // No drawer stays open beside the list.
+            compose.onNodeWithText("浏览记录").assertDoesNotExist()
             compose.onNodeWithText("主题 3").performClick()
             waitFor("内容 1")
+            compose.onNodeWithContentDescription("论坛列表").performClick()
+            compose.onNodeWithText("设置").assertIsDisplayed()
         }
     }
 
     @Test
+    // A phone's size, on which 主题 3 shows above the navigation bar that floats over the list.
+    @Config(qualifiers = "w411dp-h891dp")
     fun onAPhoneTheThreadOpensOnItsOwn() {
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
+            compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
             compose.onNodeWithText("主题 3").performClick()
             scenario.onActivity {
                 assertEquals(ThreadScreenActivity::class.java.name, shadowOf(it).nextStartedActivity.component?.className)
