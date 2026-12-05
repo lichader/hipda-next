@@ -12,7 +12,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext;
 @Singleton
 public class HistoryDBHelper extends SQLiteOpenHelper {
 
-    private static final int DATABASE_VERSION = 1;
+    // 2: reply_count, the replies the user had seen when they last read the thread.
+    private static final int DATABASE_VERSION = 2;
     private static final String DATABASE_NAME = "history.db";
     public static final String TABLE_NAME = "History";
 
@@ -24,7 +25,8 @@ public class HistoryDBHelper extends SQLiteOpenHelper {
                     "uid TEXT, " +
                     "username TEXT, " +
                     "post_time TEXT, " +
-                    "visit_time NUMERIC); ";
+                    "visit_time NUMERIC, " +
+                    "reply_count INTEGER); ";
 
     @Inject
     public HistoryDBHelper(@ApplicationContext Context context) {
@@ -38,6 +40,7 @@ public class HistoryDBHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase sqLiteDatabase, int oldVersion, int newVersion) {
-
+        if (oldVersion < 2)
+            sqLiteDatabase.execSQL("ALTER TABLE " + TABLE_NAME + " ADD COLUMN reply_count INTEGER");
     }
 }

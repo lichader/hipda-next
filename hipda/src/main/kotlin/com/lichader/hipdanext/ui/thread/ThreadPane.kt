@@ -241,18 +241,25 @@ private class ThreadActions(
 
     /**
      * Records thread [tid] in 浏览记录 once a page shows, as the current thread screen does; again whenever page 1
-     * shows, which tells who started it and when.
+     * shows, which tells who started it and when, and whenever its last page shows, which tells how many replies
+     * the user has now seen (not in 只看楼主, which leaves out the others' posts).
      */
     suspend fun saveHistory(tid: String) {
         var saved = false
-        viewModel.state.filter { it.tid == tid }.map { it.page to it.posts.firstOrNull() }.distinctUntilChanged()
-            .collect { (page, first) ->
-                if (first == null || (saved && page != 1)) return@collect
+        viewModel.state.filter { it.tid == tid && it.posts.isNotEmpty() }
+            .map { state ->
+                val replies = (state.posts.last().floor - 1).takeIf { state.page == state.lastPage && state.authorOnly == null }
+                Triple(state.page, state.posts.first(), replies)
+            }
+            .distinctUntilChanged()
+            .collect { (page, first, replies) ->
+                if (saved && page != 1 && replies == null) return@collect
                 saved = true
                 val state = viewModel.state.value
                 val starter = first.takeIf { page == 1 }
                 services.history.saveHistoryInBackground(
                     state.tid, state.fid.toString(), state.title, starter?.uid, starter?.author, starter?.time?.removePrefix("发表于")?.trim(),
+                    replies,
                 )
             }
     }

@@ -10,9 +10,9 @@ import com.lichader.hipdanext.utils.Logger;
 import com.lichader.hipdanext.utils.Utils;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -37,12 +37,22 @@ public class HistoryDao {
     public Future<?> saveHistoryInBackground(
             final String tid, final String fid, final String title,
             final String uid, final String username, final String postTime) {
-        return mExecutor.submit(() -> saveHistory(tid, fid, title, uid, username, postTime));
+        return saveHistoryInBackground(tid, fid, title, uid, username, postTime, null);
+    }
+
+    /**
+     * Records a visit to thread [tid]; [replies], when known, is how many replies the user has now seen, which
+     * the thread list compares with the thread's count to show new ones. A smaller count than recorded is kept.
+     */
+    public Future<?> saveHistoryInBackground(
+            final String tid, final String fid, final String title,
+            final String uid, final String username, final String postTime, final Integer replies) {
+        return mExecutor.submit(() -> saveHistory(tid, fid, title, uid, username, postTime, replies));
     }
 
     private synchronized void saveHistory(
             String tid, String fid, String title,
-            String uid, String username, String postTime) {
+            String uid, String username, String postTime, Integer replies) {
 
         if (!HiUtils.isValidId(tid))
             return;
@@ -67,11 +77,16 @@ public class HistoryDao {
             contentValues.put("visit_time", System.currentTimeMillis());
 
             boolean exists;
+            Integer seen = null;
             try (Cursor cursor = db.rawQuery(
-                    "select tid from " + HistoryDBHelper.TABLE_NAME +
+                    "select reply_count from " + HistoryDBHelper.TABLE_NAME +
                             " where tid=?", new String[]{tid})) {
-                exists = cursor.getCount() > 0;
+                exists = cursor.moveToFirst();
+                if (exists && !cursor.isNull(0))
+                    seen = cursor.getInt(0);
             }
+            if (replies != null && (seen == null || replies > seen))
+                contentValues.put("reply_count", replies);
 
             if (!exists) {
                 db.insert(HistoryDBHelper.TABLE_NAME, null, contentValues);
@@ -96,17 +111,20 @@ public class HistoryDao {
         }
     }
 
-    /** The threads in the history, as their IDs: the threads the user has opened. Not on the main thread. */
-    public synchronized Set<String> getTids() {
-        Set<String> tids = new HashSet<>();
+    /**
+     * The threads in the history, the threads the user has opened, each with the replies the user had seen when
+     * they last read it, or null where that isn't known. Not on the main thread.
+     */
+    public synchronized Map<String, Integer> getSeenReplies() {
+        Map<String, Integer> seen = new HashMap<>();
         try (Cursor cursor = mDbHelper.getReadableDatabase().rawQuery(
-                "select tid from " + HistoryDBHelper.TABLE_NAME, null)) {
+                "select tid, reply_count from " + HistoryDBHelper.TABLE_NAME, null)) {
             while (cursor.moveToNext())
-                tids.add(cursor.getString(0));
+                seen.put(cursor.getString(0), cursor.isNull(1) ? null : cursor.getInt(1));
         } catch (Exception e) {
             Logger.e(e);
         }
-        return tids;
+        return seen;
     }
 
     public synchronized List<History> getHistories() {

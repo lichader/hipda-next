@@ -121,6 +121,8 @@ data class MainScreenState(
     val showSticky: Boolean = true,
     /** The threads the user has opened, by ID: their rows are a shade darker. */
     val visited: Set<String> = emptySet(),
+    /** How many replies each opened thread had when the user last read to its end, where that is known. */
+    val seenReplies: Map<String, Int> = emptyMap(),
     /** 打开站内地址, while it is open. */
     val urlDialog: UrlDialog? = null,
     /** The thread open beside the list, on a wide window. */

@@ -138,6 +138,14 @@ class MainScreenTest {
     }
 
     @Test
+    fun aReadThreadGetsItsDotBackWithNewReplies() {
+        // Both have 23 replies; the user last read the first with 20 and the second with all of them.
+        show(state(listOf(thread("1", title = "有新回复的"), thread("2", title = "读完了的"))).copy(visited = setOf("1", "2"), seenReplies = mapOf("1" to 20, "2" to 23)))
+        compose.onAllNodesWithContentDescription("有新回复").assertCountEquals(1)
+        compose.onNode(hasText("有新回复的") and hasContentDescription("有新回复")).assertExists()
+    }
+
+    @Test
     fun stickyThreadsComeFirstUnderTheirOwnLabel() {
         show(state(listOf(thread("1"), thread("2", sticky = true))))
         compose.onNodeWithText("置顶").assertIsDisplayed()

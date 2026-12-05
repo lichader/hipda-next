@@ -1431,7 +1431,9 @@ public class ThreadDetailFragment extends BaseFragment {
                 showOrLoadPage();
             }
 
-            if (!mHistorySaved || details.getPage() == 1) {
+            // The last page tells the new main screen's list how many replies the user has seen.
+            boolean lastPage = details.getCount() > 0 && details.getPage() == details.getLastPage() && !isInAuthorOnlyMode();
+            if (!mHistorySaved || details.getPage() == 1 || lastPage) {
                 mHistorySaved = true;
                 String uid = null, username = null, postTime = null;
                 if (details.getPage() == 1 && details.getCount() > 0) {
@@ -1440,7 +1442,8 @@ public class ThreadDetailFragment extends BaseFragment {
                     username = detailBean.getAuthor();
                     postTime = detailBean.getTimePost();
                 }
-                mHistoryDao.saveHistoryInBackground(mTid, String.valueOf(mFid), mTitle, uid, username, postTime);
+                Integer replies = lastPage ? details.getAll().get(details.getCount() - 1).getFloor() - 1 : null;
+                mHistoryDao.saveHistoryInBackground(mTid, String.valueOf(mFid), mTitle, uid, username, postTime, replies);
             }
         }
 

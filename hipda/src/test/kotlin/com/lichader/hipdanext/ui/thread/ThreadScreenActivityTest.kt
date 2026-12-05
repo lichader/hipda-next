@@ -15,7 +15,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.After
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -61,9 +61,10 @@ class ThreadScreenActivityTest {
     fun theThreadShowsAndGoesIntoTheHistory() {
         ActivityScenario.launch<ThreadScreenActivity>(ThreadScreenActivity.intent(context, TID, "", 0, "", false)).use {
             compose.waitUntil(10_000) { compose.onAllNodesWithText("主题 1").fetchSemanticsNodes().isNotEmpty() }
+            // The page is the thread's only, so its last: its 12 posts are the starter's and 11 replies.
             val deadline = System.currentTimeMillis() + 5_000
-            while (TID !in entry.historyDao().tids && System.currentTimeMillis() < deadline) Thread.sleep(50)
-            assertTrue(TID in entry.historyDao().tids)
+            while (entry.historyDao().seenReplies[TID] == null && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            assertEquals(11, entry.historyDao().seenReplies[TID])
         }
     }
 
