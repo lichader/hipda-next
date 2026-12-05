@@ -10,13 +10,16 @@ import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.ThreadPage
 import com.lichader.hipdanext.forum.thread.Warnings
 import com.lichader.hipdanext.ui.ForumErrorFormatter
+import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -40,7 +43,14 @@ class ThreadScreenViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions)
+    /** A view model whose screen is in front of the reader, unless [showing] says otherwise. */
+    private fun viewModel(showing: Boolean = true) =
+        ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions).also { it.showing(showing) }
+
+    private val ThreadScreenViewModel.pages get() = state.value.pages.map { it.page }
+    private val ThreadScreenViewModel.pids get() = state.value.posts.map { it.pid }
+
+    private fun page(n: Int, authorId: String? = null) = "page 100 $n $authorId"
 
     @Test
     fun aThreadOpensAtItsFirstPage() = runTest(dispatcher) {
@@ -101,9 +111,23 @@ class ThreadScreenViewModelTest {
         vm.goTo(2)
         advanceUntilIdle()
         vm.reading(3)
-        vm.reading(9) // Not on the page.
+        vm.reading(9) // Not loaded.
         vm.open("200", "另一个", page = 1, atLastPost = false)
         assertEquals("opening another thread keeps this one's place", listOf("100 2", "100 3"), positions.saved)
+    }
+
+    @Test
+    fun anyLoadedPostIsWhereTheReaderIs() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 3, atLastPost = false)
+        advanceUntilIdle()
+        vm.loadPrevious()
+        advanceUntilIdle()
+
+        vm.reading(4, lastInView = 6)
+        assertEquals("the top post's page is the page shown", 2, vm.state.value.page)
+        vm.saveReadingPosition()
+        assertEquals(listOf("100 4"), positions.saved)
     }
 
     @Test
@@ -128,7 +152,7 @@ class ThreadScreenViewModelTest {
         assertEquals(3, vm.state.value.page)
         assertEquals(ScrollTarget.LastPost, vm.state.value.scrollTo)
         vm.scrolled()
-        assertEquals(ScrollTarget.Top, vm.state.value.scrollTo)
+        assertNull(vm.state.value.scrollTo)
     }
 
     @Test
@@ -237,6 +261,297 @@ class ThreadScreenViewModelTest {
         assertNull(vm.state.value.warnings)
     }
 
+    @Test
+    fun theNextPageLoadsTwoThirdsOfTheWayThroughTheLastPage() = runTest(dispatcher) {
+        repository.perPage = 6
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        vm.reading(1, lastInView = 4)
+        advanceUntilIdle()
+        assertEquals("four of six posts is not yet two-thirds", listOf(page(1)), repository.calls)
+
+        vm.reading(2, lastInView = 5)
+        advanceUntilIdle()
+        assertEquals(listOf(page(1), page(2)), repository.calls)
+        assertEquals(listOf(1, 2), vm.pages)
+        assertEquals((1..12).toList(), vm.state.value.posts.map { it.floor })
+        assertEquals("the reader is still on page 1", 1, vm.state.value.page)
+        assertNull("and stays where they are", vm.state.value.scrollTo)
+        assertEquals(PageLoad.Idle, vm.state.value.next)
+    }
+
+    @Test
+    fun notMoreThanOnePageAheadOfTheReader() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.reading(1, lastInView = 2)
+        advanceUntilIdle()
+
+        // From page 1 the reader sees the end of page 2, which is loaded: page 3 waits for them to be on page 2.
+        vm.reading(1, lastInView = 4)
+        advanceUntilIdle()
+        assertEquals(listOf(page(1), page(2)), repository.calls)
+
+        vm.reading(3, lastInView = 4)
+        advanceUntilIdle()
+        assertEquals(listOf(page(1), page(2), page(3)), repository.calls)
+
+        // Page 3 is the thread's last.
+        vm.reading(5, lastInView = 6)
+        advanceUntilIdle()
+        assertEquals(3, repository.calls.size)
+        assertEquals(listOf(1, 2, 3), vm.pages)
+    }
+
+    @Test
+    fun thePageBeforeLoadsWhenTheReaderScrollsUpToTheTop() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 3, atLastPost = false)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        vm.loadPrevious()
+        advanceUntilIdle()
+        assertEquals(listOf(page(3), page(2)), repository.calls)
+        assertEquals(listOf("2-1", "2-2", "3-1", "3-2"), vm.pids)
+        assertEquals("the reader is still on page 3", 3, vm.state.value.page)
+        assertNull("and stays where they are", vm.state.value.scrollTo)
+
+        vm.loadPrevious()
+        advanceUntilIdle()
+        assertEquals("not two pages behind the reader", 2, repository.calls.size)
+
+        vm.reading(3)
+        vm.loadPrevious()
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2, 3), vm.pages)
+
+        vm.reading(1)
+        vm.loadPrevious()
+        advanceUntilIdle()
+        assertEquals("page 1 is the first", 3, repository.calls.size)
+    }
+
+    @Test
+    fun aPostTheLoadedPagesShowAlreadyIsNotAddedAgain() = runTest(dispatcher) {
+        // A post deleted meanwhile moved 3-1 to page 2.
+        repository.pages[2] = listOf("2-2" to 3, "3-1" to 4)
+        val vm = viewModel()
+        vm.open("100", "标题", page = 3, atLastPost = false)
+        advanceUntilIdle()
+        vm.loadPrevious()
+        advanceUntilIdle()
+
+        assertEquals(listOf("2-2", "3-1", "3-2"), vm.pids)
+    }
+
+    @Test
+    fun aPageIsAskedForOnceAtATime() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 2, atLastPost = false)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        repository.gate = gate
+
+        repeat(3) {
+            vm.reading(3, lastInView = 4)
+            vm.loadPrevious()
+            vm.refresh()
+            runCurrent()
+        }
+        assertEquals("each page once while it loads", listOf(page(2), page(3), page(1), page(2)), repository.calls)
+        assertEquals(PageLoad.Loading, vm.state.value.next)
+        assertEquals(PageLoad.Loading, vm.state.value.previous)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        vm.reading(3, lastInView = 4)
+        vm.reading(5, lastInView = 6)
+        vm.loadPrevious()
+        advanceUntilIdle()
+        assertEquals("and never once loaded", 4, repository.calls.size)
+        assertEquals(listOf(1, 2, 3), vm.pages)
+    }
+
+    @Test
+    fun aPageLoadedOrLoadingIsNotAskedForAgain() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        repository.gate = gate
+        vm.reading(1, lastInView = 2)
+        runCurrent()
+
+        vm.goTo(1)
+        assertEquals("a loaded page comes into view", ScrollTarget.Page(1), vm.state.value.scrollTo)
+        vm.scrolled()
+        vm.goTo(2)
+        vm.goTo(2)
+        runCurrent()
+        assertEquals(listOf(page(1), page(2)), repository.calls)
+        assertNull("a loading page comes into view once it is in", vm.state.value.scrollTo)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(ScrollTarget.Page(2), vm.state.value.scrollTo)
+        assertEquals(listOf(1, 2), vm.pages)
+        assertEquals(2, repository.calls.size)
+    }
+
+    @Test
+    fun aFailedPageLoadsAgainOnlyWhenTheReaderAsks() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 2, atLastPost = false)
+        advanceUntilIdle()
+        repository.failing += listOf(1, 3)
+
+        vm.reading(3, lastInView = 4)
+        vm.loadPrevious()
+        advanceUntilIdle()
+        assertEquals(PageLoad.Failed("页面加载失败"), vm.state.value.next)
+        assertEquals(PageLoad.Failed("页面加载失败"), vm.state.value.previous)
+        assertNull("the rows say so, not a message", vm.state.value.error)
+
+        vm.reading(4, lastInView = 4)
+        vm.reading(3, lastInView = 4)
+        vm.loadPrevious()
+        vm.showing(false)
+        vm.showing(true)
+        advanceUntilIdle()
+        assertEquals("not by itself", listOf(page(2), page(3), page(1)), repository.calls)
+
+        repository.failing.clear()
+        vm.retryNext()
+        vm.retryPrevious()
+        advanceUntilIdle()
+        assertEquals(listOf(page(2), page(3), page(1), page(3), page(1)), repository.calls)
+        assertEquals(listOf(1, 2, 3), vm.pages)
+        assertEquals(PageLoad.Idle, vm.state.value.next)
+        assertEquals(PageLoad.Idle, vm.state.value.previous)
+    }
+
+    @Test
+    fun nothingLoadsBesideTheLoadedPagesWhileTheScreenIsAway() = runTest(dispatcher) {
+        val vm = viewModel(showing = false)
+        vm.open("100", "标题", page = 2, atLastPost = false)
+        advanceUntilIdle()
+        vm.reading(3, lastInView = 4)
+        vm.loadPrevious()
+        advanceUntilIdle()
+        assertEquals(listOf(page(2)), repository.calls)
+
+        vm.showing(true)
+        advanceUntilIdle()
+        assertEquals("the reader is near the next page when the screen is back", listOf(page(2), page(3)), repository.calls)
+    }
+
+    @Test
+    fun jumpsReplaceTheLoadedPages() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.reading(1, lastInView = 2)
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2), vm.pages)
+
+        vm.goTo(3)
+        advanceUntilIdle()
+        assertEquals(listOf(3), vm.pages)
+        assertEquals(ScrollTarget.Top, vm.state.value.scrollTo)
+
+        vm.openPost("1-1", "100")
+        advanceUntilIdle()
+        assertEquals(listOf(1), vm.pages)
+
+        vm.toggleAuthorOnly()
+        advanceUntilIdle()
+        // 只看楼主 pages go on as the reader scrolls too.
+        vm.reading(1, lastInView = 2)
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2), vm.pages)
+        assertEquals(page(2, "200001"), repository.calls.last())
+
+        vm.openLatest()
+        advanceUntilIdle()
+        assertEquals(listOf(3), vm.pages)
+        assertNull(vm.state.value.authorOnly)
+        assertEquals(ScrollTarget.LastPost, vm.state.value.scrollTo)
+    }
+
+    @Test
+    fun aJumpLeavesWhatWasLoadingBesideThePages() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 2, atLastPost = false)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        repository.gate = gate
+        vm.reading(3, lastInView = 4)
+        runCurrent()
+
+        vm.toggleAuthorOnly()
+        runCurrent()
+        vm.refresh()
+        vm.reading(3, lastInView = 4)
+        runCurrent()
+        assertEquals(
+            "the pages on their way out are not loaded again",
+            listOf(page(2), page(3), "author 100", page(1, "200001")),
+            repository.calls,
+        )
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(1), vm.pages)
+        assertEquals(listOf("1-1", "1-2"), vm.pids)
+        assertEquals(PageLoad.Idle, vm.state.value.next)
+    }
+
+    @Test
+    fun refreshLoadsTheLastLoadedPageAgainInPlace() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 2, atLastPost = false)
+        advanceUntilIdle()
+        vm.reading(3, lastInView = 4)
+        advanceUntilIdle()
+        vm.scrolled()
+        vm.reading(3)
+
+        repository.pages[3] = listOf("3-1" to 5, "3-2" to 6, "3-3" to 7)
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals(page(3), repository.calls.last())
+        assertEquals("a new reply at the end", listOf("2-1", "2-2", "3-1", "3-2", "3-3"), vm.pids)
+        assertEquals("the reader stays where they are", 2, vm.state.value.page)
+        assertNull(vm.state.value.scrollTo)
+    }
+
+    @Test
+    fun aVoteOrAnEditLoadsItsPageAgainInPlace() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.reading(1, lastInView = 2)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        vm.reload(1)
+        advanceUntilIdle()
+        assertEquals(listOf(page(1), page(2), page(1)), repository.calls)
+        assertEquals(listOf(1, 2), vm.pages)
+        assertNull(vm.state.value.scrollTo)
+        assertEquals(1, vm.state.value.pageOf("1-2"))
+        assertEquals(2, vm.state.value.pageOf("2-1"))
+
+        vm.reload(3)
+        advanceUntilIdle()
+        assertEquals("a page not loaded replaces them", listOf(3), vm.pages)
+    }
+
     /** Saved floors, on pages of two posts as in [FakeThreadRepository]. */
     private class FakeReadingPositions : ReadingPositions {
         val floors = mutableMapOf<String, Int>()
@@ -249,15 +564,28 @@ class ThreadScreenViewModelTest {
         }
     }
 
-    /** Thread 100 in forum 2: three pages of two posts each, floors 1 to 6, started by user 200001. */
+    /**
+     * Thread 100 in forum 2: three pages of two posts each ([perPage]), floors 1 to 6, started by user 200001. Post
+     * `n-i` is the i-th post of page n, unless [pages] says otherwise.
+     */
     private class FakeThreadRepository : ThreadRepository {
         val calls = mutableListOf<String>()
         var error: Exception? = null
+        var perPage = 2
+
+        /** Pages whose posts (pid to floor) aren't the usual ones. */
+        val pages = mutableMapOf<Int, List<Pair<String, Int>>>()
+
+        /** Pages that fail to load. */
+        val failing = mutableSetOf<Int>()
+
+        /** While not complete, pages are on their way. */
+        var gate: CompletableDeferred<Unit>? = null
 
         private fun page(n: Int) = ThreadPage(
             tid = "100", fid = 2, title = "主题 100", page = n, lastPage = 3,
-            posts = (1..2).map { i -> post("$n-$i", floor = (n - 1) * 2 + i) },
-            postsPerPage = 2, header = PageHeader(null, null, 0),
+            posts = (pages[n] ?: (1..perPage).map { i -> "$n-$i" to (n - 1) * perPage + i }).map { (pid, floor) -> post(pid, floor) },
+            postsPerPage = perPage, header = PageHeader(null, null, 0),
         )
 
         private fun post(pid: String, floor: Int) = Post(
@@ -267,7 +595,9 @@ class ThreadScreenViewModelTest {
 
         override suspend fun page(tid: String, page: Int, authorId: String?): ThreadPage {
             calls += "page $tid $page $authorId"
+            gate?.await()
             error?.let { throw it }
+            if (page in failing) throw ForumException.Parse("bad page")
             return page(page)
         }
 

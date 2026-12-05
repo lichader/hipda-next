@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,8 +30,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,8 +69,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -85,9 +92,12 @@ import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.AppearanceSheet
 import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.AvatarSource
+import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import com.lichader.hipdanext.utils.Utils
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /** What the thread screen shows besides the view model's state. */
@@ -131,6 +141,10 @@ sealed interface ThreadAction {
     data class UserInfo(val uid: String, val name: String) : ThreadAction
     data class Warnings(val uid: String) : ThreadAction
     data object CloseWarnings : ThreadAction
+    /** The reader scrolled up to the top of the loaded pages. */
+    data object LoadPrevious : ThreadAction
+    data object RetryPrevious : ThreadAction
+    data object RetryNext : ThreadAction
     data object Refresh : ThreadAction
     data object ToggleFavorite : ThreadAction
     data object ToggleAttention : ThreadAction
@@ -143,8 +157,9 @@ sealed interface ThreadAction {
 data class SavedState(val favorite: Boolean = false, val attention: Boolean = false)
 
 /**
- * The redesigned thread screen on a phone: the title, then the page's posts as a segmented list, and a floating
- * toolbar for paging with reply as its button. The toolbar folds away to the button while the reader scrolls down.
+ * The redesigned thread screen on a phone: the title, then the loaded pages' posts, each page a segmented list after
+ * a 第 N 页 divider, and a floating toolbar for paging with reply as its button. The toolbar folds away to the button
+ * while the reader scrolls down.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -156,14 +171,15 @@ fun ThreadScreen(
     saved: SavedState = SavedState(),
     /** Half-folded, as on a table: the posts above the fold, the reading controls below it. */
     tabletop: Boolean = false,
-    /** Told the floor of the post at the top of the screen whenever it changes. */
-    onReading: (Int) -> Unit = {},
+    /** Told the floors of the posts at the top and at the bottom of the screen whenever they change. */
+    onReading: (Int, Int) -> Unit = { _, _ -> },
     onAction: (ThreadAction) -> Unit,
 ) {
     val listState = rememberLazyListState()
     var expanded by rememberSaveable { mutableStateOf(true) }
     var jumping by rememberSaveable { mutableStateOf(false) }
     var appearanceSheet by rememberSaveable { mutableStateOf(false) }
+    val rows = remember(state.pages, state.previous, state.next) { threadRows(state) }
 
     // Folds the toolbar while scrolling down, opens it again on the way up.
     LaunchedEffect(listState) {
@@ -173,27 +189,57 @@ fun ThreadScreen(
             last = it
         }
     }
-    // Brings the post the page was opened for into view: the first post, the last one or one a link pointed at.
-    LaunchedEffect(state.scrollTo, state.posts) {
+    // Brings what the pages were opened for into view: their top, a page, the last post or one a link pointed at.
+    LaunchedEffect(state.scrollTo, rows) {
+        val target = state.scrollTo ?: return@LaunchedEffect
         if (state.posts.isEmpty()) return@LaunchedEffect
-        when (val target = state.scrollTo) {
-            ScrollTarget.Top -> return@LaunchedEffect
-            ScrollTarget.LastPost -> listState.scrollToItem(HEADER_ITEMS + state.posts.lastIndex)
-            is ScrollTarget.Post -> state.posts.indexOfFirst { it.pid == target.pid }
-                .takeIf { it >= 0 }?.let { listState.scrollToItem(HEADER_ITEMS + it) }
-            is ScrollTarget.Floor -> state.posts.indexOfLast { it.floor <= target.floor }
-                .takeIf { it >= 0 }?.let { listState.scrollToItem(HEADER_ITEMS + it) }
+        val index = when (target) {
+            ScrollTarget.Top -> 0
+            is ScrollTarget.Page -> if (target.page == state.pages.first().page) 0 else rows.indexOfFirst { it == ThreadItem.PageStart(target.page) }
+            ScrollTarget.LastPost -> rows.indexOfLast { it is ThreadItem.PostItem }
+            is ScrollTarget.Post -> rows.indexOfFirst { it is ThreadItem.PostItem && it.post.pid == target.pid }
+            is ScrollTarget.Floor -> rows.indexOfLast { it is ThreadItem.PostItem && it.post.floor <= target.floor }
         }
+        if (index >= 0) listState.scrollToItem(index)
         onScrolled()
     }
-    // Tells which post is at the top of the screen, so the thread can open there next time.
-    val reading by rememberUpdatedState(onReading)
-    LaunchedEffect(listState, state.posts) {
-        val posts = state.posts
-        snapshotFlow { posts.getOrNull((listState.firstVisibleItemIndex - HEADER_ITEMS).coerceAtLeast(0))?.floor }
-            .collect { floor -> if (floor != null) reading(floor) }
+    // A page added above the reader leaves the post they are looking at where it is. The list keeps its first row
+    // where it is, which moves the posts down when that row is the title or a message above the pages.
+    val shown = remember { object { var rows: List<ThreadItem>? = null } }
+    SideEffect {
+        if (shown.rows === rows) return@SideEffect
+        shown.rows = rows
+        val visible = listState.layoutInfo.visibleItemsInfo
+        if (visible.firstOrNull()?.contentType in ANCHORS) return@SideEffect
+        val anchor = visible.firstOrNull { it.contentType in ANCHORS } ?: return@SideEffect
+        val index = rows.indexOfFirst { it.key == anchor.key }
+        if (index >= 0 && index != anchor.index) listState.requestScrollToItem(index, -anchor.offset)
     }
-    LaunchedEffect(state.page) { if (state.scrollTo == ScrollTarget.Top) listState.scrollToItem(0) }
+    // Tells which posts are at the top and the bottom of the screen: the thread opens there next time, and the page
+    // after the loaded ones loads as the reader comes near it.
+    val reading by rememberUpdatedState(onReading)
+    LaunchedEffect(listState, rows) {
+        val floors = rows.filterIsInstance<ThreadItem.PostItem>().associate { it.key to it.post.floor }
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val top = visible.firstNotNullOfOrNull { floors[it.key] }
+            val bottom = visible.lastOrNull { it.key in floors }?.let { floors[it.key] }
+            if (top != null && bottom != null) top to bottom else null
+        }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .collect { (top, bottom) -> reading(top, bottom) }
+    }
+    // Scrolling up as far as the title loads the page before the loaded ones; jumping there doesn't.
+    val action by rememberUpdatedState(onAction)
+    val atTop = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y + available.y > 0 && listState.firstVisibleItemIndex == 0) action(ThreadAction.LoadPrevious)
+                return Offset.Zero
+            }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -214,9 +260,9 @@ fun ThreadScreen(
                     state.loggedOut -> Message("未登录", "登录后查看帖子", "登录") { onAction(ThreadAction.Login) }
                     state.posts.isEmpty() && state.error != null -> Message("加载失败", state.error, "重试") { onAction(ThreadAction.Retry) }
                     state.posts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-                    else -> Posts(state, extras, listState, onAction)
+                    else -> Posts(state, rows, extras, listState, atTop, onAction)
                 }
-                if (state.loading && state.posts.isNotEmpty()) {
+                if ((state.loading || state.previous == PageLoad.Loading) && state.posts.isNotEmpty()) {
                     LoadingIndicator(
                         Modifier
                             .align(Alignment.TopCenter)
@@ -282,8 +328,56 @@ fun ThreadScreen(
     }
 }
 
-/** The forum chip, title and floor count above the posts. */
-private const val HEADER_ITEMS = 1
+/** A row of the thread's list. */
+private sealed interface ThreadItem {
+    val key: Any
+    val type: String
+
+    /** The forum chip and the title, above the posts. */
+    data object Title : ThreadItem {
+        override val key get() = "title"
+        override val type get() = "title"
+    }
+
+    /** Where page [page] starts. */
+    data class PageStart(val page: Int) : ThreadItem {
+        override val key get() = "page $page"
+        override val type get() = PAGE_START
+    }
+
+    /** A post of page [page], the [first] or the [last] of it in the list. */
+    data class PostItem(val post: Post, val page: Int, val first: Boolean, val last: Boolean) : ThreadItem {
+        override val key get() = post.pid
+        override val type get() = POST
+    }
+
+    /** Loading the page [before] the loaded ones, or the one after them. */
+    data class Edge(val before: Boolean, val load: PageLoad) : ThreadItem {
+        override val key get() = if (before) "previous" else "next"
+        override val type get() = "edge"
+    }
+}
+
+private const val PAGE_START = "page start"
+private const val POST = "post"
+
+/** The rows that stay where they are on the screen when a page is added above them. */
+private val ANCHORS = setOf(PAGE_START, POST)
+
+/**
+ * The title, then each loaded page's posts after a divider with its number; page 1 has the title instead. Before the
+ * pages, why the page before them failed, and after them, the page after them loading or why it failed. The page
+ * before them loading shows above the list, so the rows don't move.
+ */
+private fun threadRows(state: ThreadScreenViewModel.UiState): List<ThreadItem> = buildList {
+    add(ThreadItem.Title)
+    if (state.previous is PageLoad.Failed) add(ThreadItem.Edge(before = true, state.previous))
+    for (page in state.pages) {
+        if (page.page > 1) add(ThreadItem.PageStart(page.page))
+        page.posts.forEachIndexed { i, post -> add(ThreadItem.PostItem(post, page.page, i == 0, i == page.posts.lastIndex)) }
+    }
+    if (state.next != PageLoad.Idle) add(ThreadItem.Edge(before = false, state.next))
+}
 
 @Composable
 private fun TopBar(
@@ -327,36 +421,93 @@ private fun TopBar(
 @Composable
 private fun Posts(
     state: ThreadScreenViewModel.UiState,
+    rows: List<ThreadItem>,
     extras: ThreadScreenExtras,
     listState: androidx.compose.foundation.lazy.LazyListState,
+    atTop: NestedScrollConnection,
     onAction: (ThreadAction) -> Unit,
 ) {
     LazyColumn(
         state = listState,
         // Room at the end for the toolbar, so it never covers the last post.
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(atTop),
     ) {
-        item(key = "header") { Header(state, extras) }
-        itemsIndexed(state.posts, key = { _, post -> post.pid }) { index, post ->
-            val top = if (index == 0) 24.dp else 6.dp
-            val bottom = if (index == state.posts.lastIndex) 24.dp else 6.dp
-            if (extras.blacklisted(post.author)) {
-                HiddenPost(
-                    post.floor,
-                    RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-                    Modifier.padding(bottom = if (index == state.posts.lastIndex) 0.dp else 2.dp),
-                )
-                return@itemsIndexed
+        items(rows, key = { it.key }, contentType = { it.type }) { row ->
+            when (row) {
+                ThreadItem.Title -> Header(state, extras)
+                is ThreadItem.PageStart -> PageDivider(row.page)
+                is ThreadItem.Edge -> EdgeRow(row.load) { onAction(if (row.before) ThreadAction.RetryPrevious else ThreadAction.RetryNext) }
+                is ThreadItem.PostItem -> {
+                    val post = row.post
+                    val top = if (row.first) 24.dp else 6.dp
+                    val bottom = if (row.last) 24.dp else 6.dp
+                    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+                    val modifier = Modifier.padding(bottom = if (row.last) 0.dp else 2.dp)
+                    if (extras.blacklisted(post.author)) {
+                        HiddenPost(post.floor, shape, modifier)
+                    } else {
+                        PostCard(
+                            post,
+                            starter = post.uid == extras.starterUid || (row.page == 1 && row.first && post.floor == 1),
+                            extras,
+                            shape,
+                            onAction,
+                            modifier,
+                        )
+                    }
+                }
             }
-            PostCard(
-                post,
-                starter = post.uid == extras.starterUid || (state.page == 1 && index == 0 && post.floor == 1),
-                extras,
-                RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-                onAction,
-                Modifier.padding(bottom = if (index == state.posts.lastIndex) 0.dp else 2.dp),
-            )
+        }
+    }
+}
+
+/** A thin divider where page [page] starts. */
+@Composable
+private fun PageDivider(page: Int) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 16.dp),
+    ) {
+        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+        Text(
+            "第 $page 页",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+    }
+}
+
+/** The page beside the loaded ones: loading, or why it failed, with 重试. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun EdgeRow(load: PageLoad, onRetry: () -> Unit) {
+    when (load) {
+        PageLoad.Idle -> Unit
+        PageLoad.Loading -> Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp),
+            Alignment.Center,
+        ) { LoadingIndicator() }
+        is PageLoad.Failed -> Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 16.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("加载失败", style = MaterialTheme.typography.titleSmall)
+                Text(load.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            FilledTonalButton(onClick = onRetry) { Text("重试") }
         }
     }
 }
