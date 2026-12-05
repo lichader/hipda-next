@@ -5,7 +5,21 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.os.Bundle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +30,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
@@ -43,8 +59,14 @@ import com.lichader.hipdanext.okhttp.OkHttpHelper
 import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.ImageViewerActivity
+import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.AvatarSource
+import com.lichader.hipdanext.ui.post.EditorPane
+import com.lichader.hipdanext.ui.post.EditorPlacement
+import com.lichader.hipdanext.ui.post.editorPlacement
+import com.lichader.hipdanext.ui.post.editorWidth
+import com.lichader.hipdanext.ui.post.paneEditorArgs
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
 import com.lichader.hipdanext.utils.Constants
@@ -86,7 +108,8 @@ class ThreadServices @Inject constructor(
  * A thread with all it does: replying and the other posts, sharing, pictures and downloads, 收藏 and 关注, 浏览记录
  * and the results of posts. Its activity owns the 外观与字号 settings, [appearance], which [onAppearance] changes.
  * [onClose] leaves the thread, as its back button does and as deleting the thread does; beside the thread list,
- * where Back closes it, it has no back button ([showBack]).
+ * where Back closes it, it has no back button ([showBack]). [onEditorShown] hears when the editor opens in the pane
+ * and when it goes.
  */
 @Composable
 fun ThreadPane(
@@ -96,13 +119,27 @@ fun ThreadPane(
     onAppearance: (Appearance) -> Unit,
     onClose: () -> Unit,
     showBack: Boolean = true,
+    onEditorShown: (Boolean) -> Unit = {},
 ) {
     val activity = LocalContext.current.findActivity()
     val viewModel: ThreadScreenViewModel = viewModel()
     val sessionId = rememberSaveable { UUID.randomUUID().toString() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val actions = remember(viewModel) { ThreadActions(activity, services, viewModel, sessionId, snackbar, scope) }
+    // On a wide or half-folded window the editor opens in the pane, beside or below the thread; else on its own screen.
+    var editor by rememberSaveable { mutableStateOf<Bundle?>(null) }
+    val layout = currentWindowLayout()
+    val write by rememberUpdatedState { args: Bundle ->
+        if (layout == WindowLayout.Compact) FragmentUtils.showPostActivity(activity, args) else editor = paneEditorArgs(args)
+    }
+    val actions = remember(viewModel) { ThreadActions(activity, services, viewModel, sessionId, snackbar, scope) { write(it) } }
+    val editorShown = editor != null
+    val shownChanged by rememberUpdatedState(onEditorShown)
+    DisposableEffect(editorShown) {
+        shownChanged(editorShown)
+        // The thread closing takes its editor with it; a configuration change keeps both.
+        onDispose { if (editorShown && !activity.isChangingConfigurations) shownChanged(false) }
+    }
     val close by rememberUpdatedState(onClose)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -151,12 +188,54 @@ fun ThreadPane(
     val shown = if (extras.forumName.isEmpty() && state.fid > 0) {
         extras.copy(forumName = HiUtils.getForumByFid(state.fid)?.name.orEmpty())
     } else extras
-    val tabletop = currentWindowLayout() == WindowLayout.Tabletop
-    ThreadScreen(state, shown, snackbar, viewModel::scrolled, actions.saved, tabletop, viewModel::reading) { action ->
-        when (action) {
-            ThreadAction.Back, ThreadAction.Login -> close() // Logging in is on the main screen.
-            is ThreadAction.ChangeAppearance -> onAppearance(action.appearance)
-            else -> actions.handle(action)
+    val tabletop = layout == WindowLayout.Tabletop
+    // The thread stays in the same place in the tree whether or not the editor shows, so it keeps where the reader is.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val args = editor
+        val placement = args?.let { editorPlacement(layout, maxWidth) }
+        val threadModifier = when (placement) {
+            EditorPlacement.Beside -> Modifier
+                .fillMaxHeight()
+                .width(maxWidth - editorWidth(maxWidth))
+            EditorPlacement.Below -> Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.5f)
+                .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+            else -> Modifier.fillMaxSize()
+        }
+        Box(threadModifier) {
+            // Below the hinge is the editor, not the reading controls.
+            ThreadScreen(state, shown, snackbar, viewModel::scrolled, actions.saved, tabletop && args == null, viewModel::reading) { action ->
+                when (action) {
+                    ThreadAction.Back, ThreadAction.Login -> close() // Logging in is on the main screen.
+                    is ThreadAction.ChangeAppearance -> onAppearance(action.appearance)
+                    else -> actions.handle(action)
+                }
+            }
+        }
+        if (args != null && placement != null) {
+            val editorModifier = when (placement) {
+                EditorPlacement.Beside -> Modifier
+                    .align(Alignment.TopEnd)
+                    .fillMaxHeight()
+                    .width(editorWidth(maxWidth))
+                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                EditorPlacement.Below -> Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.5f)
+                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                EditorPlacement.Over -> Modifier.fillMaxSize()
+            }
+            Box(editorModifier) {
+                EditorPane(args, services.settings, onClose = { editor = null }, modifier = Modifier.fillMaxSize())
+                // The line between the thread and the editor.
+                when (placement) {
+                    EditorPlacement.Beside -> VerticalDivider(Modifier.align(Alignment.CenterStart))
+                    EditorPlacement.Below -> HorizontalDivider(Modifier.align(Alignment.TopCenter))
+                    EditorPlacement.Over -> Unit
+                }
+            }
         }
     }
 }
@@ -181,6 +260,8 @@ private class ThreadActions(
     private val sessionId: String,
     private val snackbar: SnackbarHostState,
     private val scope: CoroutineScope,
+    /** Opens the editor with `PostActivity.args`. */
+    private val write: (Bundle) -> Unit,
 ) {
     /** Whether the thread is in 收藏 and 关注. */
     var saved by mutableStateOf(SavedState())
@@ -199,10 +280,12 @@ private class ThreadActions(
         when (action) {
             ThreadAction.AuthorOnly -> viewModel.toggleAuthorOnly()
             ThreadAction.Share -> share(state)
-            ThreadAction.Reply -> FragmentUtils.showPostActivity(
-                activity, PostHelper.MODE_REPLY_THREAD, sessionId, state.fid, state.tid, state.page, null, -1, null, null, null,
+            ThreadAction.Reply -> write(
+                PostActivity.args(PostHelper.MODE_REPLY_THREAD, sessionId, state.fid, state.tid, state.page, null, -1, null, null, null),
             )
             is ThreadAction.GoTo -> viewModel.goTo(action.page)
+            is ThreadAction.GoToFloor -> viewModel.goToFloor(action.floor)
+            ThreadAction.Latest -> viewModel.goToLatest()
             ThreadAction.Retry, ThreadAction.Refresh -> viewModel.refresh()
             ThreadAction.LoadPrevious -> viewModel.loadPrevious()
             ThreadAction.RetryPrevious -> viewModel.retryPrevious()
@@ -216,9 +299,11 @@ private class ThreadActions(
             is ThreadAction.Vote -> vote(state, action.answers)
             is ThreadAction.ReplyTo -> writeAbout(PostHelper.MODE_REPLY_POST, state, action.post)
             is ThreadAction.Quote -> writeAbout(PostHelper.MODE_QUOTE_POST, state, action.post)
-            is ThreadAction.Edit -> FragmentUtils.showPostActivity(
-                activity, PostHelper.MODE_EDIT_POST, sessionId, state.fid, state.tid, state.pageOf(action.post.pid) ?: state.page,
-                action.post.pid, action.post.floor, null, null, null,
+            is ThreadAction.Edit -> write(
+                PostActivity.args(
+                    PostHelper.MODE_EDIT_POST, sessionId, state.fid, state.tid, state.pageOf(action.post.pid) ?: state.page,
+                    action.post.pid, action.post.floor, null, null, null,
+                ),
             )
             is ThreadAction.Delete -> delete(state, action.post)
             is ThreadAction.SharePost -> sharePost(state, action.post)
@@ -294,9 +379,7 @@ private class ThreadActions(
 
     /** Replies to or quotes [post], as the current thread screen does: the editor gets its author and words. */
     private fun writeAbout(mode: Int, state: ThreadScreenViewModel.UiState, post: Post) {
-        FragmentUtils.showPostActivity(
-            activity, mode, sessionId, state.fid, state.tid, -1, post.pid, post.floor, post.author, null, postText(post.parts),
-        )
+        write(PostActivity.args(mode, sessionId, state.fid, state.tid, -1, post.pid, post.floor, post.author, null, postText(post.parts)))
     }
 
     /** As the current thread screen deletes a post: the forum deletes it if it can, or else the post is emptied. */

@@ -365,7 +365,8 @@ internal fun ThreadRow(
 
 /**
  * A row in the thread list's style: an avatar, who and when, a title, then [details]. A row without an [author], such
- * as a system notice, has no avatar. An [unread] row has a bold title and a dot, which a screen reader reads as
+ * as a system notice, has no avatar; one without a title, such as a conversation whose last message the forum leaves
+ * out, has no line for it. An [unread] row has a bold title and a dot, which a screen reader reads as
  * [unread]. A [visited] row is a shade darker, between the unvisited rows and the page; a [selected] one, such as the
  * thread open beside the list, is in the secondary container colour.
  */
@@ -406,7 +407,14 @@ internal fun CardRow(
                 if (selected) this.selected = true
             },
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        // A row of who and when alone, as a conversation whose last message the forum leaves out, sits level with the
+        // avatar.
+        val oneLine = title.isBlank() && details == null
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top,
+        ) {
             if (author != null) Avatar(uid, author, 40.dp, avatars)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -430,13 +438,15 @@ internal fun CardRow(
                         )
                     }
                 }
-                Text(
-                    title,
-                    style = titleStyle(unread != null, titleSizeAdjust),
-                    color = titleColor ?: colors.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (title.isNotBlank()) {
+                    Text(
+                        title,
+                        style = titleStyle(unread != null, titleSizeAdjust),
+                        color = titleColor ?: colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (details != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

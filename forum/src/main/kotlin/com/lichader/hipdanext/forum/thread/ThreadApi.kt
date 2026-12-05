@@ -2,6 +2,7 @@ package com.lichader.hipdanext.forum.thread
 
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.HiPdaEndpoints
+import com.lichader.hipdanext.forum.parser.Pages
 import com.lichader.hipdanext.forum.parser.between
 import com.lichader.hipdanext.forum.session.SessionGuard
 import kotlinx.coroutines.CoroutineDispatcher
@@ -60,7 +61,7 @@ class HiPdaThreadApi(
     }
 
     override suspend fun read(html: String, tid: String?): ThreadPage = withContext(parseDispatcher) {
-        val doc = Jsoup.parse(html)
+        val doc = Jsoup.parse(html).also(Pages::revealEmails)
         ThreadParser.parse(doc, threadId(tid, doc), endpoints.baseUrl)
     }
 

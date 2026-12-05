@@ -4,14 +4,18 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -22,9 +26,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Part
@@ -131,17 +139,14 @@ class ThreadScreenTest {
     }
 
     @Test
-    fun pagingAndReplying() {
+    fun whereTheReaderIsTheLatestReplyAndReplying() {
         show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))))
-        compose.onNodeWithContentDescription("上一页").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("下一页").performClick()
-        compose.onNodeWithContentDescription("最后一页").performClick()
+        compose.onNodeWithContentDescription("第 1 页，第 1 楼，跳转").assertTextEquals("第 1 页 · #1")
+        compose.onNodeWithContentDescription("跳到最新回复").performClick()
         compose.onNodeWithContentDescription("回复").performClick()
         compose.onNodeWithContentDescription("只看楼主").performClick()
-        assertEquals(
-            listOf(ThreadAction.GoTo(2), ThreadAction.GoTo(3), ThreadAction.Reply, ThreadAction.AuthorOnly),
-            actions,
-        )
+        assertEquals(listOf(ThreadAction.Latest, ThreadAction.Reply, ThreadAction.AuthorOnly), actions)
+        compose.onNodeWithContentDescription("下一页").assertDoesNotExist()
     }
 
     @Test
@@ -351,6 +356,69 @@ class ThreadScreenTest {
         assertEquals("an icon", 48, pictureWidth(48, 1000))
         assertEquals("wider than half the column", 1000, pictureWidth(600, 1000))
         assertEquals("not loaded yet", 1000, pictureWidth(0, 1000))
+        assertEquals("its own proportions", 750, pictureHeight(1000, IntSize(400, 300), 200))
+        assertEquals("not loaded yet", 200, pictureHeight(1000, null, 200))
+        assertEquals("not taller than a layout can measure", 32_000, pictureHeight(1000, IntSize(10, 100_000), 200))
+    }
+
+    /** A post of words, a picture from [url], then more words, each as [lines] lines. */
+    private fun pictured(floor: Int, url: String, lines: Int = 1) = post(
+        "$floor", floor, "2", "user_$floor",
+        Part.Text("第 $floor 楼", RunStyle()), Part.ExternalImage(url),
+        *(1..lines).flatMap { listOf(Part.Text("第 $floor 楼第 $it 行", RunStyle()), Part.LineBreak) }.toTypedArray(),
+    )
+
+    /** Posts 1 to 20, the first with a picture from [url] and [lines] lines below it. */
+    private fun showPictured(url: String, lines: Int = 1) {
+        val posts = listOf(pictured(1, url, lines)) + (2..20).map { post("$it", it, "2", "user_$it", Part.Text("第 $it 楼", RunStyle())) }
+        showPages(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 1, lastPage = 1, pages = listOf(LoadedPage(1, posts))))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPictureKeepsItsPlaceBeforeItLoads() {
+        val url = "https://img.invalid/keeps-its-place.jpg"
+        showPictured(url)
+        val above = compose.onNodeWithText("第 1 楼").getUnclippedBoundsInRoot().bottom
+        val below = { compose.onNodeWithText("第 1 楼第 1 行", substring = true).getUnclippedBoundsInRoot().top }
+        val placeholder = below() - above
+        assertTrue("a placeholder 200 high, $placeholder", placeholder >= 200.dp)
+
+        // Loaded, or loaded before: a 40 × 100 picture shows 40 × 100 dp.
+        compose.runOnIdle { PictureSizes[url] = IntSize(40, 100) }
+        assertEquals("100 in place of 200", (placeholder - 100.dp).value, (below() - above).value, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPictureLoadingAboveThePostAtTheTopDoesNotMoveIt() {
+        val url = "https://img.invalid/above-the-top-post.jpg"
+        showPictured(url)
+        // The title, then posts 1 to 20: post 3 at the top, the picture's post above the screen.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+        val top = compose.onNodeWithText("第 3 楼").getUnclippedBoundsInRoot().top
+
+        compose.runOnIdle { PictureSizes[url] = IntSize(400, 4_000) }
+        assertEquals(top, compose.onNodeWithText("第 3 楼").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPictureLoadingAboveTheScreenInThePostAtTheTopDoesNotMoveWhatTheReaderSees() {
+        val url = "https://img.invalid/in-the-top-post.jpg"
+        showPictured(url, lines = 20)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
+        // A slow drag up, so the picture goes above the screen and the words below it stay in view.
+        compose.onNode(hasScrollToIndexAction()).performTouchInput {
+            swipe(Offset(centerX, bottom - 50f), Offset(centerX, bottom - 50f - 400.dp.toPx()), durationMillis = 2_000)
+        }
+        // The words above the picture are above the window, and so is the picture.
+        assertTrue(compose.onNodeWithText("第 1 楼").getUnclippedBoundsInRoot().bottom < 0.dp)
+        val words = { compose.onNodeWithText("第 1 楼第 1 行", substring = true).getUnclippedBoundsInRoot().top }
+        val before = words()
+
+        compose.runOnIdle { PictureSizes[url] = IntSize(400, 1_200) }
+        assertEquals("the words below it stay where they are", before.value, words().value, 1f)
     }
 
     @Test
@@ -369,16 +437,19 @@ class ThreadScreenTest {
                 }
             }
         }
-        compose.onNodeWithText("第 2 页，共 8 页").assertIsDisplayed()
+        compose.onNodeWithText("第 2 页 · #21").assertIsDisplayed()
         // The controls take the floating toolbar's place.
-        compose.onNodeWithContentDescription("下一页").assertDoesNotExist()
-        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        compose.onNodeWithContentDescription("回复").assertDoesNotExist()
+        compose.onNodeWithContentDescription("跳到最新回复").performClick()
+        compose.onNodeWithContentDescription("第 2 页，第 21 楼，跳转").performClick()
+        compose.onNodeWithContentDescription("第 5 页").performClick()
         compose.onNodeWithText("只看楼主").performClick()
         compose.onNodeWithContentDescription("增大帖子字号").performClick()
         compose.onNodeWithText("默认").performClick()
         compose.onNodeWithText("写回复…").performScrollTo().performClick()
         assertEquals(
             listOf(
+                ThreadAction.Latest,
                 ThreadAction.GoTo(5),
                 ThreadAction.AuthorOnly,
                 ThreadAction.ChangeAppearance(Appearance(postSizeAdjust = 2)),
@@ -475,6 +546,58 @@ class ThreadScreenTest {
         compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown() }
         compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown() }
         assertTrue(ThreadAction.LoadPrevious in actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theCapsuleFollowsThePostAtTheTopOfTheScreen() {
+        showPages(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 3, pages = listOf(page(2, 21..40), page(3, 41..60))))
+        compose.onNodeWithContentDescription("第 2 页，第 21 楼，跳转").assertTextEquals("第 2 页 · #21")
+
+        // The title, the page's divider, then its posts.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(10)
+        compose.onNodeWithContentDescription("第 2 页，第 29 楼，跳转").assertTextEquals("第 2 页 · #29")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(23)
+        compose.onNodeWithContentDescription("第 3 页，第 41 楼，跳转").assertTextEquals("第 3 页 · #41")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theJumpSheetGoesToAPageAFloorTheFirstPageOrTheLatestReply() {
+        showPages(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 8, pages = listOf(page(2, 21..40))))
+        val capsule = compose.onNodeWithContentDescription("第 2 页，第 21 楼，跳转")
+
+        capsule.performClick()
+        compose.onNodeWithText("跳转").assertIsDisplayed()
+        compose.onNodeWithContentDescription("第 2 页").assertIsSelected()
+        compose.onNodeWithContentDescription("第 8 页").assertIsNotSelected()
+        compose.onNodeWithContentDescription("第 5 页").performClick()
+        compose.onNodeWithText("跳转").assertDoesNotExist()
+
+        capsule.performClick()
+        compose.onNodeWithText("跳到楼层").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("5a2")
+        compose.onNodeWithText("跳到楼层").performClick()
+
+        capsule.performClick()
+        compose.onNodeWithText("第一页").performClick()
+        capsule.performClick()
+        compose.onNodeWithText("最新回复").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ThreadAction.GoTo(5), ThreadAction.GoToFloor(52), ThreadAction.GoTo(1), ThreadAction.Latest), actions)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun manyPagesAreASlider() {
+        showPages(ThreadScreenViewModel.UiState(tid = "100", title = "标题", page = 2, lastPage = 30, pages = listOf(page(2, 21..40))))
+        compose.onNodeWithContentDescription("第 2 页，第 21 楼，跳转").performClick()
+
+        compose.onNodeWithText("第 2 页，共 30 页").assertIsDisplayed()
+        compose.onNodeWithContentDescription("第 5 页").assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
+        compose.runOnIdle { assertEquals(listOf(ThreadAction.GoTo(12)), actions) }
     }
 
     @Test

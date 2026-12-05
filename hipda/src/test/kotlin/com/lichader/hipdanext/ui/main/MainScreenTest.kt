@@ -812,6 +812,19 @@ class MainScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aConversationWithoutItsLastMessageIsJustItsSenderAndTime() {
+        // The forum's list leaves the summary empty for some conversations.
+        val blank = readMessage.copy(title = "")
+        show(messagesState(items = listOf(unreadMessage, blank)))
+        val withText = compose.onNode(hasText("骑行老张") and hasText("周末一起骑车吗")).getBoundsInRoot()
+        val without = compose.onNode(hasText("小王")).assertIsDisplayed().getBoundsInRoot()
+        // 14 dp above and below the 40 dp avatar, and no empty line under the name.
+        assertEquals(68f, (without.bottom - without.top).value, 1f)
+        assertTrue("a summary keeps its line", withText.bottom - withText.top > without.bottom - without.top)
+    }
+
+    @Test
     fun anEmptyListSaysSo() {
         show(messagesState(items = emptyList()))
         compose.onNodeWithText("没有短消息").assertIsDisplayed()

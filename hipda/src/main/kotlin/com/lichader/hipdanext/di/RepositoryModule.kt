@@ -1,5 +1,7 @@
 package com.lichader.hipdanext.di
 
+import com.lichader.hipdanext.async.EditorSender
+import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.DefaultAccountRepository
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
@@ -53,6 +55,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindPostRepository(impl: DefaultPostRepository): PostRepository
+
+    @Binds
+    abstract fun bindEditorSender(impl: PostSender): EditorSender
 
     @Binds
     abstract fun bindThreadRepository(impl: DefaultThreadRepository): ThreadRepository

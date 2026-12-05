@@ -102,6 +102,9 @@ class ThreadScreenViewModel @Inject constructor(
     /** Loads pages in place of the ones shown: opening the thread, jumping in it, 只看楼主. */
     private var loadJob: Job? = null
 
+    /** What [open] was last asked for. */
+    private var opened: List<Any?>? = null
+
     /** The page [loadJob] jumps to, if it is a jump to a page. */
     private var jumping: Int? = null
 
@@ -110,8 +113,8 @@ class ThreadScreenViewModel @Inject constructor(
     private var previousJob: Job? = null
     private var nextJob: Job? = null
 
-    /** A page the reader jumped to while it was loading beside the loaded ones; it comes into view once it is in. */
-    private var jumpTo: Int? = null
+    /** A page the reader jumped to while it was loading beside the loaded ones, and what comes into view once it is in. */
+    private var jumpTo: Pair<Int, ScrollTarget>? = null
 
     /** The floor of the last post on the screen. */
     private var lastInView = 0
@@ -128,7 +131,11 @@ class ThreadScreenViewModel @Inject constructor(
      * where the reader left it last time, which costs no more requests than its first page.
      */
     fun open(tid: String, title: String, page: Int, atLastPost: Boolean, pid: String? = null) {
-        if (_state.value.tid == tid) return // Already open, as after a rotation.
+        // Already open, as after a rotation. Compared by the whole request: a link to a post may come without its
+        // thread, whose id the page tells.
+        val request = listOf(tid, page, atLastPost, pid)
+        if (request == opened) return
+        opened = request
         saveReadingPosition() // Of the thread shown before, beside the thread list.
         _state.value = UiState(tid = tid, title = title)
         when {
@@ -209,7 +216,34 @@ class ThreadScreenViewModel @Inject constructor(
      * Shows page [page]. A loaded page, or one loading beside them, only comes into view; any other loads in place of
      * the loaded pages.
      */
-    fun goTo(page: Int) {
+    fun goTo(page: Int) = jump(page, ScrollTarget.Page(page))
+
+    /** Shows the thread's last post, as [goTo] shows its page. */
+    fun goToLatest() = jump(_state.value.lastPage, ScrollTarget.LastPost)
+
+    /**
+     * Shows floor [floor], or the last one before it, as [goTo] shows its page, which follows from the forum's page
+     * size. In 只看楼主 the pages are the author's, so a floor not loaded shows among everyone's posts.
+     */
+    fun goToFloor(floor: Int) {
+        val state = _state.value
+        if (floor < 1 || state.tid.isEmpty()) return
+        val target = ScrollTarget.Floor(floor)
+        when {
+            state.posts.any { it.floor == floor } -> {
+                jumpTo = null
+                _state.update { it.copy(scrollTo = target) }
+            }
+            state.authorOnly != null -> {
+                _state.update { it.copy(authorOnly = null) }
+                load(target) { repository.page(state.tid, positions.pageOf(floor), null) }
+            }
+            else -> jump(positions.pageOf(floor).coerceAtMost(state.lastPage), target)
+        }
+    }
+
+    /** Shows [target] on page [page]. */
+    private fun jump(page: Int, target: ScrollTarget) {
         val state = _state.value
         if (page < 1 || page > state.lastPage || state.tid.isEmpty()) return
         val jumpingAway = loadJob?.isActive == true
@@ -217,13 +251,16 @@ class ThreadScreenViewModel @Inject constructor(
             jumpingAway && jumping == page -> Unit // Already on its way.
             !jumpingAway && state.pages.any { it.page == page } -> {
                 jumpTo = null
-                _state.update { it.copy(scrollTo = ScrollTarget.Page(page)) }
+                _state.update { it.copy(scrollTo = target) }
             }
             !jumpingAway && (
                 (state.next == PageLoad.Loading && page == state.pages.last().page + 1) ||
                     (state.previous == PageLoad.Loading && page == state.pages.first().page - 1)
-                ) -> jumpTo = page
-            else -> loadAt(jump = page) { ScrollTarget.Top to repository.page(state.tid, page, state.authorOnly) }
+                ) -> jumpTo = page to target
+            else -> loadAt(jump = page) {
+                // Alone, the page starts at the top.
+                (if (target is ScrollTarget.Page) ScrollTarget.Top else target) to repository.page(state.tid, page, state.authorOnly)
+            }
         }
     }
 
@@ -350,12 +387,12 @@ class ThreadScreenViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (jumpTo == number) jumpTo = null
+                if (jumpTo?.first == number) jumpTo = null
                 setLoad(before, PageLoad.Failed(message(e)))
                 return@launch
             }
-            val jump = jumpTo == number
-            if (jump) jumpTo = null
+            val jump = jumpTo?.takeIf { it.first == number }?.second
+            if (jump != null) jumpTo = null
             _state.update {
                 // For a page past its last, as when posts were deleted meanwhile, the forum gives its last page.
                 val added = loaded.page == number
@@ -373,7 +410,7 @@ class ThreadScreenViewModel @Inject constructor(
                     pages = pages,
                     previous = if (before) done else it.previous,
                     next = if (before) it.next else done,
-                    scrollTo = if (jump && added) ScrollTarget.Page(number) else it.scrollTo,
+                    scrollTo = if (jump != null && added) jump else it.scrollTo,
                 )
             }
             if (state.authorOnly == null) announceUpdate(loaded)

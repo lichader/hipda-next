@@ -68,6 +68,21 @@ class ThreadScreenViewModelTest {
     }
 
     @Test
+    fun aLinkToAPostWithoutItsThreadOpensThatPostOnce() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("", "", page = 1, atLastPost = false, pid = "2-1")
+        advanceUntilIdle()
+        assertEquals("the thread its page tells", "100", vm.state.value.tid)
+        assertEquals(listOf("2-1", "2-2"), vm.pids)
+        assertEquals(ScrollTarget.Post("2-1"), vm.state.value.scrollTo)
+
+        // Recreated, the screen asks again for what it was opened for: nothing more is loaded.
+        vm.open("", "", page = 1, atLastPost = false, pid = "2-1")
+        advanceUntilIdle()
+        assertEquals(listOf("post 2-1"), repository.calls)
+    }
+
+    @Test
     fun aThreadOpensWhereTheReaderLeftItWithOneRequest() = runTest(dispatcher) {
         positions.floors["100"] = 5
         val vm = viewModel()
@@ -552,6 +567,94 @@ class ThreadScreenViewModelTest {
         assertEquals("a page not loaded replaces them", listOf(3), vm.pages)
     }
 
+    @Test
+    fun aFloorLoadedOrOnALoadedPageOnlyComesIntoView() = runTest(dispatcher) {
+        // Floor 2 was deleted meanwhile.
+        repository.pages[1] = listOf("1-1" to 1, "1-3" to 3)
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        vm.goToFloor(3)
+        assertEquals(ScrollTarget.Floor(3), vm.state.value.scrollTo)
+        vm.goToFloor(2)
+        assertEquals("the last floor before it", ScrollTarget.Floor(2), vm.state.value.scrollTo)
+        advanceUntilIdle()
+        assertEquals(listOf(page(1)), repository.calls)
+    }
+
+    @Test
+    fun aFloorNotLoadedLoadsOnlyItsPage() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        vm.goToFloor(5)
+        advanceUntilIdle()
+        assertEquals("floor 5 is on page 3 of two posts each", listOf(page(1), page(3)), repository.calls)
+        assertEquals(listOf(3), vm.pages)
+        assertEquals(ScrollTarget.Floor(5), vm.state.value.scrollTo)
+
+        vm.goToFloor(99)
+        advanceUntilIdle()
+        assertEquals("past the end, the last page, which is loaded", 2, repository.calls.size)
+        assertEquals(ScrollTarget.Floor(99), vm.state.value.scrollTo)
+    }
+
+    @Test
+    fun aFloorNotLoadedInAuthorOnlyShowsAmongEveryonesPosts() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.toggleAuthorOnly()
+        advanceUntilIdle()
+
+        vm.goToFloor(4)
+        advanceUntilIdle()
+        assertNull(vm.state.value.authorOnly)
+        assertEquals(page(2), repository.calls.last())
+        assertEquals(ScrollTarget.Floor(4), vm.state.value.scrollTo)
+    }
+
+    @Test
+    fun theLatestPostLoadsItsPageOnlyIfItIsNotLoaded() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        vm.goToLatest()
+        advanceUntilIdle()
+        assertEquals(listOf(page(1), page(3)), repository.calls)
+        assertEquals(ScrollTarget.LastPost, vm.state.value.scrollTo)
+        vm.scrolled()
+
+        vm.loadPrevious()
+        advanceUntilIdle()
+        vm.goToLatest()
+        advanceUntilIdle()
+        assertEquals("loaded, it only comes into view", listOf(page(1), page(3), page(2)), repository.calls)
+        assertEquals(ScrollTarget.LastPost, vm.state.value.scrollTo)
+    }
+
+    @Test
+    fun aFloorOnThePageLoadingBesideComesIntoViewOnceItIsIn() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        repository.gate = gate
+        vm.reading(1, lastInView = 2)
+        runCurrent()
+
+        vm.goToFloor(4)
+        runCurrent()
+        assertEquals(listOf(page(1), page(2)), repository.calls)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(ScrollTarget.Floor(4), vm.state.value.scrollTo)
+        assertEquals(listOf(1, 2), vm.pages)
+    }
+
     /** Saved floors, on pages of two posts as in [FakeThreadRepository]. */
     private class FakeReadingPositions : ReadingPositions {
         val floors = mutableMapOf<String, Int>()
@@ -562,6 +665,8 @@ class ThreadScreenViewModelTest {
         override fun save(tid: String, floor: Int) {
             saved += "$tid $floor"
         }
+
+        override fun pageOf(floor: Int) = (floor - 1) / 2 + 1
     }
 
     /**

@@ -77,6 +77,8 @@ class ListAndThreadTest {
                     "pm.php?filter=privatepm" in path -> page("lists/messages-real.html")
                     "notice.php" in path -> page("lists/notices-synthetic.html")
                     "search.php?srchtype=title" in path -> page("lists/search-title-p1-real.html")
+                    "search.php?srchtype=fulltext" in path -> page("lists/search-fulltext-real.html")
+                    "gotopost.php" in path -> page("thread/thread-real.html")
                     "search.php?srchfrom=86400" in path -> page("lists/new-posts-p1-real.html")
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -345,6 +347,28 @@ class ListAndThreadTest {
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
             compose.onNodeWithText("在 Discovery 中搜索").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowAFullTextResultOpensItsPostBesideTheList() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            compose.onNodeWithText("在 Discovery 中搜索").performClick()
+            compose.onNode(hasText("全文") and isToggleable()).performClick()
+            compose.onNodeWithText("只搜 Discovery").performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("Android")
+            compose.onNode(hasSetTextAction()).performImeAction()
+            waitFor("主题 1")
+            val search = requested.single { "srchtype=fulltext" in it }
+            assertTrue("in all forums", "srchfid%5B0%5D=0" in search)
+
+            // A full-text result names its post, not its thread; the post opens beside the list all the same.
+            compose.onAllNodesWithText("主题 1", substring = false)[0].performClick()
+            waitFor("内容 1")
+            scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
+            assertTrue("the post was asked for", requested.any { "gotopost.php" in it || "viewthread.php" in it })
         }
     }
 }

@@ -29,6 +29,12 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Sends what the post editor wrote; the editor closes as it sends, so [PostSender] carries the post on. */
+fun interface EditorSender {
+    /** Sends [post] in [mode] (`PostHelper.MODE_*`) from the editor [info], for the screen of [parentSessionId]. */
+    fun send(parentSessionId: String, mode: Int, info: PrePostInfoBean, post: PostBean)
+}
+
 /**
  * Sends posts for the Java screens (rule 7), as the old `PostJob` and `PostHelper` did: replies,
  * quotes, new threads, edits, quick deletes and poll votes. A post outlives the screen that sent
@@ -42,7 +48,7 @@ class PostSender @Inject constructor(
     private val errors: ForumErrorFormatter,
     private val threadUpdates: ThreadUpdates,
     @ApplicationScope private val scope: CoroutineScope,
-) {
+) : EditorSender {
 
     /** Each post in progress, then with its result; a screen takes those of its own session. */
     val events = StickyEvents<PostEvent>()
@@ -65,6 +71,9 @@ class PostSender @Inject constructor(
             run(event, mode, info, post)
         }
     }
+
+    override fun send(parentSessionId: String, mode: Int, info: PrePostInfoBean, post: PostBean) =
+        send(parentSessionId, mode, info, post, fromQuickReply = false)
 
     internal suspend fun run(event: PostEvent, mode: Int, info: PrePostInfoBean?, post: PostBean) {
         val start = System.currentTimeMillis()

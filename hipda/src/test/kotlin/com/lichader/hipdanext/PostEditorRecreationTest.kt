@@ -7,7 +7,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.ui.PostActivity
-import com.lichader.hipdanext.ui.PostFragment
 import com.vanniktech.emoji.EmojiHandler
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,13 +24,13 @@ class PostEditorRecreationTest {
     @Test
     fun anUploadedImagesThumbnailSurvivesARecreationAndGoesWithTheEditor() {
         val intent = Intent(ApplicationProvider.getApplicationContext(), PostActivity::class.java)
-            .putExtra(PostFragment.ARG_MODE_KEY, PostHelper.MODE_NEW_THREAD)
-            .putExtra(PostFragment.ARG_FID_KEY, 2)
-            .putExtra(PostFragment.ARG_PARENT_ID, "test")
+            .putExtra(PostActivity.ARG_MODE_KEY, PostHelper.MODE_NEW_THREAD)
+            .putExtra(PostActivity.ARG_FID_KEY, 2)
+            .putExtra(PostActivity.ARG_PARENT_ID, "test")
         val thumb = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         ActivityScenario.launch<PostActivity>(intent).use { scenario ->
             ShadowLooper.idleMainLooper()
-            // As PostFragment.imageDone() does for an uploaded image; the text then draws it.
+            // As the editor does for an uploaded image; the text then draws it.
             EmojiHandler.addImage("9000001", thumb)
 
             // A rotation or a dark mode switch: the recreated editor still draws the thumbnail.
