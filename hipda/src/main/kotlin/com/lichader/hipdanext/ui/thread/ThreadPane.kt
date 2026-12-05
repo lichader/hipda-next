@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -123,6 +125,9 @@ fun ThreadPane(
         }
     }
     LaunchedEffect(request.tid) { actions.saveHistory(request.tid) }
+    // Where the reader is, kept when they leave the app or the thread.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.saveReadingPosition() }
+    DisposableEffect(viewModel) { onDispose { viewModel.saveReadingPosition() } }
 
     val extras = remember(request, appearance, showBack) {
         ThreadScreenExtras(
@@ -142,7 +147,7 @@ fun ThreadPane(
         extras.copy(forumName = HiUtils.getForumByFid(state.fid)?.name.orEmpty())
     } else extras
     val tabletop = currentWindowLayout() == WindowLayout.Tabletop
-    ThreadScreen(state, shown, snackbar, viewModel::scrolled, actions.saved, tabletop) { action ->
+    ThreadScreen(state, shown, snackbar, viewModel::scrolled, actions.saved, tabletop, viewModel::reading) { action ->
         when (action) {
             ThreadAction.Back, ThreadAction.Login -> close() // Logging in is on the main screen.
             is ThreadAction.ChangeAppearance -> onAppearance(action.appearance)

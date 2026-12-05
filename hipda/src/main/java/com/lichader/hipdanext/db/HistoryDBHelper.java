@@ -13,7 +13,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext;
 public class HistoryDBHelper extends SQLiteOpenHelper {
 
     // 2: reply_count, the replies the user had seen when they last read the thread.
-    private static final int DATABASE_VERSION = 2;
+    // 3: read_floor, the floor at the top of the screen when the user last left the thread.
+    private static final int DATABASE_VERSION = 3;
     private static final String DATABASE_NAME = "history.db";
     public static final String TABLE_NAME = "History";
 
@@ -26,7 +27,8 @@ public class HistoryDBHelper extends SQLiteOpenHelper {
                     "username TEXT, " +
                     "post_time TEXT, " +
                     "visit_time NUMERIC, " +
-                    "reply_count INTEGER); ";
+                    "reply_count INTEGER, " +
+                    "read_floor INTEGER); ";
 
     @Inject
     public HistoryDBHelper(@ApplicationContext Context context) {
@@ -42,5 +44,7 @@ public class HistoryDBHelper extends SQLiteOpenHelper {
     public void onUpgrade(SQLiteDatabase sqLiteDatabase, int oldVersion, int newVersion) {
         if (oldVersion < 2)
             sqLiteDatabase.execSQL("ALTER TABLE " + TABLE_NAME + " ADD COLUMN reply_count INTEGER");
+        if (oldVersion < 3)
+            sqLiteDatabase.execSQL("ALTER TABLE " + TABLE_NAME + " ADD COLUMN read_floor INTEGER");
     }
 }
