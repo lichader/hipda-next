@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.forum.auth
 
+import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.forum.TestForumConfig
 import com.lichader.hipdanext.forum.fixture
@@ -8,11 +9,13 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import org.junit.Assert.fail
 import java.nio.charset.Charset
 
 class HiPdaAuthApiTest {
@@ -69,6 +72,23 @@ class HiPdaAuthApiTest {
             ),
             request.body.readUtf8().split("&"),
         )
+    }
+
+    @Test
+    fun aNetworkFailureSendsTheLoginOnceAndIsThrown() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        server.enqueue(gbkPage("auth/login-success-real.xml", "application/xml"))
+
+        try {
+            api.submit("a1b2c3d4", Credentials("测试", "secret", "1", "答案"))
+            fail("the network failure should be thrown")
+        } catch (_: ForumException) {
+        }
+        assertEquals(1, server.requestCount)
+
+        // The user's next tap sends one more.
+        assertEquals(LoginResult.Success, api.submit("a1b2c3d4", Credentials("测试", "secret", "1", "答案")))
+        assertEquals(2, server.requestCount)
     }
 
     @Test

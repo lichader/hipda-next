@@ -102,19 +102,19 @@ class AccountRepositoryTest {
     }
 
     @Test
-    fun networkFailuresAreRetriedThreeTimes() = runBlocking {
-        api.submitErrors += List(3) { ForumException.Timeout(SocketTimeoutException()) }
+    fun aNetworkFailureIsSentOnceAndReported() = runBlocking {
+        val error = ForumException.Timeout(SocketTimeoutException())
+        api.submitErrors += error
 
-        val outcome = account.login(manual = true)
-
-        assertTrue(outcome is LoginOutcome.SubmitFailed)
-        assertEquals(3, api.calls.count { it.startsWith("submit") })
+        assertEquals(LoginOutcome.SubmitFailed(error), account.login(manual = true))
+        assertEquals(1, api.calls.count { it.startsWith("submit") })
     }
 
     @Test
-    fun aRetryCanSucceed() = runBlocking {
+    fun theNextLoginAfterAFailureSendsOneMoreRequest() = runBlocking {
         api.submitErrors += ForumException.Network(IOException("reset"))
 
+        assertTrue(account.login(manual = true) is LoginOutcome.SubmitFailed)
         assertEquals(LoginOutcome.Success, account.login(manual = true))
         assertEquals(2, api.calls.count { it.startsWith("submit") })
     }
@@ -169,7 +169,7 @@ class AccountRepositoryTest {
 
     @Test
     fun aNetworkFailureKeepsThePasswordForAnotherTry() = runBlocking {
-        api.submitErrors += List(3) { ForumException.Timeout(SocketTimeoutException()) }
+        api.submitErrors += ForumException.Timeout(SocketTimeoutException())
 
         account.login(manual = true)
 
