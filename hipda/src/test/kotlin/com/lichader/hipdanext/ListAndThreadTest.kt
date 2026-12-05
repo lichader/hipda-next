@@ -78,7 +78,8 @@ class ListAndThreadTest {
             }
         }
         forumServer = settings.forumServer
-        TestSetup.useForum(base)
+        // Pictures and avatars load from nowhere: the tests count only the forum's pages.
+        TestSetup.useForum(base, TestSetup.NOWHERE)
     }
 
     /** The test server's address, in place of the forum's. */
@@ -90,9 +91,9 @@ class ListAndThreadTest {
         server.shutdown()
     }
 
-    /** A fixture as the forum sends it: the files are UTF-8, the forum's pages GBK. Its pictures come from this server. */
+    /** A fixture as the forum sends it: the files are UTF-8, the forum's pages GBK. Its pictures load from nowhere. */
     private fun page(fixture: String): MockResponse {
-        val text = File("../forum/src/test/resources/fixtures/$fixture").readText().replace(HiUtils.ImageHost, base)
+        val text = File("../forum/src/test/resources/fixtures/$fixture").readText().replace(HiUtils.ImageHost, TestSetup.NOWHERE)
         return MockResponse().setHeader("Content-Type", "text/html; charset=gbk").setBody(Buffer().write(text.toByteArray(Charset.forName("GBK"))))
     }
 
