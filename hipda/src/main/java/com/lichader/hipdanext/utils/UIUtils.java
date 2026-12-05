@@ -24,18 +24,12 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.util.TypedValue;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.RequiresApi;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.TextViewCompat;
-import androidx.core.view.ViewCompat;
-import androidx.core.graphics.Insets;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
@@ -50,7 +44,6 @@ import com.google.android.material.snackbar.Snackbar;
 import com.lichader.hipdanext.BuildConfig;
 import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
-import com.lichader.hipdanext.bean.Theme;
 import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
 import com.lichader.hipdanext.glide.ImageLoader;
@@ -221,15 +214,6 @@ public class UIUtils {
     /** Lines one and a half times the text size apart, as post text has; set the text size first. */
     public static void setLineSpacing(TextView textView) {
         TextViewCompat.setLineHeight(textView, Math.round(textView.getTextSize() * 1.5f));
-    }
-
-    public static void hideSoftKeyboard(Activity activity) {
-        if (activity != null) {
-            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) {
-                imm.hideSoftInputFromWindow(activity.getWindow().getDecorView().getWindowToken(), InputMethodManager.HIDE_NOT_ALWAYS);
-            }
-        }
     }
 
     public static void shareImage(final FragmentActivity activity, final View view, String url, ImageLoader imageLoader) {
@@ -485,30 +469,6 @@ public class UIUtils {
         }
     }
 
-    public static void setActivityTheme(Activity activity, HiSettingsHelper settings) {
-        activity.setTheme(getThemeValue(activity, settings));
-
-        Window window = activity.getWindow();
-        View view = window.getDecorView();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (isWhiteTheme(activity, settings)) {
-                view.setSystemUiVisibility(view.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-            } else {
-                view.setSystemUiVisibility(view.getSystemUiVisibility() & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-            }
-        }
-        if (settings.isNavBarColored()) {
-            window.setNavigationBarColor(ColorHelper.getColorPrimary(activity));
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (UIUtils.isWhiteTheme(activity, settings)) {
-                    view.setSystemUiVisibility(view.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-                } else {
-                    view.setSystemUiVisibility(view.getSystemUiVisibility() & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-                }
-            }
-        }
-    }
-
     public static boolean isInLightThemeMode(Context context) {
         int currentNightMode = context.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK;
@@ -519,57 +479,6 @@ public class UIUtils {
                 return false;
         }
         return true;
-    }
-
-    public static boolean isWhiteTheme(Context context, HiSettingsHelper settings) {
-        return UIUtils.isInLightThemeMode(context)
-                && HiSettingsHelper.THEME_WHITE.equals(settings.getLightTheme());
-    }
-
-    public static int getThemeValue(Context context, HiSettingsHelper settings) {
-        String theme = UIUtils.isInLightThemeMode(context) ? HiSettingsHelper.THEME_MODE_LIGHT : HiSettingsHelper.THEME_MODE_DARK;
-        if (HiSettingsHelper.THEME_MODE_DARK.equals(theme)) {
-            if (HiSettingsHelper.THEME_BLACK.equals(settings.getDarkTheme()))
-                return R.style.ThemeBlack;
-            return R.style.ThemeDark;
-        } else {
-            String lightTheme = settings.getLightTheme();
-            for (Theme t : HiSettingsHelper.LIGHT_THEMES) {
-                if (t.getName().equals(lightTheme))
-                    return t.getThemeId();
-            }
-            settings.setTheme(HiSettingsHelper.THEME_MODE_LIGHT);
-            settings.setLightTheme(HiSettingsHelper.THEME_WHITE);
-            return R.style.ThemeLight_White;
-        }
-    }
-
-    /**
-     * Apps targeting API 35+ are drawn edge-to-edge on Android 15+, and the window no longer
-     * resizes for the keyboard. Keep the previous layout by padding the content view with the
-     * system bar, display cutout and keyboard insets, and paint the padding with the color the
-     * status bar used to have.
-     */
-    public static void applySystemBarInsets(Activity activity) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM)
-            return;
-        ViewGroup content = activity.findViewById(android.R.id.content);
-        if (content == null)
-            return;
-        TypedValue typedValue = new TypedValue();
-        if (activity.getTheme().resolveAttribute(androidx.appcompat.R.attr.colorPrimaryDark, typedValue, true)
-                && typedValue.type >= TypedValue.TYPE_FIRST_COLOR_INT
-                && typedValue.type <= TypedValue.TYPE_LAST_COLOR_INT) {
-            content.setBackgroundColor(typedValue.data);
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
-                    | WindowInsetsCompat.Type.displayCutout());
-            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
-            v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
-            return WindowInsetsCompat.CONSUMED;
-        });
-        ViewCompat.requestApplyInsets(content);
     }
 
 }

@@ -14,4 +14,6 @@ Source: [BaseFragment.java:101](../../hipda/src/main/java/com/lichader/hipdanext
 
 **Decision 2026-12-02:** the rest is deferred to v2. What is left, the emoji popup cleanup in `onDestroy()` and the delayed callbacks that capture fragments and views, is in the View-based screens that the Compose redesign (decision D1) replaces; the owner decided not to fix it there.
 
+**Update 2026-12-05:** `BaseFragment` is deleted: no screen is a fragment any more, so nothing is retained.
+
 [Review context, evidence definitions, and priorities](README.md).

@@ -33,7 +33,7 @@ interface ThreadListRepository {
 
     /**
      * Page [page] of the forum's threads of type [typeId], or of all types if it is empty. Without a type, Buy & Sell
-     * shows the type the user chose in the current main screen, which saves it.
+     * shows the type saved in the settings, which the old main screen saved.
      */
     suspend fun page(forumId: Int, page: Int, typeId: String? = null): ThreadListResult
 }

@@ -78,10 +78,6 @@ public class ImageInfo {
         return mStatus == SUCCESS && mPath != null && new File(mPath).isFile();
     }
 
-    public boolean isInProgress() {
-        return mStatus == IN_PROGRESS;
-    }
-
     public boolean isFail() {
         return mStatus == FAIL;
     }

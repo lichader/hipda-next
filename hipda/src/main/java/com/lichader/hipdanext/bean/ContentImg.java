@@ -33,11 +33,6 @@ public class ContentImg extends ContentAbs implements Parcelable {
         return mUrl;
     }
 
-    @Override
-    public String getCopyText() {
-        return "[图片:" + mUrl + "]";
-    }
-
     public int getFloor() {
         return mFloor;
     }

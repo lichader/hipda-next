@@ -154,9 +154,7 @@ private fun PreviewPostCard() {
 private const val PREVIEW_UID = "1"
 private const val PREVIEW_NAME = "HiPDA"
 
-/**
- * 用户界面: avatars, the font and the screen's orientation; and the options only the old screens use, under 旧界面.
- */
+/** 用户界面: avatars, the font and the screen's orientation. */
 @Composable
 internal fun InterfacePage(state: SettingsState, onBack: (() -> Unit)?, onAction: (SettingsAction) -> Unit) {
     PageScaffold(SettingsPage.Interface.title, onBack) {
@@ -171,24 +169,7 @@ internal fun InterfacePage(state: SettingsState, onBack: (() -> Unit)?, onAction
                 state.screenOrientation.toString(),
             ) { onAction(SettingsAction.ScreenOrientation(it.toInt())) }
         }
-        SettingsGroup("旧界面") {
-            OldScreenSwitch("圆形头像", state.circleAvatar, SettingSwitch.CircleAvatar, onAction)
-            OldScreenSwitch("标题栏动态隐藏", state.appBarCollapsible, SettingSwitch.AppBarCollapsible, onAction)
-            OldScreenSwitch("浮动按钮动态隐藏", state.fabAutoHide, SettingSwitch.FabAutoHide, onAction)
-            OldScreenSwitch("浮动按钮放在左侧", state.fabLeftSide, SettingSwitch.FabLeftSide, onAction)
-            OldScreenSwitch("列表触摸效果", state.clickEffect, SettingSwitch.ClickEffect, onAction)
-            MultiChoiceRow(
-                "展开常用菜单",
-                choices(R.array.pref_title_freq_menu_values, R.array.pref_title_freq_menu_names),
-                state.freqMenus,
-            ) { onAction(SettingsAction.FreqMenus(it)) }
-        }
     }
-}
-
-@Composable
-private fun OldScreenSwitch(title: String, checked: Boolean, switch: SettingSwitch, onAction: (SettingsAction) -> Unit) {
-    SwitchRow(title, checked) { onAction(SettingsAction.Switch(switch, it)) }
 }
 
 /** 消息通知: whether to check for new messages, the sound, and the hours to keep quiet. */

@@ -1,5 +1,7 @@
 package com.lichader.hipdanext.data
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.utils.HiUtils
@@ -8,13 +10,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
-/** Pins the behavior moved unchanged from `UpdateHelper.updateApp()`. */
+/** Pins the behavior moved unchanged from `UpdateHelper.updateApp()`, and what was added since. */
 @RunWith(AndroidJUnit4::class)
 class UpgradeMigrationTest {
 
+    private val context = ApplicationProvider.getApplicationContext<Context>()
     private val settings = SingletonEntryPoint.get().settings()
-    private val migration = UpgradeMigration(settings)
+    private val migration = UpgradeMigration(context, settings)
 
     @Test
     fun upgradeFromBefore5003MovesToTheNewDomain() {
@@ -117,7 +121,21 @@ class UpgradeMigrationTest {
     }
 
     @Test
+    fun anUpgradeDeletesTheOldSearchScreensSavedQueries() {
+        context.getSharedPreferences("saved_historty", Context.MODE_PRIVATE).edit().putString("queries", "旧的搜索").commit()
+        val file = File(context.dataDir, "shared_prefs/saved_historty.xml")
+        assertTrue(file.exists())
+        settings.installedVersion = "2+aaaaaaa"
+
+        migration.migrate("3+bbbbbbb")
+
+        assertFalse(file.exists())
+        assertFalse(context.getSharedPreferences("saved_historty", Context.MODE_PRIVATE).contains("queries"))
+    }
+
+    @Test
     fun versionsCompareNumberByNumber() {
+
         assertTrue(UpgradeMigration.isNewer("5.1.0", "5.0.05"))
         assertTrue(UpgradeMigration.isNewer("5.0.10", "5.0.05"))
         assertTrue(UpgradeMigration.isNewer("6", "5.9.99"))

@@ -1,60 +1,6 @@
 <resources xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
-    <style name="ThemeLightBase" parent="Theme.AppCompat.Light.NoActionBar">
-        <!-- copy from MaterialDrawerTheme.Light -->
-        <!-- Here we setting appcompat’s actionBarStyle -->
-        <item name="drawerArrowStyle">@style/MaterialDrawer.Light.DrawerArrowStyle</item>
-
-        <!-- MaterialDrawer specific values -->
-        <item name="material_drawer_background">@color/material_drawer_background</item>
-        <item name="material_drawer_primary_text">@color/material_drawer_primary_text</item>
-        <item name="material_drawer_primary_icon">@color/material_drawer_primary_icon</item>
-        <item name="material_drawer_secondary_text">@color/material_drawer_secondary_text</item>
-        <item name="material_drawer_hint_text">@color/material_drawer_hint_text</item>
-        <item name="material_drawer_hint_icon">@color/material_drawer_hint_icon</item>
-        <item name="material_drawer_divider">@color/material_drawer_divider</item>
-        <item name="material_drawer_selected">@color/material_drawer_selected</item>
-        <item name="material_drawer_selected_legacy">@color/material_drawer_selected_legacy</item>
-        <item name="material_drawer_selected_text">@color/material_drawer_selected_text</item>
-        <item name="material_drawer_header_selection_text">
-            @color/material_drawer_header_selection_text
-        </item>
-        <item name="material_drawer_header_selection_subtext">
-            @color/material_drawer_header_selection_subtext
-        </item>
-        <item name="material_drawer_legacy_style">false</item>
-        <!-- end of copy -->
-    </style>
-
-    <style name="ThemeDarkBase" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <!-- copy from MaterialDrawerTheme -->
-        <!-- Here we setting appcompat’s actionBarStyle -->
-        <item name="drawerArrowStyle">@style/MaterialDrawer.DrawerArrowStyle</item>
-
-        <!-- MaterialDrawer specific values -->
-        <item name="material_drawer_background">@color/material_drawer_dark_background</item>
-        <item name="material_drawer_primary_text">@color/material_drawer_dark_primary_text</item>
-        <item name="material_drawer_primary_icon">@color/material_drawer_dark_primary_icon</item>
-        <item name="material_drawer_secondary_text">@color/material_drawer_dark_secondary_text
-        </item>
-        <item name="material_drawer_hint_text">@color/material_drawer_dark_hint_text</item>
-        <item name="material_drawer_hint_icon">@color/material_drawer_dark_hint_icon</item>
-        <item name="material_drawer_divider">@color/material_drawer_dark_divider</item>
-        <item name="material_drawer_selected">@color/material_drawer_dark_selected</item>
-        <item name="material_drawer_selected_legacy">@color/material_drawer_dark_selected_legacy
-        </item>
-        <item name="material_drawer_selected_text">@color/material_drawer_dark_selected_text</item>
-        <item name="material_drawer_header_selection_text">
-            @color/material_drawer_dark_header_selection_text
-        </item>
-        <item name="material_drawer_header_selection_subtext">
-            @color/material_drawer_dark_header_selection_subtext
-        </item>
-        <item name="material_drawer_legacy_style">false</item>
-        <!-- end of copy -->
-    </style>
-
-    <style name="ThemeLight" parent="ThemeLightBase">
+    <style name="ThemeLight" parent="Theme.AppCompat.Light.NoActionBar">
 
         <item name="android:windowBackground">?attr/window_background</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay.v14.Material</item>
@@ -63,9 +9,6 @@
         <item name="actionBarTheme">@style/ThemeOverlay.AppCompat.Dark.ActionBar</item>
         <item name="actionBarMargin">0dp</item>
 
-        <!-- MaterialDrawer : change smaller drawer item's color -->
-        <item name="material_drawer_secondary_text">?material_drawer_primary_text</item>
-        <item name="material_drawer_selected_text">?colorAccent</item>
         <!-- Hamburger-Icon color -->
         <item name="drawerArrowStyle">@style/MaterialDrawer.DrawerArrowStyle</item>
 
@@ -86,16 +29,6 @@
         <item name="emojiBackground">@color/md_grey_200</item>
     </style>
 
-    <style name="ThemeLight.White" parent="ThemeLight">
-        <item name="colorPrimary">@color/md_grey_100</item>
-        <item name="colorPrimaryDark">@color/md_grey_100</item>
-        <item name="actionBarTheme">@style/ThemeOverlay.AppCompat.ActionBar</item>
-        <item name="android:windowLightStatusBar" tools:targetApi="23">true</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
-        <!-- Hamburger-Icon color -->
-        <item name="drawerArrowStyle">@style/MaterialDrawer.DrawerArrowStyle.Dark</item>
-    </style>
-
     <style name="MyAutoCompleteTextView" parent="Widget.AppCompat.AutoCompleteTextView">
         <item name="android:popupBackground">?background</item>
     </style>
@@ -103,11 +36,6 @@
     <style name="MaterialDrawer.DrawerArrowStyle" parent="Widget.AppCompat.DrawerArrowToggle">
         <item name="spinBars">false</item>
         <item name="color">@android:color/white</item>
-    </style>
-
-    <style name="MaterialDrawer.DrawerArrowStyle.Dark" parent="Widget.AppCompat.DrawerArrowToggle">
-        <item name="spinBars">false</item>
-        <item name="color">@android:color/black</item>
     </style>
 
     <style name="MyToolbar.PopupTheme" parent="ThemeOverlay.AppCompat.Light">
@@ -146,21 +74,6 @@
     <!-- The picture viewer is black from its first frame. -->
     <style name="Theme.HiPda.Viewer" parent="Theme.HiPda.Compose">
         <item name="android:windowBackground">@android:color/black</item>
-    </style>
-
-    <style name="Popup.Matisse" parent="Widget.AppCompat.ListPopupWindow">
-        <item name="android:popupBackground">@color/md_grey_100</item>
-    </style>
-
-    <style name="BottomDialog" parent="Theme.Design.Light.BottomSheetDialog">
-        <!--<item name="android:windowCloseOnTouchOutside">false</item>-->
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowContentOverlay">@null</item>
-        <item name="android:colorBackground">@android:color/transparent</item>
-        <item name="android:backgroundDimEnabled">false</item>
-        <item name="android:backgroundDimAmount">0.3</item>
-        <item name="android:windowFrame">@null</item>
-        <item name="android:windowIsFloating">true</item>
     </style>
 
 </resources>

@@ -12,4 +12,6 @@ Source: [MyGlideModule.java:81](../../hipda/src/main/java/com/lichader/hipdanext
 
 **Decision 2026-12-02:** deferred to v2. The owner decided not to fix findings in the View-based screens that the Compose redesign (decision D1 in the [layering plan](../architecture-layering-plan.md)) replaces. Check the redesigned screen against this finding instead, so that it does not come back. The non-UI half, one `GlideImageEvent` per network read and a percentage computed from an unknown length, belongs to the image pipeline the redesign keeps; fix it there if it shows up in profiling.
 
+**Update 2026-12-05:** `DownloadProgressBar` and its animator are deleted; no screen used them after the old screens went. The image pipeline's half stands.
+
 [Review context, evidence definitions, and priorities](README.md).

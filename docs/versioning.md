@@ -66,7 +66,7 @@ To sign a release build locally, set `RELEASE_KEYSTORE` to the keystore's path a
 
 - The About screen (关于HiPDA Next): the version and its code (the build number), then the commit, its date, 测试版 on alpha builds or 开发版 on dev builds, and "debug" on debug builds.
 - The settings entry for About, error reports and the forum user agent: the full `versionName`, commit included.
-- `UpgradeMigration` shows the release notes after an upgrade to a newer release: it compares the stored and current versions without the commit, and only versions made of numbers and dots count, so alpha and dev builds never show them. Its one-off move to the 4d4y domain applies only to installs from the old numbering before 5.0.03.
+- `UpgradeMigration` shows the release notes after an upgrade to a newer release: it compares the stored and current versions without the commit, and only versions made of numbers and dots count, so alpha and dev builds never show them. Its one-off move to the 4d4y domain applies only to installs from the old numbering before 5.0.03. On the first start after an install or upgrade it also deletes the old search screen's saved queries, the `saved_historty` preferences file, which nothing has read since that screen was removed.
 
 ## Installing over the old numbering
 

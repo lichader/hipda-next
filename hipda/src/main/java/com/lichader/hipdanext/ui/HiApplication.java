@@ -10,7 +10,6 @@ import androidx.annotation.NonNull;
 import androidx.hilt.work.HiltWorkerFactory;
 import androidx.work.Configuration;
 
-import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.data.UpgradeMigration;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.okhttp.CachedDns;
@@ -29,9 +28,6 @@ import javax.inject.Inject;
 import dagger.Lazy;
 
 import dagger.hilt.android.HiltAndroidApp;
-import io.github.inflationx.calligraphy3.CalligraphyConfig;
-import io.github.inflationx.calligraphy3.CalligraphyInterceptor;
-import io.github.inflationx.viewpump.ViewPump;
 
 @HiltAndroidApp
 public class HiApplication extends Application
@@ -45,7 +41,6 @@ public class HiApplication extends Application
     private static Context context;
     private static boolean notified;
     private static boolean updated;
-    private static boolean fontSet;
     private static int settingStatus;
 
     // Lazy keeps start-up as before: each service is created on first use.
@@ -78,22 +73,11 @@ public class HiApplication extends Application
             mOkHttpHelper.get().clearCookies();
         }
 
+        // A custom font whose file is gone is no longer chosen.
         try {
             String font = mSettings.get().getFont();
-            if (!TextUtils.isEmpty(font)) {
-                File fontFile = new File(Utils.getFontsDir(), font);
-                if (fontFile.exists()) {
-                    fontSet = true;
-                    ViewPump.init(ViewPump.builder()
-                            .addInterceptor(new CalligraphyInterceptor(
-                                    new CalligraphyConfig.Builder()
-                                            .setDefaultFontPath(fontFile.getAbsolutePath())
-                                            .setFontAttrId(R.attr.fontPath)
-                                            .build()))
-                            .build());
-                } else {
-                    mSettings.get().setFont("");
-                }
+            if (!TextUtils.isEmpty(font) && !new File(Utils.getFontsDir(), font).exists()) {
+                mSettings.get().setFont("");
             }
         } catch (Exception e) {
             mSettings.get().setFont("");
@@ -138,10 +122,6 @@ public class HiApplication extends Application
 
     public static void setUpdated(boolean updated) {
         HiApplication.updated = updated;
-    }
-
-    public static boolean isFontSet() {
-        return fontSet;
     }
 
     public static int getSettingStatus() {

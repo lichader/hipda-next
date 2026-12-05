@@ -68,7 +68,6 @@ sealed interface SettingsAction {
     data class AvatarLoadType(val type: String) : SettingsAction
     data object ChooseFont : SettingsAction
     data class ScreenOrientation(val orientation: Int) : SettingsAction
-    data class FreqMenus(val menus: Set<String>) : SettingsAction
 
     // 消息通知
     data object ChooseSound : SettingsAction

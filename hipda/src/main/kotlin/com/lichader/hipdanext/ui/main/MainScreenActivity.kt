@@ -173,14 +173,13 @@ class MainScreenActivity : AppCompatActivity() {
         }
         sessionId = savedInstanceState?.getString(STATE_SESSION) ?: UUID.randomUUID().toString()
         val link = if (savedInstanceState == null) FragmentUtils.parse(intent) else null
-        // A forum the app doesn't list, such as one the forum closed, opens the user's first forum instead,
-        // as the current main screen does.
+        // A forum the app doesn't list, such as one the forum closed, opens the user's first forum instead.
         forumId = (
             savedInstanceState?.getInt(STATE_FORUM)
                 ?: link?.takeIf { it.type == FragmentArgs.TYPE_FORUM }?.fid
                 ?: settings.lastForumId
             ).takeIf { HiUtils.isForumValid(it) } ?: settings.forums.first()
-        // As the current main screen does, the forum shown is the one the app opens next time.
+        // The forum shown is the one the app opens next time.
         settings.setLastForumId(forumId)
         typeId = savedInstanceState?.getString(STATE_TYPE).orEmpty()
         page = savedInstanceState?.getString(STATE_PAGE)?.let(Destination::valueOf) ?: Destination.Forums
@@ -583,7 +582,7 @@ class MainScreenActivity : AppCompatActivity() {
 
     private fun urlDialogFor(text: String) = UrlDialog(text, FragmentUtils.parseUrl(text.cleanUrl()) != null)
 
-    /** As the current list does: a forum address on the clipboard, or else the start of a forum's address. */
+    /** A forum address on the clipboard, or else the start of a forum's address. */
     private fun suggestedUrl(): String {
         val clipboard = getSystemService(ClipboardManager::class.java)
         val clip = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.cleanUrl()
@@ -622,7 +621,7 @@ class MainScreenActivity : AppCompatActivity() {
         threadList.refresh()
     }
 
-    /** Opens [thread], at its last reply if [atLastPage], and records it in 浏览记录, as the current list does. */
+    /** Opens [thread], at its last reply if [atLastPage], and records it in 浏览记录. */
     private fun openThread(thread: ThreadSummary, atLastPage: Boolean) {
         showThread(ThreadRequest(thread.tid, thread.title, forumId, thread.authorId, if (atLastPage) -1 else 1, atLastPage))
         visited = visited + thread.tid
@@ -668,7 +667,7 @@ class MainScreenActivity : AppCompatActivity() {
 
     private val SavedThreads.type get() = if (this == SavedThreads.FAVORITES) SimpleListTypes.TYPE_FAVORITES else SimpleListTypes.TYPE_ATTENTION
 
-    /** Opens [item]'s thread from 收藏与关注, at its last reply if [atLastPage], as the old lists do. */
+    /** Opens [item]'s thread from 收藏与关注, at its last reply if [atLastPage]. */
     private fun openThread(item: SavedThread, atLastPage: Boolean) {
         val tid = item.tid ?: return
         showThread(ThreadRequest(tid, item.title.orEmpty(), page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
@@ -857,7 +856,8 @@ class MainScreenActivity : AppCompatActivity() {
         login.open(username, secQuestion)
     }
 
-    /** What the current main screen does with a login, typed in or automatic. */
+    /** What the main screen does with a login, typed in or automatic. */
+
     private fun onLoginEvent(event: LoginEvent) {
         loginHelper.events.take(event)
         when (event.mStatus) {

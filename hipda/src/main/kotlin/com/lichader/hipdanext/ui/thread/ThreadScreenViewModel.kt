@@ -80,7 +80,7 @@ class ThreadScreenViewModel @Inject constructor(
         data class Failed(val message: String) : PageLoad
     }
 
-    /** Warnings as the current thread screen shows them: the box's title, then its lines and notes. */
+    /** Warnings as the thread screen shows them: the box's title, then its lines and notes. */
     data class WarningsText(val title: String, val text: String)
 
     sealed interface ScrollTarget {
@@ -467,7 +467,8 @@ class ThreadScreenViewModel @Inject constructor(
 
     private fun message(e: Exception) = if (e is ForumException.Parse) "页面加载失败" else errors.format(e)
 
-    /** Tells the thread list the thread's title and reply count, read from its last page, as the current screen does. */
+    /** Tells the thread list the thread's title and reply count, read from its last page. */
+
     private fun announceUpdate(page: ThreadPage) {
         val last = page.posts.lastOrNull() ?: return
         val tid = page.tid ?: return

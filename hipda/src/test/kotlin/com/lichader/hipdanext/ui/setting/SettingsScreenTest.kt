@@ -91,10 +91,7 @@ class SettingsScreenTest {
             val pages = linkedMapOf(
                 "论坛选项" to listOf("版面选择", "小尾巴", "发帖添加小尾巴", "尾巴文字", "尾巴链接"),
                 "外观与字号" to listOf("帖子文字预览。\n调整下面的字体大小，这里会跟着变化。", "浅色", "深色主题", "黑色", "字号", "字体大小", "自定义"),
-                "用户界面" to listOf(
-                    "头像显示", "自定义字体", "屏幕方向",
-                    "旧界面", "圆形头像", "标题栏动态隐藏", "浮动按钮动态隐藏", "浮动按钮放在左侧", "列表触摸效果", "展开常用菜单",
-                ),
+                "用户界面" to listOf("头像显示", "自定义字体", "屏幕方向"),
                 "消息通知" to listOf("接收通知", "需要允许应用自启动", "通知声音", "免打扰", "免打扰时段", "开始", "结束"),
                 "图片与缓存" to listOf("图片缓存大小", "清除缓存", "清除图片缓存", "清除网络缓存"),
                 "其它" to listOf("调试功能", "论坛服务器", "排错调试模式", "应用错误日志", "使用UTF8编码"),
@@ -121,20 +118,10 @@ class SettingsScreenTest {
             back(scenario)
 
             open("用户界面")
-            // Threads always open in the thread screen: the old one is gone, and with it its switch.
-            compose.onNodeWithText("使用新帖子页").assertDoesNotExist()
-            val oldScreens = mapOf(
-                "圆形头像" to HiSettingsHelper.PERF_CIRCLE_AVATAR,
-                "标题栏动态隐藏" to HiSettingsHelper.PERF_APP_BAR_COLLAPSIBLE,
-                "浮动按钮动态隐藏" to HiSettingsHelper.PERF_FAB_AUTO_HIDE,
-                "列表触摸效果" to HiSettingsHelper.PERF_CLICK_EFFECT,
-            )
-            for ((title, key) in oldScreens) {
-                row(title).assertIsOn().performClick()
-                assertFalse(title, prefs.getBoolean(key, true))
+            // The old screens are gone, and with them their options: the thread screen's switch and 旧界面.
+            for (gone in listOf("使用新帖子页", "旧界面", "圆形头像", "标题栏动态隐藏", "浮动按钮动态隐藏", "浮动按钮放在左侧", "列表触摸效果", "展开常用菜单")) {
+                compose.onNodeWithText(gone).assertDoesNotExist()
             }
-            row("浮动按钮放在左侧").performClick()
-            assertTrue(prefs.getBoolean(HiSettingsHelper.PERF_FAB_LEFT_SIDE, false))
             back(scenario)
 
             open("消息通知")
@@ -181,10 +168,6 @@ class SettingsScreenTest {
             choose("屏幕方向", "竖向")
             assertEquals("1", prefs.getString(HiSettingsHelper.PERF_SCREEN_ORIENTATION, null))
             assertEquals("the main screen is recreated on the way back", HiApplication.RECREATE, HiApplication.getSettingStatus())
-            row("展开常用菜单").performClick()
-            compose.onNodeWithText("收藏关注").performClick()
-            compose.onNodeWithText("确定").performClick()
-            assertEquals(setOf("1001", "1002"), prefs.getStringSet(HiSettingsHelper.PERF_FREQ_MENUS, null))
             back(scenario)
 
             open("图片与缓存")

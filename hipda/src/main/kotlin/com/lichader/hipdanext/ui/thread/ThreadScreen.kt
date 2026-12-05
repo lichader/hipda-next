@@ -127,7 +127,7 @@ data class ThreadScreenExtras(
     val postStyle: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
     /** The 外观与字号 settings, which can be changed while reading. */
     val appearance: Appearance = Appearance(),
-    /** Whether an author is on the user's blacklist; as on the current thread screen, their posts are hidden. */
+    /** Whether an author is on the user's blacklist; their posts are hidden. */
     val blacklisted: (String) -> Boolean = { false },
     /** False beside the thread list, where the thread has no back button. */
     val showBack: Boolean = true,
@@ -593,7 +593,7 @@ private fun PostCard(
     var confirmDelete by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
-    // As on the current thread screen, a long press on a post offers what can be done with it.
+    // A long press on a post offers what can be done with it.
     Surface(
         shape = shape,
         color = colors.surfaceContainerLowest,
@@ -639,7 +639,7 @@ private fun PostCard(
                     }
                     Text(postTime(post.time), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                // A warned post's floor shows in the error colours, and opens the warnings, as on the current screen.
+                // A warned post's floor shows in the error colours, and opens the warnings.
                 Text(
                     "#${post.floor}",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -673,7 +673,7 @@ private fun PostCard(
             onAction = onAction,
         )
     }
-    // As 文字选择 on the current thread screen: any part of the post's words can be selected and copied.
+    // 文字选择: any part of the post's words can be selected and copied.
     if (selecting) {
         AlertDialog(
             onDismissRequest = { selecting = false },
@@ -704,7 +704,8 @@ private fun PostCard(
 /** The forum's "发表于 2026-12-4 08:29", as short as the thread list's times: "今天 08:29". */
 internal fun postTime(time: String): String = Utils.shortyTime(time.removePrefix("发表于").trim())
 
-/** 更多 on the thread, the current thread screen's other actions. */
+/** 更多 on the thread: the thread's other actions. */
+
 @Composable
 private fun ThreadMenu(saved: SavedState, onAppearance: () -> Unit, onAction: (ThreadAction) -> Unit) {
     var open by remember { mutableStateOf(false) }

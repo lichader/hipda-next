@@ -154,7 +154,6 @@ class SettingActivity : AppCompatActivity() {
             is SettingsAction.AvatarLoadType -> viewModel.setAvatarLoadType(action.type)
             SettingsAction.ChooseFont -> chooseFont()
             is SettingsAction.ScreenOrientation -> viewModel.setScreenOrientation(action.orientation)
-            is SettingsAction.FreqMenus -> viewModel.setFreqMenus(action.menus)
             SettingsAction.ChooseSound -> chooseSound()
             SettingsAction.ChooseSilentBegin -> showTimeDialog(this, "免打扰开始", viewModel.state.value.silentBegin, viewModel::setSilentBegin)
             SettingsAction.ChooseSilentEnd -> showTimeDialog(this, "免打扰结束", viewModel.state.value.silentEnd, viewModel::setSilentEnd)
@@ -168,7 +167,7 @@ class SettingActivity : AppCompatActivity() {
                 viewModel.clearNetworkCache()
             }
             SettingsAction.UpdateForumServer -> taskHelper.updateImageHost(this, viewModel::forumServerUpdated)
-            SettingsAction.CrashLogs -> showCrashLogsDialog(this, settings)
+            SettingsAction.CrashLogs -> showCrashLogsDialog(this)
             SettingsAction.CheckUpdates -> updates.check()
             is SettingsAction.ChooseUpdateChannel -> viewModel.setUpdateChannel(action.channel)
             SettingsAction.Feedback -> FeedbackDialogs.giveFeedback(this, crashLogs)

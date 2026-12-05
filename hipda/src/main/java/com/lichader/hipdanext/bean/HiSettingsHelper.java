@@ -3,7 +3,6 @@ package com.lichader.hipdanext.bean;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
-import android.os.Build;
 import android.preference.PreferenceManager;
 import android.text.TextUtils;
 
@@ -61,17 +60,10 @@ public class HiSettingsHelper {
     public static final String PERF_THEME_MODE = "PERF_THEME";
     public static final String PERF_WALLPAPER_COLORS = "PERF_WALLPAPER_COLORS";
     public static final String PERF_DARK_THEME = "PERF_NIGHT_THEME";
-    public static final String PERF_LIGHT_THEME = "PERF_DAY_THEME";
-    public static final String PERF_NAVBAR_COLORED = "PERF_NAVBAR_COLORED";
     public static final String PERF_FONT = "PERF_FONT";
     public static final String PERF_FORUMS = "PERF_FORUMS2";
-    public static final String PERF_FREQ_MENUS = "PERF_FREQ_MENUS";
     public static final String PERF_ENCODEUTF8 = "PERF_ENCODEUTF8";
     public static final String PERF_SCREEN_ORIENTATION = "PERF_SCREEN_ORIENTATION";
-    public static final String PERF_APP_BAR_COLLAPSIBLE = "PERF_APP_BAR_COLLAPSIBLE";
-    public static final String PERF_FAB_LEFT_SIDE = "PERF_FAB_LEFT_SIDE";
-    public static final String PERF_FAB_AUTO_HIDE = "PERF_FAB_AUTO_HIDE";
-    public static final String PERF_CLICK_EFFECT = "PERF_CLICK_EFFECT";
     public static final String PERF_MAX_POSTS_IN_PAGE = "PERF_MAX_POSTS_IN_PAGE";
     public static final String PERF_LAST_FORUM_ID = "PERF_LAST_FORUM_ID";
     public static final String PERF_ERROR_REPORT_MODE = "PERF_ERROR_REPORT_MODE";
@@ -83,7 +75,6 @@ public class HiSettingsHelper {
     public static final String PERF_NOTI_SILENT_BEGIN = "PERF_NOTI_SILENT_BEGIN";
     public static final String PERF_NOTI_SILENT_END = "PERF_NOTI_SILENT_END";
     public static final String PERF_BS_TYPE_ID = "PERF_BS_TYPE_ID";
-    public static final String PERF_CIRCLE_AVATAR = "PERF_CIRCLE_AVATAR";
     public static final String PERF_LAST_TASK_TIME = "PERF_LAST_TASK_TIME";
     public static final String PERF_CACHE_SIZE_IN_MB = "PERF_CACHE_SIZE_IN_MB";
     public static final String PERF_FORUM_SERVER = "PERF_FORUM_SERVER";
@@ -98,7 +89,6 @@ public class HiSettingsHelper {
     public static final String THEME_MODE_DARK = "dark";
     public static final String THEME_DARK = "dark";
     public static final String THEME_BLACK = "black";
-    public static final String THEME_WHITE = "white";
     public static final int MAX_TAIL_TEXT_LENGTH = 12;
 
 
@@ -124,11 +114,8 @@ public class HiSettingsHelper {
 
     private String mTheme = "";
     private String mDarkTheme = "";
-    private String mLightTheme = "";
-    private boolean mNavBarColor = false;
     private String mFont = "";
     private List<Integer> mForums = new ArrayList<>();
-    private Set<String> mFreqMenus = new HashSet<>();
 
     private boolean mEncodeUtf8 = false;
 
@@ -247,20 +234,6 @@ public class HiSettingsHelper {
             mEncrytedSharedPref.edit().putString(key, value).apply();
     }
 
-    public final static Theme[] DARK_THEMES = {
-            new Theme(THEME_DARK, R.style.ThemeDark, R.color.theme_dark, R.color.white),
-            new Theme("black", R.style.ThemeBlack, R.color.theme_black, R.color.white)
-    };
-
-    /**
-     * The light themes of the screens not yet redesigned: white with the HiPDA blue accent only. The redesign has one
-     * brand colour, so the colours to choose from went when its main screen became the default; a saved colour
-     * falls back to white.
-     */
-    public final static Theme[] LIGHT_THEMES = {
-            new Theme(THEME_WHITE, R.style.ThemeLight_White, R.color.md_grey_200, R.color.black),
-    };
-
     public SharedPreferences getSharedPref() {
         return mSharedPref;
     }
@@ -277,15 +250,12 @@ public class HiSettingsHelper {
         getTailUrlFromPref();
         getThemeFromPref();
         getDarkThemeFromPref();
-        getLightThemeFromPref();
-        isNavBarColoredFromPref();
         getFontFromPref();
         isEncodeUtf8FromPref();
         getScreenOrietationFromPref();
         getLastForumIdFromPerf();
         isErrorReportModeFromPref();
         getForumsFromPref();
-        getFreqMenusFromPref();
         isNotiTaskEnabledFromPref();
         getBSTypeIdFromPref();
         getForumServerFromPref();
@@ -607,21 +577,6 @@ public class HiSettingsHelper {
         editor.putString(PERF_DARK_THEME, theme).apply();
     }
 
-    public String getLightTheme() {
-        return mLightTheme;
-    }
-
-    private String getLightThemeFromPref() {
-        mLightTheme = mSharedPref.getString(PERF_LIGHT_THEME, THEME_WHITE);
-        return mLightTheme;
-    }
-
-    public void setLightTheme(String theme) {
-        mLightTheme = theme;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.putString(PERF_LIGHT_THEME, theme).apply();
-    }
-
     public String getFont() {
         return mFont;
     }
@@ -635,15 +590,6 @@ public class HiSettingsHelper {
         mFont = font;
         SharedPreferences.Editor editor = mSharedPref.edit();
         editor.putString(PERF_FONT, font).apply();
-    }
-
-    public boolean isNavBarColored() {
-        return mNavBarColor;
-    }
-
-    private boolean isNavBarColoredFromPref() {
-        mNavBarColor = mSharedPref.getBoolean(PERF_NAVBAR_COLORED, true);
-        return mNavBarColor;
     }
 
     public List<Integer> getForums() {
@@ -676,24 +622,6 @@ public class HiSettingsHelper {
             mForums = new ArrayList<>(forums);
             mSharedPref.edit().putString(PERF_FORUMS, sb.toString()).apply();
         }
-    }
-
-    public Set<String> getFreqMenus() {
-        return Collections.unmodifiableSet(mFreqMenus);
-    }
-
-    private Set<String> getFreqMenusFromPref() {
-        Set<String> menus = new HashSet<>();
-        menus.add(String.valueOf(Constants.DRAWER_MYPOST));
-        menus.add(String.valueOf(Constants.DRAWER_MYREPLY));
-        menus.add(String.valueOf(Constants.DRAWER_FAVORITES));
-        mFreqMenus = new HashSet<>(mSharedPref.getStringSet(PERF_FREQ_MENUS, menus));
-        return mFreqMenus;
-    }
-
-    public void setFreqMenus(Set<String> menus) {
-        mFreqMenus = new HashSet<>(menus);
-        mSharedPref.edit().putStringSet(PERF_FREQ_MENUS, mFreqMenus).apply();
     }
 
     public boolean isEncodeUtf8() {
@@ -959,32 +887,12 @@ public class HiSettingsHelper {
                 && Utils.isInTimeRange(getSilentBegin(), getSilentEnd());
     }
 
-    public boolean isAppBarCollapsible() {
-        return getBooleanValue(PERF_APP_BAR_COLLAPSIBLE, true);
-    }
-
-    public boolean isFabLeftSide() {
-        return getBooleanValue(PERF_FAB_LEFT_SIDE, false);
-    }
-
-    public boolean isFabAutoHide() {
-        return getBooleanValue(PERF_FAB_AUTO_HIDE, true);
-    }
-
-    public boolean isClickEffect() {
-        return getBooleanValue(PERF_CLICK_EFFECT, Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP);
-    }
-
     public int getMaxUploadFileSize() {
         return getIntValue(PERF_MAX_UPLOAD_FILE_SIZE, HiUtils.DEFAULT_MAX_UPLOAD_FILE_SIZE);
     }
 
     public void setMaxUploadFileSize(int fileSize) {
         setIntValue(PERF_MAX_UPLOAD_FILE_SIZE, fileSize);
-    }
-
-    public boolean isCircleAvatar() {
-        return getBooleanValue(PERF_CIRCLE_AVATAR, true);
     }
 
     public String getSilentBegin() {

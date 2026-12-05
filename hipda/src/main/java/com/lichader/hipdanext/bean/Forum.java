@@ -1,24 +1,12 @@
 package com.lichader.hipdanext.bean;
 
-import com.mikepenz.iconics.typeface.IIcon;
-
 public class Forum {
     private String mName;
     private int mId;
-    private IIcon mIcon;
 
-    public Forum(int id, String name, IIcon icon) {
-        mIcon = icon;
+    public Forum(int id, String name) {
         mId = id;
         mName = name;
-    }
-
-    public IIcon getIcon() {
-        return mIcon;
-    }
-
-    public void setIcon(IIcon icon) {
-        mIcon = icon;
     }
 
     public int getId() {

@@ -56,7 +56,7 @@ class PostSenderTest {
     fun setUp() {
         settings.isAddTail = false
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
-        listening.launch { sender.events.events.collect { heard += "${it.mSessionId} ${it.mMode} ${it.fromQuickReply} ${it.mStatus}" } }
+        listening.launch { sender.events.events.collect { heard += "${it.mSessionId} ${it.mMode} ${it.mStatus}" } }
         listening.launch { threadUpdates.events.collect { updates += it } }
     }
 
@@ -186,7 +186,7 @@ class PostSenderTest {
 
         assertEquals(listOf(Constants.STATUS_FAIL, "没有权限"), listOf(event.mStatus, event.mMessage))
         assertTrue(posts.sent.isEmpty())
-        assertEquals(listOf("null 0 false ${Constants.STATUS_FAIL}"), heard)
+        assertEquals(listOf("null 0 ${Constants.STATUS_FAIL}"), heard)
     }
 
     @Test
@@ -199,12 +199,12 @@ class PostSenderTest {
 
     @Test
     fun theScreenHearsOfThePostInProgressThenItsResult() {
-        sender.send("session-1", PostHelper.MODE_REPLY_THREAD, editor(), post(), true)
+        sender.send("session-1", PostHelper.MODE_REPLY_THREAD, editor(), post())
         assertEquals(emptyList<String>(), heard)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf("session-1 0 true ${Constants.STATUS_IN_PROGRESS}"), heard)
+        assertEquals(listOf("session-1 0 ${Constants.STATUS_IN_PROGRESS}"), heard)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
-        assertEquals("session-1 0 true ${Constants.STATUS_SUCCESS}", heard.last())
+        assertEquals("session-1 0 ${Constants.STATUS_SUCCESS}", heard.last())
         assertEquals(2, heard.size)
     }
 
