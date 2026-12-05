@@ -15,7 +15,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.lichader.hipdanext.async.NetworkReady
-import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.feedback.CrashLogs
 import com.lichader.hipdanext.data.update.UpdateSettings
@@ -32,7 +31,6 @@ import javax.inject.Inject
 class MainScreenStartup @Inject constructor(
     private val settings: HiSettingsHelper,
     private val notiHelper: NotiHelper,
-    private val taskHelper: TaskHelper,
     private val updateSettings: UpdateSettings,
     private val crashLogs: CrashLogs,
     private val cachedDns: CachedDns,
@@ -53,8 +51,6 @@ class MainScreenStartup @Inject constructor(
         watchNetwork(activity)
         if (!firstStart) return
 
-        taskHelper.updateImageHost()
-        taskHelper.runDailyTask(false)
         NotiWorker.scheduleOrCancelWork(activity.applicationContext, settings)
         UpdateCheckWorker.scheduleOrCancel(activity.applicationContext, updateSettings.autoCheck)
         requestNotificationPermission(activity, permission)

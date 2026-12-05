@@ -41,7 +41,6 @@ import com.lichader.hipdanext.async.LoginEvent
 import com.lichader.hipdanext.async.LoginHelper
 import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.async.PostSender
-import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.SearchBean
 import com.lichader.hipdanext.data.history.HistoryEntry
@@ -101,7 +100,6 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var networkReady: NetworkReady
     @Inject lateinit var notiHelper: NotiHelper
     @Inject lateinit var endpoints: HiPdaEndpoints
-    @Inject lateinit var taskHelper: TaskHelper
     @Inject lateinit var startup: MainScreenStartup
     @Inject lateinit var history: HistoryDao
     @Inject lateinit var threadServices: ThreadServices
@@ -125,6 +123,7 @@ class MainScreenActivity : AppCompatActivity() {
     private val login: LoginViewModel by viewModels()
     private val smsSending: SmsDialogViewModel by viewModels()
     private val favorites: FavoritesViewModel by viewModels()
+    private val chores: ChoresViewModel by viewModels()
 
     private var forumId by mutableIntStateOf(0)
     private var typeId by mutableStateOf("")
@@ -211,6 +210,7 @@ class MainScreenActivity : AppCompatActivity() {
         threadList.setType(typeId)
         threadList.start()
         startup.onCreate(this, firstStart = savedInstanceState == null)
+        if (savedInstanceState == null) chores.onStart()
         if (link != null && link.type != FragmentArgs.TYPE_FORUM) open(link)
 
         setContent {
@@ -869,7 +869,7 @@ class MainScreenActivity : AppCompatActivity() {
                 updateAccount()
                 loggedOut = false
                 threadList.refresh()
-                taskHelper.runDailyTask(true)
+                chores.afterLogin()
             }
             // The session ended and no password is kept (#4).
             Constants.STATUS_FAIL_RELOGIN -> {

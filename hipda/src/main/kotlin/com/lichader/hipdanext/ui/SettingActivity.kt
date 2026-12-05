@@ -28,7 +28,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.lichader.hipdanext.R
-import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.feedback.CrashLogs
 import com.lichader.hipdanext.data.update.UpdateCheck
@@ -37,6 +36,7 @@ import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
 import com.lichader.hipdanext.ui.setting.BlacklistActivity
 import com.lichader.hipdanext.ui.setting.CacheCleared
 import com.lichader.hipdanext.ui.setting.FontsViewModel
+import com.lichader.hipdanext.ui.setting.ServerUpdated
 import com.lichader.hipdanext.ui.setting.SettingSwitch
 import com.lichader.hipdanext.ui.setting.SettingsAction
 import com.lichader.hipdanext.ui.setting.SettingsPage
@@ -69,13 +69,13 @@ class SettingActivity : AppCompatActivity() {
 
     @Inject lateinit var settings: HiSettingsHelper
     @Inject lateinit var crashLogs: CrashLogs
-    @Inject lateinit var taskHelper: TaskHelper
 
     private val viewModel: SettingsViewModel by viewModels()
     private val updates: UpdateViewModel by viewModels()
     private val fonts: FontsViewModel by viewModels()
     private var downloadDialog: AlertDialog? = null
     private var cacheProgress: HiProgressDialog? = null
+    private var serverProgress: HiProgressDialog? = null
     private var firstResume = true
 
     // Returns from the system setting that lets HiPDA Next install apps.
@@ -127,6 +127,7 @@ class SettingActivity : AppCompatActivity() {
                 launch { updates.download.collect(::showDownload) }
                 launch { updates.installFailures.collect(::showInstallFailure) }
                 launch { viewModel.cacheResults.collect(::showCacheCleared) }
+                launch { viewModel.serverResults.collect(::showServerUpdated) }
             }
         }
         // The update notification opens the settings to check at once.
@@ -142,6 +143,7 @@ class SettingActivity : AppCompatActivity() {
         // The dialogs are Views, which would leak their window; a recreated screen shows the download again.
         downloadDialog?.dismiss()
         cacheProgress?.dismiss()
+        serverProgress?.dismiss()
         super.onDestroy()
     }
 
@@ -180,7 +182,10 @@ class SettingActivity : AppCompatActivity() {
                 cacheProgress = HiProgressDialog.show(this, "正在处理...")
                 viewModel.clearNetworkCache()
             }
-            SettingsAction.UpdateForumServer -> taskHelper.updateImageHost(this, viewModel::forumServerUpdated)
+            SettingsAction.UpdateForumServer -> {
+                serverProgress = HiProgressDialog.show(this, "正在更新...")
+                viewModel.updateForumServer()
+            }
             SettingsAction.CrashLogs -> showCrashLogsDialog(this)
             SettingsAction.CheckUpdates -> updates.check()
             is SettingsAction.ChooseUpdateChannel -> viewModel.setUpdateChannel(action.channel)
@@ -215,6 +220,16 @@ class SettingActivity : AppCompatActivity() {
             progress == null || !progress.isShowing -> UIUtils.toast(result.message)
             result.error -> progress.dismissError(result.message)
             else -> progress.dismiss(result.message)
+        }
+    }
+
+    private fun showServerUpdated(result: ServerUpdated) {
+        val progress = serverProgress
+        serverProgress = null
+        when {
+            progress == null || !progress.isShowing -> UIUtils.toast(result.message)
+            result.error -> progress.dismissError(result.message)
+            else -> progress.dismiss(result.message, 2000)
         }
     }
 

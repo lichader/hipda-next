@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.site.ForumServerRepository
 import com.lichader.hipdanext.data.update.UpdateChannel
 import com.lichader.hipdanext.data.update.UpdateSettings
 import com.lichader.hipdanext.glide.GlideHelper
 import com.lichader.hipdanext.okhttp.OkHttpHelper
 import com.lichader.hipdanext.service.NotiWorker
 import com.lichader.hipdanext.service.UpdateCheckWorker
+import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.readAppearance
@@ -22,6 +24,7 @@ import java.util.Date
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +77,9 @@ enum class SettingSwitch {
 /** How clearing a cache ended: the message to show, and whether it is an error. */
 data class CacheCleared(val message: String, val error: Boolean)
 
+/** How updating the forum server ended: the message to show, and whether it is an error. */
+data class ServerUpdated(val message: String, val error: Boolean)
+
 /**
  * The settings screens: reads every setting from [HiSettingsHelper] and [UpdateSettings], saves changes under the
  * same keys, and does what a change needs, as the preference screens did. The main screen restarts, recreates or
@@ -85,6 +91,8 @@ class SettingsViewModel @Inject constructor(
     private val settings: HiSettingsHelper,
     private val updateSettings: UpdateSettings,
     private val okHttp: OkHttpHelper,
+    private val server: ForumServerRepository,
+    private val errors: ForumErrorFormatter,
 ) : ViewModel() {
 
     /** The settings that need a restart or a new main screen, as they were when the screen opened. */
@@ -98,6 +106,11 @@ class SettingsViewModel @Inject constructor(
 
     /** How each cache clearing ended. */
     val cacheResults: Flow<CacheCleared> = _cacheResults.receiveAsFlow()
+
+    private val _serverResults = Channel<ServerUpdated>(Channel.BUFFERED)
+
+    /** How each update of the forum server ended. */
+    val serverResults: Flow<ServerUpdated> = _serverResults.receiveAsFlow()
 
     init {
         // Showing the preference screens saved these defaults; posts take the tail from the saved text.
@@ -222,8 +235,26 @@ class SettingsViewModel @Inject constructor(
         changed()
     }
 
-    /** The forum server was reset elsewhere, by refreshing the image host. */
-    fun forumServerUpdated() = changed()
+    /**
+     * 论坛服务器: resets the forum server and reads the image host from the site. As before, it goes on even if the
+     * screen goes.
+     */
+    fun updateForumServer() {
+        viewModelScope.launch {
+            val result = withContext(NonCancellable) {
+                try {
+                    server.update(force = true)
+                    changed()
+                    ServerUpdated("服务器已更新 \n\n论坛:${settings.forumServer}\n图片:${settings.imageHost}", error = false)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ServerUpdated("发生错误 : " + errors.format(e), error = true)
+                }
+            }
+            _serverResults.send(result)
+        }
+    }
 
     /** 清除图片缓存: the downloaded images and avatars. */
     fun clearImageCache() = clearCache("图片和头像缓存已经清除") {
