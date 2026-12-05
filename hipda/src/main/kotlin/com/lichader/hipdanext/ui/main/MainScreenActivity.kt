@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,8 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.lichader.hipdanext.async.BackgroundTasks
@@ -39,12 +40,16 @@ import com.lichader.hipdanext.async.LoginEvent
 import com.lichader.hipdanext.async.LoginHelper
 import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.async.PostSender
+import com.lichader.hipdanext.async.SmsPostListener
+import com.lichader.hipdanext.async.SmsSender
 import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.history.HistoryEntry
+import com.lichader.hipdanext.data.messages.ConversationsChanged
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.db.HistoryDao
 import com.lichader.hipdanext.forum.HiPdaEndpoints
+import com.lichader.hipdanext.forum.lists.ListItem as Message
 import com.lichader.hipdanext.forum.lists.ListItem as SavedThread
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.threads.ThreadSummary
@@ -100,11 +105,15 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var history: HistoryDao
     @Inject lateinit var threadServices: ThreadServices
     @Inject lateinit var favorites: FavoriteHelper
+    @Inject lateinit var smsSender: SmsSender
+    @Inject lateinit var conversationsChanged: ConversationsChanged
 
     private val threadList: ThreadListViewModel by viewModels()
     private val historyPage: HistoryViewModel by viewModels()
     /** 收藏与关注's lists, apart from the other simple lists this screen may show later. */
     private val savedThreads by lazy { ViewModelProvider(this)["saved", SimpleListViewModel::class.java] }
+    /** 消息's lists. */
+    private val messages by lazy { ViewModelProvider(this)["messages", SimpleListViewModel::class.java] }
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
     private var loginDialog: LoginDialog? = null
@@ -129,6 +138,10 @@ class MainScreenActivity : AppCompatActivity() {
     private var page by mutableStateOf(Destination.Forums)
     /** The list 收藏与关注 shows. */
     private var savedList by mutableStateOf(SavedThreads.FAVORITES)
+    /** The list 消息 shows. */
+    private var messageList by mutableStateOf(MessageList.Sms)
+    /** 写短消息, while it is open. */
+    private var smsDialog by mutableStateOf<SmsDialog?>(null)
     /** Whether the window is wide enough for the thread beside the list, as last laid out. */
     private var twoPanes = false
 
@@ -151,6 +164,12 @@ class MainScreenActivity : AppCompatActivity() {
         savedList = savedInstanceState?.getString(STATE_SAVED)?.let(SavedThreads::valueOf) ?: SavedThreads.FAVORITES
         // A page shown before the activity was recreated loads again, if its list was lost with the process.
         if (page == Destination.Favorites) showSaved()
+        messageList = savedInstanceState?.getString(STATE_MESSAGES)?.let(MessageList::valueOf) ?: MessageList.Sms
+        if (page == Destination.Messages) {
+            messages.init(messageList.type)
+            messages.start()
+        }
+        smsDialog = savedInstanceState?.getString(STATE_SMS_TEXT)?.let { SmsDialog(savedInstanceState.getString(STATE_SMS_TO).orEmpty(), it) }
         openThread = savedInstanceState?.getString(STATE_THREAD)?.let { tid ->
             ThreadRequest(
                 tid,
@@ -169,6 +188,7 @@ class MainScreenActivity : AppCompatActivity() {
             val list by threadList.state.collectAsStateWithLifecycle()
             val history by historyPage.entries.collectAsStateWithLifecycle()
             val saved by savedThreads.state.collectAsStateWithLifecycle()
+            val messageItems by messages.state.collectAsStateWithLifecycle()
             val forums = forums()
             val state = MainScreenState(
                 forums = forums,
@@ -195,6 +215,8 @@ class MainScreenActivity : AppCompatActivity() {
                 savedCheck = SavedCheck { list, tid ->
                     if (list == SavedThreads.FAVORITES) favorites.isInFavorite(tid) else favorites.isInAttention(tid)
                 },
+                messages = MessagesPage(messageList, messageItems.items, messageItems.loading, messageItems.complete),
+                smsDialog = smsDialog,
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 val layout = currentWindowLayout()
@@ -222,6 +244,14 @@ class MainScreenActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { threadList.events.collect(::onListEvent) }
                 launch { savedThreads.events.collect(::onSavedEvent) }
+                launch { messages.events.collect(::onMessagesEvent) }
+                // A conversation cleared on its own screen goes from the list too, as the old list did.
+                launch {
+                    conversationsChanged.events.collect {
+                        conversationsChanged.take(it)
+                        if (messages.type == SimpleListTypes.TYPE_SMS) messages.refresh()
+                    }
+                }
                 launch { loginHelper.events.events.collect(::onLoginEvent) }
                 launch { postSender.events.events.collect(::onPostEvent) }
                 launch {
@@ -314,6 +344,12 @@ class MainScreenActivity : AppCompatActivity() {
         outState.putString(STATE_TYPE, typeId)
         outState.putString(STATE_PAGE, page.name)
         outState.putString(STATE_SAVED, savedList.name)
+        outState.putString(STATE_MESSAGES, messageList.name)
+        // What was typed into 写短消息 stays; a message being sent is not sent again by itself.
+        smsDialog?.let {
+            outState.putString(STATE_SMS_TO, it.recipient)
+            outState.putString(STATE_SMS_TEXT, it.content)
+        }
         openThread?.let {
             outState.putString(STATE_THREAD, it.tid)
             outState.putString(STATE_THREAD_TITLE, it.title)
@@ -385,6 +421,17 @@ class MainScreenActivity : AppCompatActivity() {
             }
             is MainAction.ChangeSaved ->
                 if (action.add) favorites.addFavorite(action.list.item, action.tid) else favorites.removeFavorite(action.list.item, action.tid)
+            is MainAction.SwitchMessages -> if (action.list != messageList) {
+                messageList = action.list
+                messages.switchType(action.list.type)
+            }
+            MainAction.RefreshMessages -> messages.refresh()
+            MainAction.LoadMoreMessages -> messages.loadMore()
+            is MainAction.OpenMessage -> openMessage(action.item, action.atLastPage)
+            MainAction.NewMessage -> smsDialog = SmsDialog()
+            is MainAction.EditSms -> smsDialog = smsDialog?.copy(recipient = action.recipient, content = action.content)
+            MainAction.SendSms -> sendSms()
+            MainAction.CloseSmsDialog -> smsDialog = null
             is MainAction.SortByPostTime -> {
                 settings.setSortByPostTime(forumId, action.byPostTime)
                 sortByPostTime = action.byPostTime
@@ -402,8 +449,8 @@ class MainScreenActivity : AppCompatActivity() {
                 Destination.NewPosts -> showList(SimpleListTypes.TYPE_NEW_POSTS)
                 // Until 消息 has its own screen: the private messages, or the thread notifications if only they are new.
                 Destination.Messages -> {
-                    val noti = notiHelper.currentNotification
-                    showList(if (noti.smsCount == 0 && noti.threadCount > 0) SimpleListTypes.TYPE_THREAD_NOTIFY else SimpleListTypes.TYPE_SMS)
+                    page = Destination.Messages
+                    showMessages()
                 }
                 Destination.Favorites -> {
                     page = Destination.Favorites
@@ -539,6 +586,79 @@ class MainScreenActivity : AppCompatActivity() {
             val page = if (atLastPage) ThreadDetailFragment.LAST_PAGE else -1
             val floor = if (atLastPage) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
             FragmentUtils.showThreadActivity(this, false, tid, title, page, floor, null, -1)
+        }
+    }
+
+    private val MessageList.type get() = if (this == MessageList.Sms) SimpleListTypes.TYPE_SMS else SimpleListTypes.TYPE_THREAD_NOTIFY
+
+    /**
+     * Shows 消息: the list with something new, the notices if only they are new, as before, or else the one last shown.
+     * It loads that list the first time and again when something new came; otherwise it shows what it loaded.
+     */
+    private fun showMessages() {
+        val noti = notiHelper.currentNotification
+        val list = when {
+            noti.smsCount > 0 -> MessageList.Sms
+            noti.threadCount > 0 -> MessageList.Notices
+            else -> messageList
+        }
+        messageList = list
+        messages.init(list.type)
+        when {
+            messages.type != list.type -> messages.switchType(list.type)
+            noti.smsCount + noti.threadCount > 0 -> messages.refresh()
+            else -> messages.start()
+        }
+    }
+
+    /**
+     * Opens a conversation on its own screen, or what a notice is about, as the old list did: the post it names, or
+     * with [atLastPage] the thread's last page, or the user of a friend request.
+     */
+    private fun openMessage(item: Message, atLastPage: Boolean) {
+        val tid = item.tid
+        val pid = item.pid
+        val uid = item.uid
+        when {
+            messageList == MessageList.Sms -> if (uid != null) FragmentUtils.showSmsActivity(this, false, uid, item.author)
+            HiUtils.isValidId(pid) -> FragmentUtils.showThreadActivity(this, false, tid, item.title, -1, -1, pid, -1)
+            HiUtils.isValidId(tid) -> {
+                val page = if (atLastPage) ThreadDetailFragment.LAST_PAGE else -1
+                val floor = if (atLastPage) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
+                FragmentUtils.showThreadActivity(this, false, tid, item.title, page, floor, null, -1)
+            }
+            HiUtils.isValidId(uid) -> FragmentUtils.showUserInfoActivity(this, false, uid, item.author)
+        }
+    }
+
+    /** Sends 写短消息 as the old list did; it closes once sent, and the conversations load again. */
+    private fun sendSms() {
+        val dialog = smsDialog?.takeIf { !it.sending } ?: return
+        smsDialog = dialog.copy(sending = true)
+        smsSender.send(null, dialog.recipient.trim(), dialog.content.trim(), object : SmsPostListener {
+            override fun onSmsPrePost() = Unit
+
+            override fun onSmsPostDone(status: Int, message: String, dialog: AlertDialog?) {
+                if (status == Constants.STATUS_SUCCESS) {
+                    smsDialog = null
+                    if (messages.type == SimpleListTypes.TYPE_SMS) messages.refresh()
+                } else {
+                    smsDialog = smsDialog?.copy(sending = false)
+                }
+                showMessage(message)
+            }
+        }, null)
+    }
+
+    private fun onMessagesEvent(event: SimpleListViewModel.Event) {
+        when (event) {
+            // Loading a list clears its unread count.
+            is SimpleListViewModel.Event.Loaded -> updateUnread()
+            is SimpleListViewModel.Event.Failed -> showMessage(event.message)
+            SimpleListViewModel.Event.NotLoggedIn -> {
+                loggedOut = true
+                showLogin()
+            }
         }
     }
 
@@ -678,6 +798,9 @@ class MainScreenActivity : AppCompatActivity() {
         const val STATE_TYPE = "type"
         const val STATE_PAGE = "page"
         const val STATE_SAVED = "saved"
+        const val STATE_MESSAGES = "messages"
+        const val STATE_SMS_TO = "sms_to"
+        const val STATE_SMS_TEXT = "sms_text"
         const val STATE_THREAD = "thread"
         const val STATE_THREAD_TITLE = "thread_title"
         const val STATE_THREAD_FORUM = "thread_forum"

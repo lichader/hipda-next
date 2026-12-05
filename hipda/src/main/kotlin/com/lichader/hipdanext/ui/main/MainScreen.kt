@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.max
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.data.history.HistoryEntry
+import com.lichader.hipdanext.forum.lists.ListItem as Message
 import com.lichader.hipdanext.forum.lists.ListItem as SavedThread
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.threads.ThreadSummary
@@ -105,8 +106,8 @@ fun interface AvatarSource {
 data class UrlDialog(val text: String, val valid: Boolean)
 
 /**
- * The navigation bar's destinations. 论坛, 收藏 and 历史 are pages of this screen, which show in the list's place; the
- * others open their screens.
+ * The navigation bar's destinations. 论坛, 消息, 收藏 and 历史 are pages of this screen, which show in the list's place;
+ * 新帖 opens its screen.
  */
 enum class Destination(val label: String, @param:DrawableRes val icon: Int) {
     Forums("论坛", R.drawable.ic_forum),
@@ -150,7 +151,7 @@ data class MainScreenState(
     val urlDialog: UrlDialog? = null,
     /** The thread open beside the list, on a wide window. */
     val selected: String? = null,
-    /** The page in the list's place: 论坛, the forum's threads, 收藏 or 历史. */
+    /** The page in the list's place: 论坛, the forum's threads, 消息, 收藏 or 历史. */
     val page: Destination = Destination.Forums,
     /** 浏览记录, the last opened first; null until it is read. */
     val history: List<HistoryEntry>? = null,
@@ -158,6 +159,10 @@ data class MainScreenState(
     val saved: SavedPage = SavedPage(),
     /** Which threads are in 收藏 and 关注, for the long-press menu there. */
     val savedCheck: SavedCheck? = null,
+    /** 消息. */
+    val messages: MessagesPage = MessagesPage(),
+    /** 写短消息, while it is open. */
+    val smsDialog: SmsDialog? = null,
 )
 
 /** What the user asked the main screen to do. */
@@ -180,6 +185,17 @@ sealed interface MainAction {
     data class RemoveSaved(val list: SavedThreads, val tid: String) : MainAction
     /** Adds thread [tid] to [list], or with [add] false takes it off, as the thread's own menu does. */
     data class ChangeSaved(val list: SavedThreads, val tid: String, val add: Boolean) : MainAction
+    /** Shows [list] on the 消息 page. */
+    data class SwitchMessages(val list: MessageList) : MainAction
+    data object RefreshMessages : MainAction
+    data object LoadMoreMessages : MainAction
+    /** Opens a conversation, or what a notice is about; for a notice, [atLastPage] opens the thread's last page. */
+    data class OpenMessage(val item: Message, val atLastPage: Boolean = false) : MainAction
+    /** 写短消息: open its dialog, edit it, send it, close it. */
+    data object NewMessage : MainAction
+    data class EditSms(val recipient: String, val content: String) : MainAction
+    data object SendSms : MainAction
+    data object CloseSmsDialog : MainAction
     data class SortByPostTime(val byPostTime: Boolean) : MainAction
     data class ShowSticky(val show: Boolean) : MainAction
     data object NewThread : MainAction
@@ -293,6 +309,9 @@ fun MainScreen(
                                     Destination.Favorites -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在收藏中搜索")
                                     }
+                                    Destination.Messages -> SearchAppBar(state, openDrawer, onAction) {
+                                        SearchField(query, { query = it }, "在消息中搜索")
+                                    }
                                     else -> SearchAppBar(state, openDrawer, onAction, onClick = { onAction(MainAction.Search) }) {
                                         Text(
                                             "在 ${state.forum.name} 中搜索",
@@ -307,13 +326,20 @@ fun MainScreen(
                             },
                             bottomBar = { FloatingNavigationBar(state.page, state.unreadMessages, onAction) },
                             floatingActionButton = {
-                                if (state.page == Destination.Forums && !state.loggedOut) {
+                                // Each page's own action: 发帖 on 论坛, 写短消息 on 消息.
+                                val primary = when (state.page) {
+                                    Destination.Forums -> "发帖" to MainAction.NewThread
+                                    Destination.Messages -> "写短消息" to MainAction.NewMessage
+                                    else -> null
+                                }
+                                if (primary != null && !state.loggedOut) {
+                                    val (label, action) = primary
                                     ExtendedFloatingActionButton(
-                                        onClick = { onAction(MainAction.NewThread) },
+                                        onClick = { onAction(action) },
                                         icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
-                                        text = { Text("发帖") },
+                                        text = { Text(label) },
                                         // The button doesn't pass its label on to screen readers by itself.
-                                        modifier = Modifier.semantics { contentDescription = "发帖" },
+                                        modifier = Modifier.semantics { contentDescription = label },
                                     )
                                 }
                             },
@@ -324,6 +350,7 @@ fun MainScreen(
                                 when (state.page) {
                                     Destination.History -> HistoryList(state, query, padding, onAction)
                                     Destination.Favorites -> SavedList(state, query, padding, onAction)
+                                    Destination.Messages -> MessagesList(state, query, padding, onAction)
                                     else -> ThreadList(state, padding, onAction)
                                 }
                             }
@@ -342,6 +369,7 @@ fun MainScreen(
         }
     }
     state.urlDialog?.let { OpenUrlDialog(it, onAction) }
+    state.smsDialog?.let { SendSmsDialog(it, onAction) }
     if (appearanceSheet) {
         AppearanceSheet(
             state.appearance,

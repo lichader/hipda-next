@@ -152,7 +152,7 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
             }
             if (shown.isNotEmpty()) {
                 // The buttons above say which list it is.
-                segment(null, shown, { it.tid ?: it }, { item, shape, modifier ->
+                segment(null, shown, { it.tid ?: it.title.orEmpty() }, { item, shape, modifier ->
                     val (poster, time) = lastPost(item.time)
                     CardRow(
                         // The lists name the latest poster, not who started the thread, and give no user IDs: their

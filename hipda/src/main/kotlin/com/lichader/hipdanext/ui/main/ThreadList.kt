@@ -267,12 +267,12 @@ internal fun ConnectedButtons(labels: List<String>, selected: Int, onSelect: (In
 
 /**
  * A segmented list of [items] under [label], if it has one, each drawn by [row] in the shape it is given: rows 2 dp
- * apart, 24 dp corners at its ends and 6 dp between rows.
+ * apart, 24 dp corners at its ends and 6 dp between rows. Items without a unique [key] go by their place.
  */
 internal fun <T> LazyListScope.segment(
     label: String?,
     items: List<T>,
-    key: (T) -> Any,
+    key: ((T) -> Any)?,
     row: @Composable (item: T, shape: Shape, modifier: Modifier) -> Unit,
     labelAction: @Composable () -> Unit = {},
 ) {
@@ -290,7 +290,7 @@ internal fun <T> LazyListScope.segment(
             }
         }
     }
-    itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
+    itemsIndexed(items, key = key?.let { k -> { _: Int, item: T -> k(item) } }) { index, item ->
         val top = if (index == 0) 24.dp else 6.dp
         val bottom = if (index == items.lastIndex) 24.dp else 6.dp
         row(
@@ -364,28 +364,29 @@ internal fun ThreadRow(
 }
 
 /**
- * A row in the thread list's style: an avatar, who and when, a title, then [details]. An [unread] row has a bold title
- * and a dot, which a screen reader reads as [unread]. A [visited] row is a shade darker, between the unvisited rows
- * and the page; a [selected] one, such as the thread open beside the list, is in the secondary container colour.
+ * A row in the thread list's style: an avatar, who and when, a title, then [details]. A row without an [author], such
+ * as a system notice, has no avatar. An [unread] row has a bold title and a dot, which a screen reader reads as
+ * [unread]. A [visited] row is a shade darker, between the unvisited rows and the page; a [selected] one, such as the
+ * thread open beside the list, is in the secondary container colour.
  */
 @Composable
 internal fun CardRow(
     uid: String,
-    author: String,
+    author: String?,
     time: String,
     title: String,
     shape: Shape,
     avatars: AvatarSource?,
     titleSizeAdjust: Int,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    longClickLabel: String,
+    onLongClick: (() -> Unit)?,
+    longClickLabel: String?,
     modifier: Modifier = Modifier,
     titleColor: Color? = null,
     unread: String? = null,
     visited: Boolean = false,
     selected: Boolean = false,
-    details: @Composable RowScope.() -> Unit,
+    details: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -406,18 +407,20 @@ internal fun CardRow(
             },
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Avatar(uid, author, 40.dp, avatars)
+            if (author != null) Avatar(uid, author, 40.dp, avatars)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        author,
-                        style = MaterialTheme.typography.titleSmallEmphasized,
-                        color = colors.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Text(time, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (author != null) {
+                        Text(
+                            author,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
+                            color = colors.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (time.isNotEmpty()) Text(time, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     if (unread != null) {
                         Box(
                             Modifier
@@ -434,12 +437,14 @@ internal fun CardRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(top = 4.dp),
-                    content = details,
-                )
+                if (details != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                        content = details,
+                    )
+                }
             }
         }
     }
