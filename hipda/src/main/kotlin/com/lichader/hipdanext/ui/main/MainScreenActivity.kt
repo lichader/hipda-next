@@ -37,6 +37,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.lichader.hipdanext.R
 import com.lichader.hipdanext.async.FavoriteHelper
 import com.lichader.hipdanext.async.LoginEvent
 import com.lichader.hipdanext.async.LoginHelper
@@ -61,7 +62,6 @@ import com.lichader.hipdanext.service.NotiHelper
 import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.HiApplication
-import com.lichader.hipdanext.ui.MainFrameActivity
 import com.lichader.hipdanext.ui.MainScreenStartup
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SimpleListTypes
@@ -89,8 +89,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The redesigned main screen, which the user can choose in the settings while it is built: the current main screen
- * then hands it every launch, link and notification. Screens without a new design open as they are.
+ * The main screen. It gets every launch, from the launcher's icon and shortcuts (through the old main screen's name,
+ * an alias), and every link and notification. Screens without a new design open as they are.
  */
 @AndroidEntryPoint
 class MainScreenActivity : AppCompatActivity() {
@@ -163,8 +163,16 @@ class MainScreenActivity : AppCompatActivity() {
     private var twoPanes = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The splash theme, which the launch shows, gives way to the screen's own before anything is drawn.
+        setTheme(R.style.Theme_HiPda_Compose)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // The launcher's icon, tapped after a link, notification or shortcut started the app: Android puts another main
+        // screen over the open ones. The app comes back as it was instead.
+        if (!isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish()
+            return
+        }
         sessionId = savedInstanceState?.getString(STATE_SESSION) ?: UUID.randomUUID().toString()
         val link = if (savedInstanceState == null) FragmentUtils.parse(intent) else null
         // A forum the app doesn't list, such as one the forum closed, opens the user's first forum instead,
@@ -348,8 +356,7 @@ class MainScreenActivity : AppCompatActivity() {
         when (HiApplication.getSettingStatus()) {
             HiApplication.RESTART -> {
                 HiApplication.setSettingStatus(HiApplication.IDLE)
-                // The current main screen decides which main screen the app starts with.
-                startActivity(Intent(this, MainFrameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                startActivity(Intent(this, MainScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 finish()
                 exitProcess(0)
             }

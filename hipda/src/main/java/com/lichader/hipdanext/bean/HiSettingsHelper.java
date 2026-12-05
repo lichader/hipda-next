@@ -59,7 +59,6 @@ public class HiSettingsHelper {
     public static final String PERF_TAILTEXT = "PERF_TAILTEXT";
     public static final String PERF_TAILURL = "PERF_TAILURL";
     public static final String PERF_THEME_MODE = "PERF_THEME";
-    public static final String PERF_NEW_MAIN_SCREEN = "PERF_NEW_MAIN_SCREEN";
     public static final String PERF_WALLPAPER_COLORS = "PERF_WALLPAPER_COLORS";
     public static final String PERF_NEW_THREAD_SCREEN = "PERF_NEW_THREAD_SCREEN";
     public static final String PERF_DARK_THEME = "PERF_NIGHT_THEME";
@@ -149,7 +148,6 @@ public class HiSettingsHelper {
 
     // --------------- THIS IS NOT IN PERF -----------
     private int mBasePostTextSize = -1;
-    private int mBaseTitleTextSize = -1;
     private boolean mIsLandscape = false;
 
     public void setIsLandscape(boolean landscape) {
@@ -571,11 +569,6 @@ public class HiSettingsHelper {
         return tailStr;
     }
 
-    /** Whether the main screen is the redesigned one, the default; the user can go back to the current one. */
-    public boolean isNewMainScreen() {
-        return mSharedPref.getBoolean(PERF_NEW_MAIN_SCREEN, true);
-    }
-
     /** Whether threads open in the redesigned thread screen, the default with the redesigned main screen; the user can go back to the current one. */
     public boolean isNewThreadScreen() {
         return mSharedPref.getBoolean(PERF_NEW_THREAD_SCREEN, true);
@@ -657,12 +650,6 @@ public class HiSettingsHelper {
     private boolean isNavBarColoredFromPref() {
         mNavBarColor = mSharedPref.getBoolean(PERF_NAVBAR_COLORED, true);
         return mNavBarColor;
-    }
-
-    public void setNavBarColored(boolean navBarColored) {
-        mNavBarColor = navBarColored;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.putBoolean(PERF_NAVBAR_COLORED, navBarColored).apply();
     }
 
     public List<Integer> getForums() {
@@ -904,13 +891,6 @@ public class HiSettingsHelper {
         if (mBasePostTextSize <= 0)
             mBasePostTextSize = mCtx.getResources().getInteger(R.integer.post_text_size);
         return mBasePostTextSize;
-    }
-
-    /** Thread titles in lists, in sp; 字体大小 scales it with all the app's text. */
-    public int getTitleTextSize() {
-        if (mBaseTitleTextSize <= 0)
-            mBaseTitleTextSize = mCtx.getResources().getInteger(R.integer.title_text_size);
-        return mBaseTitleTextSize;
     }
 
 

@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ContentResolver;
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -263,15 +262,6 @@ public class Utils {
             mScreenHeight = Math.max(size.x, size.y);
         }
         return mScreenHeight;
-    }
-
-    public static void restartActivity(Activity activity) {
-        activity.finish();
-        Intent intent = new Intent(activity.getApplicationContext(), activity.getClass());
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        activity.startActivity(intent);
-        activity.overridePendingTransition(0, 0);
-        System.exit(0);
     }
 
     /**

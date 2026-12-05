@@ -20,7 +20,6 @@ public class ContentLoadingView extends RelativeLayout {
     private ContentLoadingProgressBar mProgressBar;
     private TextView mContentInfo;
     private OnClickListener mOnErrorListener;
-    private OnClickListener mOnNotLoginListener;
     private int mState = -1;
 
     public ContentLoadingView(Context context) {
@@ -47,8 +46,6 @@ public class ContentLoadingView extends RelativeLayout {
             public void onSingleClick(View view) {
                 if (mState == ERROR && mOnErrorListener != null) {
                     mOnErrorListener.onClick(view);
-                } else if (mState == NOT_LOGIN && mOnNotLoginListener != null) {
-                    mOnNotLoginListener.onClick(view);
                 }
             }
         });
@@ -85,9 +82,5 @@ public class ContentLoadingView extends RelativeLayout {
 
     public void setErrorStateListener(OnClickListener listener) {
         mOnErrorListener = listener;
-    }
-
-    public void setNotLoginStateListener(OnClickListener listener) {
-        mOnNotLoginListener = listener;
     }
 }

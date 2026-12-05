@@ -155,7 +155,7 @@ private const val PREVIEW_UID = "1"
 private const val PREVIEW_NAME = "HiPDA"
 
 /**
- * 用户界面: avatars, the font and the screen's orientation; the switches to the new screens; and the options only
+ * 用户界面: avatars, the font and the screen's orientation; the switch to the new thread screen; and the options only
  * the old screens use, under 旧界面.
  */
 @Composable
@@ -173,15 +173,10 @@ internal fun InterfacePage(state: SettingsState, onBack: (() -> Unit)?, onAction
             ) { onAction(SettingsAction.ScreenOrientation(it.toInt())) }
         }
         SettingsGroup("新界面") {
-            SwitchRow("使用新界面", state.newMainScreen, stringResource(R.string.pref_summary_new_main_screen)) {
-                onAction(SettingsAction.Switch(SettingSwitch.NewMainScreen, it))
-            }
-            // The new thread screen opens only from the new main screen.
             SwitchRow(
                 "使用新帖子页",
                 state.newThreadScreen,
                 stringResource(R.string.pref_summary_new_thread_screen),
-                enabled = state.newMainScreen,
             ) { onAction(SettingsAction.Switch(SettingSwitch.NewThreadScreen, it)) }
         }
         SettingsGroup("旧界面") {

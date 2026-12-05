@@ -56,7 +56,6 @@ import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
 import com.lichader.hipdanext.glide.ImageLoader;
 import com.lichader.hipdanext.ui.HiApplication;
-import com.lichader.hipdanext.ui.MainFrameActivity;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -67,6 +66,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class UIUtils {
+
+    private static final int PERMISSIONS_REQUEST_CODE_STORAGE = 200;
 
     /**
      * Opens a web page in a Custom Tab, so it shows inside the app instead of
@@ -220,7 +221,7 @@ public class UIUtils {
             if (activity != null)
                 ActivityCompat.requestPermissions(activity,
                         new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
-                        MainFrameActivity.PERMISSIONS_REQUEST_CODE_STORAGE);
+                        PERMISSIONS_REQUEST_CODE_STORAGE);
             return true;
         }
         return false;

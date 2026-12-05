@@ -29,7 +29,7 @@ class ThreadScreenRoutingTest {
 
     @After
     fun tearDown() {
-        prefs.edit().remove(HiSettingsHelper.PERF_NEW_THREAD_SCREEN).remove(HiSettingsHelper.PERF_NEW_MAIN_SCREEN).commit()
+        prefs.edit().remove(HiSettingsHelper.PERF_NEW_THREAD_SCREEN).commit()
     }
 
     /** Opens a thread as the other screens do, and returns the screen that was started. */
@@ -64,8 +64,5 @@ class ThreadScreenRoutingTest {
     fun otherwiseTheCurrentThreadScreen() {
         prefs.edit().putBoolean(HiSettingsHelper.PERF_NEW_THREAD_SCREEN, false).commit()
         assertEquals("turned off", ThreadDetailActivity::class.java.name, open(-1, -1, null).component?.className)
-
-        prefs.edit().putBoolean(HiSettingsHelper.PERF_NEW_THREAD_SCREEN, true).putBoolean(HiSettingsHelper.PERF_NEW_MAIN_SCREEN, false).commit()
-        assertEquals("only with the new main screen", ThreadDetailActivity::class.java.name, open(-1, -1, null).component?.className)
     }
 }

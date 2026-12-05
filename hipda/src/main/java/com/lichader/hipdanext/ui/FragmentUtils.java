@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 
+import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
 import com.lichader.hipdanext.di.SingletonEntryPoint;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
@@ -170,16 +171,12 @@ public class FragmentUtils {
         return null;
     }
 
-    public static void showForum(FragmentManager fragmentManager, int fid) {
-        //show forum always use Transaction.replace
-        Bundle argments = new Bundle();
-        if (HiUtils.isForumValid(fid))
-            argments.putInt(ThreadListFragment.ARG_FID_KEY, fid);
-        ThreadListFragment fragment = new ThreadListFragment();
-        fragment.setArguments(argments);
-        fragmentManager.beginTransaction()
-                .replace(R.id.main_frame_container, fragment, fragment.getClass().getName())
-                .commitAllowingStateLoss();
+    /** The main screen comes back to the front and shows forum {@code fid}, as a link to the forum does. */
+    private static void showForum(Activity activity, int fid) {
+        Intent intent = new Intent(activity, MainScreenActivity.class)
+                .setData(Uri.parse(HiUtils.ForumServer + "/forum/forumdisplay.php?fid=" + fid))
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        ActivityCompat.startActivity(activity, intent, null);
     }
 
     public static void showThread(FragmentManager fragmentManager, boolean skipEnterAnim, String tid, String title, int page, int floor, String pid, int maxPage) {
@@ -200,9 +197,9 @@ public class FragmentUtils {
     }
 
     public static void showThreadActivity(Activity activity, boolean skipEnterAnim, String tid, String title, int page, int floor, String pid, int maxPage) {
-        // The redesigned thread screen goes with the redesigned main screen, unless the user turned it off.
+        // The redesigned thread screen, unless the user turned it off.
         HiSettingsHelper settings = SingletonEntryPoint.get().settings();
-        if (settings.isNewMainScreen() && settings.isNewThreadScreen()) {
+        if (settings.isNewThreadScreen()) {
             ActivityCompat.startActivity(activity, ThreadScreenActivity.intent(activity, tid, title, page, floor, pid),
                     getAnimBundle(activity, skipEnterAnim));
             return;
@@ -258,14 +255,6 @@ public class FragmentUtils {
         Intent intent = new Intent(activity, SmsActivity.class);
         intent.putExtra(SmsActivity.ARG_AUTHOR, author);
         intent.putExtra(SmsActivity.ARG_UID, uid);
-        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
-    }
-
-    public static void showSearchActivity(Activity activity, boolean skipEnterAnim, int fid, String query) {
-        Intent intent = new Intent(activity, SimpleListActivity.class);
-        intent.putExtra(SimpleListFragment.ARG_TYPE, SimpleListTypes.TYPE_SEARCH);
-        intent.putExtra(SearchFragment.ARG_FID, fid);
-        intent.putExtra(SearchFragment.ARG_QUERY, query);
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
     }
 
@@ -332,7 +321,7 @@ public class FragmentUtils {
         } else if (args.getType() == FragmentArgs.TYPE_THREAD_NOTIFY) {
             showSimpleListActivity(activity, args.isSkipEnterAnim(), SimpleListTypes.TYPE_THREAD_NOTIFY);
         } else if (args.getType() == FragmentArgs.TYPE_FORUM) {
-            showForum(activity.getSupportFragmentManager(), args.getFid());
+            showForum(activity, args.getFid());
         } else if (args.getType() == FragmentArgs.TYPE_NEW_THREAD) {
             showNewPostActivity(activity, args.getFid(), args.getParentId());
         } else if (args.getType() == FragmentArgs.TYPE_NEW_POSTS) {

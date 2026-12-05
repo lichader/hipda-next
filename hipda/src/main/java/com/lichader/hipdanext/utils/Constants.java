@@ -13,12 +13,6 @@ public class Constants {
     public static final int DRAWER_MYPOST = 1001;
     public static final int DRAWER_MYREPLY = 1002;
     public static final int DRAWER_FAVORITES = 1003;
-    public static final int DRAWER_SMS = 1004;
-    public static final int DRAWER_THREADNOTIFY = 1005;
-    public static final int DRAWER_HISTORIES = 1006;
-    public static final int DRAWER_NEW_POSTS = 1007;
-    public static final int DRAWER_SETTINGS = 10000;
-    public static final int DRAWER_NO_ACTION = 10002;
 
     public static final String INTENT_NOTIFICATION = "notification";
     public static final String INTENT_VIEW = "android.intent.action.VIEW";

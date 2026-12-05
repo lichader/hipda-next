@@ -22,7 +22,6 @@ import com.lichader.hipdanext.cache.ImageContainer;
 import com.lichader.hipdanext.cache.ImageInfo;
 import com.lichader.hipdanext.ui.BaseActivity;
 import com.lichader.hipdanext.ui.BaseFragment;
-import com.lichader.hipdanext.ui.MainFrameActivity;
 import com.lichader.hipdanext.ui.main.MainScreenActivity;
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
 import com.lichader.hipdanext.ui.PostActivity;
@@ -59,7 +58,6 @@ public class ActivityLaunchTest {
     @Before
     public void setUp() {
         TestSetup.initWorkManager();
-        TestSetup.useClassicMainScreen();
         TestSetup.offline();
     }
 
@@ -120,11 +118,6 @@ public class ActivityLaunchTest {
                 }
             }
         }
-    }
-
-    @Test
-    public void mainFrame() {
-        assertLaunches(new Intent(context(), MainFrameActivity.class));
     }
 
     @Test

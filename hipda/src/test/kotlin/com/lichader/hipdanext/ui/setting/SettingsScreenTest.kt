@@ -92,7 +92,7 @@ class SettingsScreenTest {
                 "论坛选项" to listOf("版面选择", "小尾巴", "发帖添加小尾巴", "尾巴文字", "尾巴链接"),
                 "外观与字号" to listOf("帖子文字预览。\n调整下面的字体大小，这里会跟着变化。", "浅色", "深色主题", "黑色", "字号", "字体大小", "自定义"),
                 "用户界面" to listOf(
-                    "头像显示", "自定义字体", "屏幕方向", "新界面", "使用新界面", "使用新帖子页",
+                    "头像显示", "自定义字体", "屏幕方向", "新界面", "使用新帖子页",
                     "旧界面", "圆形头像", "标题栏动态隐藏", "浮动按钮动态隐藏", "浮动按钮放在左侧", "列表触摸效果", "展开常用菜单",
                 ),
                 "消息通知" to listOf("接收通知", "需要允许应用自启动", "通知声音", "免打扰", "免打扰时段", "开始", "结束"),
@@ -135,11 +135,6 @@ class SettingsScreenTest {
             assertTrue(prefs.getBoolean(HiSettingsHelper.PERF_FAB_LEFT_SIDE, false))
             row("使用新帖子页").performClick()
             assertFalse(prefs.getBoolean(HiSettingsHelper.PERF_NEW_THREAD_SCREEN, true))
-            row("使用新界面").performClick()
-            assertFalse(prefs.getBoolean(HiSettingsHelper.PERF_NEW_MAIN_SCREEN, true))
-            // The new thread screen opens only from the new main screen.
-            row("使用新帖子页").assertIsNotEnabled()
-            assertEquals(HiApplication.RESTART, HiApplication.getSettingStatus())
             back(scenario)
 
             open("消息通知")
