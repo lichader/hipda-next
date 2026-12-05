@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.ui.FragmentUtils
+import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,6 +31,34 @@ class InputValidationTest {
         assertEquals("3000001", args!!.tid)
         assertEquals(FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001")!!.page, args.page)
         assertEquals(2, FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001&page=2")!!.page)
+    }
+
+    @Test
+    fun theLastReplyLinkOpensTheThreadAtItsLastPage() {
+        val base = "https://www.4d4y.com/forum/redirect.php?tid=3000001"
+        for (url in listOf(
+            "$base&goto=lastpost#lastpost",
+            "$base&goto=lastpost",
+            "$base&amp;goto=lastpost#lastpost",
+            "https://www.4d4y.com/forum/redirect.php?goto=lastpost&tid=3000001#lastpost",
+        )) {
+            val args = FragmentUtils.parseUrl(url)
+            assertNotNull(url, args)
+            assertEquals(url, FragmentArgs.TYPE_THREAD, args!!.type)
+            assertEquals(url, "3000001", args.tid)
+            assertEquals(url, ThreadScreenActivity.LAST_PAGE, args.page)
+            assertEquals(url, ThreadScreenActivity.LAST_FLOOR_OF_PAGE, args.floor)
+        }
+    }
+
+    @Test
+    fun aFragmentDoesNotChangeWhereALinkGoes() {
+        val post = FragmentUtils.parseUrl("https://www.4d4y.com/forum/redirect.php?goto=findpost&ptid=3000001&pid=5000001#pid5000001")
+        assertEquals("3000001", post!!.tid)
+        assertEquals("5000001", post.postId)
+        assertEquals("5000001", FragmentUtils.parseUrl("https://www.4d4y.com/forum/gotopost.php?pid=5000001#pid5000001")!!.postId)
+        assertEquals(2, FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001&page=2#top")!!.page)
+        assertEquals("200001", FragmentUtils.parseUrl("https://www.4d4y.com/forum/space.php?uid=200001#x")!!.uid)
     }
 
     @Test
