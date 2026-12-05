@@ -1,0 +1,187 @@
+package com.lichader.hipdanext.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.unit.width
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.forum.lists.ListItem
+import com.lichader.hipdanext.forum.user.ProfileSection
+import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import kotlin.math.abs
+
+/** 用户信息, drawn from a state, and what it asks for when the user taps. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w411dp-h891dp")
+class UserInfoScreenTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val actions = mutableListOf<UserInfoAction>()
+
+    private val sections = listOf(
+        ProfileSection(
+            "用户组: 高级会员",
+            listOf("注册日期: 2000-1-1", "上次访问: 隐身", "帖子: 100 篇(占全部帖子的 %)", "精华: 2 篇", "页面访问量: 1000"),
+        ),
+        ProfileSection("积分: 55", emptyList()),
+    )
+
+    private val loaded = UserInfoViewModel.UiState(username = "user_1", online = true, sections = sections, loaded = true)
+
+    @Composable
+    private fun Screen(state: UserInfoViewModel.UiState, threads: SimpleListViewModel.UiState) {
+        HiPdaTheme { UserInfoScreen("100002", state, threads, avatars = false, titleSizeAdjust = 0) { actions += it } }
+    }
+
+    private fun show(state: UserInfoViewModel.UiState, threads: SimpleListViewModel.UiState = SimpleListViewModel.UiState()) {
+        compose.setContent { Screen(state, threads) }
+    }
+
+    @Test
+    fun theHeaderShowsTheNameTheUidAndWhoIsOnline() {
+        show(loaded)
+        compose.onNodeWithText("user_1").assertIsDisplayed()
+        compose.onNodeWithText("UID: 100002").assertIsDisplayed()
+        compose.onNodeWithText("目前在线").assertIsDisplayed()
+    }
+
+    @Test
+    fun theStatsAreCardsAndTheOtherLinesAreRows() {
+        show(loaded.copy(signature = "& TBW"))
+        for (value in listOf("100", "2", "1000", "55")) compose.onNodeWithText(value).assertIsDisplayed()
+        for (label in listOf("帖子", "精华", "页面访问量", "积分")) compose.onNodeWithText(label).assertIsDisplayed()
+        compose.onNodeWithText("高级会员").assertIsDisplayed()
+        compose.onNodeWithText("2000-1-1").assertIsDisplayed()
+        compose.onNodeWithText("隐身").assertIsDisplayed()
+        compose.onNodeWithText("& TBW").assertIsDisplayed()
+        // The counts are cards, not rows of the list.
+        compose.onNodeWithText("帖子: 100 篇(占全部帖子的 %)").assertDoesNotExist()
+    }
+
+    @Test
+    fun withoutASignatureThereIsNoSignatureBlock() {
+        show(loaded)
+        compose.onNodeWithText("签名").assertDoesNotExist()
+    }
+
+    @Test
+    fun whileLoadingTheButtonsAndTheMenuWait() {
+        show(UserInfoViewModel.UiState(username = "user_1"))
+        compose.onNodeWithText("发短消息").assertIsNotEnabled()
+        compose.onNodeWithText("看他的帖子").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("更多选项").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailureIsShownInPlaceOfTheProfile() {
+        show(UserInfoViewModel.UiState(username = "user_1", error = "获取信息失败 : 对不起，您还未登录"))
+        compose.onNodeWithText("获取信息失败 : 对不起，您还未登录").assertIsDisplayed()
+        compose.onNodeWithText("发短消息").assertIsNotEnabled()
+    }
+
+    @Test
+    fun theButtonsAskForTheMessageAndTheThreads() {
+        show(loaded)
+        compose.onNodeWithText("发短消息").performClick()
+        compose.onNodeWithText("看他的帖子").performClick()
+        assertEquals(listOf(UserInfoAction.SendMessage, UserInfoAction.ShowThreads(true)), actions)
+        // The threads replace the profile, and the button turns back.
+        compose.onNodeWithText("高级会员").assertDoesNotExist()
+        compose.onNodeWithText("显示信息").performClick()
+        assertEquals(UserInfoAction.ShowThreads(false), actions.last())
+        compose.onNodeWithText("高级会员").assertIsDisplayed()
+    }
+
+    @Test
+    fun theThreadsOpenOnATapAndOnTheirLastPageOnALongPress() {
+        val item = ListItem(tid = "7", title = "他的主题", forum = "Discovery", time = "2020-1-2 09:41")
+        show(loaded, SimpleListViewModel.UiState(items = listOf(item), complete = true))
+        compose.onNodeWithText("看他的帖子").performClick()
+        compose.onNodeWithText("他的主题").performClick()
+        compose.onNodeWithText("他的主题").performTouchInput { longClick() }
+        assertEquals(
+            listOf(UserInfoAction.OpenThread(item, false), UserInfoAction.OpenThread(item, true)),
+            actions.filterIsInstance<UserInfoAction.OpenThread>(),
+        )
+    }
+
+    @Test
+    fun theBlacklistIsInTheMenuAndAsksForConfirmation() {
+        show(loaded)
+        compose.onNodeWithContentDescription("更多选项").performClick()
+        compose.onNodeWithText("加入黑名单").performClick()
+        assertTrue("nothing happens before the user confirms", actions.isEmpty())
+        compose.onNodeWithText("确定要将 user_1 加入黑名单吗？").assertIsDisplayed()
+        compose.onNodeWithText("确定").performClick()
+        assertEquals(listOf(UserInfoAction.ChangeBlacklist(add = true)), actions)
+    }
+
+    @Test
+    fun cancellingTheConfirmationChangesNothing() {
+        show(loaded)
+        compose.onNodeWithContentDescription("更多选项").performClick()
+        compose.onNodeWithText("加入黑名单").performClick()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText("确定要将 user_1 加入黑名单吗？").assertDoesNotExist()
+        assertTrue(actions.isEmpty())
+    }
+
+    @Test
+    fun aUserOnTheBlacklistCanBeTakenOff() {
+        show(loaded.copy(blacklisted = true))
+        compose.onNodeWithContentDescription("更多选项").performClick()
+        compose.onNodeWithText("加入黑名单").assertDoesNotExist()
+        compose.onNodeWithText("移出黑名单").performClick()
+        compose.onNodeWithText("确定").performClick()
+        assertEquals(listOf(UserInfoAction.ChangeBlacklist(add = false)), actions)
+    }
+
+    @Test
+    fun theBackButtonCloses() {
+        show(loaded)
+        compose.onNodeWithContentDescription("返回").performClick()
+        assertEquals(listOf(UserInfoAction.Close), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAPhoneTheContentFillsTheWidth() {
+        show(loaded)
+        val send = compose.onNodeWithText("发短消息").getBoundsInRoot()
+        assertTrue("the button is wide, $send", send.width > 100.dp)
+        assertTrue(compose.onNodeWithText("1000").getBoundsInRoot().right <= 411.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowTheContentIsCentredAtAReadingWidth() {
+        show(loaded)
+        val window = compose.onRoot().getBoundsInRoot()
+        val header = compose.onNodeWithText("UID: 100002").getBoundsInRoot()
+        val send = compose.onNodeWithText("发短消息").getBoundsInRoot()
+        val threads = compose.onNodeWithText("看他的帖子").getBoundsInRoot()
+        // The buttons run from one edge of the content to the other.
+        val width = threads.right - send.left
+        assertTrue("the content is at most 600 dp wide, $width", width <= 600.dp)
+        assertTrue("and uses it, $width", width >= 500.dp)
+        assertTrue("it is centred", abs((send.left + threads.right).value / 2 - window.width.value / 2) < 2f)
+        assertTrue("so is the header", abs((header.left + header.right).value / 2 - window.width.value / 2) < 2f)
+    }
+}

@@ -1,0 +1,107 @@
+package com.lichader.hipdanext.ui
+
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.bean.SearchBean
+import com.lichader.hipdanext.glide.GlideHelper
+import com.lichader.hipdanext.ui.main.readAppearance
+import com.lichader.hipdanext.ui.theme.HiPdaTheme
+import com.lichader.hipdanext.utils.UIUtils
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * A user's profile, drawn in Compose by [UserInfoScreen]. The profile and the blacklist go through
+ * [UserInfoViewModel]; the list of the user's threads through a [SimpleListViewModel]. Sending a message opens the
+ * conversation screen.
+ */
+@AndroidEntryPoint
+class UserInfoActivity : AppCompatActivity() {
+
+    @Inject lateinit var settings: HiSettingsHelper
+
+    private val viewModel: UserInfoViewModel by viewModels()
+    private val threadsViewModel: SimpleListViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        threadsViewModel.init(SimpleListTypes.TYPE_SEARCH_USER_THREADS)
+        val appearance = readAppearance(settings)
+        setContent {
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            val threads by threadsViewModel.state.collectAsStateWithLifecycle()
+            HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
+                UserInfoScreen(viewModel.uid, state, threads, settings.isLoadAvatar, appearance.titleSizeAdjust, ::onAction)
+            }
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.messages.collect(UIUtils::toast) }
+                launch { threadsViewModel.events.collect(::onThreadsEvent) }
+            }
+        }
+    }
+
+    private fun onAction(action: UserInfoAction) {
+        when (action) {
+            UserInfoAction.Close -> finish()
+            UserInfoAction.SendMessage -> FragmentUtils.showSmsActivity(this, false, viewModel.uid, viewModel.state.value.username)
+            is UserInfoAction.ShowThreads -> if (action.show && threadsViewModel.state.value.items.isEmpty()) loadThreads()
+            is UserInfoAction.OpenThread -> openThread(action)
+            UserInfoAction.LoadMoreThreads -> if (!threadsViewModel.isLoading) threadsViewModel.loadMore()
+            UserInfoAction.RefreshAvatar -> refreshAvatar()
+            is UserInfoAction.ChangeBlacklist -> if (action.add) viewModel.addToBlacklist() else viewModel.removeFromBlacklist()
+        }
+    }
+
+    private fun loadThreads() {
+        threadsViewModel.setSearch(SearchBean().apply { setUid(viewModel.uid) })
+        threadsViewModel.refresh()
+    }
+
+    private fun onThreadsEvent(event: SimpleListViewModel.Event) {
+        // As before, a failure or a page without threads shows one message.
+        if (event !is SimpleListViewModel.Event.Loaded || event.empty) UIUtils.toast("帖子加载失败")
+    }
+
+    private fun openThread(action: UserInfoAction.OpenThread) {
+        val item = action.item
+        val tid = item.tid ?: return
+        if (action.atLastPage) {
+            FragmentUtils.showThreadActivity(
+                this, false, tid, item.title,
+                ThreadDetailFragment.LAST_PAGE, ThreadDetailFragment.LAST_FLOOR_OF_PAGE, null, -1,
+            )
+        } else {
+            FragmentUtils.showThreadActivity(this, false, tid, item.title, -1, -1, null, -1)
+        }
+    }
+
+    private fun refreshAvatar() {
+        if (!settings.isLoadAvatar) return
+        val url = viewModel.state.value.avatarUrl
+        if (!url.isNullOrEmpty()) {
+            GlideHelper.clearAvatarCache(url)
+            UIUtils.toast("头像已经刷新")
+        } else {
+            UIUtils.toast("用户未设置头像")
+        }
+    }
+
+    companion object {
+        const val ARG_USERNAME = "USERNAME"
+        const val ARG_UID = "UID"
+    }
+}

@@ -40,7 +40,7 @@ class UserInfoViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.createViewModel(): UserInfoViewModel {
-        val args = SavedStateHandle(mapOf(UserinfoFragment.ARG_UID to "100002", UserinfoFragment.ARG_USERNAME to "USER_1"))
+        val args = SavedStateHandle(mapOf(UserInfoActivity.ARG_UID to "100002", UserInfoActivity.ARG_USERNAME to "USER_1"))
         val viewModel = UserInfoViewModel(args, users, blacklist, ForumErrorFormatter { true })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.messages.toList(messages) }
         return viewModel
@@ -51,7 +51,7 @@ class UserInfoViewModelTest {
         val viewModel = createViewModel()
 
         assertEquals("USER_1", viewModel.state.value.username)
-        assertEquals(UserInfoViewModel.LOADING_TEXT, viewModel.state.value.detail)
+        assertTrue(viewModel.state.value.loading)
         assertFalse(viewModel.state.value.loaded)
     }
 
@@ -66,7 +66,11 @@ class UserInfoViewModelTest {
         assertEquals("user_1", state.username)
         assertTrue(state.online)
         assertEquals("https://img.invalid/a.jpg", state.avatarUrl)
-        assertEquals("用户组: 高级会员\n\n注册日期: 2000-1-1\n上次访问: 隐身\n\n积分: 0\n\n\n", state.detail)
+        assertEquals(
+            listOf("用户组" to "高级会员", "注册日期" to "2000-1-1", "上次访问" to "隐身"),
+            state.details,
+        )
+        assertEquals(listOf(Stat("帖子", "100"), Stat("精华", "0"), Stat("页面访问量", "1000"), Stat("积分", "0")), state.stats)
         assertTrue(state.loaded)
         assertTrue(state.blacklisted)
     }
@@ -77,7 +81,7 @@ class UserInfoViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        assertTrue(viewModel.state.value.detail.startsWith("签名: & TBW\n\n用户组: 高级会员"))
+        assertEquals("& TBW", viewModel.state.value.signature)
     }
 
     @Test
@@ -86,8 +90,9 @@ class UserInfoViewModelTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
-        assertEquals("获取信息失败 : 对不起，您还未登录", viewModel.state.value.detail)
+        assertEquals("获取信息失败 : 对不起，您还未登录", viewModel.state.value.error)
         assertFalse(viewModel.state.value.loaded)
+        assertFalse(viewModel.state.value.loading)
     }
 
     @Test
@@ -144,7 +149,10 @@ class UserInfoViewModelTest {
                 online = true,
                 avatarUrl = "https://img.invalid/a.jpg",
                 sections = listOf(
-                    ProfileSection("用户组: 高级会员", listOf("注册日期: 2000-1-1", "上次访问: 隐身")),
+                    ProfileSection(
+                        "用户组: 高级会员",
+                        listOf("注册日期: 2000-1-1", "上次访问: 隐身", "帖子: 100 篇(占全部帖子的 %)", "精华: 0 篇", "页面访问量: 1000"),
+                    ),
                     ProfileSection("积分: 0", emptyList()),
                 ),
             )
