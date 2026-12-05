@@ -7,7 +7,6 @@
     <string name="action_image_gallery">图片浏览</string>
     <string name="action_reply">回复</string>
     <string name="action_show_all">显示全部帖子</string>
-    <string name="action_edit">编辑</string>
     <string name="action_search">搜索帖子</string>
     <string name="action_goto_page">页面跳转</string>
     <string name="action_quote">引用</string>
@@ -22,10 +21,7 @@
     <string name="action_copy_url">复制帖子地址</string>
     <string name="action_thread_list_settings">版面设置</string>
     <string name="action_open_by_url">打开站内地址</string>
-    <string name="action_upload_img">上传图片</string>
     <string name="action_upload_img2">上传图片(旧)</string>
-    <string name="action_delete_post">删除本帖</string>
-    <string name="action_restore_content">恢复输入内容</string>
     <string name="action_device_info">追加系统信息</string>
     <string name="action_add_favorite">添加收藏</string>
     <string name="action_remove_favorite">取消收藏</string>
@@ -57,7 +53,6 @@
     <string name="footer_hint_load_next">点击加载下一页</string>
     <string name="footer_hint_error">发生错误，点击重试</string>
     <string name="footer_hint_end">～ END ～</string>
-    <string name="hint_subject">主题</string>
     <string name="content_hint_error">加载失败</string>
     <string name="content_hint_nodata">没有数据</string>
     <string name="content_not_login">未登录</string>

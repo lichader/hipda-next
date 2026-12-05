@@ -1,7 +1,18 @@
 package com.lichader.hipdanext.ui
 
+import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.async.EditorSender
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.async.UploadImgHelper
+import com.lichader.hipdanext.bean.PostBean
+import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.PostRepository
+import com.lichader.hipdanext.db.ContentDBHelper
+import com.lichader.hipdanext.db.ContentDao
+import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.post.EditorKind
 import com.lichader.hipdanext.forum.post.EditorPage
@@ -9,66 +20,271 @@ import com.lichader.hipdanext.forum.post.ImageUpload
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
-import android.net.Uri
-import androidx.test.core.app.ApplicationProvider
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.lichader.hipdanext.di.SingletonEntryPoint
-import org.junit.runner.RunWith
-import com.lichader.hipdanext.async.UploadImgHelper
-import com.lichader.hipdanext.ui.PostViewModel.EditorEvent
-import com.lichader.hipdanext.ui.PostViewModel.UploadEvent
-import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import com.lichader.hipdanext.ui.PostViewModel.Event
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLooper
 
+/** The post editor against a fake forum and a fake sender: nothing here reaches the forum. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class PostViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakePostRepository()
+    private val sender = FakeSender()
+    private val settings = SingletonEntryPoint.get().settings()
+    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext()), settings)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        Dispatchers.resetMain()
+        // The wait between posts is the app's; other tests start without one.
+        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
+    }
+
+    private fun viewModel(
+        mode: Int,
+        vararg args: Pair<String, Any?>,
+        uploaders: UploadImgHelper.Factory = UploadImgHelper.Factory { _, _, _, _, _ -> error("not used") },
+    ) = PostViewModel(
+        SavedStateHandle(mapOf(PostActivity.ARG_MODE_KEY to mode, PostActivity.ARG_PARENT_ID to "parent") + args),
+        repository, ForumErrorFormatter { true }, uploaders, sender, drafts, settings,
+    )
+
+    /** The events of [viewModel], as they come. */
+    private fun TestScope.events(viewModel: PostViewModel): List<Event> =
+        mutableListOf<Event>().also { events -> backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) } }
 
     @Test
-    fun theEditorOrWhyNot() = runTest(dispatcher) {
-        val viewModel = PostViewModel(repository, ForumErrorFormatter { true }) { _, _, _, _, _ -> error("not used") }
-        val events = mutableListOf<EditorEvent>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.editorEvents.toList(events) }
-
-        viewModel.loadEditor(PostHelper.MODE_QUOTE_POST, 2, "3000001", "4000001")
+    fun aReplySendsTheTextToTheThread() = runTest(dispatcher) {
+        val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_FID_KEY to 2, PostActivity.ARG_TID_KEY to "3000001", PostActivity.ARG_PAGE_KEY to 3)
+        val events = events(viewModel)
         advanceUntilIdle()
-        repository.error = ForumException.RealNameRequired()
-        viewModel.loadEditor(PostHelper.MODE_REPLY_THREAD, 2, "3000001", null)
-        advanceUntilIdle()
+        viewModel.setContent("这是一条回复")
+        viewModel.send()
 
-        assertEquals(listOf(EditorKind.Quote("3000001", "4000001"), EditorKind.Reply("3000001")), repository.kinds)
-        assertEquals("[quote]q[/quote]", (events[0] as EditorEvent.Loaded).info.quoteText)
-        assertEquals("需要通过网页完成实名验证才可以发帖", (events[1] as EditorEvent.Failed).message)
+        val (parent, mode, _, post) = sender.sent.single()
+        assertEquals("parent", parent)
+        assertEquals(PostHelper.MODE_REPLY_THREAD, mode)
+        assertEquals(listOf("3000001", 3, 2, "这是一条回复", false), listOf(post.tid, post.page, post.fid, post.content, post.isDelete))
+        assertEquals(EditorKind.Reply("3000001"), repository.kinds.single())
+        advanceUntilIdle()
+        assertEquals(Event.Sent, events.last())
     }
 
     @Test
-    fun imagesAreUploadedOneByOne() = runTest(dispatcher) {
+    fun aReplyToAPostAndAQuoteSendTheirPost() = runTest(dispatcher) {
+        for (mode in listOf(PostHelper.MODE_REPLY_POST, PostHelper.MODE_QUOTE_POST)) {
+            val viewModel = viewModel(
+                mode, PostActivity.ARG_FID_KEY to 2, PostActivity.ARG_TID_KEY to "3000001", PostActivity.ARG_PID_KEY to "4000001",
+                PostActivity.ARG_FLOOR_KEY to 5, PostActivity.ARG_FLOOR_AUTHOR_KEY to "user_1", PostActivity.ARG_QUOTE_TEXT_KEY to "内容 5",
+            )
+            advanceUntilIdle()
+            assertEquals("内容 5", viewModel.state.value.quote)
+            assertEquals("the quote is the forum's, not the text's", "", viewModel.content)
+            viewModel.setContent("说得对说得对")
+            viewModel.send()
+        }
+
+        assertEquals(listOf(EditorKind.ReplyToPost("3000001", "4000001"), EditorKind.Quote("3000001", "4000001")), repository.kinds)
+        assertEquals(listOf(PostHelper.MODE_REPLY_POST, PostHelper.MODE_QUOTE_POST), sender.sent.map { it.mode })
+        for ((_, _, info, post) in sender.sent) {
+            assertEquals(listOf("3000001", "4000001", 5, "说得对说得对"), listOf(post.tid, post.pid, post.floor, post.content))
+            assertEquals("[quote]q[/quote]", info.quoteText)
+        }
+    }
+
+    @Test
+    fun aNewThreadSendsItsSubjectAndType() = runTest(dispatcher) {
+        repository.types = mapOf("0" to "请选择", "7" to "数码")
+        val viewModel = viewModel(PostHelper.MODE_NEW_THREAD, PostActivity.ARG_FID_KEY to 2)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.showSubject)
+        assertEquals(repository.types, viewModel.state.value.types)
+
+        viewModel.setSubject("新帖子的主题")
+        viewModel.chooseType("7")
+        viewModel.setContent("新帖子的内容")
+        viewModel.send()
+
+        val (_, mode, _, post) = sender.sent.single()
+        assertEquals(PostHelper.MODE_NEW_THREAD, mode)
+        assertEquals(listOf(2, "新帖子的主题", "7", "新帖子的内容"), listOf(post.fid, post.subject, post.typeid, post.content))
+    }
+
+    @Test
+    fun anEditStartsFromThePostAndCanDeleteIt() = runTest(dispatcher) {
+        repository.text = "内容 1"
+        repository.subject = "主题 1"
+        repository.deletable = true
+        val args = arrayOf(
+            PostActivity.ARG_FID_KEY to 2, PostActivity.ARG_TID_KEY to "3000001", PostActivity.ARG_PID_KEY to "4000001",
+            PostActivity.ARG_PAGE_KEY to 1, PostActivity.ARG_FLOOR_KEY to 1,
+        )
+        val viewModel = viewModel(PostHelper.MODE_EDIT_POST, *args)
+        advanceUntilIdle()
+        assertEquals("内容 1", viewModel.content)
+        assertEquals("主题 1", viewModel.state.value.subject)
+        assertTrue("the first post's subject can be changed", viewModel.state.value.showSubject)
+        assertTrue(viewModel.state.value.deletable)
+        assertEquals("an edit is not a new post", 0, viewModel.state.value.waitSeconds)
+
+        viewModel.setContent("内容 1，改过了")
+        viewModel.send()
+        viewModel(PostHelper.MODE_EDIT_POST, *args).apply {
+            advanceUntilIdle()
+            send(delete = true)
+        }
+
+        assertEquals(EditorKind.Edit(2, "3000001", "4000001"), repository.kinds.first())
+        val (edit, delete) = sender.sent
+        assertEquals(PostHelper.MODE_EDIT_POST, edit.mode)
+        assertEquals(listOf("3000001", "4000001", 1, "主题 1", "内容 1，改过了", false), listOf(edit.post.tid, edit.post.pid, edit.post.page, edit.post.subject, edit.post.content, edit.post.isDelete))
+        assertTrue(delete.post.isDelete)
+    }
+
+    @Test
+    fun aPostTheForumWouldRefuseIsNotSent() = runTest(dispatcher) {
+        repository.types = mapOf("0" to "请选择", "7" to "数码")
+        val viewModel = viewModel(PostHelper.MODE_NEW_THREAD, PostActivity.ARG_FID_KEY to 6)
+        val events = events(viewModel)
+        viewModel.send()
+        advanceUntilIdle()
+        viewModel.send()
+        viewModel.setSubject("新帖子的主题")
+        viewModel.send()
+        viewModel.chooseType("7")
+        viewModel.setSubject("短")
+        viewModel.send()
+        viewModel.setSubject("新帖子的主题")
+        viewModel.setContent("短")
+        viewModel.send()
+        advanceUntilIdle()
+
+        assertTrue(sender.sent.isEmpty())
+        assertEquals(
+            listOf("请等待信息收集结束再发送", "B&S版发帖必须指定分类", "B&S版发帖必须指定分类", "主题字数必须大于 5", "帖子内容字数必须大于 5"),
+            events.filterIsInstance<Event.Message>().map { it.text },
+        )
+    }
+
+    @Test
+    fun uploadedImagesTheTextLeftOutAreKeptOrDropped() = runTest(dispatcher) {
+        repository.images = listOf("9000001")
+        val keep = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001")
+        advanceUntilIdle()
+        keep.setContent("这是一条回复")
+        keep.send()
+        assertEquals(listOf("9000001"), keep.state.value.unusedImages)
+        assertTrue("asked first", sender.sent.isEmpty())
+        keep.keepUnusedImages()
+
+        val drop = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001")
+        advanceUntilIdle()
+        drop.setContent("这是一条回复")
+        drop.send()
+        drop.discardUnusedImages()
+
+        val (kept, dropped) = sender.sent
+        assertEquals("这是一条回复\n[attachimg]9000001[/attachimg]\n", kept.post.content)
+        assertEquals(listOf("9000001"), kept.info.newAttaches)
+        assertEquals("这是一条回复", dropped.post.content)
+        assertEquals(listOf("9000001"), dropped.info.deleteAttaches)
+    }
+
+    @Test
+    fun theForumsWaitHoldsTheNextPost() = runTest(dispatcher) {
+        PostHelper.markPosted()
+        val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001")
+        runCurrent()
+        assertTrue(viewModel.state.value.waitSeconds in 29..30)
+        advanceTimeBy(31_000)
+        assertEquals(0, viewModel.state.value.waitSeconds)
+    }
+
+    @Test
+    fun theEditorOrWhyNot() = runTest(dispatcher) {
+        repository.error = ForumException.RealNameRequired()
+        val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001")
+        val events = events(viewModel)
+        advanceUntilIdle()
+        assertEquals("需要通过网页完成实名验证才可以发帖", (events.single() as Event.LoadFailed).message)
+
+        repository.error = null
+        viewModel.load()
+        advanceUntilIdle()
+        assertEquals("收集信息成功", (events.last() as Event.Message).text)
+        assertFalse(viewModel.state.value.loading)
+    }
+
+    @Test
+    fun draftsAreSavedAndAnEarlierOneComesBack() = runTest(dispatcher) {
+        val earlier = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001")
+        earlier.setContent("上次没发出去的草稿")
+        earlier.saveDraft()
+
+        val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001", PostActivity.ARG_TEXT_KEY to "这次")
+        advanceUntilIdle()
+        // Drafts are read and written in the background, one at a time.
+        drafts.saveContentInBackground("waiting", "").get()
+        viewModel.showDrafts()
+        val deadline = System.currentTimeMillis() + 5000
+        while (viewModel.state.value.drafts == null && System.currentTimeMillis() < deadline) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(10)
+        }
+        val offered = viewModel.state.value.drafts!!
+        assertEquals(listOf("上次没发出去的草稿"), offered.map { it.content })
+
+        val version = viewModel.state.value.textVersion
+        viewModel.restoreDraft(offered.single().content)
+        assertEquals("这次\n上次没发出去的草稿", viewModel.content)
+        assertEquals("the cursor goes to the end", viewModel.content.length, viewModel.cursor)
+        assertTrue("the text box follows", viewModel.state.value.textVersion > version)
+        assertNull(viewModel.state.value.drafts)
+    }
+
+    @Test
+    fun theTextAndSubjectSurviveTheProcess() = runTest(dispatcher) {
+        val saved = SavedStateHandle(mapOf(PostActivity.ARG_MODE_KEY to PostHelper.MODE_NEW_THREAD, PostActivity.ARG_FID_KEY to 2))
+        val first = PostViewModel(saved, repository, ForumErrorFormatter { true }, { _, _, _, _, _ -> error("not used") }, sender, drafts, settings)
+        first.setSubject("新帖子的主题")
+        first.setContent("写到一半")
+        first.setCursor(2)
+
+        val again = PostViewModel(saved, repository, ForumErrorFormatter { true }, { _, _, _, _, _ -> error("not used") }, sender, drafts, settings)
+        assertEquals(listOf("新帖子的主题", "写到一半", 2), listOf(again.state.value.subject, again.content, again.cursor))
+        assertEquals("the same drafts", first.sessionId, again.sessionId)
+        assertTrue(again.state.value.hasInput)
+    }
+
+    @Test
+    fun imagesUploadOneByOneIntoTheText() = runTest(dispatcher) {
         val uris = listOf(Uri.parse("content://media/1"), Uri.parse("content://media/2"))
-        val viewModel = PostViewModel(repository, ForumErrorFormatter { true }) { listener, uid, hash, files, original ->
+        val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001", uploaders = { listener, uid, hash, files, original ->
             assertEquals(listOf("100001", "h", files.toList(), true), listOf(uid, hash, uris, original))
             val entry = SingletonEntryPoint.get()
             object : UploadImgHelper(ApplicationProvider.getApplicationContext(), entry.settings(), null, null, listener, uid, hash, files, original) {
@@ -79,28 +295,60 @@ class PostViewModelTest {
                     listener.itemComplete(files[1], 2, 1, "无效上传图片ID", "原图限制", null, null)
                 }
             }
+        })
+        val events = events(viewModel)
+        assertFalse("not before the forum's editor", viewModel.canUploadImages())
+        advanceUntilIdle()
+        assertTrue(viewModel.canUploadImages())
+        viewModel.setContent("看图")
+        viewModel.setCursor(2)
+
+        viewModel.uploadImages(uris)
+        val deadline = System.currentTimeMillis() + 5000
+        while (viewModel.state.value.upload != null && System.currentTimeMillis() < deadline) {
+            advanceUntilIdle()
+            Thread.sleep(10)
         }
 
-        viewModel.uploadImages("100001", "h", uris, true)
-        val events = withContext(Dispatchers.Default) { withTimeout(5000) { viewModel.uploadEvents.take(5).toList() } }
+        assertEquals(listOf("9000001"), viewModel.state.value.images.map { it.id })
+        assertEquals("看图\n[attachimg]9000001[/attachimg]\n", viewModel.content)
+        val failed = events.filterIsInstance<Event.UploadFailed>().single()
+        assertEquals(listOf("图片上传失败：无效上传图片ID", "原图限制"), listOf(failed.message, failed.detail))
 
-        assertEquals(listOf(0, 1), events.filterIsInstance<UploadEvent.Progress>().map { it.current })
-        val done = events.filterIsInstance<UploadEvent.ImageDone>()
-        assertEquals(listOf("9000001", null), done.map { it.image.imgId })
-        assertEquals(uris, done.map { it.image.uri })
-        assertEquals(listOf("", "无效上传图片ID"), done.map { it.message })
-        assertEquals(UploadEvent.AllDone, events.last())
+        viewModel.uploadImages(uris.take(1))
+        assertEquals("选择的图片重复", (events.last() as Event.Message).text)
+    }
+
+    private data class Sent(val parent: String, val mode: Int, val info: PrePostInfoBean, val post: PostBean)
+
+    private class FakeSender : EditorSender {
+        val sent = mutableListOf<Sent>()
+        override fun send(parentSessionId: String, mode: Int, info: PrePostInfoBean, post: PostBean) {
+            sent += Sent(parentSessionId, mode, info, post)
+        }
     }
 
     private class FakePostRepository : PostRepository {
         val kinds = mutableListOf<EditorKind>()
         var error: Exception? = null
+        var text: String? = null
+        var subject: String? = null
+        var deletable = false
+        var images = emptyList<String>()
+        var types = emptyMap<String, String>()
+
         override suspend fun editor(kind: EditorKind): EditorPage {
             kinds += kind
             error?.let { throw it }
-            return EditorPage("f", "[quote]q[/quote]", null, null, null, false, null, null, null, null, emptyList(), emptyList(), emptyMap(), null)
+            val quoting = kind is EditorKind.Quote || kind is EditorKind.ReplyToPost
+            return EditorPage(
+                "f", if (quoting) "[quote]q[/quote]" else text, "100001", "h", subject, deletable, null, null, null, null,
+                images, emptyList(), types, types.keys.firstOrNull(),
+            )
         }
+
         override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray) = ImageUpload.Uploaded("1")
-        override suspend fun submit(target: PostTarget, form: PostForm): PostResult = throw UnsupportedOperationException()
+
+        override suspend fun submit(target: PostTarget, form: PostForm): PostResult = throw UnsupportedOperationException("never posts")
     }
 }

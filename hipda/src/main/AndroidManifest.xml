@@ -96,7 +96,11 @@
         <activity
             android:name=".ui.ImageViewerActivity"
             android:theme="@style/ThemeImageViewer" />
-        <activity android:name=".ui.PostActivity" />
+        <!-- The post editor, drawn in Compose; its toolbar sits on the keyboard. -->
+        <activity
+            android:name=".ui.PostActivity"
+            android:theme="@style/Theme.HiPda.Compose"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.ThreadDetailActivity" />
         <activity android:name=".ui.UserInfoActivity" />
         <!-- 设置, drawn in Compose. -->
