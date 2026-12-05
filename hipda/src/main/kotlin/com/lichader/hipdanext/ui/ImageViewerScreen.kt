@@ -337,7 +337,7 @@ private fun ScalePicture(info: ImageInfo, onTap: () -> Unit, onLoaded: () -> Uni
             })
             if (view.tag != info.path) {
                 view.tag = info.path
-                view.setImage(ImageSource.uri(info.path))
+                view.setImage(ImageSource.uri(info.path!!))
             }
         },
         onRelease = { view -> view.recycle() },
