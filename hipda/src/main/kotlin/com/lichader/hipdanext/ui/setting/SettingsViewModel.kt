@@ -44,7 +44,6 @@ data class SettingsState(
     val appearance: Appearance,
     // 用户界面
     val avatarLoadType: String,
-    val font: String,
     val screenOrientation: Int,
     // 消息通知
     val notifications: Boolean,
@@ -119,7 +118,6 @@ class SettingsViewModel @Inject constructor(
         blacklistSynced = settings.blacklistSyncTime,
         appearance = readAppearance(settings),
         avatarLoadType = settings.avatarLoadType,
-        font = settings.font,
         screenOrientation = settings.screenOrietation,
         notifications = settings.isNotiTaskEnabled,
         notificationsChecked = settings.notiJobLastRunTime,
@@ -190,11 +188,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setAvatarLoadType(type: String) {
         settings.avatarLoadType = type
-        changed()
-    }
-
-    fun setFont(font: String) {
-        settings.font = font
         changed()
     }
 
