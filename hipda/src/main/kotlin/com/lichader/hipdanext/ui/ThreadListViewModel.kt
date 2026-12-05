@@ -49,6 +49,9 @@ class ThreadListViewModel @Inject constructor(
         /** The account's uid became known; the account header can show it. */
         object UidLearned : Event
 
+        /** The forum no longer offers the type that was asked for; the list loads all types, and the type is forgotten. */
+        object StaleType : Event
+
         /** The first page showed no threads; following pages load automatically. */
         object FirstPageEmpty : Event
     }
@@ -118,6 +121,11 @@ class ThreadListViewModel @Inject constructor(
     private suspend fun fetch(page: Int) {
         try {
             val result = repository.page(forumId, page, typeId)
+            if (page == 1 && !typeId.isNullOrEmpty() && result.types.none { it.id == typeId }) {
+                typeId = ""
+                _events.send(Event.StaleType)
+                return fetch(1)
+            }
             this.page = page
             val old = _state.value.threads
             val threads = if (page == 1) result.threads else old + result.threads.filter { new -> old.none { it.tid == new.tid } }

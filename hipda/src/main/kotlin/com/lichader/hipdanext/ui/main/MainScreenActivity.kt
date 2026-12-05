@@ -181,7 +181,7 @@ class MainScreenActivity : AppCompatActivity() {
             ).takeIf { HiUtils.isForumValid(it) } ?: settings.forums.first()
         // The forum shown is the one the app opens next time.
         settings.setLastForumId(forumId)
-        typeId = savedInstanceState?.getString(STATE_TYPE).orEmpty()
+        typeId = savedInstanceState?.getString(STATE_TYPE) ?: settings.getThreadTypeId(forumId)
         page = savedInstanceState?.getString(STATE_PAGE)?.let(Destination::valueOf) ?: Destination.Forums
         savedList = savedInstanceState?.getString(STATE_SAVED)?.let(SavedThreads::valueOf) ?: SavedThreads.FAVORITES
         // A page shown before the activity was recreated loads again, if its list was lost with the process.
@@ -599,7 +599,7 @@ class MainScreenActivity : AppCompatActivity() {
     private fun selectForum(fid: Int) {
         if (fid == forumId) return
         forumId = fid
-        typeId = ""
+        typeId = settings.getThreadTypeId(fid)
         settings.setLastForumId(fid)
         sortByPostTime = settings.isSortByPostTime(fid)
         loggedOut = false
@@ -611,6 +611,7 @@ class MainScreenActivity : AppCompatActivity() {
 
     private fun selectType(id: String) {
         typeId = id
+        settings.setThreadTypeId(forumId, id)
         threadList.setType(id)
         reload()
     }
@@ -827,6 +828,10 @@ class MainScreenActivity : AppCompatActivity() {
                 showLogin()
             }
             ThreadListViewModel.Event.UidLearned -> updateAccount()
+            ThreadListViewModel.Event.StaleType -> {
+                typeId = ""
+                settings.setThreadTypeId(forumId, "")
+            }
             ThreadListViewModel.Event.FirstPageEmpty -> showMessage("置顶贴较多，请在网页版论坛 个人中心 将 论坛个性化设定 - 每页主题 设为 默认")
         }
     }

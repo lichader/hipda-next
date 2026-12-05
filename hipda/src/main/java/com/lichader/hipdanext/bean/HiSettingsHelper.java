@@ -74,7 +74,7 @@ public class HiSettingsHelper {
     public static final String PERF_NOTI_SILENT_MODE = "PERF_NOTI_SILENT_MODE";
     public static final String PERF_NOTI_SILENT_BEGIN = "PERF_NOTI_SILENT_BEGIN";
     public static final String PERF_NOTI_SILENT_END = "PERF_NOTI_SILENT_END";
-    public static final String PERF_BS_TYPE_ID = "PERF_BS_TYPE_ID";
+    public static final String PERF_THREAD_TYPE_ID_PREFIX = "PERF_THREAD_TYPE_ID_";
     public static final String PERF_LAST_TASK_TIME = "PERF_LAST_TASK_TIME";
     public static final String PERF_CACHE_SIZE_IN_MB = "PERF_CACHE_SIZE_IN_MB";
     public static final String PERF_FORUM_SERVER = "PERF_FORUM_SERVER";
@@ -127,7 +127,6 @@ public class HiSettingsHelper {
     private boolean mErrorReportMode;
 
     private boolean mNotiTaskEnabled;
-    private String mBSTypeId;
 
     private String mForumServer;
     private String mImageHost;
@@ -257,7 +256,6 @@ public class HiSettingsHelper {
         isErrorReportModeFromPref();
         getForumsFromPref();
         isNotiTaskEnabledFromPref();
-        getBSTypeIdFromPref();
         getForumServerFromPref();
         getImageHostFromPref();
         getBlacklistsFromPref();
@@ -784,19 +782,20 @@ public class HiSettingsHelper {
         return mLastForumId;
     }
 
-    public String getBSTypeId() {
-        return mBSTypeId;
+    /** The thread type last chosen in forum [fid], or "" for all types. */
+    public String getThreadTypeId(int fid) {
+        return mSharedPref.getString(PERF_THREAD_TYPE_ID_PREFIX + fid, "");
     }
 
-    private String getBSTypeIdFromPref() {
-        mBSTypeId = mSharedPref.getString(PERF_BS_TYPE_ID, "");
-        return mBSTypeId;
-    }
-
-    public void setBSTypeId(String typeId) {
-        mBSTypeId = typeId;
+    /** Remembers [typeId] as forum [fid]'s thread type; an empty one (all types) forgets it. */
+    public void setThreadTypeId(int fid, String typeId) {
         SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.putString(PERF_BS_TYPE_ID, typeId).apply();
+        if (TextUtils.isEmpty(typeId)) {
+            editor.remove(PERF_THREAD_TYPE_ID_PREFIX + fid);
+        } else {
+            editor.putString(PERF_THREAD_TYPE_ID_PREFIX + fid, typeId);
+        }
+        editor.apply();
     }
 
     public void setInstalledVersion(String version) {

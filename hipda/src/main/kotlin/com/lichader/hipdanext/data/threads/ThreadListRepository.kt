@@ -10,7 +10,6 @@ import com.lichader.hipdanext.forum.threads.ThreadListApi
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.service.NotiHelper
-import com.lichader.hipdanext.utils.HiUtils
 import com.vdurmont.emoji.EmojiParser
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -32,9 +31,7 @@ data class ThreadListResult(
 interface ThreadListRepository {
 
     /**
-     * Page [page] of the forum's threads of type [typeId], or of all types if it is empty. Without a type, Buy & Sell
-     * shows the type saved in the settings, which the old main screen saved.
-     */
+     * Page [page] of the forum's threads of type [typeId], or of all types if it is null or empty. */
     suspend fun page(forumId: Int, page: Int, typeId: String? = null): ThreadListResult
 }
 
@@ -50,10 +47,7 @@ class DefaultThreadListRepository @Inject constructor(
 
     override suspend fun page(forumId: Int, page: Int, typeId: String?): ThreadListResult {
         val generation = account.generation.value
-        // Like TextUtils.isDigitsOnly, an empty type ID ("all types") counts as digits.
-        val filter = typeId?.ifEmpty { null }
-            ?: settings.getBSTypeId().orEmpty().takeIf { typeId == null && forumId == HiUtils.FID_BS && it.all(Char::isDigit) }
-        val result = api.page(forumId, page, filter, settings.isSortByPostTime(forumId))
+        val result = api.page(forumId, page, typeId?.ifEmpty { null }, settings.isSortByPostTime(forumId))
         if (account.generation.value != generation) throw AccountChangedException()
 
         notiHelper.fetchNotificationAsync(context, result.header.noticeCount)
