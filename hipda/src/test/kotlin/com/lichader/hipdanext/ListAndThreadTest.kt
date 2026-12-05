@@ -2,6 +2,7 @@ package com.lichader.hipdanext
 
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
@@ -95,6 +97,7 @@ class ListAndThreadTest {
         assertTrue("the thread's place is beside the list", compose.onNodeWithText("选择一个帖子").getBoundsInRoot().left >= width)
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     @Config(qualifiers = "w1000dp-h800dp")
     fun onAWideWindowTheThreadOpensBesideTheList() {
@@ -109,25 +112,34 @@ class ListAndThreadTest {
             scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
             compose.onNode(hasText("主题 3") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
             compose.onNodeWithContentDescription("返回").assertDoesNotExist()
+            // The list made wider stays so.
+            compose.onNodeWithContentDescription("列表分隔条").performCustomAccessibilityActionWithLabel("加宽列表")
 
             scenario.recreate()
             waitFor("内容 1")
 
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("选择一个帖子").assertIsDisplayed()
+            assertInTheList(368.dp)
         }
     }
 
     @Test
     @Config(qualifiers = "w1300dp-h900dp")
     fun onATabletTheListIsWiderAndTheForumsAreBehindTheMenu() {
-        ActivityScenario.launch(MainScreenActivity::class.java).use {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
             assertInTheList(400.dp)
             // No drawer stays open beside the list.
             compose.onNodeWithText("浏览记录").assertDoesNotExist()
             compose.onNodeWithText("主题 3").performClick()
             waitFor("内容 1")
+            // Collapsed, the list stays so through recreation, and comes back.
+            compose.onNodeWithContentDescription("收起列表").performClick()
+            scenario.recreate()
+            waitFor("内容 1")
+            compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+            compose.onNodeWithContentDescription("展开列表").performClick()
             compose.onNodeWithContentDescription("论坛列表").performClick()
             compose.onNodeWithText("设置").assertIsDisplayed()
         }

@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -29,9 +32,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -126,6 +132,7 @@ class MainScreenTest {
         assertTrue("the bar has a margin on each side", first.left >= 12.dp && last.right <= window.right - 12.dp)
         assertTrue("the bar is at the bottom, with a margin", window.bottom - first.bottom in 12.dp..40.dp)
         assertTrue("发帖 is at the right, just above the bar", button.right <= window.right - 12.dp && button.bottom <= first.top)
+        divider().assertDoesNotExist()
     }
 
     @Test
@@ -157,6 +164,92 @@ class MainScreenTest {
             listOf(MainAction.Open(Destination.History), MainAction.Open(Destination.NewPosts), MainAction.SelectForum(buyAndSell)),
             taps,
         )
+    }
+
+    private fun divider() = compose.onNodeWithContentDescription("列表分隔条")
+
+    /** Where the detail starts: after the list and the 24 dp divider. */
+    private fun detailLeft() = compose.onNodeWithText("选择一个帖子").getBoundsInRoot().left.value
+
+    private fun dividerActions() = divider().fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun dividerAction(label: String) = divider().performCustomAccessibilityActionWithLabel(label)
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun theDividerDragsTheListWithinItsLimits() {
+        show(state(), listWidth = 328.dp)
+        assertEquals(328f + 24f, detailLeft(), 0.5f)
+        divider().performTouchInput { swipeRight(centerX, centerX + 100.dp.toPx()) }
+        assertTrue("wider by the drag, less the touch slop", detailLeft() in 352f + 80f..352f + 100f)
+        divider().performTouchInput { swipeRight(centerX, centerX + 600.dp.toPx()) }
+        assertEquals("the detail keeps 360 dp", 1000f - 360f, detailLeft(), 0.5f)
+        divider().performTouchInput { swipeLeft(centerX, centerX - 600.dp.toPx()) }
+        assertEquals("the list keeps 280 dp", 280f + 24f, detailLeft(), 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1300dp-h900dp")
+    fun theListCollapsesAndComesBackAsWideAsItWas() {
+        show(state(), listWidth = 400.dp)
+        divider().performTouchInput { swipeLeft(centerX, centerX - 60.dp.toPx()) }
+        val narrowed = detailLeft()
+        assertTrue(narrowed < 400f + 24f)
+        compose.onNodeWithContentDescription("收起列表").performClick()
+        // The list goes with its bar and 发帖; the detail takes the window, beside the divider at its edge.
+        compose.onNodeWithText("在 Discovery 中搜索").assertDoesNotExist()
+        tab("论坛").assertDoesNotExist()
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        assertEquals(24f, detailLeft(), 0.5f)
+        compose.onNodeWithContentDescription("展开列表").performClick()
+        assertEquals(narrowed, detailLeft(), 0.5f)
+        compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
+        assertEquals(emptyList<MainAction>(), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun theListKeepsItsPlaceWhileCollapsed() {
+        val threads = (1..30).map { thread("$it") }
+        show(state(threads), listWidth = 328.dp)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(20)
+        compose.onNodeWithContentDescription("收起列表").performClick()
+        compose.onNodeWithContentDescription("展开列表").performClick()
+        // Two thousand dp down the list: it shows only if the list is still scrolled there.
+        compose.onNode(hasText("帖子 19")).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun aScreenReaderCanResizeAndCollapseTheList() {
+        show(state(), listWidth = 328.dp)
+        assertEquals(listOf("收起列表", "加宽列表", "缩窄列表"), dividerActions())
+        dividerAction("加宽列表")
+        assertEquals(328f + 40f + 24f, detailLeft(), 0.5f)
+        repeat(3) { dividerAction("缩窄列表") }
+        assertEquals("no narrower than 280 dp", 280f + 24f, detailLeft(), 0.5f)
+        assertEquals(listOf("收起列表", "加宽列表"), dividerActions())
+        dividerAction("收起列表")
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        assertEquals(listOf("展开列表"), dividerActions())
+        dividerAction("展开列表")
+        assertEquals(280f + 24f, detailLeft(), 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun theWidthAndCollapseLastThroughRecreation() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { Main(state(), 328.dp) }
+        dividerAction("加宽列表")
+        restoration.emulateSavedInstanceStateRestore()
+        assertEquals(328f + 40f + 24f, detailLeft(), 0.5f)
+        compose.onNodeWithContentDescription("收起列表").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        compose.onNodeWithContentDescription("展开列表").performClick()
+        assertEquals(328f + 40f + 24f, detailLeft(), 0.5f)
     }
 
     @Test
