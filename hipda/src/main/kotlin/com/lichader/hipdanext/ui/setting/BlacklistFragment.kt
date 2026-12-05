@@ -112,8 +112,4 @@ class BlacklistFragment : BaseFragment() {
         override fun areItemsTheSame(oldItem: Row, newItem: Row) = oldItem.username == newItem.username
         override fun areContentsTheSame(oldItem: Row, newItem: Row) = oldItem == newItem
     }
-
-    companion object {
-        const val TAG_KEY = "BLACKLIST_KEY"
-    }
 }

@@ -33,10 +33,7 @@ import com.lichader.hipdanext.ui.ThreadDetailActivity;
 import com.lichader.hipdanext.ui.ThreadDetailFragment;
 import com.lichader.hipdanext.ui.UserInfoActivity;
 import com.lichader.hipdanext.ui.UserinfoFragment;
-import com.lichader.hipdanext.ui.setting.AboutFragment;
-import com.lichader.hipdanext.ui.setting.BaseSettingFragment;
-import com.lichader.hipdanext.ui.setting.BlacklistFragment;
-import com.lichader.hipdanext.ui.setting.SettingNestedFragment;
+import com.lichader.hipdanext.ui.setting.BlacklistActivity;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -114,7 +111,7 @@ public class ActivityLaunchTest {
         }
         if (activity instanceof FragmentActivity) {
             for (Fragment f : ((FragmentActivity) activity).getSupportFragmentManager().getFragments()) {
-                if (f instanceof BaseFragment || f instanceof BaseSettingFragment) {
+                if (f instanceof BaseFragment) {
                     assertTrue(f.getClass().getName() + " must be an @AndroidEntryPoint",
                             f instanceof GeneratedComponentManagerHolder);
                 }
@@ -151,29 +148,15 @@ public class ActivityLaunchTest {
         assertLaunches(ThreadScreenActivity.Companion.intent(context(), "3000001", "主题", 2, "200001", false));
     }
 
+    /** The settings and their pages, which are in the same screen: SettingsScreenTest opens and recreates each. */
     @Test
     public void settingsMain() {
         assertLaunches(new Intent(context(), SettingActivity.class));
     }
 
     @Test
-    public void settingsNestedScreens() {
-        for (int screen = 1; screen <= 5; screen++) {
-            assertLaunches(new Intent(context(), SettingActivity.class)
-                    .putExtra(SettingNestedFragment.TAG_KEY, screen));
-        }
-    }
-
-    @Test
-    public void settingsAbout() {
-        assertLaunches(new Intent(context(), SettingActivity.class)
-                .putExtra(AboutFragment.TAG_KEY, AboutFragment.TAG_KEY));
-    }
-
-    @Test
     public void settingsBlacklist() {
-        assertLaunches(new Intent(context(), SettingActivity.class)
-                .putExtra(BlacklistFragment.TAG_KEY, BlacklistFragment.TAG_KEY));
+        assertLaunches(new Intent(context(), BlacklistActivity.class));
     }
 
     @Test

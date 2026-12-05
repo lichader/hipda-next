@@ -1,17 +1,20 @@
 package com.lichader.hipdanext.ui.setting
 
 import android.content.Intent
-import androidx.preference.ListPreference
-import androidx.preference.Preference
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.preference.PreferenceManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.BuildConfig
-import com.lichader.hipdanext.R
 import com.lichader.hipdanext.data.update.UpdateSettings
 import com.lichader.hipdanext.ui.SettingActivity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowLooper
@@ -21,34 +24,26 @@ import org.robolectric.shadows.ShadowToast
 @RunWith(AndroidJUnit4::class)
 class UpdatePreferencesTest {
 
-    private fun launch(intent: Intent, check: (SettingMainFragment) -> Unit) {
-        ActivityScenario.launch<SettingActivity>(intent).use { scenario ->
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                check(activity.supportFragmentManager.findFragmentById(R.id.main_frame_container) as SettingMainFragment)
-            }
-        }
-    }
+    @get:Rule
+    val compose = createEmptyComposeRule()
 
     private fun settingsIntent() = Intent(ApplicationProvider.getApplicationContext(), SettingActivity::class.java)
 
     @Test
     fun theGroupShowsTheVersionAndTheBuildsChannel() {
-        launch(settingsIntent()) { fragment ->
-            val check = fragment.findPreference<Preference>(UpdateSettings.KEY_CHECK)!!
-            assertTrue(check.summary.toString(), check.summary!!.startsWith("当前版本 "))
-            assertTrue(check.summary.toString(), check.summary!!.contains("(${BuildConfig.VERSION_CODE})"))
-            assertTrue(check.summary.toString(), check.summary!!.endsWith("调试版不检查更新"))
-
-            val channel = fragment.findPreference<ListPreference>(UpdateSettings.KEY_CHANNEL)!!
-            assertEquals("release", channel.value)
-            assertEquals("正式版", channel.summary)
+        ActivityScenario.launch<SettingActivity>(settingsIntent()).use {
+            val version = "当前版本 ${BuildConfig.VERSION_NAME.substringBefore('+')} (${BuildConfig.VERSION_CODE}) · 调试版不检查更新"
+            compose.onNodeWithText(version).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("正式版").performScrollTo().assertIsDisplayed()
+            // As the preference did, the screen saves the build's channel as the one chosen.
+            val prefs = PreferenceManager.getDefaultSharedPreferences(ApplicationProvider.getApplicationContext())
+            assertEquals("release", prefs.getString(UpdateSettings.KEY_CHANNEL, null))
         }
     }
 
     @Test
     fun theNotificationOpensTheScreenAndChecksAtOnce() {
-        launch(settingsIntent().putExtra(SettingMainFragment.EXTRA_CHECK_UPDATE, true)) {
+        ActivityScenario.launch<SettingActivity>(settingsIntent().putExtra(SettingActivity.EXTRA_CHECK_UPDATE, true)).use {
             ShadowLooper.idleMainLooper()
             assertEquals("调试版不检查更新", ShadowToast.getTextOfLatestToast().toString())
         }
@@ -56,9 +51,8 @@ class UpdatePreferencesTest {
 
     @Test
     fun tappingCheckChecks() {
-        launch(settingsIntent()) { fragment ->
-            val check = fragment.findPreference<Preference>(UpdateSettings.KEY_CHECK)!!
-            check.performClick()
+        ActivityScenario.launch<SettingActivity>(settingsIntent()).use {
+            compose.onNodeWithText("检查更新").performScrollTo().performClick()
             ShadowLooper.idleMainLooper()
             assertEquals("调试版不检查更新", ShadowToast.getTextOfLatestToast().toString())
         }
