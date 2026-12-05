@@ -24,6 +24,8 @@ Source: [SimpleExceptionHandler.java:20](../../hipda/src/main/java/com/lichader/
 - Removed after checking that nothing refers to them, ProGuard rules included: `ThreadImageDecoder`, `SerializableCookie`, `AndroidBug5497Workaround` (unused since #50), and `PostActivity`'s permission handler, whose request code nothing used after the Android 17 migration (see TD-37).
 - The README no longer has the Fabric note or the camera permission; its permission list matches the manifest, and it points developers to the setup guide. `CLAUDE.md` lost its sentence about the Fabric note.
 
-Still open: `Utils.restartActivity()` calls `System.exit(0)`. Settings use it after a font change or a cache clear, and the font is installed once per process, in `HiApplication.onCreate()` through ViewPump and Calligraphy. Replacing the exit needs that set-up to be re-run and a device check with an imported font. The Compose redesign will set fonts through its theme instead.
+**Update 2026-12-05:** a font change no longer restarts the app. Each screen takes the font when it is made, the Compose screens through `HiPdaTheme`'s type and the View text through ViewPump (`AppFont`), and is made again when it shows after a change, as for 字体大小.
+
+Still open: after a cache clear, the main screen ends the process with `exitProcess(0)` on the way back from the settings.
 
 [Review context, evidence definitions, and priorities](README.md).

@@ -15,6 +15,7 @@ import com.lichader.hipdanext.bean.HiSettingsHelper;
 import com.lichader.hipdanext.okhttp.CachedDns;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
 import com.lichader.hipdanext.ui.main.MainScreenActivity;
+import com.lichader.hipdanext.ui.theme.AppFont;
 import com.lichader.hipdanext.utils.HiUtils;
 import com.lichader.hipdanext.utils.Logger;
 import com.lichader.hipdanext.utils.SimpleExceptionHandler;
@@ -73,11 +74,16 @@ public class HiApplication extends Application
             mOkHttpHelper.get().clearCookies();
         }
 
-        // A custom font whose file is gone is no longer chosen.
+        // A custom font whose file is gone is no longer chosen. One that is there is read now, off the main thread,
+        // so that the first screen most likely finds it read.
         try {
             String font = mSettings.get().getFont();
-            if (!TextUtils.isEmpty(font) && !new File(Utils.getFontsDir(), font).exists()) {
-                mSettings.get().setFont("");
+            if (!TextUtils.isEmpty(font)) {
+                if (new File(Utils.getFontsDir(), font).exists()) {
+                    new Thread(() -> AppFont.typeface(this), "AppFont").start();
+                } else {
+                    mSettings.get().setFont("");
+                }
             }
         } catch (Exception e) {
             mSettings.get().setFont("");

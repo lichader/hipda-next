@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -44,6 +45,43 @@ internal val HiPdaTypography = Typography(
     // Unread thread titles in lists.
     bodyLargeEmphasized = Base.bodyLarge.unspaced().copy(fontWeight = FontWeight(600)),
 )
+
+/** This type scale with every style in [family], the app's font (自定义字体); the sizes and weights stay. */
+internal fun Typography.inFamily(family: FontFamily) = Typography(
+    displayLarge = displayLarge.copy(fontFamily = family),
+    displayMedium = displayMedium.copy(fontFamily = family),
+    displaySmall = displaySmall.copy(fontFamily = family),
+    headlineLarge = headlineLarge.copy(fontFamily = family),
+    headlineMedium = headlineMedium.copy(fontFamily = family),
+    headlineSmall = headlineSmall.copy(fontFamily = family),
+    titleLarge = titleLarge.copy(fontFamily = family),
+    titleMedium = titleMedium.copy(fontFamily = family),
+    titleSmall = titleSmall.copy(fontFamily = family),
+    bodyLarge = bodyLarge.copy(fontFamily = family),
+    bodyMedium = bodyMedium.copy(fontFamily = family),
+    bodySmall = bodySmall.copy(fontFamily = family),
+    labelLarge = labelLarge.copy(fontFamily = family),
+    labelMedium = labelMedium.copy(fontFamily = family),
+    labelSmall = labelSmall.copy(fontFamily = family),
+    displayLargeEmphasized = displayLargeEmphasized.copy(fontFamily = family),
+    displayMediumEmphasized = displayMediumEmphasized.copy(fontFamily = family),
+    displaySmallEmphasized = displaySmallEmphasized.copy(fontFamily = family),
+    headlineLargeEmphasized = headlineLargeEmphasized.copy(fontFamily = family),
+    headlineMediumEmphasized = headlineMediumEmphasized.copy(fontFamily = family),
+    headlineSmallEmphasized = headlineSmallEmphasized.copy(fontFamily = family),
+    titleLargeEmphasized = titleLargeEmphasized.copy(fontFamily = family),
+    titleMediumEmphasized = titleMediumEmphasized.copy(fontFamily = family),
+    titleSmallEmphasized = titleSmallEmphasized.copy(fontFamily = family),
+    bodyLargeEmphasized = bodyLargeEmphasized.copy(fontFamily = family),
+    bodyMediumEmphasized = bodyMediumEmphasized.copy(fontFamily = family),
+    bodySmallEmphasized = bodySmallEmphasized.copy(fontFamily = family),
+    labelLargeEmphasized = labelLargeEmphasized.copy(fontFamily = family),
+    labelMediumEmphasized = labelMediumEmphasized.copy(fontFamily = family),
+    labelSmallEmphasized = labelSmallEmphasized.copy(fontFamily = family),
+)
+
+/** The type scale's font, the app's: for text styled apart from it, such as posts. */
+val Typography.font: FontFamily? get() = bodyLarge.fontFamily
 
 /** Post text, 17/26. The reader's text size and line spacing settings adjust it on the thread screen. */
 val PostBody = TextStyle(fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)

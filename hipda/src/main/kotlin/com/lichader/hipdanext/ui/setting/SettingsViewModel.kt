@@ -270,7 +270,7 @@ class SettingsViewModel @Inject constructor(
     private fun askMainScreen() {
         HiApplication.setSettingStatus(
             when {
-                cacheCleared || settings.font != opened.font -> HiApplication.RESTART
+                cacheCleared -> HiApplication.RESTART
                 settings.screenOrietation != opened.screenOrientation || settings.forums != opened.forums ||
                     settings.forumServer != opened.forumServer ->
                     HiApplication.RECREATE
@@ -279,9 +279,11 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    /** The settings a change of which restarts the app or recreates its main screen. */
+    /**
+     * The settings a change of which recreates the main screen. The font and the text size need nothing here: every
+     * screen made with others is made again when it shows (TextScale).
+     */
     private class Restartable(settings: HiSettingsHelper) {
-        val font: String = settings.font
         val screenOrientation = settings.screenOrietation
         val forums = settings.forums.toList()
         val forumServer: String = settings.forumServer

@@ -9,6 +9,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
 /**
@@ -16,7 +17,8 @@ import androidx.compose.ui.platform.LocalContext
  *
  * [darkTheme] follows the app's light/dark setting by itself, which the app hands to Android as the night mode;
  * [black] is the dark theme setting's black, with true-black surfaces. [wallpaperColors] takes the colours from the
- * wallpaper on Android 12 and later, and is ignored before.
+ * wallpaper on Android 12 and later, and is ignored before. The text is in the app's font, 自定义字体 ([AppFont]),
+ * as the screen was made with it.
  */
 @Composable
 fun HiPdaTheme(
@@ -25,10 +27,12 @@ fun HiPdaTheme(
     wallpaperColors: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val typography = remember(context) { AppFont.family(context)?.let { HiPdaTypography.inFamily(it) } ?: HiPdaTypography }
     MaterialExpressiveTheme(
-        colorScheme = colorScheme(LocalContext.current, darkTheme, black, wallpaperColors),
+        colorScheme = colorScheme(context, darkTheme, black, wallpaperColors),
         motionScheme = MotionScheme.expressive(),
-        typography = HiPdaTypography,
+        typography = typography,
         content = content,
     )
 }

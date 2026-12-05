@@ -93,6 +93,7 @@ import com.lichader.hipdanext.ui.post.EmojiPanel
 import com.lichader.hipdanext.ui.post.PostTextBox
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
+import com.lichader.hipdanext.ui.theme.font
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 
@@ -343,7 +344,9 @@ private fun Notice(text: String, action: String? = null, onAction: () -> Unit = 
 }
 
 /** The post text size, as the old screen drew messages, with lines one and a half times its size apart. */
-private fun messageStyle(settings: HiSettingsHelper) = TextStyle(fontSize = settings.postTextSize.sp, lineHeight = 1.5.em)
+@Composable
+private fun messageStyle(settings: HiSettingsHelper) =
+    TextStyle(fontFamily = MaterialTheme.typography.font, fontSize = settings.postTextSize.sp, lineHeight = 1.5.em)
 
 private val TheirShape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
 private val MyShape = RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
