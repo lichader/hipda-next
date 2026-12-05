@@ -92,9 +92,9 @@ class DatabaseTest {
         history.saveHistoryInBackground("3000051", "2", "主题 51", "", "", "")
         history.saveHistoryInBackground("3000052", "2", "主题 52", "", "", "")
         history.saveHistoryInBackground("3000053", "2", "主题 53", "", "", "")
-        positions.save("3000051", 50)
-        positions.save("3000052", 51)
-        positions.save("3000053", 1)
+        positions.save("3000051", 50, 50)
+        positions.save("3000052", 51, 51)
+        positions.save("3000053", 1, 1)
 
         assertEquals(ReadingPosition(1, 50), positions.lastRead("3000051"))
         assertEquals(ReadingPosition(2, 51), positions.lastRead("3000052"))
@@ -115,6 +115,47 @@ class DatabaseTest {
         assertNull(upgraded.getReadFloorInBackground("3000061").get(5, TimeUnit.SECONDS))
         upgraded.saveReadFloorInBackground("3000061", 9)
         assertEquals(9, upgraded.getReadFloorInBackground("3000061").get(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun theFurthestFloorOnlyGrowsAndIsSavedWithTheReadFloor() {
+        history.saveHistoryInBackground("3000071", "2", "主题 71", "", "", "")
+        assertNull("not read yet", history.getSeenFloorInBackground("3000071").get(5, TimeUnit.SECONDS))
+
+        history.saveReadFloorInBackground("3000071", 10, 14)
+        history.saveReadFloorInBackground("3000071", 4, 9) // Back up: the furthest stays.
+        assertEquals(14, history.getSeenFloorInBackground("3000071").get(5, TimeUnit.SECONDS))
+        assertEquals("the place follows the reader", 4, history.getReadFloorInBackground("3000071").get(5, TimeUnit.SECONDS))
+        history.saveReadFloorInBackground("3000071", 20, 25)
+        history.saveHistoryInBackground("3000071", "2", "主题 71", "", "", "", 30).get(5, TimeUnit.SECONDS)
+        assertEquals("a visit keeps it", 25, history.getSeenFloorInBackground("3000071").get(5, TimeUnit.SECONDS))
+
+        history.saveReadFloorInBackground("3000072", 7, 9) // Not in the history.
+        assertNull(history.getSeenFloorInBackground("3000072").get(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun aVersion3HistoryGainsTheFurthestFloorFromWhatItKnew() {
+        context.openOrCreateDatabase("history.db", Context.MODE_PRIVATE, null).use { db ->
+            db.execSQL("CREATE TABLE History (tid TEXT PRIMARY KEY, fid TEXT, title TEXT, uid TEXT, username TEXT, post_time TEXT, visit_time NUMERIC, reply_count INTEGER, read_floor INTEGER)")
+            db.execSQL("INSERT INTO History (tid, title, visit_time, reply_count, read_floor) VALUES ('3000081', '主题 81', 1, 8, 3)")
+            db.execSQL("INSERT INTO History (tid, title, visit_time, reply_count, read_floor) VALUES ('3000082', '主题 82', 2, 8, 20)")
+            db.execSQL("INSERT INTO History (tid, title, visit_time, reply_count, read_floor) VALUES ('3000083', '主题 83', 3, NULL, 12)")
+            db.execSQL("INSERT INTO History (tid, title, visit_time, reply_count, read_floor) VALUES ('3000084', '主题 84', 4, 0, NULL)")
+            db.execSQL("INSERT INTO History (tid, title, visit_time, reply_count, read_floor) VALUES ('3000085', '主题 85', 5, NULL, NULL)")
+            db.version = 3
+        }
+        val upgraded = HistoryDao(HistoryDBHelper(context))
+
+        fun seen(tid: String) = upgraded.getSeenFloorInBackground(tid).get(5, TimeUnit.SECONDS)
+        assertEquals("the last floor, 8 replies on", 9, seen("3000081"))
+        assertEquals("where the reader left, past it", 20, seen("3000082"))
+        assertEquals("only where they left", 12, seen("3000083"))
+        assertEquals("the starter's post", 1, seen("3000084"))
+        assertNull("nothing known", seen("3000085"))
+        assertEquals("the rows are kept", listOf("主题 85", "主题 84", "主题 83", "主题 82", "主题 81"), upgraded.histories.map { it.title })
+        assertEquals(3, upgraded.getReadFloorInBackground("3000081").get(5, TimeUnit.SECONDS))
+        assertEquals(8, upgraded.seenReplies["3000081"])
     }
 
     @Test

@@ -41,7 +41,7 @@ sealed interface LoginOutcome {
     /** The login form could not be read, so nothing was sent. */
     data class FormUnavailable(val error: ForumException) : LoginOutcome
 
-    /** Sending the login failed on every attempt. */
+    /** Sending the login failed; it was sent once, and may have reached the forum. */
     data class SubmitFailed(val error: ForumException) : LoginOutcome
 }
 
@@ -129,22 +129,18 @@ class DefaultAccountRepository @Inject constructor(
             questionId = settings.secQuestion.orEmpty(),
             answer = settings.secAnswer.orEmpty(),
         )
-        var lastError: ForumException? = null
-        repeat(MAX_ATTEMPTS) {
-            val result = try {
-                api.submit(token, credentials)
-            } catch (e: ForumException) {
-                lastError = e
-                return@repeat
-            }
-            // Used once (#4): the session cookie keeps the account logged in from here.
-            settings.forgetSavedPassword()
-            if (result != LoginResult.Success) return LoginOutcome.Refused(result)
-            logins++
-            if (manual) _generation.update { it + 1 }
-            return LoginOutcome.Success
+        // Sent once: a request that failed on the network may have reached the forum, so the user retries.
+        val result = try {
+            api.submit(token, credentials)
+        } catch (e: ForumException) {
+            return LoginOutcome.SubmitFailed(e)
         }
-        return LoginOutcome.SubmitFailed(lastError!!)
+        // Used once (#4): the session cookie keeps the account logged in from here.
+        settings.forgetSavedPassword()
+        if (result != LoginResult.Success) return LoginOutcome.Refused(result)
+        logins++
+        if (manual) _generation.update { it + 1 }
+        return LoginOutcome.Success
     }
 
     override fun logout() {
@@ -157,10 +153,5 @@ class DefaultAccountRepository @Inject constructor(
         favoritesCache.clear()
         settings.setBlacklists(ArrayList())
         _generation.update { it + 1 }
-    }
-
-    private companion object {
-        /** Sending the login is retried on network failures, as before. */
-        const val MAX_ATTEMPTS = 3
     }
 }
