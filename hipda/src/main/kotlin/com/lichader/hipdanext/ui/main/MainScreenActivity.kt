@@ -173,8 +173,10 @@ class MainScreenActivity : AppCompatActivity() {
                 val layout = currentWindowLayout()
                 val wide = layout == WindowLayout.Expanded || layout == WindowLayout.Large
                 SideEffect { twoPanes = wide }
+                // Kept here, so a list dragged or collapsed beside the thread stays so while the window is narrow.
+                val listPane = rememberListPaneState()
                 if (wide) {
-                    ListAndThread(state.copy(selected = openThread?.tid), layout)
+                    ListAndThread(state.copy(selected = openThread?.tid), layout, listPane)
                 } else {
                     // Narrowed, as when a foldable folds, with a thread beside the list: the thread goes on alone.
                     LaunchedEffect(Unit) {
@@ -287,19 +289,21 @@ class MainScreenActivity : AppCompatActivity() {
 
     /**
      * On a wide window, as the design's unfolded and tablet layouts: the list, with its navigation bar and 发帖, and
-     * the thread open beside it. The list is wider on a tablet.
+     * the thread open beside it. The list starts wider on a tablet; the divider between them, [listPane], drags it
+     * wider or narrower and collapses it.
      */
     @Composable
-    private fun ListAndThread(state: MainScreenState, layout: WindowLayout) {
+    private fun ListAndThread(state: MainScreenState, layout: WindowLayout, listPane: ListPaneState) {
         // Back closes the thread first; the drawer's and the sheets' own Back, composed later, come before it.
         BackHandler(enabled = openThread != null) { openThread = null }
         val expanded = layout == WindowLayout.Expanded
-        MainScreen(state, snackbar, listWidth = if (expanded) 328.dp else 400.dp, onAction = ::onAction, detail = {
+        MainScreen(state, snackbar, listWidth = if (expanded) 328.dp else 400.dp, listPane = listPane, onAction = ::onAction, detail = {
             Box(
                 Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
-                    .padding(start = if (expanded) 24.dp else 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
+                    // The divider is the gap on the list's side.
+                    .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
                     .clip(RoundedCornerShape(if (expanded) 28.dp else 24.dp)),
             ) {
                 val request = openThread

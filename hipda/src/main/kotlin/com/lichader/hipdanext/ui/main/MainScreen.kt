@@ -3,8 +3,12 @@ package com.lichader.hipdanext.ui.main
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -45,22 +50,31 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.max
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
@@ -152,22 +166,58 @@ sealed interface MainAction {
 }
 
 /**
+ * Beside the detail, the list's width as the user dragged it, and whether they collapsed it. It lasts through
+ * rotation and recreation, not past the app.
+ */
+@Stable
+class ListPaneState(width: Dp = Dp.Unspecified, collapsed: Boolean = false) {
+    /** The width the user dragged the list to, or [Dp.Unspecified] for the layout's own. */
+    var width by mutableStateOf(width)
+    var collapsed by mutableStateOf(collapsed)
+
+    companion object {
+        val Saver = listSaver<ListPaneState, Any>(
+            save = { listOf(it.width.value, it.collapsed) },
+            restore = { ListPaneState(Dp(it[0] as Float), it[1] as Boolean) },
+        )
+    }
+}
+
+@Composable
+fun rememberListPaneState(): ListPaneState = rememberSaveable(saver = ListPaneState.Saver) { ListPaneState() }
+
+/** The narrowest the list goes beside the detail. */
+private val MinListWidth = 280.dp
+
+/** The narrowest the detail goes beside the list. */
+private val MinDetailWidth = 360.dp
+
+private val ListDividerWidth = 24.dp
+
+/** How much wider or narrower the divider's accessibility actions make the list. */
+private val ListWidthStep = 40.dp
+
+/**
  * The redesigned main screen: a search app bar, the forum's threads, a floating navigation bar with 发帖 above it at
- * the bottom of the list, and the forums in a modal drawer. On a wide window, [detail] shows beside the list.
+ * the bottom of the list, and the forums in a modal drawer. On a wide window, [detail] shows beside the list, with a
+ * divider between them that drags the list wider or narrower and can collapse it.
  */
 @Composable
 fun MainScreen(
     state: MainScreenState,
     snackbar: SnackbarHostState,
-    /** The list's width when [detail] shows beside it. */
+    /** The list's width when [detail] shows beside it, until the user drags the divider. */
     listWidth: Dp = 328.dp,
     /** What shows beside the list, on a wide window. */
     detail: (@Composable () -> Unit)? = null,
+    listPane: ListPaneState = rememberListPaneState(),
     onAction: (MainAction) -> Unit,
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var appearanceSheet by rememberSaveable { mutableStateOf(false) }
+    // The list keeps its place, such as how far it was scrolled, while it is collapsed.
+    val listStates = rememberSaveableStateHolder()
     val showAppearance = {
         scope.launch { drawerState.close() }
         appearanceSheet = true
@@ -182,37 +232,47 @@ fun MainScreen(
             }
         },
     ) {
-        Row(
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surfaceContainer),
         ) {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                topBar = { SearchAppBar(state, onMenu = { scope.launch { drawerState.open() } }, onAction = onAction) },
-                bottomBar = { FloatingNavigationBar(state.unreadMessages, onAction) },
-                floatingActionButton = {
-                    if (!state.loggedOut) {
-                        ExtendedFloatingActionButton(
-                            onClick = { onAction(MainAction.NewThread) },
-                            icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
-                            text = { Text("发帖") },
-                            // The button doesn't pass its label on to screen readers by itself.
-                            modifier = Modifier.semantics { contentDescription = "发帖" },
-                        )
+            val widths = MinListWidth..max(MinListWidth, maxWidth - ListDividerWidth - MinDetailWidth)
+            val width = (if (listPane.width.isSpecified) listPane.width else listWidth).coerceIn(widths)
+            Row(Modifier.fillMaxSize()) {
+                val listModifier = if (detail != null) Modifier.width(width) else Modifier.weight(1f)
+                if (detail == null || !listPane.collapsed) {
+                    listStates.SaveableStateProvider("list") {
+                        Scaffold(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            topBar = { SearchAppBar(state, onMenu = { scope.launch { drawerState.open() } }, onAction = onAction) },
+                            bottomBar = { FloatingNavigationBar(state.unreadMessages, onAction) },
+                            floatingActionButton = {
+                                if (!state.loggedOut) {
+                                    ExtendedFloatingActionButton(
+                                        onClick = { onAction(MainAction.NewThread) },
+                                        icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
+                                        text = { Text("发帖") },
+                                        // The button doesn't pass its label on to screen readers by itself.
+                                        modifier = Modifier.semantics { contentDescription = "发帖" },
+                                    )
+                                }
+                            },
+                            snackbarHost = { SnackbarHost(snackbar) },
+                            modifier = listModifier,
+                        ) { padding ->
+                            ThreadList(state, padding, onAction)
+                        }
                     }
-                },
-                snackbarHost = { SnackbarHost(snackbar) },
-                modifier = if (detail != null) Modifier.width(listWidth) else Modifier.weight(1f),
-            ) { padding ->
-                ThreadList(state, padding, onAction)
-            }
-            if (detail != null) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                ) { detail() }
+                }
+                if (detail != null) {
+                    ListDivider(listPane, width, widths)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    ) { detail() }
+                }
             }
         }
     }
@@ -366,6 +426,65 @@ private fun FloatingNavigationBar(unreadMessages: Int, onAction: (MainAction) ->
                 modifier = Modifier.semantics { if (unread) stateDescription = "$unreadMessages 条新消息" },
             )
         }
+    }
+}
+
+/**
+ * Between the list and the detail: a grip that drags the list to a width in [widths], and a button that collapses the
+ * list and then, at the window's edge, brings it back as wide as it was. Screen readers get both as actions.
+ */
+@Composable
+private fun ListDivider(pane: ListPaneState, width: Dp, widths: ClosedRange<Dp>) {
+    val density = LocalDensity.current
+    val collapsed = pane.collapsed
+    val toggle = { pane.collapsed = !collapsed }
+    // A drag's steps come faster than the screen recomposes, so each one adds to the width the last one left.
+    val current = { if (pane.width.isSpecified) pane.width.coerceIn(widths) else width }
+    val resize = { to: Dp -> pane.width = to.coerceIn(widths) }
+    Column(
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(ListDividerWidth)
+            .fillMaxHeight()
+            .draggable(
+                state = rememberDraggableState { delta -> resize(current() + with(density) { delta.toDp() }) },
+                orientation = Orientation.Horizontal,
+                enabled = !collapsed,
+            )
+            .semantics {
+                contentDescription = "列表分隔条"
+                customActions = buildList {
+                    add(CustomAccessibilityAction(if (collapsed) "展开列表" else "收起列表") { toggle(); true })
+                    if (!collapsed && width < widths.endInclusive) {
+                        add(CustomAccessibilityAction("加宽列表") { resize(current() + ListWidthStep); true })
+                    }
+                    if (!collapsed && width > widths.start) {
+                        add(CustomAccessibilityAction("缩窄列表") { resize(current() - ListWidthStep); true })
+                    }
+                }
+            },
+    ) {
+        Surface(
+            onClick = toggle,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.size(24.dp),
+        ) {
+            Icon(
+                painterResource(if (collapsed) R.drawable.ic_chevron_right else R.drawable.ic_chevron_left),
+                contentDescription = if (collapsed) "展开列表" else "收起列表",
+                modifier = Modifier.padding(2.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        // The grip, as Material's drag handle draws it; its place stays when the list is collapsed, so the button
+        // doesn't move.
+        Box(
+            Modifier
+                .size(width = 4.dp, height = 48.dp)
+                .background(if (collapsed) Color.Transparent else MaterialTheme.colorScheme.outline, CircleShape),
+        )
     }
 }
 
