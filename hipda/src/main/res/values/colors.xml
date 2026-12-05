@@ -10,8 +10,6 @@
     <item name="background_grey" type="color">#3E808080</item>
     <item name="background_silver" type="color">#3EC0C0C0</item>
 
-    <item name="vote_grey" type="color">#3E808080</item>
-    <item name="vote_highlight" type="color">#4433B6EA</item>
 
     <item name="colorAccent" type="color">@color/hipda</item>
     <item name="textColorPrimary" type="color">#333333</item>
@@ -31,7 +29,6 @@
     <item name="icon_blue" type="color">#2196F3</item>
     <item name="light_theme_background" type="color">#E8E8E8</item>
     <item name="dark_theme_background" type="color">#1C1D1E</item>
-    <item name="quote_text_background" type="color">#2AC0C0C0</item>
 
     <color name="nearly_black">#080808</color>
 

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -286,6 +287,14 @@ class ListAndThreadTest {
             waitFor("回复了您的帖子")
             tab("消息").assertIsSelected()
             compose.onNode(hasText("信息提醒") and isToggleable()).assertIsOn()
+
+            // A notice opens the post it is about in the thread screen.
+            compose.onAllNodesWithText("回复了您的帖子", substring = true).onFirst().performClick()
+            scenario.onActivity {
+                val started = shadowOf(it).nextStartedActivity
+                assertEquals(ThreadScreenActivity::class.java.name, started.component?.className)
+                assertEquals(listOf("3000001", "50001"), listOf(started.getStringExtra("tid"), started.getStringExtra("pid")))
+            }
 
             compose.onNode(hasText("短消息") and isToggleable()).performClick()
             waitFor("user_1")

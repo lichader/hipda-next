@@ -17,6 +17,7 @@ import com.lichader.hipdanext.glide.GlideHelper
 import com.lichader.hipdanext.ui.main.readAppearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
+import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
 import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -87,7 +88,7 @@ class UserInfoActivity : AppCompatActivity() {
         if (action.atLastPage) {
             FragmentUtils.showThreadActivity(
                 this, false, tid, item.title,
-                ThreadDetailFragment.LAST_PAGE, ThreadDetailFragment.LAST_FLOOR_OF_PAGE, null, -1,
+                ThreadScreenActivity.LAST_PAGE, ThreadScreenActivity.LAST_FLOOR_OF_PAGE, null, -1,
             )
         } else {
             FragmentUtils.showThreadActivity(this, false, tid, item.title, -1, -1, null, -1)

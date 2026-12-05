@@ -18,7 +18,6 @@ public class PostBean {
     private int status;
     private String message;
     private boolean delete;
-    private DetailListBean detailListBean;
     private List<String> pollAnswers;
 
     public String getTid() {
@@ -107,14 +106,6 @@ public class PostBean {
 
     public void setDelete(boolean delete) {
         this.delete = delete;
-    }
-
-    public DetailListBean getDetailListBean() {
-        return detailListBean;
-    }
-
-    public void setDetailListBean(DetailListBean detailListBean) {
-        this.detailListBean = detailListBean;
     }
 
     public List<String> getPollAnswers() {

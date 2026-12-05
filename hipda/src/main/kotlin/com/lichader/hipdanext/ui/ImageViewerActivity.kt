@@ -72,8 +72,5 @@ class ImageViewerActivity : AppCompatActivity() {
     companion object {
         const val KEY_IMAGES = "images"
         const val KEY_IMAGE_INDEX = "imageIndex"
-
-        /** Where the picture was in the thread; no longer used, as the viewer does not animate from it, but callers still pass it. */
-        const val KEY_ORI_IMAGE_RECT = "imageRect"
     }
 }

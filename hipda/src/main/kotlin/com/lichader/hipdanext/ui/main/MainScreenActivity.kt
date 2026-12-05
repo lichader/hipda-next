@@ -66,7 +66,6 @@ import com.lichader.hipdanext.ui.MainScreenStartup
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.SimpleListViewModel
-import com.lichader.hipdanext.ui.ThreadDetailFragment
 import com.lichader.hipdanext.ui.ThreadListViewModel
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
@@ -82,7 +81,6 @@ import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.UUID
 import javax.inject.Inject
-import kotlin.math.ceil
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -611,19 +609,7 @@ class MainScreenActivity : AppCompatActivity() {
 
     /** Opens [thread], at its last reply if [atLastPage], and records it in 浏览记录, as the current list does. */
     private fun openThread(thread: ThreadSummary, atLastPage: Boolean) {
-        var page = -1
-        var floor = -1
-        if (atLastPage) {
-            val replies = thread.replyCount.toIntOrNull()
-            val perPage = settings.maxPostsInPage
-            page = if (replies != null && perPage > 0) ceil((replies + 1).toDouble() / perPage).toInt() else 1
-            floor = ThreadDetailFragment.LAST_FLOOR_OF_PAGE
-        }
-        if (settings.isNewThreadScreen) {
-            showThread(ThreadRequest(thread.tid, thread.title, forumId, thread.authorId, if (atLastPage) -1 else 1, atLastPage))
-        } else {
-            FragmentUtils.showThreadActivity(this, false, thread.tid, thread.title, page, floor, null, thread.maxPage)
-        }
+        showThread(ThreadRequest(thread.tid, thread.title, forumId, thread.authorId, if (atLastPage) -1 else 1, atLastPage))
         visited = visited + thread.tid
         val replies = thread.replyCount.toIntOrNull()
         replies?.let { sawReplies(thread.tid, it) }
@@ -635,13 +621,7 @@ class MainScreenActivity : AppCompatActivity() {
      * records itself in the history as it loads.
      */
     private fun openThread(entry: HistoryEntry, atLastPage: Boolean) {
-        if (settings.isNewThreadScreen) {
-            showThread(ThreadRequest(entry.tid, entry.title, entry.fid, entry.uid, if (atLastPage) -1 else 1, atLastPage))
-        } else {
-            val page = if (atLastPage) ThreadDetailFragment.LAST_PAGE else -1
-            val floor = if (atLastPage) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
-            FragmentUtils.showThreadActivity(this, false, entry.tid, entry.title, page, floor, null, -1)
-        }
+        showThread(ThreadRequest(entry.tid, entry.title, entry.fid, entry.uid, if (atLastPage) -1 else 1, atLastPage))
     }
 
     /** Opens [request] beside the list on a wide window, or on its own screen. */
@@ -676,14 +656,7 @@ class MainScreenActivity : AppCompatActivity() {
     /** Opens [item]'s thread from 收藏与关注, at its last reply if [atLastPage], as the old lists do. */
     private fun openThread(item: SavedThread, atLastPage: Boolean) {
         val tid = item.tid ?: return
-        val title = item.title.orEmpty()
-        if (settings.isNewThreadScreen) {
-            showThread(ThreadRequest(tid, title, page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
-        } else {
-            val page = if (atLastPage) ThreadDetailFragment.LAST_PAGE else -1
-            val floor = if (atLastPage) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
-            FragmentUtils.showThreadActivity(this, false, tid, title, page, floor, null, -1)
-        }
+        showThread(ThreadRequest(tid, item.title.orEmpty(), page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
     }
 
     private val MessageList.type get() = if (this == MessageList.Sms) SimpleListTypes.TYPE_SMS else SimpleListTypes.TYPE_THREAD_NOTIFY
@@ -720,8 +693,8 @@ class MainScreenActivity : AppCompatActivity() {
             messageList == MessageList.Sms -> if (uid != null) FragmentUtils.showSmsActivity(this, false, uid, item.author)
             HiUtils.isValidId(pid) -> FragmentUtils.showThreadActivity(this, false, tid, item.title, -1, -1, pid, -1)
             HiUtils.isValidId(tid) -> {
-                val page = if (atLastPage) ThreadDetailFragment.LAST_PAGE else -1
-                val floor = if (atLastPage) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
+                val page = if (atLastPage) ThreadScreenActivity.LAST_PAGE else -1
+                val floor = if (atLastPage) ThreadScreenActivity.LAST_FLOOR_OF_PAGE else -1
                 FragmentUtils.showThreadActivity(this, false, tid, item.title, page, floor, null, -1)
             }
             HiUtils.isValidId(uid) -> FragmentUtils.showUserInfoActivity(this, false, uid, item.author)
@@ -789,11 +762,6 @@ class MainScreenActivity : AppCompatActivity() {
         when {
             tid == null && pid == null ->
                 item.from?.takeIf { HiUtils.isValidId(it) }?.let { FragmentUtils.showUserInfoActivity(this, false, it, item.author) }
-            !settings.isNewThreadScreen -> {
-                val page = if (atLastPage && pid == null) ThreadDetailFragment.LAST_PAGE else -1
-                val floor = if (atLastPage && pid == null) ThreadDetailFragment.LAST_FLOOR_OF_PAGE else -1
-                FragmentUtils.showThreadActivity(this, false, tid.orEmpty(), title, page, floor, pid, -1)
-            }
             pid != null -> showThread(ThreadRequest(tid.orEmpty(), title, pid = pid))
             else -> showThread(ThreadRequest(tid.orEmpty(), title, starterUid = item.from.orEmpty(), page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
         }

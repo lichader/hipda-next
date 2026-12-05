@@ -102,7 +102,6 @@
             android:name=".ui.PostActivity"
             android:theme="@style/Theme.HiPda.Compose"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.ThreadDetailActivity" />
         <activity
             android:name=".ui.UserInfoActivity"
             android:theme="@style/Theme.HiPda.Compose" />

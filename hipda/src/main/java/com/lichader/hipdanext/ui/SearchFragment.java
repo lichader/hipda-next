@@ -52,6 +52,7 @@ import com.lichader.hipdanext.ui.adapter.BaseRvAdapter;
 import com.lichader.hipdanext.ui.adapter.KeyValueArrayAdapter;
 import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener;
 import com.lichader.hipdanext.ui.adapter.SimpleListAdapter;
+import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
 import com.lichader.hipdanext.ui.widget.ContentLoadingView;
 import com.lichader.hipdanext.ui.widget.SimpleDivider;
 import com.lichader.hipdanext.ui.widget.XFooterView;
@@ -610,8 +611,8 @@ public class SearchFragment extends BaseFragment implements SwipeRefreshLayout.O
         if (HiUtils.isValidId(item.getPid())) {
             postId = item.getPid();
         } else {
-            page = ThreadDetailFragment.LAST_PAGE;
-            floor = ThreadDetailFragment.LAST_FLOOR_OF_PAGE;
+            page = ThreadScreenActivity.LAST_PAGE;
+            floor = ThreadScreenActivity.LAST_FLOOR_OF_PAGE;
         }
         FragmentUtils.showThreadActivity(getActivity(), false, item.getTid(), item.getTitle(), page, floor, postId, -1);
     }
