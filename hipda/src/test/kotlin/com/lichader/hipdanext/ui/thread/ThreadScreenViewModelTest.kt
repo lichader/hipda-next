@@ -68,6 +68,21 @@ class ThreadScreenViewModelTest {
     }
 
     @Test
+    fun aLinkToAPostWithoutItsThreadOpensThatPostOnce() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("", "", page = 1, atLastPost = false, pid = "2-1")
+        advanceUntilIdle()
+        assertEquals("the thread its page tells", "100", vm.state.value.tid)
+        assertEquals(listOf("2-1", "2-2"), vm.pids)
+        assertEquals(ScrollTarget.Post("2-1"), vm.state.value.scrollTo)
+
+        // Recreated, the screen asks again for what it was opened for: nothing more is loaded.
+        vm.open("", "", page = 1, atLastPost = false, pid = "2-1")
+        advanceUntilIdle()
+        assertEquals(listOf("post 2-1"), repository.calls)
+    }
+
+    @Test
     fun aThreadOpensWhereTheReaderLeftItWithOneRequest() = runTest(dispatcher) {
         positions.floors["100"] = 5
         val vm = viewModel()
