@@ -82,6 +82,10 @@ public class FragmentUtils {
     }
 
     public static FragmentArgs parseUrl(String url) {
+        // The forum's last-reply link ends in "#lastpost": without this, goto reads "lastpost#lastpost".
+        int fragment = url.indexOf('#');
+        if (fragment != -1)
+            url = url.substring(0, fragment);
         if (url.contains(HiUtils.ForumUrlPattern + "forumdisplay.php")) {
             if (url.contains("fid")) {
                 String fid = Utils.getMiddleString(url, "fid=", "&");
