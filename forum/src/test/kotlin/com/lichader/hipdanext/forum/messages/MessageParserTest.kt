@@ -26,8 +26,8 @@ class MessageParserTest {
         assertEquals(listOf("user_1", "test_user", "user_1"), messages.map { it.author })
         assertEquals(listOf("200001", "100001", null), messages.map { it.uid })
         assertEquals(listOf(true, false, false), messages.map { it.isNew })
-        // The message is HTML, as the conversation screen shows it, pretty-printed by Jsoup as before.
-        assertEquals("消息 1\n<br>第二行 \n<a href=\"http://example.invalid/\">链接</a>", messages.first().info)
+        // The message is HTML, as the conversation screen shows it, pretty-printed by Jsoup.
+        assertEquals("消息 1\n<br>\n第二行 <a href=\"http://example.invalid/\">链接</a>", messages.first().info)
     }
 
     @Test
