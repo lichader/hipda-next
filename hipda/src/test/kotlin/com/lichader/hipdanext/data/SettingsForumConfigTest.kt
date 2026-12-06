@@ -26,6 +26,19 @@ class SettingsForumConfigTest {
     }
 
     @Test
+    fun anEmptyImageHostFallsBackToTheDefaultAndRequestsStillBuild() {
+        settings.imageHost = null
+
+        assertEquals(HiUtils.ImageHost, config.imageHost)
+        assertEquals(
+            HiUtils.ImageHost + "/forum/uc_server/data/avatar/000/00/00/42_avatar_middle.jpg",
+            HiPdaEndpoints(config).avatar("42"),
+        )
+        HiUtils.updateBaseUrls(settings)
+        assertEquals(HiUtils.ImageHost + "/forum/", HiUtils.ImageBaseUrl)
+    }
+
+    @Test
     fun charsetFollowsTheEncodingSetting() {
         assertEquals(settings.encode, config.charset.name())
     }
