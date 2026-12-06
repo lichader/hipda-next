@@ -12,11 +12,13 @@ import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.async.UploadImgHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
+import com.lichader.hipdanext.data.post.OutboxRepository
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.db.ContentDBHelper
 import com.lichader.hipdanext.db.ContentDao
+import com.lichader.hipdanext.db.OutboxDao
 import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.db.DraftImage
 import com.lichader.hipdanext.di.SingletonEntryPoint
@@ -36,6 +38,7 @@ import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_PID_KEY
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_QUOTE_TEXT_KEY
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_TID_KEY
 import com.lichader.hipdanext.ui.PostViewModel.Event
+import com.lichader.hipdanext.testing.NoForumPages
 import com.lichader.hipdanext.ui.smiley.SmileySpans
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -365,7 +368,8 @@ class PostDraftsTest {
         settle()
 
         val sent = sender.sent.single()
-        assertEquals("the sender clears it once the forum takes the post", viewModel.draftKey, sent.draft)
+        assertEquals("the sender clears it once the forum takes the post", viewModel.draftKey, sent.draft?.key)
+        assertEquals("the outbox keeps it as sent", sent.post.content, sent.draft?.content)
         assertEquals("kept as sent", sent.post.content, stored(viewModel.draftKey)?.content)
         assertEquals("这是一条回复\n[attachimg]9000001[/attachimg]\n", sent.post.content)
     }
@@ -373,7 +377,7 @@ class PostDraftsTest {
     @Test
     fun theDraftGoesOnlyWhenTheForumTakesThePost() = runTest(dispatcher) {
         settings.isAddTail = false
-        val posting = PostSender(repository, NoThreads(), settings, ForumErrorFormatter { true }, ThreadUpdates(), drafts, CoroutineScope(SupervisorJob()))
+        val posting = PostSender(repository, NoThreads(), settings, ForumErrorFormatter { true }, ThreadUpdates(), outbox(), CoroutineScope(SupervisorJob()))
 
         // The forum refuses: the draft is there when the editor opens again.
         repository.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
@@ -436,11 +440,13 @@ class PostDraftsTest {
         assertTrue(Event.DraftRestored in reopenedEvents)
     }
 
-    private data class Sent(val mode: Int, val info: PrePostInfoBean, val post: PostBean, val draft: String?)
+    private fun outbox() = OutboxRepository(OutboxDao(ContentDBHelper(ApplicationProvider.getApplicationContext())), repository, NoForumPages, NoForumPages, drafts, settings, dispatcher)
+
+    private data class Sent(val mode: Int, val info: PrePostInfoBean, val post: PostBean, val draft: Draft?)
 
     private class FakeSender : EditorSender {
         val sent = mutableListOf<Sent>()
-        override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: String?) {
+        override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: Draft?) {
             sent += Sent(mode, requireNotNull(info), post, draft)
         }
     }

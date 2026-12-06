@@ -26,7 +26,11 @@ interface PostApi {
     /** Uploads an image with the editor's [uid] and upload [hash]. */
     suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray): ImageUpload
 
-    /** Sends a post. It is sent once: a logged-out answer is [PostResult.Refused], not retried. */
+    /**
+     * Sends a post. It is sent once: a logged-out answer is [PostResult.Refused], not retried, and a failed request is
+     * not sent again ([ForumTransport.sendOnce]). A [ForumException.Network] or [ForumException.Timeout] with `sent`
+     * false never reached the forum; any other failure may have, and the post may be on the forum.
+     */
     suspend fun submit(target: PostTarget, form: PostForm): PostResult
 }
 
@@ -53,7 +57,7 @@ class HiPdaPostApi(
     }
 
     override suspend fun submit(target: PostTarget, form: PostForm): PostResult {
-        val response = transport.send(endpoints.submit(target), fields(target, form))
+        val response = transport.sendOnce(endpoints.submit(target), fields(target, form))
         // The forum answers a post by going on to the thread, or to the forum when a thread was deleted.
         val url = response.url
         if (form.delete && "forumdisplay.php" in url) return PostResult.ThreadDeleted

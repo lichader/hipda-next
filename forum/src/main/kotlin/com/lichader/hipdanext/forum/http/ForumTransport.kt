@@ -7,12 +7,15 @@ import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.FormBody
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.Charset
@@ -43,15 +46,28 @@ class ForumTransport(
     suspend fun post(url: String, form: Map<String, String>): String = send(url, form.toList()).body
 
     /** Like [post], for a form whose names may repeat, with the URL the response came from after redirects. */
-    suspend fun send(url: String, form: List<Pair<String, String>>): Fetched {
+    suspend fun send(url: String, form: List<Pair<String, String>>): Fetched =
+        execute(newRequest(url).post(formBody(form)).build())
+
+    /**
+     * Like [send], for a form that must reach the server at most once, such as a forum post. OkHttp does not send it
+     * again by itself once it began to go out, as it may after a failure on a reused connection. A failure before any
+     * of it was written is a [ForumException.Network] or [ForumException.Timeout] with `sent` false: the server cannot
+     * have acted on it. Any later failure has `sent` true: the server may have.
+     */
+    suspend fun sendOnce(url: String, form: List<Pair<String, String>>): Fetched {
+        val body = OnceBody(formBody(form))
+        return execute(newRequest(url).post(body).build()) { body.started }
+    }
+
+    private fun formBody(form: List<Pair<String, String>>): FormBody {
         // URLEncoder.encode(String, Charset) needs API 33; the String overload exists on API 21.
         val charsetName = config.charset.name()
-        val body = FormBody.Builder().apply {
+        return FormBody.Builder().apply {
             for ((name, value) in form) {
                 addEncoded(name, URLEncoder.encode(value, charsetName))
             }
         }.build()
-        return execute(newRequest(url).post(body).build())
     }
 
     /** Posts [fields] and one file as `multipart/form-data`. */
@@ -69,13 +85,14 @@ class ForumTransport(
             .header("User-Agent", config.userAgent)
             .cacheControl(CacheControl.FORCE_NETWORK)
 
-    private suspend fun execute(request: Request): Fetched {
+    /** Runs [request]; [sent] tells, after a failure, whether the request may have reached the server. */
+    private suspend fun execute(request: Request, sent: () -> Boolean = { true }): Fetched {
         val call = client.newCall(request)
         return suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWithException(ForumException.from(e))
+                    continuation.resumeWithException(ForumException.from(e, sent()))
                 }
 
                 override fun onResponse(call: Call, response: Response) {
@@ -109,6 +126,26 @@ class ForumTransport(
 
     private companion object {
         val GBK: Charset = Charset.forName("GBK")
+    }
+}
+
+/** [body], sent at most once, noting when it began to go out. */
+private class OnceBody(private val body: RequestBody) : RequestBody() {
+
+    @Volatile
+    var started = false
+        private set
+
+    override fun contentType(): MediaType? = body.contentType()
+
+    override fun contentLength(): Long = body.contentLength()
+
+    // OkHttp does not retry a one-shot body once it began to write it.
+    override fun isOneShot(): Boolean = true
+
+    override fun writeTo(sink: BufferedSink) {
+        started = true
+        body.writeTo(sink)
     }
 }
 
