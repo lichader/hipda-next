@@ -44,6 +44,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /** The post editor against a fake forum and a fake sender: nothing here reaches the forum. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -61,6 +62,8 @@ class PostViewModelTest {
 
     @After
     fun tearDown() {
+        // The drafts' thread hands its reads back on Dispatchers.Main: it must be done before Main is reset.
+        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
         Dispatchers.resetMain()
         // The wait between posts is the app's; other tests start without one.
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)

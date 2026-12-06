@@ -60,6 +60,8 @@ class PostPollTest {
 
     @After
     fun tearDown() {
+        // The drafts' thread hands its reads back on Dispatchers.Main: it must be done before Main is reset.
+        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
         Dispatchers.resetMain()
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
     }
@@ -171,7 +173,9 @@ class PostPollTest {
         settle()
 
         assertNull(second.state.value.poll)
-        assertEquals("the poll form is tried once the draft is back, and refused", listOf(EditorKind.NewThread(2), EditorKind.NewThread(2, poll = true)), repository.kinds)
+        // The draft may be back before the first editor is asked for or after it, as the drafts' thread is quick or not.
+        assertEquals("the poll form is tried once the draft is back, and refused", setOf(EditorKind.NewThread(2), EditorKind.NewThread(2, poll = true)), repository.kinds.toSet())
+        assertEquals(2, repository.kinds.size)
         assertFalse(second.state.value.loading)
     }
 
