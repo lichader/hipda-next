@@ -10,7 +10,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ActivityScenario
@@ -99,7 +98,6 @@ class BottomBarScrollTopTest {
     private fun start(): ActivityScenario<MainScreenActivity> {
         val scenario = ActivityScenario.launch(MainScreenActivity::class.java)
         compose.waitUntil(10_000) { compose.waitForIdle(); requested.any { "forumdisplay.php" in it } }
-        compose.onNodeWithContentDescription("发帖")
         return scenario
     }
 
