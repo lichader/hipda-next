@@ -1,250 +1,264 @@
-package com.lichader.hipdanext.ui;
+package com.lichader.hipdanext.ui
 
-import android.app.Activity;
-import android.content.Intent;
-import android.net.Uri;
-import android.os.Bundle;
-import android.text.TextUtils;
-
-import com.lichader.hipdanext.ui.main.MainScreenActivity;
-import com.lichader.hipdanext.ui.thread.ThreadScreenActivity;
-import com.lichader.hipdanext.R;
-import com.lichader.hipdanext.async.PostHelper;
-import com.lichader.hipdanext.utils.Constants;
-import com.lichader.hipdanext.utils.HiUtils;
-import com.lichader.hipdanext.utils.Utils;
-
-import androidx.core.app.ActivityCompat;
-import androidx.core.app.ActivityOptionsCompat;
-import androidx.fragment.app.FragmentActivity;
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.text.TextUtils
+import androidx.core.app.ActivityCompat
+import androidx.core.app.ActivityOptionsCompat
+import androidx.core.net.toUri
+import androidx.fragment.app.FragmentActivity
+import com.lichader.hipdanext.R
+import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.ui.main.MainScreenActivity
+import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
+import com.lichader.hipdanext.utils.Constants
+import com.lichader.hipdanext.utils.HiUtils
+import com.lichader.hipdanext.utils.Utils
 
 /**
  * utils to deal with fragments
  */
-public class FragmentUtils {
+object FragmentUtils {
 
-    public static FragmentArgs parse(Intent intent) {
+    @JvmStatic
+    fun parse(intent: Intent?): FragmentArgs? {
         if (intent != null) {
-            if (Constants.INTENT_NOTIFICATION.equals(intent.getAction())) {
+            if (Constants.INTENT_NOTIFICATION == intent.action) {
                 return parseNotification(
-                        intent.getIntExtra(Constants.EXTRA_SMS_COUNT, -1),
-                        intent.getIntExtra(Constants.EXTRA_THREAD_COUNT, -1),
-                        intent.getStringExtra(Constants.EXTRA_UID),
-                        intent.getStringExtra(Constants.EXTRA_USERNAME)
-                );
-            } else if (Constants.INTENT_SMS.equals(intent.getAction())) {
-                FragmentArgs args = new FragmentArgs();
-                args.setType(FragmentArgs.TYPE_SMS);
-                return args;
-            } else if (Constants.INTENT_SEARCH.equals(intent.getAction())) {
-                FragmentArgs args = new FragmentArgs();
-                args.setType(FragmentArgs.TYPE_SEARCH);
-                return args;
-            } else if (Constants.INTENT_FAVORITE.equals(intent.getAction())) {
-                FragmentArgs args = new FragmentArgs();
-                args.setType(FragmentArgs.TYPE_FAVORITE);
-                return args;
-            } else if (Constants.INTENT_NEW_THREAD.equals(intent.getAction())) {
-                FragmentArgs args = new FragmentArgs();
-                args.setType(FragmentArgs.TYPE_NEW_THREAD);
-                return args;
-            } else if (Constants.INTENT_NEW_POSTS.equals(intent.getAction())) {
-                FragmentArgs args = new FragmentArgs();
-                args.setType(FragmentArgs.TYPE_NEW_POSTS);
-                return args;
+                    intent.getIntExtra(Constants.EXTRA_SMS_COUNT, -1),
+                    intent.getIntExtra(Constants.EXTRA_THREAD_COUNT, -1),
+                    intent.getStringExtra(Constants.EXTRA_UID),
+                    intent.getStringExtra(Constants.EXTRA_USERNAME),
+                )
+            } else if (Constants.INTENT_SMS == intent.action) {
+                val args = FragmentArgs()
+                args.type = FragmentArgs.TYPE_SMS
+                return args
+            } else if (Constants.INTENT_SEARCH == intent.action) {
+                val args = FragmentArgs()
+                args.type = FragmentArgs.TYPE_SEARCH
+                return args
+            } else if (Constants.INTENT_FAVORITE == intent.action) {
+                val args = FragmentArgs()
+                args.type = FragmentArgs.TYPE_FAVORITE
+                return args
+            } else if (Constants.INTENT_NEW_THREAD == intent.action) {
+                val args = FragmentArgs()
+                args.type = FragmentArgs.TYPE_NEW_THREAD
+                return args
+            } else if (Constants.INTENT_NEW_POSTS == intent.action) {
+                val args = FragmentArgs()
+                args.type = FragmentArgs.TYPE_NEW_POSTS
+                return args
             } else {
-                Uri data = intent.getData();
+                val data = intent.data
                 if (data != null) {
-                    return FragmentUtils.parseUrl(data.toString());
+                    return parseUrl(data.toString())
                 }
             }
         }
-        return null;
+        return null
     }
 
-    private static FragmentArgs parseNotification(int smsCount, int threadCount, String uid, String username) {
-        FragmentArgs args = null;
-        if (smsCount == 1
-                && HiUtils.isValidId(uid)
-                && !TextUtils.isEmpty(username)) {
-            args = new FragmentArgs();
-            args.setType(FragmentArgs.TYPE_SMS_DETAIL);
-            args.setUid(uid);
-            args.setUsername(username);
+    private fun parseNotification(smsCount: Int, threadCount: Int, uid: String?, username: String?): FragmentArgs? {
+        var args: FragmentArgs? = null
+        if (smsCount == 1 &&
+            HiUtils.isValidId(uid) &&
+            !TextUtils.isEmpty(username)
+        ) {
+            args = FragmentArgs()
+            args.type = FragmentArgs.TYPE_SMS_DETAIL
+            args.uid = uid
+            args.username = username
         } else if (smsCount > 0) {
-            args = new FragmentArgs();
-            args.setType(FragmentArgs.TYPE_SMS);
+            args = FragmentArgs()
+            args.type = FragmentArgs.TYPE_SMS
         } else if (threadCount > 0) {
-            args = new FragmentArgs();
-            args.setType(FragmentArgs.TYPE_THREAD_NOTIFY);
+            args = FragmentArgs()
+            args.type = FragmentArgs.TYPE_THREAD_NOTIFY
         }
-        return args;
+        return args
     }
 
-    public static FragmentArgs parseUrl(String url) {
+    @JvmStatic
+    fun parseUrl(url: String): FragmentArgs? {
+        @Suppress("NAME_SHADOWING")
+        var url = url
         // The forum's last-reply link ends in "#lastpost": without this, goto reads "lastpost#lastpost".
-        int fragment = url.indexOf('#');
+        val fragment = url.indexOf('#')
         if (fragment != -1)
-            url = url.substring(0, fragment);
+            url = url.substring(0, fragment)
         if (url.contains(HiUtils.ForumUrlPattern + "forumdisplay.php")) {
             if (url.contains("fid")) {
-                String fid = Utils.getMiddleString(url, "fid=", "&");
-                if (HiUtils.isValidId(fid) && HiUtils.isForumValid(Integer.parseInt(fid))) {
-                    FragmentArgs args = new FragmentArgs();
-                    args.setType(FragmentArgs.TYPE_FORUM);
-                    args.setFid(Integer.parseInt(fid));
-                    return args;
+                val fid = Utils.getMiddleString(url, "fid=", "&")
+                if (HiUtils.isValidId(fid) && HiUtils.isForumValid(fid.toInt())) {
+                    val args = FragmentArgs()
+                    args.type = FragmentArgs.TYPE_FORUM
+                    args.fid = fid.toInt()
+                    return args
                 }
             }
         } else if (url.contains(HiUtils.ForumUrlPattern + "viewthread.php")) {
             if (url.contains("tid")) {
-                String tid = Utils.getMiddleString(url, "tid=", "&");
+                val tid = Utils.getMiddleString(url, "tid=", "&")
                 if (HiUtils.isValidId(tid)) {
-                    FragmentArgs args = new FragmentArgs();
-                    args.setType(FragmentArgs.TYPE_THREAD);
-                    args.setTid(tid);
+                    val args = FragmentArgs()
+                    args.type = FragmentArgs.TYPE_THREAD
+                    args.tid = tid
 
                     // Utils.parseInt gives 0 for a number too large for an int (TD-21).
-                    int page = Utils.parseInt(Utils.nullToText(Utils.getMiddleString(url, "page=", "&")));
+                    val page = Utils.parseInt(Utils.nullToText(Utils.getMiddleString(url, "page=", "&")))
                     if (page > 0)
-                        args.setPage(page);
+                        args.page = page
 
-                    return args;
+                    return args
                 }
             }
         } else if (url.contains(HiUtils.ForumUrlPattern + "redirect.php")) {
-            String gotoStr = Utils.getMiddleString(url, "goto=", "&");
+            val gotoStr = Utils.getMiddleString(url, "goto=", "&")
             if (!TextUtils.isEmpty(gotoStr)) {
-                if ("lastpost".equals(gotoStr)) {
+                if ("lastpost" == gotoStr) {
                     //goto last post
-                    String tid = Utils.getMiddleString(url, "tid=", "&");
+                    val tid = Utils.getMiddleString(url, "tid=", "&")
                     if (HiUtils.isValidId(tid)) {
-                        FragmentArgs args = new FragmentArgs();
-                        args.setType(FragmentArgs.TYPE_THREAD);
+                        val args = FragmentArgs()
+                        args.type = FragmentArgs.TYPE_THREAD
 
-                        args.setTid(tid);
-                        args.setPage(ThreadScreenActivity.LAST_PAGE);
-                        args.setFloor(ThreadScreenActivity.LAST_FLOOR_OF_PAGE);
+                        args.tid = tid
+                        args.page = ThreadScreenActivity.LAST_PAGE
+                        args.floor = ThreadScreenActivity.LAST_FLOOR_OF_PAGE
 
-                        return args;
+                        return args
                     }
-                } else if ("findpost".equals(gotoStr)) {
+                } else if ("findpost" == gotoStr) {
                     //goto specific post by post id
-                    String tid = Utils.getMiddleString(url, "ptid=", "&");
-                    String postId = Utils.getMiddleString(url, "pid=", "&");
+                    val tid = Utils.getMiddleString(url, "ptid=", "&")
+                    val postId = Utils.getMiddleString(url, "pid=", "&")
 
                     if (HiUtils.isValidId(tid) && HiUtils.isValidId(postId)) {
-                        FragmentArgs args = new FragmentArgs();
-                        args.setType(FragmentArgs.TYPE_THREAD);
+                        val args = FragmentArgs()
+                        args.type = FragmentArgs.TYPE_THREAD
 
-                        args.setTid(tid);
-                        args.setPostId(postId);
+                        args.tid = tid
+                        args.postId = postId
 
-                        return args;
+                        return args
                     }
                 }
             }
         } else if (url.contains(HiUtils.ForumUrlPattern + "gotopost.php")) {
             //goto post by post id
-            String postId = Utils.getMiddleString(url, "pid=", "&");
+            val postId = Utils.getMiddleString(url, "pid=", "&")
 
             if (HiUtils.isValidId(postId)) {
-                FragmentArgs args = new FragmentArgs();
-                args.setType(FragmentArgs.TYPE_THREAD);
+                val args = FragmentArgs()
+                args.type = FragmentArgs.TYPE_THREAD
 
-                args.setPostId(postId);
+                args.postId = postId
 
-                return args;
+                return args
             }
         } else if (url.contains(HiUtils.ForumUrlPattern + "space.php")) {
             //goto post by post id
-            String uid = Utils.getMiddleString(url, "uid=", "&");
+            val uid = Utils.getMiddleString(url, "uid=", "&")
 
             if (HiUtils.isValidId(uid)) {
-                FragmentArgs args = new FragmentArgs();
-                args.setType(FragmentArgs.TYPE_USER_INFO);
-                args.setUid(uid);
-                return args;
+                val args = FragmentArgs()
+                args.type = FragmentArgs.TYPE_USER_INFO
+                args.uid = uid
+                return args
             }
         }
-        return null;
+        return null
     }
 
-    /** The main screen comes back to the front and shows forum {@code fid}, as a link to the forum does. */
-    private static void showForum(Activity activity, int fid) {
-        Intent intent = new Intent(activity, MainScreenActivity.class)
-                .setData(Uri.parse(HiUtils.ForumServer + "/forum/forumdisplay.php?fid=" + fid))
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        ActivityCompat.startActivity(activity, intent, null);
+    /** The main screen comes back to the front and shows forum `fid`, as a link to the forum does. */
+    private fun showForum(activity: Activity, fid: Int) {
+        val intent = Intent(activity, MainScreenActivity::class.java)
+            .setData((HiUtils.ForumServer + "/forum/forumdisplay.php?fid=" + fid).toUri())
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        ActivityCompat.startActivity(activity, intent, null)
     }
 
-    public static void showThreadActivity(Activity activity, boolean skipEnterAnim, String tid, String title, int page, int floor, String pid) {
-        ActivityCompat.startActivity(activity, ThreadScreenActivity.intent(activity, tid, title, page, floor, pid),
-                getAnimBundle(activity, skipEnterAnim));
+    @JvmStatic
+    fun showThreadActivity(activity: Activity, skipEnterAnim: Boolean, tid: String?, title: String?, page: Int, floor: Int, pid: String?) {
+        ActivityCompat.startActivity(
+            activity, ThreadScreenActivity.intent(activity, tid, title, page, floor, pid),
+            getAnimBundle(activity, skipEnterAnim),
+        )
     }
 
-    public static Bundle getAnimBundle(Activity activity, boolean skipEnterAnim) {
-        ActivityOptionsCompat options;
-        if (skipEnterAnim) {
-            options = ActivityOptionsCompat.makeCustomAnimation(activity, R.anim.activity_open_enter, 0);
+    @JvmStatic
+    fun getAnimBundle(activity: Activity, skipEnterAnim: Boolean): Bundle? {
+        val options: ActivityOptionsCompat = if (skipEnterAnim) {
+            ActivityOptionsCompat.makeCustomAnimation(activity, R.anim.activity_open_enter, 0)
         } else {
-            options = ActivityOptionsCompat.makeCustomAnimation(activity, R.anim.slide_in_right, 0);
+            ActivityOptionsCompat.makeCustomAnimation(activity, R.anim.slide_in_right, 0)
         }
-        return options.toBundle();
+        return options.toBundle()
     }
 
-    public static void showUserInfoActivity(Activity activity, boolean skipEnterAnim, String uid, String username) {
-        Intent intent = new Intent(activity, UserInfoActivity.class);
-        intent.putExtra(UserInfoActivity.ARG_UID, uid);
-        intent.putExtra(UserInfoActivity.ARG_USERNAME, username);
-        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
+    @JvmStatic
+    fun showUserInfoActivity(activity: Activity, skipEnterAnim: Boolean, uid: String?, username: String?) {
+        val intent = Intent(activity, UserInfoActivity::class.java)
+        intent.putExtra(UserInfoActivity.ARG_UID, uid)
+        intent.putExtra(UserInfoActivity.ARG_USERNAME, username)
+        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim))
     }
 
-    public static void showSmsActivity(Activity activity, boolean skipEnterAnim, String uid, String author) {
-        Intent intent = new Intent(activity, SmsActivity.class);
-        intent.putExtra(SmsActivity.ARG_AUTHOR, author);
-        intent.putExtra(SmsActivity.ARG_UID, uid);
-        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim));
+    @JvmStatic
+    fun showSmsActivity(activity: Activity, skipEnterAnim: Boolean, uid: String?, author: String?) {
+        val intent = Intent(activity, SmsActivity::class.java)
+        intent.putExtra(SmsActivity.ARG_AUTHOR, author)
+        intent.putExtra(SmsActivity.ARG_UID, uid)
+        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim))
     }
 
-    public static void showNewPostActivity(Activity activity, int fid, String parentSessionId) {
-        Intent intent = new Intent(activity, PostActivity.class);
-        intent.putExtra(PostActivity.ARG_MODE_KEY, PostHelper.MODE_NEW_THREAD);
-        intent.putExtra(PostActivity.ARG_FID_KEY, fid);
-        intent.putExtra(PostActivity.ARG_PARENT_ID, parentSessionId);
-        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true));
+    @JvmStatic
+    fun showNewPostActivity(activity: Activity, fid: Int, parentSessionId: String?) {
+        val intent = Intent(activity, PostActivity::class.java)
+        intent.putExtra(PostActivity.ARG_MODE_KEY, PostHelper.MODE_NEW_THREAD)
+        intent.putExtra(PostActivity.ARG_FID_KEY, fid)
+        intent.putExtra(PostActivity.ARG_PARENT_ID, parentSessionId)
+        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true))
     }
 
-    public static void showPostActivity(Activity activity, int mode, String parentSessionId,
-                                        int fid, String tid, int page, String postId, int floor,
-                                        String author, String text, String quoteText) {
-        showPostActivity(activity, PostActivity.args(mode, parentSessionId, fid, tid, page, postId, floor, author, text, quoteText));
+    @JvmStatic
+    fun showPostActivity(
+        activity: Activity, mode: Int, parentSessionId: String?,
+        fid: Int, tid: String?, page: Int, postId: String?, floor: Int,
+        author: String?, text: String?, quoteText: String?,
+    ) {
+        showPostActivity(activity, PostActivity.args(mode, parentSessionId, fid, tid, page, postId, floor, author, text, quoteText))
     }
 
-    /** Opens the post editor with {@code args}, which {@link PostActivity#args} makes. */
-    public static void showPostActivity(Activity activity, Bundle args) {
-        Intent intent = new Intent(activity, PostActivity.class);
-        intent.putExtras(args);
-        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true));
+    /** Opens the post editor with `args`, which [PostActivity.args] makes. */
+    @JvmStatic
+    fun showPostActivity(activity: Activity, args: Bundle) {
+        val intent = Intent(activity, PostActivity::class.java)
+        intent.putExtras(args)
+        ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true))
     }
 
     /**
-     * Opens the screen {@code args} names. A page of the main screen ({@link FragmentArgs#isMainScreenPage()}) is not
+     * Opens the screen `args` names. A page of the main screen ([FragmentArgs.isMainScreenPage]) is not
      * a screen of its own: the main screen opens it.
      */
-    public static void show(FragmentActivity activity, FragmentArgs args) {
+    @JvmStatic
+    fun show(activity: FragmentActivity, args: FragmentArgs?) {
         if (args == null)
-            return;
-        if (args.getType() == FragmentArgs.TYPE_THREAD) {
-            showThreadActivity(activity, args.isSkipEnterAnim(), args.getTid(), "", args.getPage(), args.getFloor(), args.getPostId());
-        } else if (args.getType() == FragmentArgs.TYPE_USER_INFO) {
-            showUserInfoActivity(activity, args.isSkipEnterAnim(), args.getUid(), args.getUsername());
-        } else if (args.getType() == FragmentArgs.TYPE_SMS_DETAIL) {
-            showSmsActivity(activity, args.isSkipEnterAnim(), args.getUid(), args.getUsername());
-        } else if (args.getType() == FragmentArgs.TYPE_FORUM) {
-            showForum(activity, args.getFid());
-        } else if (args.getType() == FragmentArgs.TYPE_NEW_THREAD) {
-            showNewPostActivity(activity, args.getFid(), args.getParentId());
+            return
+        if (args.type == FragmentArgs.TYPE_THREAD) {
+            showThreadActivity(activity, args.isSkipEnterAnim, args.tid, "", args.page, args.floor, args.postId)
+        } else if (args.type == FragmentArgs.TYPE_USER_INFO) {
+            showUserInfoActivity(activity, args.isSkipEnterAnim, args.uid, args.username)
+        } else if (args.type == FragmentArgs.TYPE_SMS_DETAIL) {
+            showSmsActivity(activity, args.isSkipEnterAnim, args.uid, args.username)
+        } else if (args.type == FragmentArgs.TYPE_FORUM) {
+            showForum(activity, args.fid)
+        } else if (args.type == FragmentArgs.TYPE_NEW_THREAD) {
+            showNewPostActivity(activity, args.fid, args.parentId)
         }
     }
 
