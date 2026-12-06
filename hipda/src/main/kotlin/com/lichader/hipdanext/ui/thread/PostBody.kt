@@ -5,16 +5,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,12 +37,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +74,8 @@ import com.lichader.hipdanext.R
 import com.lichader.hipdanext.cache.SmallImages
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.RunStyle
+import com.lichader.hipdanext.glide.LongPicture
+import com.lichader.hipdanext.glide.PictureTop
 import com.lichader.hipdanext.ui.SizedImage
 import com.lichader.hipdanext.ui.smiley.Smileys
 
@@ -298,18 +308,20 @@ private const val QUOTE_LINES = 3
  * A picture in a post: the forum's thumbnail where there is one, on any network; tapping opens the full size. It
  * takes its place before it loads: its own size once it has loaded before, or else a placeholder
  * [PICTURE_PLACEHOLDER] high, so a picture loading moves the posts as little as it can. Above the screen, in the
- * post at the top, a picture that changes height moves the list as much ([LocalPictureAnchor]).
+ * post at the top, a picture that changes height moves the list as much ([LocalPictureAnchor]). A long picture shows
+ * only its top, with a label: tapping opens it whole ([LongPicture]).
  */
 @Composable
 private fun Picture(url: String, onClick: () -> Unit) {
     if (LocalInspectionMode.current) return
     val size = PictureSizes[url]
     val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize.height
     val anchor = LocalPictureAnchor.current
     val laidOut = remember(url) { LaidOutPicture() }
     SideEffect {
         if (laidOut.column == 0) return@SideEffect
-        val height = with(density) { pictureBox(size, laidOut.column).height }
+        val height = with(density) { pictureBox(size, laidOut.column, window).height }
         if (height != laidOut.height) {
             anchor?.resized(laidOut.top, height - laidOut.height)
             laidOut.height = height
@@ -318,12 +330,14 @@ private fun Picture(url: String, onClick: () -> Unit) {
     // Asked for at the column's width once it is known, whatever the place the picture takes: so it is decoded once,
     // the same before and after its size is known, and never larger than it is.
     var column by remember(url) { mutableIntStateOf(0) }
+    val long = longPictures(column, window)
+    val isLong = size != null && long?.isLong(size.width, size.height) == true
     Box(
         Modifier
             .then(if (size == null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)) else Modifier)
             .onGloballyPositioned { laidOut.top = it.positionInRoot().y }
             .layout { measurable, constraints ->
-                val box = pictureBox(size, constraints.maxWidth)
+                val box = pictureBox(size, constraints.maxWidth, window)
                 laidOut.column = constraints.maxWidth
                 laidOut.height = box.height
                 column = constraints.maxWidth
@@ -333,16 +347,63 @@ private fun Picture(url: String, onClick: () -> Unit) {
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .semantics { contentDescription = "图片" },
     ) {
-        SizedImage(
-            url,
-            if (column > 0) IntSize(column, MAX_PICTURE_HEIGHT) else null,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            alignment = Alignment.TopStart,
-            onLoaded = { PictureSizes[url] = IntSize(it.intrinsicWidth, it.intrinsicHeight) },
-        )
+        // Asked again if the window's height changes what is long.
+        key(long) {
+            SizedImage(
+                url,
+                if (column > 0) IntSize(column, MAX_PICTURE_HEIGHT) else null,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = if (isLong) ContentScale.FillWidth else ContentScale.Fit,
+                alignment = Alignment.TopStart,
+                request = { if (long != null) set(LongPicture.OPTION, long) else this },
+                onLoaded = {
+                    // A long picture's own size, not its top's.
+                    PictureSizes[url] = if (it is PictureTop) IntSize(it.sourceWidth, it.sourceHeight) else IntSize(it.intrinsicWidth, it.intrinsicHeight)
+                },
+            )
+        }
+        if (isLong) LongPictureMark()
     }
 }
+
+/** The foot of a long picture's top: it fades into the post, under a label saying a tap shows it whole. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BoxScope.LongPictureMark() {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(LONG_PICTURE_FADE)
+            // Into the post card's colour.
+            .background(Brush.verticalGradient(listOf(Color.Transparent, colors.surfaceContainerLowest))),
+    )
+    Surface(
+        shape = CircleShape,
+        color = colors.secondaryContainer,
+        contentColor = colors.onSecondaryContainer,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 16.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_image), contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("长图 · 点击查看全图", style = MaterialTheme.typography.labelLargeEmphasized)
+        }
+    }
+}
+
+/** How high the fade at the foot of a long picture's top is. */
+private val LONG_PICTURE_FADE = 96.dp
+
+/** Which pictures are long in a column [column] pixels wide, in a window [window] pixels high; null until both are known. */
+private fun longPictures(column: Int, window: Int) = if (column > 0 && window > 0) LongPicture.forWindow(column, window) else null
 
 /** Where a picture was laid out last, in pixels: its top in the window's root, the column's width and its height. */
 private class LaidOutPicture {
@@ -353,7 +414,8 @@ private class LaidOutPicture {
 
 /**
  * The sizes of the pictures loaded so far, by address, so a picture shown again takes its place at once: each its own
- * size in pixels, or, for one wider than the column, its proportions at the column's width.
+ * size in pixels, or, for one wider than the column, its proportions at the column's width; a long picture's whole
+ * size, though only its top is decoded.
  */
 internal object PictureSizes {
     private val sizes = mutableStateMapOf<String, IntSize>()
@@ -380,8 +442,13 @@ internal val LocalPictureAnchor = staticCompositionLocalOf<PictureAnchor?> { nul
 /** The height a picture takes before its size is known. */
 private val PICTURE_PLACEHOLDER = 200.dp
 
-/** The place a picture of [size], or of a size not known yet, takes in a column [column] pixels wide. */
-private fun Density.pictureBox(size: IntSize?, column: Int): IntSize {
+/**
+ * The place a picture of [size], or of a size not known yet, takes in a column [column] pixels wide, in a window
+ * [window] pixels high: a long one's top fills the column, as high as its crop.
+ */
+private fun Density.pictureBox(size: IntSize?, column: Int, window: Int): IntSize {
+    val long = longPictures(column, window)
+    if (size != null && long != null && long.isLong(size.width, size.height)) return IntSize(column, long.crop)
     val width = pictureWidth(size?.width?.dp?.roundToPx() ?: 0, column)
     return IntSize(width, pictureHeight(width, size, PICTURE_PLACEHOLDER.roundToPx()))
 }
