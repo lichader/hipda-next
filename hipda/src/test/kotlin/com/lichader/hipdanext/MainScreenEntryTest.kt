@@ -176,7 +176,7 @@ class MainScreenEntryTest {
     @Test
     fun aForumTheAppNoLongerListsOpensTheFirstForum() {
         val settings = SingletonEntryPoint.get().settings()
-        settings.setLastForumId(59) // E-INK, which the forum closed.
+        settings.lastForumId = 59 // E-INK, which the forum closed.
         ActivityScenario.launch<MainScreenActivity>(Intent(context, MainScreenActivity::class.java)).use { scenario ->
             ShadowLooper.idleMainLooper()
             scenario.onActivity {

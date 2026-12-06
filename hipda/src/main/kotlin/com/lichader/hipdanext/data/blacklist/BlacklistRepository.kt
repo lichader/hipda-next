@@ -43,7 +43,7 @@ class DefaultBlacklistRepository @Inject constructor(
         val usernames = api.fetch()
         checkSameAccount(generation)
         // A copy, because HiSettingsHelper keeps the list it is given and changes it later.
-        settings.setBlacklists(ArrayList(usernames))
+        settings.blacklists = ArrayList(usernames)
         settings.setBlacklistSyncTime()
         return usernames
     }

@@ -39,12 +39,12 @@ class ThreadListCacheTest {
     @Before
     fun setUp() {
         uid = settings.uid.orEmpty()
-        settings.setUid("200001")
+        settings.uid = "200001"
     }
 
     @After
     fun tearDown() {
-        settings.setUid(uid)
+        settings.uid = uid
     }
 
     @Test
@@ -61,7 +61,7 @@ class ThreadListCacheTest {
     @Test
     fun anotherAccountDoesNotSeeIt() = runBlocking {
         cache.save(2, null, threads)
-        settings.setUid("200002")
+        settings.uid = "200002"
 
         assertNull(cache.read(2, null))
     }

@@ -28,7 +28,9 @@ class DefaultBlacklistRepositoryTest {
     private val repository = DefaultBlacklistRepository(api, settings, account)
 
     @Before
-    fun setUp() = settings.setBlacklists(arrayListOf("old_entry"))
+    fun setUp() {
+        settings.blacklists = arrayListOf("old_entry")
+    }
 
     @Test
     fun syncStoresTheForumsList() = runBlocking {

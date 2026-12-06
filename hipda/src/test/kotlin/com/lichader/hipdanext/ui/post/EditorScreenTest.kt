@@ -87,12 +87,12 @@ class EditorScreenTest {
         }
         server.start()
         forumServer = settings.forumServer
-        settings.setForumServer(server.url("/").toString().trimEnd('/'))
+        settings.forumServer = server.url("/").toString().trimEnd('/')
     }
 
     @After
     fun tearDown() {
-        settings.setForumServer(forumServer)
+        settings.forumServer = forumServer
         server.shutdown()
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
         assertTrue("nothing is ever sent: $sent", sent.isEmpty())

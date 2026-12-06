@@ -21,11 +21,11 @@ class CredentialStorageTest {
     private val ordinary get() = PreferenceManager.getDefaultSharedPreferences(context).all.values.joinToString()
 
     private fun loggedIn() = HiSettingsHelper(context).apply {
-        setUsername("someone")
-        setPassword("secret-password")
-        setUid("100001")
-        setSecQuestion("1")
-        setSecAnswer("secret-answer")
+        username = "someone"
+        password = "secret-password"
+        uid = "100001"
+        secQuestion = "1"
+        secAnswer = "secret-answer"
         saveCurrentProfile()
     }
 
@@ -33,7 +33,7 @@ class CredentialStorageTest {
     fun withoutTheStoreCredentialsAreNotWrittenToOrdinaryPreferences() {
         val settings = loggedIn()
 
-        assertFalse(settings.isCredentialStorageAvailable())
+        assertFalse(settings.isCredentialStorageAvailable)
         assertFalse(ordinary, ordinary.contains("secret-password"))
         assertFalse(ordinary, ordinary.contains("secret-answer"))
     }
@@ -43,10 +43,10 @@ class CredentialStorageTest {
         val settings = loggedIn()
         settings.reload()
 
-        assertEquals("someone", settings.getUsername())
-        assertEquals("secret-password", settings.getPassword())
-        assertEquals("secret-answer", settings.getSecAnswer())
-        assertEquals("1", settings.getProfile("someone").secQuestion)
+        assertEquals("someone", settings.username)
+        assertEquals("secret-password", settings.password)
+        assertEquals("secret-answer", settings.secAnswer)
+        assertEquals("1", settings.getProfile("someone")!!.secQuestion)
     }
 
     @Test
@@ -54,9 +54,9 @@ class CredentialStorageTest {
         loggedIn()
 
         val next = HiSettingsHelper(context)
-        assertEquals("", next.getUsername())
-        assertEquals("", next.getPassword())
-        assertEquals(emptyMap<String, Profile>(), next.getProfiles())
+        assertEquals("", next.username)
+        assertEquals("", next.password)
+        assertEquals(emptyMap<String, Profile>(), next.profiles)
     }
 
     @Test

@@ -95,7 +95,7 @@ class MainScreenPagesTest {
 
     @After
     fun tearDown() {
-        settings.setForumServer(forumServer)
+        settings.forumServer = forumServer
         server.shutdown()
     }
 

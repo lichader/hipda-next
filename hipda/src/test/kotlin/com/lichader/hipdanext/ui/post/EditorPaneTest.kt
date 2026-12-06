@@ -86,7 +86,7 @@ class EditorPaneTest {
 
     @After
     fun tearDown() {
-        settings.setForumServer(forumServer)
+        settings.forumServer = forumServer
         server.shutdown()
         assertTrue("nothing is ever sent: $sent", sent.isEmpty())
     }
