@@ -158,17 +158,6 @@
             column="13"/>
     </issue>
 
-    <issue
-        id="StaticFieldLeak"
-        message="Do not place Android context classes in static fields; this is a memory leak"
-        errorLine1="    private static Context context;"
-        errorLine2="            ~~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/HiApplication.java"
-            line="44"
-            column="13"/>
-    </issue>
-
 
 
 

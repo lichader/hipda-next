@@ -1,181 +1,186 @@
-package com.lichader.hipdanext.ui;
+package com.lichader.hipdanext.ui
 
-import android.app.Activity;
-import android.app.Application;
-import android.content.Context;
-import android.os.Bundle;
-import android.text.TextUtils;
-
-import androidx.annotation.NonNull;
-import androidx.hilt.work.HiltWorkerFactory;
-import androidx.work.Configuration;
-
-import com.lichader.hipdanext.data.UpgradeMigration;
-import com.lichader.hipdanext.bean.HiSettingsHelper;
-import com.lichader.hipdanext.okhttp.CachedDns;
-import com.lichader.hipdanext.okhttp.OkHttpHelper;
-import com.lichader.hipdanext.ui.main.MainScreenActivity;
-import com.lichader.hipdanext.ui.theme.AppFont;
-import com.lichader.hipdanext.utils.HiUtils;
-import com.lichader.hipdanext.utils.Logger;
-import com.lichader.hipdanext.utils.SimpleExceptionHandler;
-import com.lichader.hipdanext.utils.UIUtils;
-import com.lichader.hipdanext.utils.Utils;
-
-import java.io.File;
-
-import javax.inject.Inject;
-
-import dagger.Lazy;
-
-import dagger.hilt.android.HiltAndroidApp;
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.os.Bundle
+import android.text.TextUtils
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.UpgradeMigration
+import com.lichader.hipdanext.okhttp.CachedDns
+import com.lichader.hipdanext.okhttp.OkHttpHelper
+import com.lichader.hipdanext.ui.main.MainScreenActivity
+import com.lichader.hipdanext.ui.theme.AppFont
+import com.lichader.hipdanext.utils.HiUtils
+import com.lichader.hipdanext.utils.Logger
+import com.lichader.hipdanext.utils.SimpleExceptionHandler
+import com.lichader.hipdanext.utils.UIUtils
+import com.lichader.hipdanext.utils.Utils
+import dagger.Lazy
+import dagger.hilt.android.HiltAndroidApp
+import java.io.File
+import javax.inject.Inject
 
 @HiltAndroidApp
-public class HiApplication extends Application
-        implements Application.ActivityLifecycleCallbacks, Configuration.Provider {
-
-    public final static int IDLE = 0;
-    public final static int RELOAD = 1;
-    public final static int RECREATE = 2;
-    public final static int RESTART = 3;
-
-    private static Context context;
-    private static boolean notified;
-    private static boolean updated;
-    private static int settingStatus;
+class HiApplication : Application(), Application.ActivityLifecycleCallbacks, Configuration.Provider {
 
     // Lazy keeps start-up as before: each service is created on first use.
     @Inject
-    Lazy<OkHttpHelper> mOkHttpHelper;
-    @Inject
-    Lazy<HiSettingsHelper> mSettings;
-    @Inject
-    Lazy<CachedDns> mCachedDns;
-    @Inject
-    Lazy<UpgradeMigration> mUpgradeMigration;
-    @Inject
-    HiltWorkerFactory mWorkerFactory;
+    lateinit var mOkHttpHelper: Lazy<OkHttpHelper>
 
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        context = getApplicationContext();
-        registerActivityLifecycleCallbacks(this);
+    @Inject
+    lateinit var mSettings: Lazy<HiSettingsHelper>
+
+    @Inject
+    lateinit var mCachedDns: Lazy<CachedDns>
+
+    @Inject
+    lateinit var mUpgradeMigration: Lazy<UpgradeMigration>
+
+    @Inject
+    lateinit var mWorkerFactory: HiltWorkerFactory
+
+    override fun onCreate() {
+        super.onCreate()
+        application = this
+        registerActivityLifecycleCallbacks(this)
 
 //        if (mSettings.get().isErrorReportMode()) {
-        Thread.setDefaultUncaughtExceptionHandler(new SimpleExceptionHandler());
+        Thread.setDefaultUncaughtExceptionHandler(SimpleExceptionHandler())
 //        }
 
-        UIUtils.setLightDarkThemeMode(mSettings.get());
-        updated = mUpgradeMigration.get().migrate();
+        UIUtils.setLightDarkThemeMode(mSettings.get())
+        updated = mUpgradeMigration.get().migrate()
 
         // No password is saved (#4): a stored username and the session cookie keep the account logged in.
-        if (TextUtils.isEmpty(mSettings.get().getUsername())) {
-            mOkHttpHelper.get().clearCookies();
+        if (TextUtils.isEmpty(mSettings.get().username)) {
+            mOkHttpHelper.get().clearCookies()
         }
 
         // A custom font whose file is gone is no longer chosen. One that is there is read now, off the main thread,
         // so that the first screen most likely finds it read.
         try {
-            String font = mSettings.get().getFont();
+            val font = mSettings.get().font
             if (!TextUtils.isEmpty(font)) {
-                if (new File(Utils.getFontsDir(), font).exists()) {
-                    new Thread(() -> AppFont.typeface(this), "AppFont").start();
+                if (File(Utils.getFontsDir(), font).exists()) {
+                    Thread({ AppFont.typeface(this) }, "AppFont").start()
                 } else {
-                    mSettings.get().setFont("");
+                    mSettings.get().font = ""
                 }
             }
-        } catch (Exception e) {
-            mSettings.get().setFont("");
-            Logger.e(e);
+        } catch (e: Exception) {
+            mSettings.get().font = ""
+            Logger.e(e)
         }
-        HiUtils.updateBaseUrls(mSettings.get());
+        HiUtils.updateBaseUrls(mSettings.get())
     }
 
     /** WorkManager is initialized on first use with this configuration, see the manifest. */
-    @NonNull
-    @Override
-    public Configuration getWorkManagerConfiguration() {
-        return new Configuration.Builder()
-                .setWorkerFactory(mWorkerFactory)
-                .build();
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(mWorkerFactory)
+            .build()
+
+    override fun onActivityCreated(activity: Activity, bundle: Bundle?) {
     }
 
-    public static Context getAppContext() {
-        return HiApplication.context;
-    }
-
-    public static String getAppVersion() {
-        String version = "0.0.00";
-        try {
-            version = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-        } catch (Exception ignored) {
-        }
-        return version;
-    }
-
-    public static boolean isNotified() {
-        return notified;
-    }
-
-    public static void setNotified(boolean b) {
-        notified = b;
-    }
-
-    public static boolean isUpdated() {
-        return updated;
-    }
-
-    public static void setUpdated(boolean updated) {
-        HiApplication.updated = updated;
-    }
-
-    public static int getSettingStatus() {
-        return settingStatus;
-    }
-
-    public static void setSettingStatus(int settingStatus) {
-        HiApplication.settingStatus = settingStatus;
-    }
-
-    private static int visibleActivityCount = 0;
-    private static int foregroundActivityCount = 0;
-
-    public static boolean isAppInForeground() {
-        return foregroundActivityCount > 0;
-    }
-
-    public static boolean isAppVisible() {
-        return visibleActivityCount > 0;
-    }
-
-    public void onActivityCreated(Activity activity, Bundle bundle) {
-    }
-
-    public void onActivityDestroyed(Activity activity) {
-        if (activity instanceof MainScreenActivity) {
-            mCachedDns.get().clearCache();
+    override fun onActivityDestroyed(activity: Activity) {
+        if (activity is MainScreenActivity) {
+            mCachedDns.get().clearCache()
         }
     }
 
-    public void onActivityResumed(Activity activity) {
-        foregroundActivityCount++;
+    override fun onActivityResumed(activity: Activity) {
+        foregroundActivityCount++
     }
 
-    public void onActivityPaused(Activity activity) {
-        foregroundActivityCount--;
+    override fun onActivityPaused(activity: Activity) {
+        foregroundActivityCount--
     }
 
-
-    public void onActivitySaveInstanceState(Activity activity, Bundle outState) {
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {
     }
 
-    public void onActivityStarted(Activity activity) {
-        visibleActivityCount++;
+    override fun onActivityStarted(activity: Activity) {
+        visibleActivityCount++
     }
 
-    public void onActivityStopped(Activity activity) {
-        visibleActivityCount--;
+    override fun onActivityStopped(activity: Activity) {
+        visibleActivityCount--
     }
 
+    // The static API keeps its getX()/setX() functions: Java and Kotlin callers call them as before.
+    companion object {
+        const val IDLE = 0
+        const val RELOAD = 1
+        const val RECREATE = 2
+        const val RESTART = 3
+
+        // The application itself, which lives as long as the process: holding it leaks nothing.
+        private lateinit var application: Application
+        private var notified = false
+        private var updated = false
+        private var settingStatus = 0
+
+        private var visibleActivityCount = 0
+        private var foregroundActivityCount = 0
+
+        /** The application; set when it is created, before any screen, service or worker. */
+        @JvmStatic
+        fun getAppContext(): Context {
+            return application
+        }
+
+        @JvmStatic
+        fun getAppVersion(): String {
+            var version = "0.0.00"
+            try {
+                version = application.packageManager.getPackageInfo(application.packageName, 0).versionName ?: version
+            } catch (ignored: Exception) {
+            }
+            return version
+        }
+
+        @JvmStatic
+        fun isNotified(): Boolean {
+            return notified
+        }
+
+        @JvmStatic
+        fun setNotified(b: Boolean) {
+            notified = b
+        }
+
+        @JvmStatic
+        fun isUpdated(): Boolean {
+            return updated
+        }
+
+        @JvmStatic
+        fun setUpdated(updated: Boolean) {
+            this.updated = updated
+        }
+
+        @JvmStatic
+        fun getSettingStatus(): Int {
+            return settingStatus
+        }
+
+        @JvmStatic
+        fun setSettingStatus(settingStatus: Int) {
+            this.settingStatus = settingStatus
+        }
+
+        @JvmStatic
+        fun isAppInForeground(): Boolean {
+            return foregroundActivityCount > 0
+        }
+
+        @JvmStatic
+        fun isAppVisible(): Boolean {
+            return visibleActivityCount > 0
+        }
+    }
 }
