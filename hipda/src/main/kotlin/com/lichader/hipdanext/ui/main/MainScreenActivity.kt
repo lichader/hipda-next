@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +61,7 @@ import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.MainScreenStartup
+import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.SimpleListViewModel
@@ -124,6 +127,7 @@ class MainScreenActivity : AppCompatActivity() {
     private val smsSending: SmsDialogViewModel by viewModels()
     private val favorites: FavoritesViewModel by viewModels()
     private val chores: ChoresViewModel by viewModels()
+    private val outbox: OutboxViewModel by viewModels()
 
     private var forumId by mutableIntStateOf(0)
     private var typeId by mutableStateOf("")
@@ -159,6 +163,8 @@ class MainScreenActivity : AppCompatActivity() {
     private var searching by mutableStateOf(false)
     /** The last search sent: its words, and whether in the full text and all forums. */
     private var searchQuery by mutableStateOf(SearchResults())
+    /** The outbox's sheet is open. */
+    private var outboxOpen by mutableStateOf(false)
     /** Whether the window is wide enough for the thread beside the list, as last laid out. */
     private var twoPanes = false
 
@@ -197,6 +203,7 @@ class MainScreenActivity : AppCompatActivity() {
         myPosts?.let(::showMyPosts)
         smsDialog = savedInstanceState?.getString(STATE_SMS_TEXT)?.let { SmsDialog(savedInstanceState.getString(STATE_SMS_TO).orEmpty(), it) }
         searching = savedInstanceState?.getBoolean(STATE_SEARCHING) == true
+        outboxOpen = savedInstanceState?.getBoolean(STATE_OUTBOX) == true
         searchQuery = SearchResults(
             savedInstanceState?.getString(STATE_SEARCH_QUERY).orEmpty(),
             savedInstanceState?.getBoolean(STATE_SEARCH_FULLTEXT) == true,
@@ -296,6 +303,11 @@ class MainScreenActivity : AppCompatActivity() {
                     }
                     MainScreen(state, snackbar, onAction = ::onAction)
                 }
+                if (outboxOpen) {
+                    val entries by outbox.entries.collectAsStateWithLifecycle()
+                    val checking by outbox.checking.collectAsStateWithLifecycle()
+                    OutboxSheet(entries, checking, outbox, onDismiss = { outboxOpen = false })
+                }
             }
         }
 
@@ -322,6 +334,9 @@ class MainScreenActivity : AppCompatActivity() {
                 launch { login.loginEvents.collect(::onLoginEvent) }
                 launch { login.messages.collect(UIUtils::toast) }
                 launch { postSender.events.events.collect(::onPostEvent) }
+                // Posts that did not go out, or may not have: a notice, and nothing sent until the user says so.
+                launch { outbox.notices.collect(::showOutboxNotice) }
+                launch { outbox.events.collect(::onOutboxEvent) }
                 launch {
                     threadUpdates.events.collect { event ->
                         val tid = event.mTid
@@ -413,6 +428,7 @@ class MainScreenActivity : AppCompatActivity() {
             seenReplies = seen.mapNotNull { (tid, replies) -> replies?.let { tid to it } }.toMap()
         }
         avatars = AvatarSource(endpoints::avatar)
+        outbox.refresh()
         // A thread read meanwhile moved up in 浏览记录.
         if (page == Destination.History) historyPage.load()
     }
@@ -430,6 +446,7 @@ class MainScreenActivity : AppCompatActivity() {
         outState.putString(STATE_SAVED, savedList.name)
         outState.putString(STATE_MESSAGES, messageList.name)
         outState.putBoolean(STATE_SEARCHING, searching)
+        outState.putBoolean(STATE_OUTBOX, outboxOpen)
         myPosts?.let { outState.putString(STATE_MY_POSTS, it.name) }
         outState.putString(STATE_SEARCH_QUERY, searchQuery.query)
         outState.putBoolean(STATE_SEARCH_FULLTEXT, searchQuery.fullText)
@@ -899,6 +916,29 @@ class MainScreenActivity : AppCompatActivity() {
         }
     }
 
+    /** "有 1 条帖子没有发出", with 查看, which opens the outbox. */
+    private fun showOutboxNotice(text: String) {
+        lifecycleScope.launch {
+            if (snackbar.showSnackbar(text, actionLabel = "查看", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+                outboxOpen = true
+            }
+        }
+    }
+
+    private fun onOutboxEvent(event: OutboxViewModel.Event) {
+        when (event) {
+            // The sheet covers the screen's snackbars.
+            is OutboxViewModel.Event.Message -> UIUtils.toast(event.text)
+            // The editor restores the post from its draft; how it goes shows here, as for a post written here.
+            is OutboxViewModel.Event.Edit -> event.draft.let {
+                FragmentUtils.showPostActivity(
+                    this,
+                    PostActivity.args(it.mode, sessionId, it.fid, it.tid, it.page, it.pid, it.floor, it.floorAuthor, null, it.quote),
+                )
+            }
+        }
+    }
+
     /** The login sheet, with the account last used filled in. */
     private fun showLogin(username: String = settings.username.orEmpty(), secQuestion: String = settings.secQuestion.orEmpty()) {
         login.open(username, secQuestion)
@@ -978,6 +1018,7 @@ class MainScreenActivity : AppCompatActivity() {
         const val STATE_SMS_TO = "sms_to"
         const val STATE_SMS_TEXT = "sms_text"
         const val STATE_SEARCHING = "searching"
+        const val STATE_OUTBOX = "outbox"
         const val STATE_MY_POSTS = "my_posts"
         const val STATE_SEARCH_QUERY = "search_query"
         const val STATE_SEARCH_FULLTEXT = "search_fulltext"

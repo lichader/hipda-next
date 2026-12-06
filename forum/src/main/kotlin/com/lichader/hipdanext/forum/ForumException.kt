@@ -10,11 +10,15 @@ import java.net.SocketTimeoutException
  */
 sealed class ForumException(message: String?, cause: Throwable? = null) : Exception(message, cause) {
 
-    /** The request did not complete: no connection, DNS failure, TLS error, connection reset. */
-    class Network(override val cause: IOException) : ForumException(cause.message, cause)
+    /**
+     * The request did not complete: no connection, DNS failure, TLS error, connection reset. [sent] is false only when
+     * the request is known not to have gone out ([com.lichader.hipdanext.forum.http.ForumTransport.sendOnce]), so the
+     * server cannot have acted on it.
+     */
+    class Network(override val cause: IOException, val sent: Boolean = true) : ForumException(cause.message, cause)
 
-    /** The server did not answer in time. */
-    class Timeout(override val cause: IOException) : ForumException(cause.message, cause)
+    /** The server did not answer in time, or could not be reached in time; [sent] as for [Network]. */
+    class Timeout(override val cause: IOException, val sent: Boolean = true) : ForumException(cause.message, cause)
 
     /** The server answered with a non-2xx status. */
     class Http(val code: Int, statusMessage: String) : ForumException("HTTP $code $statusMessage")
@@ -32,7 +36,7 @@ sealed class ForumException(message: String?, cause: Throwable? = null) : Except
     class Parse(override val message: String) : ForumException(message)
 
     companion object {
-        fun from(e: IOException): ForumException =
-            if (e is SocketTimeoutException) Timeout(e) else Network(e)
+        fun from(e: IOException, sent: Boolean = true): ForumException =
+            if (e is SocketTimeoutException) Timeout(e, sent) else Network(e, sent)
     }
 }

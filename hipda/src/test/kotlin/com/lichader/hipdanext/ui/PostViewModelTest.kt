@@ -12,6 +12,7 @@ import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.db.ContentDBHelper
 import com.lichader.hipdanext.db.ContentDao
+import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.post.EditorKind
@@ -318,8 +319,8 @@ class PostViewModelTest {
 
     private class FakeSender : EditorSender {
         val sent = mutableListOf<Sent>()
-        override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: String?) {
-            sent += Sent(sessionId, mode, requireNotNull(info), post, draft)
+        override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: Draft?) {
+            sent += Sent(sessionId, mode, requireNotNull(info), post, draft?.key)
         }
     }
 

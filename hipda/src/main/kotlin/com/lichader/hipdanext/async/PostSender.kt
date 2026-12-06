@@ -3,10 +3,11 @@ package com.lichader.hipdanext.async
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
+import com.lichader.hipdanext.data.post.OutboxRepository
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
-import com.lichader.hipdanext.db.ContentDao
+import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.di.ApplicationScope
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
@@ -33,9 +34,10 @@ import javax.inject.Singleton
 fun interface EditorSender {
     /**
      * Sends [post] in [mode] (`PostHelper.MODE_*`) from the editor [info], or loads the editor first if it is null,
-     * for the screen of [sessionId]. Once the forum takes the post, the draft of key [draft] is deleted.
+     * for the screen of [sessionId]. A post written from [draft] goes through the outbox, which deletes the draft once
+     * the forum takes the post.
      */
-    fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: String?)
+    fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: Draft?)
 }
 
 /**
@@ -50,7 +52,7 @@ class PostSender @Inject constructor(
     private val settings: HiSettingsHelper,
     private val errors: ForumErrorFormatter,
     private val threadUpdates: ThreadUpdates,
-    private val drafts: ContentDao,
+    private val outbox: OutboxRepository,
     @ApplicationScope private val scope: CoroutineScope,
 ) : EditorSender {
 
@@ -60,10 +62,10 @@ class PostSender @Inject constructor(
     /**
      * Sends [post] in [mode] (`PostHelper.MODE_*`), from the editor [info], or loads the editor
      * first if it is null. Sends a [PostEvent] for [sessionId] in progress, then the same event
-     * with the result: [post] itself, with its status and message. Once the forum takes the post,
-     * the draft of key [draft] is deleted.
+     * with the result: [post] itself, with its status and message. A post written from [draft] is
+     * kept in the outbox before it is sent (TD-23); the outbox deletes the draft once the forum takes it.
      */
-    override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: String?) {
+    override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: Draft?) {
         val event = PostEvent().apply {
             mMode = mode
             mSessionId = sessionId
@@ -77,7 +79,7 @@ class PostSender @Inject constructor(
     }
 
 
-    internal suspend fun run(event: PostEvent, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: String?) {
+    internal suspend fun run(event: PostEvent, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: Draft?) {
         val start = System.currentTimeMillis()
         var sendMode = mode
         var editor = info
@@ -104,11 +106,8 @@ class PostSender @Inject constructor(
             }
         }
 
-        val sending = Sending(sendMode, editor, post)
+        val sending = Sending(sendMode, editor, post, draft)
         sending.send()
-        // Only now that the forum has taken the post is its draft done with (TD-23); a failed post keeps it, and the
-        // editor restores it when it opens for the post again.
-        if (draft != null && post.status == Constants.STATUS_SUCCESS) drafts.deleteDraftInBackground(draft)
         event.mPostResult = post
         event.mStatus = post.status
         event.mMessage = post.message
@@ -127,8 +126,8 @@ class PostSender @Inject constructor(
         }
     }
 
-    /** One post, with what the old `PostHelper` kept while sending it. */
-    private inner class Sending(private val mode: Int, private var info: PrePostInfoBean?, private val post: PostBean) {
+    /** One post, with what the old `PostHelper` kept while sending it, and the [draft] it was written from, if any. */
+    private inner class Sending(private val mode: Int, private var info: PrePostInfoBean?, private val post: PostBean, private val draft: Draft?) {
         private var result: String? = null
         private var status = Constants.STATUS_FAIL
         private var tid: String? = post.tid
@@ -209,7 +208,8 @@ class PostSender @Inject constructor(
             )
 
             var text = try {
-                when (val answer = posts.submit(target, form)) {
+                // A post from the editor goes through the outbox; a quick delete or a vote doesn't.
+                when (val answer = if (draft != null) outbox.send(draft, target, form) else posts.submit(target, form)) {
                     is PostResult.Posted -> {
                         tid = answer.tid
                         status = Constants.STATUS_SUCCESS

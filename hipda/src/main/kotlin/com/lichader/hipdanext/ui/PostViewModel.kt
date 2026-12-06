@@ -487,7 +487,7 @@ class PostViewModel @Inject constructor(
         pendingSave?.cancel()
         if (changed) drafts.saveDraftInBackground(draft(text))
         finished = true
-        sender.send(parentSessionId, mode, editor, post, draftKey)
+        sender.send(parentSessionId, mode, editor, post, draft(text))
         _events.trySend(Event.Sent)
     }
 
