@@ -162,7 +162,6 @@ class HiUtilsTest {
         assertEquals("a.4d4y.com b.4d4y.com", HiUtils.replaceOldDomain("a.hi-pda.com b.hi-pda.com"))
         assertEquals("https://hi-pda.com/forum/", HiUtils.replaceOldDomain("https://hi-pda.com/forum/"))
         assertEquals("", HiUtils.replaceOldDomain(""))
-        assertNull(HiUtils.replaceOldDomain(null))
     }
 
     @Test

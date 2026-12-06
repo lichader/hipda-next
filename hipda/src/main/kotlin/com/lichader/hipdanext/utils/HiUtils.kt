@@ -164,8 +164,8 @@ object HiUtils {
     }
 
     @JvmStatic
-    fun replaceOldDomain(s: String?): String? {
-        if (s != null && s.contains(".hi-pda.com")) {
+    fun replaceOldDomain(s: String): String {
+        if (s.contains(".hi-pda.com")) {
             return s.replace(".hi-pda.com", ".$CookieDomain")
         }
         return s
