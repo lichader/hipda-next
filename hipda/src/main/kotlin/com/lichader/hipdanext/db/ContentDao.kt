@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
+import androidx.core.database.sqlite.transaction
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.utils.Logger
 import java.util.concurrent.ExecutorService
@@ -62,9 +63,7 @@ class ContentDao @Inject constructor(
     internal fun saveDraft(draft: Draft) {
         if (draft.isEmpty) return deleteDraft(draft.key)
         try {
-            val db = mDbHelper.writableDatabase
-            db.beginTransaction()
-            try {
+            mDbHelper.writableDatabase.transaction {
                 val values = ContentValues().apply {
                     put("session_id", draft.key)
                     put("username", mSettings.username)
@@ -81,8 +80,8 @@ class ContentDao @Inject constructor(
                     put("quote", draft.quote)
                     put("type_id", draft.typeId)
                 }
-                db.replace(ContentDBHelper.TABLE_NAME, null, values)
-                db.delete(ContentDBHelper.IMAGES_TABLE_NAME, "session_id=?", arrayOf(draft.key))
+                replace(ContentDBHelper.TABLE_NAME, null, values)
+                delete(ContentDBHelper.IMAGES_TABLE_NAME, "session_id=?", arrayOf(draft.key))
                 draft.images.forEachIndexed { position, image ->
                     val row = ContentValues().apply {
                         put("session_id", draft.key)
@@ -90,11 +89,8 @@ class ContentDao @Inject constructor(
                         put("image_id", image.id)
                         put("thumbnail", image.data)
                     }
-                    db.insertWithOnConflict(ContentDBHelper.IMAGES_TABLE_NAME, null, row, SQLiteDatabase.CONFLICT_REPLACE)
+                    insertWithOnConflict(ContentDBHelper.IMAGES_TABLE_NAME, null, row, SQLiteDatabase.CONFLICT_REPLACE)
                 }
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
             }
         } catch (e: Exception) {
             Logger.e(e)
