@@ -42,7 +42,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The settings in Compose: their pages, what each option saves, and the layouts by window size. */
@@ -86,12 +85,12 @@ class SettingsScreenTest {
     @Test
     fun eachPageShowsItsOptions() {
         launch().use { scenario ->
-            shows("论坛选项", "外观与字号", "用户界面", "消息通知", "图片与缓存", "其它")
+            shows("论坛选项", "外观与字号", "消息通知", "图片与缓存", "其它")
+            compose.onNodeWithText("用户界面").assertDoesNotExist()
             shows("更新", "检查更新", "更新渠道", "自动检查更新", "意见反馈", "关于 HiPDA Next")
             val pages = linkedMapOf(
                 "论坛选项" to listOf("版面选择", "小尾巴", "发帖添加小尾巴", "尾巴文字", "尾巴链接"),
-                "外观与字号" to listOf("帖子文字预览。\n调整下面的字体大小，这里会跟着变化。", "浅色", "深色主题", "黑色", "字号", "字体大小", "自定义"),
-                "用户界面" to listOf("头像显示", "自定义字体", "屏幕方向"),
+                "外观与字号" to listOf("帖子文字预览。\n调整下面的字体大小，这里会跟着变化。", "浅色", "深色主题", "黑色", "字号", "字体大小", "自定义", "自定义字体"),
                 "消息通知" to listOf("接收通知", "需要允许应用自启动", "通知声音", "免打扰", "免打扰时段", "开始", "结束"),
                 "图片与缓存" to listOf("图片缓存大小", "清除缓存", "清除图片缓存", "清除网络缓存"),
                 "其它" to listOf("调试功能", "论坛服务器", "排错调试模式", "应用错误日志", "使用UTF8编码"),
@@ -102,10 +101,9 @@ class SettingsScreenTest {
                 shows(*options.toTypedArray())
                 back(scenario)
             }
-            // The blacklist row opens the blacklist screen.
+            // The blacklist is in the main screen's drawer now.
             open("论坛选项")
-            row("黑名单").performClick()
-            assertEquals(BlacklistActivity::class.java.name, shadowOf(context).nextStartedActivity.component?.className)
+            compose.onNodeWithText("黑名单", substring = true).assertDoesNotExist()
         }
     }
 
@@ -117,9 +115,10 @@ class SettingsScreenTest {
             assertTrue(prefs.getBoolean(HiSettingsHelper.PERF_ADDTAIL, false))
             back(scenario)
 
-            open("用户界面")
-            // The old screens are gone, and with them their options: the thread screen's switch and 旧界面.
-            for (gone in listOf("使用新帖子页", "旧界面", "圆形头像", "标题栏动态隐藏", "浮动按钮动态隐藏", "浮动按钮放在左侧", "列表触摸效果", "展开常用菜单")) {
+            open("外观与字号")
+            // The old screens are gone, and with them their options: the thread screen's switch and 旧界面. 头像显示 and
+            // 屏幕方向 went too: avatars always show, and the screen follows the system's rotation.
+            for (gone in listOf("使用新帖子页", "旧界面", "圆形头像", "标题栏动态隐藏", "浮动按钮动态隐藏", "浮动按钮放在左侧", "列表触摸效果", "展开常用菜单", "头像显示", "屏幕方向")) {
                 compose.onNodeWithText(gone).assertDoesNotExist()
             }
             back(scenario)
@@ -160,14 +159,6 @@ class SettingsScreenTest {
             compose.onNode(hasSetTextAction()).performTextReplacement("这条尾巴写得实在太长了")
             compose.onNodeWithText("确定").performClick()
             assertEquals("我的尾巴", prefs.getString(HiSettingsHelper.PERF_TAILTEXT, null))
-            back(scenario)
-
-            open("用户界面")
-            choose("头像显示", "仅WiFi环境时显示")
-            assertEquals("2", prefs.getString(HiSettingsHelper.PERF_AVATAR_LOAD_TYPE, null))
-            choose("屏幕方向", "竖向")
-            assertEquals("1", prefs.getString(HiSettingsHelper.PERF_SCREEN_ORIENTATION, null))
-            assertEquals("the main screen is recreated on the way back", HiApplication.RECREATE, HiApplication.getSettingStatus())
             back(scenario)
 
             open("图片与缓存")
@@ -216,6 +207,20 @@ class SettingsScreenTest {
 
             row("黑色").performClick()
             assertEquals(HiSettingsHelper.THEME_BLACK, prefs.getString(HiSettingsHelper.PERF_DARK_THEME, null))
+        }
+    }
+
+    @Test
+    fun theAppearancePageOpensTheFontsPage() {
+        launch().use { scenario ->
+            open("外观与字号")
+            row("自定义字体").performClick()
+            compose.onNodeWithText("字体库").assertIsDisplayed()
+            // Back goes to 外观与字号, then to the list.
+            back(scenario)
+            shows("字体大小")
+            back(scenario)
+            row("检查更新").assertIsDisplayed()
         }
     }
 
@@ -285,13 +290,13 @@ class SettingsScreenTest {
             open("消息通知")
             row("消息通知").assertIsSelected()
             row("接收通知").assertIsDisplayed()
-            row("用户界面").assertIsDisplayed()
+            row("图片与缓存").assertIsDisplayed()
             // Back closes the page; the list stays.
             back(scenario)
             compose.onNodeWithText("选择一项设置").assertIsDisplayed()
             compose.onNodeWithText("接收通知").assertDoesNotExist()
             scenario.recreate()
-            row("用户界面").assertIsDisplayed()
+            row("图片与缓存").assertIsDisplayed()
         }
     }
 }

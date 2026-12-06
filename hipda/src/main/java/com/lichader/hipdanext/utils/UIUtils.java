@@ -1,7 +1,6 @@
 package com.lichader.hipdanext.utils;
 
 import android.Manifest;
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -11,7 +10,6 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -447,25 +445,6 @@ public class UIUtils {
         } else {
             AppCompatDelegate.setDefaultNightMode(
                     AppCompatDelegate.MODE_NIGHT_YES);
-        }
-    }
-
-    /**
-     * Holds the screen as the 屏幕方向 setting asks: portrait, landscape, or as the user turns the device. Only the
-     * user's own choice locks it.
-     */
-    @SuppressLint("SourceLockedOrientationActivity")
-    public static void applyScreenOrientation(Activity activity, HiSettingsHelper settings) {
-        try {
-            if (ActivityInfo.SCREEN_ORIENTATION_PORTRAIT == settings.getScreenOrietation()) {
-                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-            } else if (ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE == settings.getScreenOrietation()) {
-                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-            } else {
-                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER);
-            }
-        } catch (Exception ignored) {
-            //avoid android 8.0 bug
         }
     }
 

@@ -48,7 +48,7 @@ class UserInfoActivity : AppCompatActivity() {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val threads by threadsViewModel.state.collectAsStateWithLifecycle()
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
-                UserInfoScreen(viewModel.uid, state, threads, settings.isLoadAvatar, ::onAction)
+                UserInfoScreen(viewModel.uid, state, threads, ::onAction)
             }
         }
 
@@ -96,7 +96,6 @@ class UserInfoActivity : AppCompatActivity() {
     }
 
     private fun refreshAvatar() {
-        if (!settings.isLoadAvatar) return
         val url = viewModel.state.value.avatarUrl
         if (!url.isNullOrEmpty()) {
             GlideHelper.clearAvatarCache(url)
