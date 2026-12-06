@@ -9,12 +9,21 @@ import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.text.TextStyle
@@ -30,6 +39,7 @@ import com.bumptech.glide.Priority
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.Options
 import com.bumptech.glide.load.data.DataFetcher
+import com.bumptech.glide.load.engine.bitmap_recycle.LruBitmapPool
 import com.bumptech.glide.load.engine.cache.LruResourceCache
 import com.bumptech.glide.load.model.ModelLoader
 import com.bumptech.glide.load.model.ModelLoaderFactory
@@ -39,10 +49,14 @@ import com.bumptech.glide.request.target.Target
 import com.bumptech.glide.signature.ObjectKey
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.glide.AvatarModel
+import com.lichader.hipdanext.glide.LongPicture
+import com.lichader.hipdanext.glide.PictureTop
 import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.thread.PictureSizes
+import com.lichader.hipdanext.ui.thread.PostTap
 import com.lichader.hipdanext.ui.thread.PostBody
 import java.io.ByteArrayInputStream
+import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -77,6 +91,7 @@ class SizedImageTest {
     private val loads = CopyOnWriteArrayList<Load>()
     private val pictures = ConcurrentHashMap<String, ByteArray>()
     private val memoryCache = LruResourceCache(64L * 1024 * 1024)
+    private val bitmapPool = LruBitmapPool(64L * 1024 * 1024)
 
     private inner class Loader<M : Any>(private val address: (M) -> String) : ModelLoader<M, InputStream> {
         override fun buildLoadData(model: M, width: Int, height: Int, options: Options): ModelLoader.LoadData<InputStream> {
@@ -105,7 +120,7 @@ class SizedImageTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Glide.tearDown()
-        Glide.init(context, GlideBuilder().setMemoryCache(memoryCache))
+        Glide.init(context, GlideBuilder().setMemoryCache(memoryCache).setBitmapPool(bitmapPool))
         Glide.get(context).registry
             .prepend(String::class.java, InputStream::class.java, factory<String> { it })
             .prepend(AvatarModel::class.java, InputStream::class.java, factory<AvatarModel> { it.url })
@@ -120,6 +135,19 @@ class SizedImageTest {
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
                 .compress(Bitmap.CompressFormat.PNG, 100, it)
         }.toByteArray()
+    }
+
+    /** A picture [width] × [height] pixels at [url], red, green and blue in bands 1000 rows high. */
+    private fun banded(url: String, width: Int, height: Int) {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint()
+        for (y in 0 until height step 1000) {
+            paint.color = BANDS[(y / 1000) % BANDS.size]
+            canvas.drawRect(0f, y.toFloat(), width.toFloat(), y + 1000f, paint)
+        }
+        pictures[url] = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        bitmap.recycle()
     }
 
     /** Waits for Glide's threads, then for what they post to the screen, until [done]. */
@@ -154,10 +182,90 @@ class SizedImageTest {
         assertTrue("never the picture's own size nor the display's", asked.none { it.width == Target.SIZE_ORIGINAL || it.width >= 2400 })
         assertEquals(DownsampleStrategy.CENTER_INSIDE, asked.first().downsample)
 
-        // Drawn at the column's width in its own proportions, as before.
+        // Drawn at the column's width in its own proportions, as before, and whole.
         val bounds = compose.onNodeWithContentDescription("图片").getUnclippedBoundsInRoot()
         assertEquals(300f, bounds.width.value, 0.5f)
         assertEquals(400f, bounds.height.value, 0.5f)
+        compose.onNodeWithText(LONG_LABEL).assertDoesNotExist()
+    }
+
+    @Test
+    fun aLongPictureShowsItsTopWithALabelAndATapOpensItWhole() {
+        val url = "$TEST/1080x20000.png"
+        banded(url, 1080, 20_000)
+        val taps = mutableListOf<PostTap>()
+        var window = 0
+        val scroll = ScrollState(0)
+        compose.setContent {
+            window = LocalWindowInfo.current.containerSize.height
+            Column(Modifier.width(300.dp).verticalScroll(scroll)) {
+                PostBody(listOf(Part.ExternalImage(url)), TextStyle.Default) { taps += it }
+            }
+        }
+        waitFor("the picture") { PictureSizes[url] != null }
+        compose.waitForIdle()
+
+        assertEquals("its own size, for its place", IntSize(1080, 20_000), PictureSizes[url])
+        // The column 900 pixels wide; the window 891 dp high at 3 pixels a dp, and the top 1.2 windows high.
+        assertEquals(2673, window)
+        val picture = compose.onNodeWithContentDescription("图片")
+        val bounds = picture.getUnclippedBoundsInRoot()
+        assertEquals(300f, bounds.width.value, 0.5f)
+        assertEquals(window * 6 / 5 / 3f, bounds.height.value, 0.5f)
+        compose.onNodeWithText(LONG_LABEL).assertIsDisplayed()
+
+        // Red, green, blue down from the top, at 900 / 1080 of their size.
+        val left = 20
+        val top = picture.captureToImage().asAndroidBitmap()
+        assertEquals(android.graphics.Color.RED, top.getPixel(left, 400))
+        assertEquals(android.graphics.Color.GREEN, top.getPixel(left, 1200))
+        assertEquals(android.graphics.Color.BLUE, top.getPixel(left, 2000))
+        // Scrolled to its foot, taller than the window: red there (its rows 3000 to 3848), faded into the post, white, at the very foot.
+        compose.runOnIdle { runBlocking { scroll.scrollTo(scroll.maxValue) } }
+        val foot = picture.captureToImage().asAndroidBitmap()
+        val bottom = foot.height - 1
+        assertEquals(android.graphics.Color.RED, foot.getPixel(left, bottom - 96 * 3 - 10))
+        val fading = foot.getPixel(left, bottom - 96 * 3 / 2)
+        assertTrue("half way: ${Integer.toHexString(fading)}", android.graphics.Color.green(fading) in 60..200)
+        val end = foot.getPixel(left, bottom)
+        assertTrue("the post's colour: ${Integer.toHexString(end)}", android.graphics.Color.green(end) >= 250 && android.graphics.Color.blue(end) >= 250)
+
+        picture.performClick()
+        assertEquals(listOf<PostTap>(PostTap.Image(url)), taps)
+    }
+
+    @Test
+    fun aLongPicturesTopIsDecodedAloneAndGoesBackToGlide() {
+        val url = "$TEST/long.png"
+        banded(url, 1080, 20_000)
+        val rule = LongPicture.forWindow(900, 2400)
+        var shown by mutableStateOf(true)
+        var loaded: Drawable? = null
+        compose.setContent {
+            if (shown) {
+                SizedImage(
+                    url, IntSize(900, 32_000), contentDescription = null,
+                    request = { set(LongPicture.OPTION, rule) }, onLoaded = { loaded = it },
+                )
+            }
+        }
+        waitFor("the picture") { loaded != null }
+
+        val top = loaded as PictureTop
+        assertEquals(1080, top.sourceWidth)
+        assertEquals(20_000, top.sourceHeight)
+        assertEquals("the column by the crop", 900 to rule.crop, top.bitmap.width to top.bitmap.height)
+        assertTrue(top.bitmap.allocationByteCount <= 900 * rule.crop * 4)
+
+        // Left: kept in Glide's memory cache, then put back in its pool once the cache lets it go.
+        shown = false
+        compose.waitForIdle()
+        assertEquals(top.bitmap.allocationByteCount.toLong(), memoryCache.currentSize)
+        bitmapPool.clearMemory()
+        memoryCache.clearMemory()
+        // Glide recycles it on the main thread.
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(top.bitmap.allocationByteCount.toLong(), bitmapPool.currentSize)
     }
 
     @Test
@@ -265,5 +373,7 @@ class SizedImageTest {
 
     private companion object {
         const val TEST = "test-picture:"
+        const val LONG_LABEL = "长图 · 点击查看全图"
+        val BANDS = intArrayOf(android.graphics.Color.RED, android.graphics.Color.GREEN, android.graphics.Color.BLUE)
     }
 }

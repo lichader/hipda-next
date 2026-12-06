@@ -121,6 +121,7 @@ public class MyGlideModule extends AppGlideModule {
 
         registry.prepend(AvatarModel.class, InputStream.class, new AvatarLoader.Factory(client));
         registry.replace(GlideUrl.class, InputStream.class, new OkHttpUrlLoader.Factory(client));
+        PictureTopDecoder.register(context, glide, registry);
     }
 
     @Override
