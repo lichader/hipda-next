@@ -101,7 +101,7 @@ class UploadImgHelperTest {
         return results
     }
 
-    private fun orientation(file: File) = CursorUtils.getImageFileInfo(file).orientation
+    private fun orientation(file: File) = CursorUtils.getImageFileInfo(file)!!.orientation
 
     @Test
     fun orientationIsTheRotationTheCompressorApplies() {
