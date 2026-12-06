@@ -82,6 +82,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,6 +125,7 @@ import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import com.lichader.hipdanext.utils.Utils
 import kotlin.math.roundToInt
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -496,8 +498,23 @@ private fun Posts(
     // The list keeps the post at the top of the screen where it is by its key, whatever the posts above it do. A
     // picture in that post, above the screen, would still move what the reader sees: the list moves back by as much.
     val listTop = remember { object { var y = 0f } }
+    // While a drag or a fling scrolls, a picture can change height as the list measures for that scroll, where the
+    // list can't scroll again: then the move back waits for the next frame.
+    val laterMoves = remember(listState) { Channel<Int>(Channel.UNLIMITED) }
     val pictures = remember(listState) {
-        PictureAnchor { top, delta -> if (top < listTop.y) listState.dispatchRawDelta(delta.toFloat()) }
+        PictureAnchor { top, delta ->
+            when {
+                top >= listTop.y -> Unit
+                listState.isScrollInProgress -> laterMoves.trySend(delta)
+                else -> listState.dispatchRawDelta(delta.toFloat())
+            }
+        }
+    }
+    LaunchedEffect(listState) {
+        for (delta in laterMoves) {
+            withFrameNanos {}
+            listState.dispatchRawDelta(delta.toFloat())
+        }
     }
     LazyColumn(
         state = listState,
