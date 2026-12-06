@@ -1,318 +1,306 @@
-package com.lichader.hipdanext.utils;
+package com.lichader.hipdanext.utils
 
-import android.Manifest;
-import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.ContentResolver;
-import android.content.ContentValues;
-import android.content.Context;
-import android.content.ContextWrapper;
-import android.content.DialogInterface;
-import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.content.res.Configuration;
-import android.graphics.Color;
-import android.media.MediaScannerConnection;
-import android.net.Uri;
-import android.os.Build;
-import android.os.Environment;
-import android.provider.MediaStore;
-import android.text.TextUtils;
-import android.util.DisplayMetrics;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.Manifest
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.text.TextUtils
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.TextView
+import android.widget.Toast
+import androidx.annotation.RequiresApi
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
+import androidx.core.util.Consumer
+import androidx.core.widget.TextViewCompat
+import androidx.fragment.app.FragmentActivity
+import com.google.android.material.snackbar.Snackbar
+import com.lichader.hipdanext.BuildConfig
+import com.lichader.hipdanext.R
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.cache.ImageContainer
+import com.lichader.hipdanext.cache.ImageInfo
+import com.lichader.hipdanext.glide.ImageLoader
+import com.lichader.hipdanext.ui.HiApplication
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
-import androidx.annotation.RequiresApi;
-import androidx.core.widget.TextViewCompat;
-import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.app.AppCompatDelegate;
-import androidx.browser.customtabs.CustomTabsIntent;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
-import androidx.core.content.FileProvider;
-import androidx.fragment.app.FragmentActivity;
+object UIUtils {
 
-import com.google.android.material.snackbar.Snackbar;
-
-import com.lichader.hipdanext.BuildConfig;
-import com.lichader.hipdanext.R;
-import com.lichader.hipdanext.bean.HiSettingsHelper;
-import com.lichader.hipdanext.cache.ImageContainer;
-import com.lichader.hipdanext.cache.ImageInfo;
-import com.lichader.hipdanext.glide.ImageLoader;
-import com.lichader.hipdanext.ui.HiApplication;
-
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-
-public class UIUtils {
-
-    private static final int PERMISSIONS_REQUEST_CODE_STORAGE = 200;
+    private const val PERMISSIONS_REQUEST_CODE_STORAGE = 200
 
     /**
      * Opens a web page in a Custom Tab, so it shows inside the app instead of
      * switching to the browser app. Without a browser that supports Custom Tabs,
      * the default browser opens it as usual.
      */
-    public static void openUrlInApp(Context context, String url) {
+    @JvmStatic
+    fun openUrlInApp(context: Context, url: String) {
         try {
-            CustomTabsIntent.Builder builder = new CustomTabsIntent.Builder();
-            builder.setShowTitle(true);
-            if (context instanceof Activity) {
-                builder.setStartAnimations(context, R.anim.slide_in_right, 0);
-                builder.setExitAnimations(context, 0, R.anim.slide_out_right);
+            val builder = CustomTabsIntent.Builder()
+            builder.setShowTitle(true)
+            if (context is Activity) {
+                builder.setStartAnimations(context, R.anim.slide_in_right, 0)
+                builder.setExitAnimations(context, 0, R.anim.slide_out_right)
             }
-            CustomTabsIntent customTabsIntent = builder.build();
-            if (!(context instanceof Activity)) {
-                customTabsIntent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            val customTabsIntent = builder.build()
+            if (context !is Activity) {
+                customTabsIntent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            customTabsIntent.launchUrl(context, Uri.parse(url));
-        } catch (Exception e) {
-            toast("没有找到浏览器应用 : " + e.getMessage());
+            customTabsIntent.launchUrl(context, url.toUri())
+        } catch (e: Exception) {
+            toast("没有找到浏览器应用 : " + e.message)
         }
     }
 
-    private final static String IMAGES_DIR = "HiPDA";
+    private const val IMAGES_DIR = "HiPDA"
 
-    public static void infoSnack(View view, CharSequence message) {
+    @JvmStatic
+    fun errorSnack(view: View?, message: CharSequence, detail: CharSequence?) {
         if (view != null) {
-            makeSnack(view, message, null, Snackbar.LENGTH_SHORT, Color.WHITE)
-                    .show();
+            makeSnack(
+                view, message, detail, Snackbar.LENGTH_LONG,
+                ContextCompat.getColor(HiApplication.getAppContext(), R.color.md_yellow_500),
+            )
+                .show()
         }
     }
 
-    public static void errorSnack(View view, CharSequence message, CharSequence detail) {
-        if (view != null) {
-            makeSnack(view, message, detail, Snackbar.LENGTH_LONG,
-                    ContextCompat.getColor(HiApplication.getAppContext(), R.color.md_yellow_500))
-                    .show();
-        }
-    }
-
-    private static Snackbar makeSnack(final View view, final CharSequence message, final CharSequence detail, int length, int textColor) {
-        final Snackbar snackbar = Snackbar.make(view, message, length);
-        setSnackbarMessageTextColor(snackbar, textColor);
+    private fun makeSnack(view: View, message: CharSequence, detail: CharSequence?, length: Int, textColor: Int): Snackbar {
+        val snackbar = Snackbar.make(view, message, length)
+        setSnackbarMessageTextColor(snackbar, textColor)
 
         if (!TextUtils.isEmpty(detail)) {
-            snackbar.setAction("详情", new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    UIUtils.showMessageDialog(view.getContext(),
-                            "详细信息",
-                            message + "\n" + detail, true);
-                    snackbar.dismiss();
-
-                }
-            });
+            snackbar.setAction("详情") {
+                showMessageDialog(
+                    view.context,
+                    "详细信息",
+                    "$message\n$detail", true,
+                )
+                snackbar.dismiss()
+            }
         }
-        return snackbar;
+        return snackbar
     }
 
-    public static Snackbar makeSnackbar(View view, CharSequence sequence, int duration, int textColor) {
-        Snackbar snackbar = Snackbar.make(view, sequence, duration);
-        setSnackbarMessageTextColor(snackbar, textColor);
-        return snackbar;
+    @JvmStatic
+    fun makeSnackbar(view: View, sequence: CharSequence, duration: Int, textColor: Int): Snackbar {
+        val snackbar = Snackbar.make(view, sequence, duration)
+        setSnackbarMessageTextColor(snackbar, textColor)
+        return snackbar
     }
 
-    public static void setSnackbarMessageTextColor(Snackbar snackbar, int color) {
-        View view = snackbar.getView();
-        ((TextView) view.findViewById(R.id.snackbar_text)).setTextColor(color);
+    @JvmStatic
+    fun setSnackbarMessageTextColor(snackbar: Snackbar, color: Int) {
+        val view = snackbar.view
+        view.findViewById<TextView>(R.id.snackbar_text).setTextColor(color)
     }
 
-    public static AlertDialog.Builder getMessageDialogBuilder(final Context context, String message, final String detail) {
-        final LayoutInflater inflater = (LayoutInflater) context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
-        final View viewlayout = inflater.inflate(R.layout.item_simple_dialog, null);
+    @JvmStatic
+    fun getMessageDialogBuilder(context: Context, message: String?, detail: String?): AlertDialog.Builder {
+        val inflater = context.getSystemService(Context.LAYOUT_INFLATER_SERVICE) as LayoutInflater
+        val viewlayout = inflater.inflate(R.layout.item_simple_dialog, null)
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        val builder = AlertDialog.Builder(context)
 
-        final TextView tvTitle = (TextView) viewlayout.findViewById(R.id.tv_dialog_title);
-        tvTitle.setText(message);
+        val tvTitle = viewlayout.findViewById<TextView>(R.id.tv_dialog_title)
+        tvTitle.text = message
 
-        final TextView textView = (TextView) viewlayout.findViewById(R.id.tv_dialog_content);
-        textView.setText(detail);
-        UIUtils.setLineSpacing(textView);
+        val textView = viewlayout.findViewById<TextView>(R.id.tv_dialog_content)
+        textView.text = detail
+        setLineSpacing(textView)
 
-        builder.setView(viewlayout);
-        return builder;
+        builder.setView(viewlayout)
+        return builder
     }
 
-    public static void showMessageDialog(final Context context, String message, final String detail, boolean copyable) {
-        AlertDialog.Builder builder = getMessageDialogBuilder(context, message, detail);
-        builder.setPositiveButton(context.getResources().getString(R.string.action_close), null);
+    @JvmStatic
+    fun showMessageDialog(context: Context, message: String?, detail: String?, copyable: Boolean) {
+        val builder = getMessageDialogBuilder(context, message, detail)
+        builder.setPositiveButton(context.resources.getString(R.string.action_close), null)
         if (copyable) {
-            builder.setNeutralButton(context.getResources().getString(R.string.action_copy),
-                    new DialogInterface.OnClickListener() {
-                        @Override
-                        public void onClick(DialogInterface dialogInterface, int i) {
-                            ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-                            ClipData clip = ClipData.newPlainText("COPY FROM HiPDA", detail);
-                            clipboard.setPrimaryClip(clip);
-                            UIUtils.toast("内容已复制");
-                        }
-                    });
+            builder.setNeutralButton(context.resources.getString(R.string.action_copy)) { _, _ ->
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val clip = ClipData.newPlainText("COPY FROM HiPDA", detail)
+                clipboard.setPrimaryClip(clip)
+                toast("内容已复制")
+            }
         }
-        AlertDialog dialog = builder.create();
-        dialog.show();
+        val dialog = builder.create()
+        dialog.show()
     }
 
-    public static void showReleaseNotesDialog(final Activity activity) {
-        String releaseNotes;
+    @JvmStatic
+    fun showReleaseNotesDialog(activity: Activity) {
+        var releaseNotes: String?
         try {
-            releaseNotes = Utils.readFromAssets(activity, "release-notes.txt");
-        } catch (Exception e) {
-            releaseNotes = e.getMessage();
+            releaseNotes = Utils.readFromAssets(activity, "release-notes.txt")
+        } catch (e: Exception) {
+            releaseNotes = e.message
         }
 
-        String info = "问题和建议请在“设置-意见反馈”提交。\n崩溃日志在“设置-其它-应用错误日志”中。\n\n";
+        val info = "问题和建议请在“设置-意见反馈”提交。\n崩溃日志在“设置-其它-应用错误日志”中。\n\n"
 
-        showMessageDialog(activity, "更新记录", info + releaseNotes, false);
+        showMessageDialog(activity, "更新记录", info + releaseNotes, false)
     }
 
     /**
-     * The Activity behind a context, unwrapping {@link ContextWrapper}s such as the one
-     * Hilt gives {@code @AndroidEntryPoint} fragments and their views; null if none.
+     * The Activity behind a context, unwrapping [ContextWrapper]s such as the one
+     * Hilt gives `@AndroidEntryPoint` fragments and their views; null if none.
      */
-    public static Activity findActivity(Context context) {
-        while (context instanceof ContextWrapper) {
-            if (context instanceof Activity)
-                return (Activity) context;
-            context = ((ContextWrapper) context).getBaseContext();
+    @JvmStatic
+    fun findActivity(context: Context?): Activity? {
+        var c = context
+        while (c is ContextWrapper) {
+            if (c is Activity)
+                return c
+            c = c.baseContext
         }
-        return null;
+        return null
     }
 
-    public static boolean askForStoragePermission(Context ctx) {
+    @JvmStatic
+    fun askForStoragePermission(ctx: Context): Boolean {
         // Scoped storage (API 29+): MediaStore and DownloadManager writes need no permission,
         // and WRITE_EXTERNAL_STORAGE is not requested there (maxSdkVersion 28).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            return false;
+            return false
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            UIUtils.toast("需要授予 \"存储空间\" 权限");
-            Activity activity = findActivity(ctx);
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            toast("需要授予 \"存储空间\" 权限")
+            val activity = findActivity(ctx)
             if (activity != null)
-                ActivityCompat.requestPermissions(activity,
-                        new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
-                        PERMISSIONS_REQUEST_CODE_STORAGE);
-            return true;
+                ActivityCompat.requestPermissions(
+                    activity,
+                    arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                    PERMISSIONS_REQUEST_CODE_STORAGE,
+                )
+            return true
         }
-        return false;
+        return false
     }
 
     /** Lines one and a half times the text size apart, as post text has; set the text size first. */
-    public static void setLineSpacing(TextView textView) {
-        TextViewCompat.setLineHeight(textView, Math.round(textView.getTextSize() * 1.5f));
+    @JvmStatic
+    fun setLineSpacing(textView: TextView) {
+        TextViewCompat.setLineHeight(textView, Math.round(textView.textSize * 1.5f))
     }
 
-    public static void shareImage(final FragmentActivity activity, final View view, String url, ImageLoader imageLoader) {
+    @JvmStatic
+    fun shareImage(activity: FragmentActivity?, view: View?, url: String, imageLoader: ImageLoader?) {
         if (activity == null || view == null)
-            return;
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N
-                && askForStoragePermission(activity))
-            return;
+            return
 
-        final ImageInfo imageInfo = ImageContainer.getImageInfo(url);
-        if (!imageInfo.isSuccess()) {
-            imageLoader.downloadWithProgress(activity, url, error -> {
-                if (imageInfo.isSuccess())
-                    shareImage(activity, view, imageInfo);
+        val imageInfo = ImageContainer.getImageInfo(url)
+        if (!imageInfo.isSuccess) {
+            imageLoader!!.downloadWithProgress(activity, url, Consumer { error ->
+                if (imageInfo.isSuccess)
+                    shareImage(activity, view, imageInfo)
                 else
-                    errorSnack(view, "分享时发生错误", error != null ? error.getMessage() : "");
-            });
+                    errorSnack(view, "分享时发生错误", if (error != null) error.message else "")
+            })
         } else {
-            shareImage(activity, view, imageInfo);
+            shareImage(activity, view, imageInfo)
         }
     }
 
-    private static void shareImage(Activity activity, final View view, ImageInfo imageInfo) {
+    private fun shareImage(activity: Activity, view: View, imageInfo: ImageInfo) {
         try {
-            String filename = Utils.getImageFileName(Constants.FILE_SHARE_PREFIX, imageInfo.getMime());
-            File destFile = new File(Utils.getShareDir(), filename);
-            Utils.copy(new File(imageInfo.getPath()), destFile);
+            val filename = Utils.getImageFileName(Constants.FILE_SHARE_PREFIX, imageInfo.mime!!)
+            val destFile = File(Utils.getShareDir(), filename)
+            Utils.copy(File(imageInfo.path), destFile)
 
-            Uri uri;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                uri = FileProvider.getUriForFile(
-                        activity,
-                        BuildConfig.APPLICATION_ID + ".provider",
-                        destFile);
-            } else {
-                uri = Uri.fromFile(destFile);
-            }
+            val uri = FileProvider.getUriForFile(
+                activity,
+                BuildConfig.APPLICATION_ID + ".provider",
+                destFile,
+            )
 
-            Intent shareIntent = new Intent(Intent.ACTION_SEND);
-            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            shareIntent.setType(imageInfo.getMime());
-            shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
-            activity.startActivity(Intent.createChooser(shareIntent, "分享图片"));
-        } catch (Exception e) {
-            Logger.e(e);
-            errorSnack(view, "分享时发生错误", e.getMessage());
+            val shareIntent = Intent(Intent.ACTION_SEND)
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            shareIntent.type = imageInfo.mime
+            shareIntent.putExtra(Intent.EXTRA_STREAM, uri)
+            activity.startActivity(Intent.createChooser(shareIntent, "分享图片"))
+        } catch (e: Exception) {
+            Logger.e(e)
+            errorSnack(view, "分享时发生错误", e.message)
         }
     }
 
-    public static void saveImage(final FragmentActivity activity, final View view, String url, ImageLoader imageLoader) {
+    @JvmStatic
+    fun saveImage(activity: FragmentActivity?, view: View?, url: String, imageLoader: ImageLoader?) {
         if (activity == null || view == null)
-            return;
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-                && askForStoragePermission(activity))
-            return;
+            return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            askForStoragePermission(activity)
+        )
+            return
 
-        final ImageInfo imageInfo = ImageContainer.getImageInfo(url);
-        if (!imageInfo.isSuccess()) {
-            imageLoader.downloadWithProgress(activity, url, error -> {
-                if (imageInfo.isSuccess()) {
-                    saveImage(activity, view, imageInfo);
+        val imageInfo = ImageContainer.getImageInfo(url)
+        if (!imageInfo.isSuccess) {
+            imageLoader!!.downloadWithProgress(activity, url, Consumer { error ->
+                if (imageInfo.isSuccess) {
+                    saveImage(activity, view, imageInfo)
                 } else {
-                    errorSnack(view, "保存时发生错误", error != null ? error.getMessage() : "");
+                    errorSnack(view, "保存时发生错误", if (error != null) error.message else "")
                 }
-            });
+            })
         } else {
-            saveImage(activity, view, imageInfo);
+            saveImage(activity, view, imageInfo)
         }
     }
 
     // Saves copy files, so they run here, one at a time, instead of on the main thread (TD-38).
-    static final ExecutorService SAVE_EXECUTOR = Executors.newSingleThreadExecutor();
+    @JvmField
+    internal val SAVE_EXECUTOR: ExecutorService = Executors.newSingleThreadExecutor()
 
-    private static void saveImage(final Activity activity, final View view, final ImageInfo imageInfo) {
-        SAVE_EXECUTOR.execute(() -> {
+    private fun saveImage(activity: Activity, view: View, imageInfo: ImageInfo) {
+        SAVE_EXECUTOR.execute {
             try {
-                Uri destUri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                        ? saveImageQ(activity, imageInfo)
-                        : saveImageToPictures(activity, imageInfo);
-                view.post(() -> snackViewSaveImage(activity, view, destUri, imageInfo.getMime()));
-            } catch (Exception e) {
-                Logger.e(e);
-                view.post(() -> errorSnack(view, "保存文件时发生错误", e.getMessage()));
+                val destUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                    saveImageQ(activity, imageInfo)
+                else
+                    saveImageToPictures(activity, imageInfo)
+                view.post { snackViewSaveImage(activity, view, destUri, imageInfo.mime) }
+            } catch (e: Exception) {
+                Logger.e(e)
+                view.post { errorSnack(view, "保存文件时发生错误", e.message) }
             }
-        });
+        }
     }
 
     /** Before scoped storage: copies the image into Pictures and has the media scanner add it. */
-    private static Uri saveImageToPictures(Activity activity, ImageInfo imageInfo) throws IOException {
-        String filename = Utils.getImageFileName("Hi_IMG", imageInfo.getMime());
+    @Throws(IOException::class)
+    private fun saveImageToPictures(activity: Activity, imageInfo: ImageInfo): Uri {
+        val filename = Utils.getImageFileName("Hi_IMG", imageInfo.mime!!)
 
-        File imagesDir = getImagesDir();
-        final File destFile = new File(imagesDir, filename);
-        Utils.copy(new File(imageInfo.getPath()), destFile);
-        MediaScannerConnection.scanFile(activity, new String[]{destFile.getPath()}, null, null);
+        val imagesDir = getImagesDir()
+        val destFile = File(imagesDir, filename)
+        Utils.copy(File(imageInfo.path), destFile)
+        MediaScannerConnection.scanFile(activity, arrayOf(destFile.path), null, null)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            return FileProvider.getUriForFile(activity, BuildConfig.APPLICATION_ID + ".provider", destFile);
-        } else {
-            return Uri.fromFile(destFile);
-        }
+        return FileProvider.getUriForFile(activity, BuildConfig.APPLICATION_ID + ".provider", destFile)
     }
 
     /**
@@ -320,144 +308,105 @@ public class UIUtils {
      * removes its row, so galleries never see a partial image.
      */
     @RequiresApi(api = Build.VERSION_CODES.Q)
-    private static Uri saveImageQ(Activity activity, ImageInfo imageInfo) throws IOException {
-        ContentResolver resolver = activity.getContentResolver();
-        Uri destUri = null;
+    @Throws(IOException::class)
+    private fun saveImageQ(activity: Activity, imageInfo: ImageInfo): Uri {
+        val resolver = activity.contentResolver
+        var destUri: Uri? = null
         try {
-            String filename = Utils.getImageFileName("Hi_IMG", imageInfo.getMime());
-            ContentValues contentValues = new ContentValues();
-            contentValues.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
-            contentValues.put(MediaStore.MediaColumns.MIME_TYPE, imageInfo.getMime());
-            contentValues.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + IMAGES_DIR);
-            contentValues.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            destUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues);
+            val filename = Utils.getImageFileName("Hi_IMG", imageInfo.mime!!)
+            val contentValues = ContentValues()
+            contentValues.put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            contentValues.put(MediaStore.MediaColumns.MIME_TYPE, imageInfo.mime)
+            contentValues.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + IMAGES_DIR)
+            contentValues.put(MediaStore.MediaColumns.IS_PENDING, 1)
+            destUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
             if (destUri == null)
-                throw new IOException("无法创建图片文件");
+                throw IOException("无法创建图片文件")
 
-            try (InputStream fis = new FileInputStream(imageInfo.getPath());
-                 OutputStream fos = resolver.openOutputStream(destUri)) {
-                if (fos == null)
-                    throw new IOException("无法写入图片文件");
-                byte[] buf = new byte[8192];
-                int len;
-                while ((len = fis.read(buf)) != -1) {
-                    fos.write(buf, 0, len);
+            FileInputStream(imageInfo.path).use { fis ->
+                resolver.openOutputStream(destUri).use { fos ->
+                    if (fos == null)
+                        throw IOException("无法写入图片文件")
+                    val buf = ByteArray(8192)
+                    var len: Int
+                    while (fis.read(buf).also { len = it } != -1) {
+                        fos.write(buf, 0, len)
+                    }
                 }
             }
 
-            ContentValues published = new ContentValues();
-            published.put(MediaStore.MediaColumns.IS_PENDING, 0);
-            resolver.update(destUri, published, null, null);
-            return destUri;
-        } catch (IOException | RuntimeException e) {
+            val published = ContentValues()
+            published.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(destUri, published, null, null)
+            return destUri
+        } catch (e: Exception) {
+            // Only IOException and RuntimeException can reach here, as in Java's multi-catch.
             if (destUri != null) {
                 try {
-                    resolver.delete(destUri, null, null);
-                } catch (Exception ignored) {
+                    resolver.delete(destUri, null, null)
+                } catch (ignored: Exception) {
                 }
             }
-            throw e;
+            throw e
         }
     }
 
-    private static void snackViewSaveImage(Activity activity, View view, Uri destUri, String mime) {
-        Snackbar snackbar = makeSnackbar(view, "文件已保存至 Pictures/" + IMAGES_DIR + " 目录",
-                Snackbar.LENGTH_LONG, Color.WHITE);
+    private fun snackViewSaveImage(activity: Activity, view: View, destUri: Uri, mime: String?) {
+        val snackbar = makeSnackbar(
+            view, "文件已保存至 Pictures/$IMAGES_DIR 目录",
+            Snackbar.LENGTH_LONG, Color.WHITE,
+        )
 
-        snackbar.setAction("查看", new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                try {
-                    Intent intent = new Intent();
-                    intent.setAction(Intent.ACTION_VIEW);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    }
-                    intent.setDataAndType(destUri, mime);
-                    activity.startActivity(intent);
-                } catch (Exception e) {
-                    errorSnack(view, "打开文件发生错误", e.getMessage());
-                }
+        snackbar.setAction("查看") { clicked ->
+            try {
+                val intent = Intent()
+                intent.action = Intent.ACTION_VIEW
+                intent.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                intent.setDataAndType(destUri, mime)
+                activity.startActivity(intent)
+            } catch (e: Exception) {
+                errorSnack(clicked, "打开文件发生错误", e.message)
             }
-        });
-        snackbar.show();
+        }
+        snackbar.show()
     }
 
-    private static File getImagesDir() throws IOException {
-        String imagesDir =
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES).toString()
-                        + "/" + IMAGES_DIR;
-        File destDir = new File(imagesDir);
-        if (destDir.isFile())
-            destDir.delete();
+    @Throws(IOException::class)
+    private fun getImagesDir(): File {
+        @Suppress("DEPRECATION")
+        val imagesDir =
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES).toString() +
+                "/" + IMAGES_DIR
+        val destDir = File(imagesDir)
+        if (destDir.isFile)
+            destDir.delete()
         if (!destDir.exists()) {
             if (!destDir.mkdirs())
-                throw new IOException("不能创建目录 " + imagesDir);
+                throw IOException("不能创建目录 $imagesDir")
         }
-        return destDir;
+        return destDir
     }
 
-    public static int getScreenWidth(Context context) {
-        DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-        return metrics.widthPixels;
+    @JvmStatic
+    fun toast(text: String?) {
+        Toast.makeText(HiApplication.getAppContext(), text, Toast.LENGTH_SHORT).show()
     }
 
-    public static int getScreenHeight(Context context) {
-        DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-        return metrics.heightPixels;
-    }
-
-    public static void toast(String text) {
-        Toast.makeText(HiApplication.getAppContext(), text, Toast.LENGTH_SHORT).show();
-    }
-
-    public static void copyToClipboard(String text) {
-        ClipboardManager clipboard = (ClipboardManager) HiApplication.getAppContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData clip = ClipData.newPlainText("COPY FROM HiPDA", text);
-        clipboard.setPrimaryClip(clip);
-    }
-
-    public static void trimChildMargins(@NonNull ViewGroup vg) {
-        final int childCount = vg.getChildCount();
-        for (int i = 0; i < childCount; i++) {
-            final View child = vg.getChildAt(i);
-
-            if (child instanceof ViewGroup) {
-                trimChildMargins((ViewGroup) child);
-            }
-
-            final ViewGroup.LayoutParams lp = child.getLayoutParams();
-            if (lp instanceof ViewGroup.MarginLayoutParams) {
-                ((ViewGroup.MarginLayoutParams) lp).leftMargin = 0;
-            }
-            child.setBackground(null);
-            child.setPadding(0, 0, 0, 0);
-        }
-    }
-
-    public static void setLightDarkThemeMode(HiSettingsHelper settings) {
-        if (HiSettingsHelper.THEME_MODE_AUTO.equals(settings.getTheme())) {
+    @JvmStatic
+    fun setLightDarkThemeMode(settings: HiSettingsHelper) {
+        if (HiSettingsHelper.THEME_MODE_AUTO == settings.theme) {
             AppCompatDelegate.setDefaultNightMode(
-                    AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
-        } else if (HiSettingsHelper.THEME_MODE_LIGHT.equals(settings.getTheme())) {
+                AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
+            )
+        } else if (HiSettingsHelper.THEME_MODE_LIGHT == settings.theme) {
             AppCompatDelegate.setDefaultNightMode(
-                    AppCompatDelegate.MODE_NIGHT_NO);
+                AppCompatDelegate.MODE_NIGHT_NO,
+            )
         } else {
             AppCompatDelegate.setDefaultNightMode(
-                    AppCompatDelegate.MODE_NIGHT_YES);
+                AppCompatDelegate.MODE_NIGHT_YES,
+            )
         }
-    }
-
-    public static boolean isInLightThemeMode(Context context) {
-        int currentNightMode = context.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK;
-        switch (currentNightMode) {
-            case Configuration.UI_MODE_NIGHT_NO:
-                return true;
-            case Configuration.UI_MODE_NIGHT_YES:
-                return false;
-        }
-        return true;
     }
 
 }

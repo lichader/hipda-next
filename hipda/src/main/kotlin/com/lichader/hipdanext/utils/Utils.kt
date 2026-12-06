@@ -1,297 +1,289 @@
-package com.lichader.hipdanext.utils;
+package com.lichader.hipdanext.utils
 
-import android.app.Activity;
-import android.app.DownloadManager;
-import android.content.ContentResolver;
-import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Point;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
-import android.graphics.Rect;
-import android.graphics.drawable.Drawable;
-import android.media.Ringtone;
-import android.media.RingtoneManager;
-import android.net.Uri;
-import android.os.Build;
-import android.os.Environment;
-import android.text.TextUtils;
-import android.util.TypedValue;
-import android.view.Display;
-import android.view.WindowManager;
-
-import androidx.annotation.AttrRes;
-
-import com.bumptech.glide.Glide;
-
-import com.lichader.hipdanext.BuildConfig;
-import com.lichader.hipdanext.cache.ImageContainer;
-import com.lichader.hipdanext.okhttp.OkHttpHelper;
-import com.lichader.hipdanext.ui.HiApplication;
-
-
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.FilenameFilter;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.io.PrintWriter;
-import java.io.StringWriter;
-import java.io.UnsupportedEncodingException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.text.DecimalFormat;
-import java.text.SimpleDateFormat;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.Locale;
-
-import okhttp3.Cache;
-import okhttp3.OkHttpClient;
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Point
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.text.TextUtils
+import android.view.WindowManager
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
+import androidx.core.text.isDigitsOnly
+import com.bumptech.glide.Glide
+import com.lichader.hipdanext.BuildConfig
+import com.lichader.hipdanext.cache.ImageContainer
+import com.lichader.hipdanext.okhttp.OkHttpHelper
+import com.lichader.hipdanext.ui.HiApplication
+import okhttp3.OkHttpClient
+import java.io.BufferedReader
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.FileReader
+import java.io.FileWriter
+import java.io.FilenameFilter
+import java.io.IOException
+import java.io.InputStreamReader
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.io.UnsupportedEncodingException
+import java.security.MessageDigest
+import java.security.NoSuchAlgorithmException
+import java.text.DecimalFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * Common utils
  */
-public class Utils {
+object Utils {
 
-    private static int mScreenWidth = -1;
-    private static int mScreenHeight = -1;
+    private var mScreenWidth = -1
+    private var mScreenHeight = -1
 
-    private static String THIS_YEAR;
-    private static String TODAY;
-    private static String YESTERDAY;
-    private static long UPDATE_TIME = 0;
+    private var THIS_YEAR: String? = null
+    private var TODAY: String? = null
+    private var YESTERDAY: String? = null
+    private var UPDATE_TIME: Long = 0
 
-    public final static String URL_REGEX = "[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)";
-    public final static String REPLACE_URL_REGEX = "(" + URL_REGEX + ")";
+    const val URL_REGEX = "[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)"
+    const val REPLACE_URL_REGEX = "(" + URL_REGEX + ")"
 
-    public static String nullToText(CharSequence text) {
+    @JvmStatic
+    fun nullToText(text: CharSequence?): String {
         if (TextUtils.isEmpty(text)) {
-            return "";
+            return ""
         }
-        return text.toString();
+        return text.toString()
     }
 
-    public static String trim(String text) {
-        return nullToText(text).replace(String.valueOf((char) 160), " ").trim();
+    @JvmStatic
+    fun getWordCount(s: String?): Int {
+        return s!!.replace(Regex("[^\\x00-\\xff]"), "**").length
     }
 
-    public static int getWordCount(String s) {
-        s = s.replaceAll("[^\\x00-\\xff]", "**");
-        return s.length();
-    }
-
-    public static String shortyTime(String time) {
-        if (TextUtils.isEmpty(time))
-            return "";
+    @JvmStatic
+    fun shortyTime(time: String?): String {
+        if (time.isNullOrEmpty())
+            return ""
 
         if (System.currentTimeMillis() - UPDATE_TIME > 10 * 60 * 1000 || THIS_YEAR == null) {
-            SimpleDateFormat dayFormatter = new SimpleDateFormat("yyyy-M-d", Locale.US);
-            SimpleDateFormat yearFormatter = new SimpleDateFormat("yyyy", Locale.US);
-            Date now = new Date();
-            THIS_YEAR = yearFormatter.format(now) + "-";
-            TODAY = dayFormatter.format(now);
-            YESTERDAY = dayFormatter.format(new Date(now.getTime() - 24 * 60 * 60 * 1000));
-            UPDATE_TIME = System.currentTimeMillis();
+            val dayFormatter = SimpleDateFormat("yyyy-M-d", Locale.US)
+            val yearFormatter = SimpleDateFormat("yyyy", Locale.US)
+            val now = Date()
+            THIS_YEAR = yearFormatter.format(now) + "-"
+            TODAY = dayFormatter.format(now)
+            YESTERDAY = dayFormatter.format(Date(now.time - 24 * 60 * 60 * 1000))
+            UPDATE_TIME = System.currentTimeMillis()
         }
 
-        if (time.contains(TODAY)) {
-            time = time.replace(TODAY, "今天");
-        } else if (time.contains(YESTERDAY)) {
-            time = time.replace(YESTERDAY, "昨天");
-        } else if (time.contains(THIS_YEAR)) {
-            time = time.replace(THIS_YEAR, "");
+        val today = TODAY!!
+        val yesterday = YESTERDAY!!
+        val thisYear = THIS_YEAR!!
+        return if (time.contains(today)) {
+            time.replace(today, "今天")
+        } else if (time.contains(yesterday)) {
+            time.replace(yesterday, "昨天")
+        } else if (time.contains(thisYear)) {
+            time.replace(thisYear, "")
+        } else {
+            time
         }
-        return time;
     }
 
-    public static String shortyTime(Date date) {
+    @JvmStatic
+    fun shortyTime(date: Date?): String {
         if (date == null)
-            return " - ";
-        return Utils.shortyTime(Utils.formatDate(date, "yyyy-M-d HH:mm"));
+            return " - "
+        return shortyTime(formatDate(date, "yyyy-M-d HH:mm"))
     }
 
-    public static CharSequence fromHtmlAndStrip(String s) {
-        return HtmlCompat.fromHtml(s).toString().replace((char) 160, (char) 32).replace((char) 65532, (char) 32);
+    @JvmStatic
+    fun fromHtmlAndStrip(s: String?): CharSequence {
+        return HtmlCompat.fromHtml(s).toString().replace(' ', ' ').replace('￼', ' ')
     }
 
-    public static void copy(File src, File dst) throws IOException {
-        try (InputStream in = new FileInputStream(src);
-             OutputStream out = new FileOutputStream(dst)) {
-
-            byte[] buf = new byte[1024];
-            int len;
-            while ((len = in.read(buf)) > 0) {
-                out.write(buf, 0, len);
+    @JvmStatic
+    @Throws(IOException::class)
+    fun copy(src: File, dst: File) {
+        FileInputStream(src).use { input ->
+            FileOutputStream(dst).use { out ->
+                val buf = ByteArray(1024)
+                var len: Int
+                while (input.read(buf).also { len = it } > 0) {
+                    out.write(buf, 0, len)
+                }
             }
         }
     }
 
-    public static void copy(Uri src, File dst) throws IOException {
-        ContentResolver res = HiApplication.getAppContext().getContentResolver();
-        try (InputStream in = res.openInputStream(src);
-             OutputStream out = new FileOutputStream(dst)) {
-
-            byte[] buf = new byte[1024];
-            int len;
-            while ((len = in.read(buf)) > 0) {
-                out.write(buf, 0, len);
+    @JvmStatic
+    @Throws(IOException::class)
+    fun copy(src: Uri, dst: File) {
+        val res = HiApplication.getAppContext().contentResolver
+        res.openInputStream(src).use { input ->
+            FileOutputStream(dst).use { out ->
+                val buf = ByteArray(1024)
+                var len: Int
+                while (input!!.read(buf).also { len = it } > 0) {
+                    out.write(buf, 0, len)
+                }
             }
         }
     }
 
-    public static String getImageFileName(String prefix, String mime) {
+    @JvmStatic
+    fun getImageFileName(prefix: String, mime: String): String {
 
-        SimpleDateFormat formatter = new SimpleDateFormat("yyMMdd_HHmmss", Locale.US);
-        String filename = prefix + "_" + formatter.format(new Date());
+        val formatter = SimpleDateFormat("yyMMdd_HHmmss", Locale.US)
+        val filename = prefix + "_" + formatter.format(Date())
 
-        String suffix = getImageFileSuffix(mime);
-        return filename + "." + suffix;
+        val suffix = getImageFileSuffix(mime)
+        return "$filename.$suffix"
     }
 
-    public static String getImageFileSuffix(String mime) {
-        String suffix = "jpg";
-        if (mime.toLowerCase().contains("gif")) {
-            suffix = "gif";
-        } else if (mime.toLowerCase().contains("png")) {
-            suffix = "png";
-        } else if (mime.toLowerCase().contains("bmp")) {
-            suffix = "bmp";
+    @JvmStatic
+    fun getImageFileSuffix(mime: String): String {
+        var suffix = "jpg"
+        if (mime.lowercase().contains("gif")) {
+            suffix = "gif"
+        } else if (mime.lowercase().contains("png")) {
+            suffix = "png"
+        } else if (mime.lowercase().contains("bmp")) {
+            suffix = "bmp"
         }
-        return suffix;
+        return suffix
     }
 
-    public static String formatDate(Date date) {
-        return formatDate(date, "yyyy-MM-dd HH:mm:ss");
+    @JvmStatic
+    fun formatDate(date: Date): String {
+        return formatDate(date, "yyyy-MM-dd HH:mm:ss")
     }
 
-    public static String formatDate(Date date, String format) {
-        SimpleDateFormat formatter = new SimpleDateFormat(format, Locale.US);
-        return formatter.format(date);
+    @JvmStatic
+    fun formatDate(date: Date, format: String): String {
+        val formatter = SimpleDateFormat(format, Locale.US)
+        return formatter.format(date)
     }
 
-    public static boolean isInTimeRange(String begin, String end) {
+    @JvmStatic
+    fun isInTimeRange(begin: String?, end: String?): Boolean {
         try {
             //format hh:mm
-            String[] bPieces = begin.split(":");
-            int bHour = Integer.parseInt(bPieces[0]);
-            int bMinute = Integer.parseInt(bPieces[1]);
+            val bPieces = begin!!.split(":")
+            val bHour = bPieces[0].toInt()
+            val bMinute = bPieces[1].toInt()
 
-            String[] ePieces = end.split(":");
-            int eHour = Integer.parseInt(ePieces[0]);
-            int eMinute = Integer.parseInt(ePieces[1]);
+            val ePieces = end!!.split(":")
+            val eHour = ePieces[0].toInt()
+            val eMinute = ePieces[1].toInt()
 
 
-            Calendar now = Calendar.getInstance();
-            Calendar beginCal = Calendar.getInstance();
-            Calendar endCal = Calendar.getInstance();
+            val now = Calendar.getInstance()
+            val beginCal = Calendar.getInstance()
+            val endCal = Calendar.getInstance()
 
-            beginCal.set(Calendar.HOUR_OF_DAY, bHour);
-            beginCal.set(Calendar.MINUTE, bMinute);
-            beginCal.set(Calendar.SECOND, 0);
-            beginCal.set(Calendar.MILLISECOND, 0);
+            beginCal.set(Calendar.HOUR_OF_DAY, bHour)
+            beginCal.set(Calendar.MINUTE, bMinute)
+            beginCal.set(Calendar.SECOND, 0)
+            beginCal.set(Calendar.MILLISECOND, 0)
 
-            endCal.set(Calendar.HOUR_OF_DAY, eHour);
-            endCal.set(Calendar.MINUTE, eMinute);
-            endCal.set(Calendar.SECOND, 59);
-            endCal.set(Calendar.MILLISECOND, 999);
+            endCal.set(Calendar.HOUR_OF_DAY, eHour)
+            endCal.set(Calendar.MINUTE, eMinute)
+            endCal.set(Calendar.SECOND, 59)
+            endCal.set(Calendar.MILLISECOND, 999)
 
             if (endCal.before(beginCal)) {
-                endCal.add(Calendar.DATE, 1);
+                endCal.add(Calendar.DATE, 1)
             }
             if (beginCal.after(now)) {
-                beginCal.add(Calendar.DATE, -1);
-                endCal.add(Calendar.DATE, -1);
+                beginCal.add(Calendar.DATE, -1)
+                endCal.add(Calendar.DATE, -1)
             }
 
-            return now.getTimeInMillis() >= beginCal.getTimeInMillis() && now.getTimeInMillis() <= endCal.getTimeInMillis();
-        } catch (Exception e) {
-            Logger.e(e);
-            return false;
+            return now.timeInMillis >= beginCal.timeInMillis && now.timeInMillis <= endCal.timeInMillis
+        } catch (e: Exception) {
+            Logger.e(e)
+            return false
         }
     }
 
-    public static String textToHtmlConvertingURLsToLinks(String text) {
-        return nullToText(text).replaceAll("(\\A|\\s)((http|https):\\S+)(\\s|\\z)",
-                "$1<a href=\"$2\">$2</a>$4");
+    @JvmStatic
+    fun textToHtmlConvertingURLsToLinks(text: String?): String {
+        return nullToText(text).replace(
+            Regex("(\\A|\\s)((http|https):\\S+)(\\s|\\z)"),
+            "\$1<a href=\"\$2\">\$2</a>\$4",
+        )
     }
 
-    public static int dpToPx(int dp) {
-        float density = HiApplication.getAppContext().getResources().getDisplayMetrics().density;
-        return Math.round((float) dp * density);
-    }
-
-    public static Drawable getDrawableFromAttr(Context context, @AttrRes int attributeId) {
-        TypedValue typedValue = new TypedValue();
-        context.getTheme().resolveAttribute(attributeId, typedValue, true);
-        int drawableRes = typedValue.resourceId;
-        return context.getResources().getDrawable(drawableRes);
-    }
-
-    public static int getScreenWidth() {
+    @JvmStatic
+    @Suppress("DEPRECATION")
+    fun getScreenWidth(): Int {
         if (mScreenWidth <= 0) {
-            WindowManager wm = (WindowManager) HiApplication.getAppContext().getSystemService(Context.WINDOW_SERVICE);
-            Display display = wm.getDefaultDisplay();
-            Point size = new Point();
-            display.getSize(size);
-            mScreenWidth = Math.min(size.x, size.y);
-            mScreenHeight = Math.max(size.x, size.y);
+            val wm = HiApplication.getAppContext().getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val display = wm.defaultDisplay
+            val size = Point()
+            display.getSize(size)
+            mScreenWidth = Math.min(size.x, size.y)
+            mScreenHeight = Math.max(size.x, size.y)
         }
-        return mScreenWidth;
+        return mScreenWidth
     }
 
-    public static int getScreenHeight() {
+    @JvmStatic
+    @Suppress("DEPRECATION")
+    fun getScreenHeight(): Int {
         if (mScreenHeight <= 0) {
-            WindowManager wm = (WindowManager) HiApplication.getAppContext().getSystemService(Context.WINDOW_SERVICE);
-            Display display = wm.getDefaultDisplay();
-            Point size = new Point();
-            display.getSize(size);
-            mScreenWidth = Math.min(size.x, size.y);
-            mScreenHeight = Math.max(size.x, size.y);
+            val wm = HiApplication.getAppContext().getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val display = wm.defaultDisplay
+            val size = Point()
+            display.getSize(size)
+            mScreenWidth = Math.min(size.x, size.y)
+            mScreenHeight = Math.max(size.x, size.y)
         }
-        return mScreenHeight;
+        return mScreenHeight
     }
 
     /**
      * Where copies of images being shared go: the only cache directory the file provider shares
      * (provider_paths.xml, TD-04). Null if external storage is unavailable.
      */
-    public static File getShareDir() {
-        File cache = HiApplication.getAppContext().getExternalCacheDir();
-        if (cache == null)
-            return null;
-        File share = new File(cache, "share");
+    @JvmStatic
+    fun getShareDir(): File? {
+        val cache = HiApplication.getAppContext().externalCacheDir
+            ?: return null
+        val share = File(cache, "share")
         if (!share.exists())
-            share.mkdirs();
-        return share;
+            share.mkdirs()
+        return share
     }
 
     /**
      * Deletes shared copies more than a day old. The app that received one may read it long after the
      * viewer closed, so newer copies stay (TD-39).
      */
-    public static void cleanShareTempFiles() {
-        File destFile = getShareDir();
-        if (destFile != null && destFile.exists() && destFile.isDirectory() && destFile.canWrite()) {
-            long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000;
-            File[] files = destFile.listFiles(new FilenameFilter() {
-                @Override
-                public boolean accept(File dir, String filename) {
-                    return filename.startsWith(Constants.FILE_SHARE_PREFIX);
-                }
-            });
+    @JvmStatic
+    fun cleanShareTempFiles() {
+        val destFile = getShareDir()
+        if (destFile != null && destFile.exists() && destFile.isDirectory && destFile.canWrite()) {
+            val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
+            val files = destFile.listFiles(FilenameFilter { _, filename -> filename.startsWith(Constants.FILE_SHARE_PREFIX) })
             if (files != null) {
-                for (File f : files) {
+                for (f in files) {
                     if (f.lastModified() < cutoff)
-                        f.delete();
+                        f.delete()
                 }
             }
         }
@@ -301,369 +293,365 @@ public class Utils {
      * Deletes what uploads left in the upload directory more than a day ago. An upload in progress
      * made its files moments ago, so they stay (TD-17).
      */
-    public static void cleanTempUploadFiles() {
+    @JvmStatic
+    fun cleanTempUploadFiles() {
         try {
-            long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000;
-            for (File f : Utils.getUploadDir().listFiles()) {
+            val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
+            for (f in getUploadDir().listFiles()!!) {
                 if (f.lastModified() < cutoff)
-                    deleteDir(f);
+                    deleteDir(f)
             }
-        } catch (Exception ignored) {
+        } catch (ignored: Exception) {
         }
     }
 
-    public static void cleanPictures() {
+    @JvmStatic
+    fun cleanPictures() {
         try {
-            File destFile = HiApplication.getAppContext().getExternalFilesDir("Pictures");
-            if (destFile != null && destFile.exists() && destFile.isDirectory()) {
-                for (File f : destFile.listFiles()) {
-                    f.delete();
+            val destFile = HiApplication.getAppContext().getExternalFilesDir("Pictures")
+            if (destFile != null && destFile.exists() && destFile.isDirectory) {
+                for (f in destFile.listFiles()!!) {
+                    f.delete()
                 }
             }
-        } catch (Exception e) {
-            Logger.e(e);
+        } catch (e: Exception) {
+            Logger.e(e)
         }
     }
 
-    public static void printMemoryUsage() {
-        Runtime runtime = Runtime.getRuntime();
-
-        DecimalFormat df = new DecimalFormat("#.##");
-        Logger.e("\nmax=" + df.format(runtime.maxMemory() * 1.0f / 1024 / 1024) + "M"
-                + "\ntotal=" + df.format(runtime.totalMemory() * 1.0f / 1024 / 1024) + "M"
-                + "\nfree=" + df.format(runtime.freeMemory() * 1.0f / 1024 / 1024) + "M"
-                + "\nused=" + df.format((runtime.totalMemory() - runtime.freeMemory()) * 1.0f / 1024 / 1024) + "M"
-                + "\nusage=" + df.format((runtime.totalMemory() - runtime.freeMemory()) * 100.0f / runtime.maxMemory()) + "%");
-    }
-
-    public static boolean deleteDir(File file) {
+    @JvmStatic
+    fun deleteDir(file: File?): Boolean {
         if (file != null) {
-            if (file.isDirectory()) {
-                String[] children = file.list();
-                for (String aChildren : children) {
-                    boolean success = deleteDir(new File(file, aChildren));
+            if (file.isDirectory) {
+                val children = file.list()!!
+                for (aChildren in children) {
+                    val success = deleteDir(File(file, aChildren))
                     if (!success) {
-                        return false;
+                        return false
                     }
                 }
             }
-            return file.delete();
+            return file.delete()
         }
-        return false;
-    }
-
-    public static void clearInternalCache() {
-        try {
-            File cache = HiApplication.getAppContext().getCacheDir();
-            if (cache != null && cache.isDirectory()) {
-                deleteDir(cache);
-            }
-        } catch (Exception ignored) {
-        }
+        return false
     }
 
     /**
-     * Empties {@code client}'s HTTP cache through the cache itself, which stays usable; deleting its
+     * Empties `client`'s HTTP cache through the cache itself, which stays usable; deleting its
      * directory under the open cache left the client with entries whose files were gone (TD-39).
      */
-    public static void clearOkhttpCache(OkHttpClient client) throws IOException {
-        Cache cache = client.cache();
-        if (cache != null)
-            cache.evictAll();
+    @JvmStatic
+    @Throws(IOException::class)
+    fun clearOkhttpCache(client: OkHttpClient) {
+        val cache = client.cache
+        cache?.evictAll()
     }
 
-    public static void clearExternalCache() {
+    @JvmStatic
+    fun clearExternalCache() {
         try {
-            Glide.get(HiApplication.getAppContext()).clearDiskCache();
-            ImageContainer.clear();
-            File cache = HiApplication.getAppContext().getExternalCacheDir();
-            if (cache != null && cache.isDirectory()) {
-                deleteDir(cache);
+            Glide.get(HiApplication.getAppContext()).clearDiskCache()
+            ImageContainer.clear()
+            val cache = HiApplication.getAppContext().externalCacheDir
+            if (cache != null && cache.isDirectory) {
+                deleteDir(cache)
             }
-        } catch (Exception ignored) {
+        } catch (ignored: Exception) {
         }
     }
 
-    public static boolean isExternalStorageWritable() {
-        String state = Environment.getExternalStorageState();
-        if (Environment.MEDIA_MOUNTED.equals(state)) {
-            return true;
-        }
-        return false;
-    }
-
-    public static boolean isFromGooglePlay(Context context) {
+    @JvmStatic
+    fun isFromGooglePlay(context: Context): Boolean {
         try {
-            String installer = context.getPackageManager()
-                    .getInstallerPackageName(context.getPackageName());
-            return "com.android.vending".equals(installer);
-        } catch (Throwable ignored) {
+            @Suppress("DEPRECATION")
+            val installer = context.packageManager
+                .getInstallerPackageName(context.packageName)
+            return "com.android.vending" == installer
+        } catch (ignored: Throwable) {
         }
-        return false;
+        return false
     }
 
 
-    public static String toSizeText(long fileSize) {
-        DecimalFormat df = new DecimalFormat("#.#");
+    @JvmStatic
+    fun toSizeText(fileSize: Long): String {
+        val df = DecimalFormat("#.#")
         if (fileSize > 1024 * 1024) {
-            return df.format(fileSize * 1.0 / 1024 / 1024) + " MB";
+            return df.format(fileSize * 1.0 / 1024 / 1024) + " MB"
         }
-        return df.format(fileSize * 1.0 / 1024) + " KB";
+        return df.format(fileSize * 1.0 / 1024) + " KB"
     }
 
-    public static String toCountText(String countText) {
-        if (countText.length() > 5
-                && TextUtils.isDigitsOnly(countText)) {
-            long count = Long.parseLong(countText);
+    @JvmStatic
+    fun toCountText(countText: String): String {
+        if (countText.length > 5 &&
+            countText.isDigitsOnly()
+        ) {
+            val count = countText.toLong()
             if (count > 99999) {
-                DecimalFormat df = new DecimalFormat("#.#");
-                return df.format(count * 1.0 / 10000) + "万";
+                val df = DecimalFormat("#.#")
+                return df.format(count * 1.0 / 10000) + "万"
             }
         }
-        return countText;
+        return countText
     }
 
-    public static String replaceUrlWithTag(String content) {
-        if (!TextUtils.isEmpty(content) && !content.contains("[/")) {
-            return content.replaceAll(REPLACE_URL_REGEX, "[url]$1[/url]");
+    @JvmStatic
+    fun replaceUrlWithTag(content: String?): String? {
+        if (!content.isNullOrEmpty() && !content.contains("[/")) {
+            return content.replace(Regex(REPLACE_URL_REGEX), "[url]\$1[/url]")
         }
-        return content;
+        return content
     }
 
-    public static String getMiddleString(String source, String start, String end) {
-        int start_idx = source.indexOf(start);
-        if (start_idx == -1)
-            return "";
-        start_idx += start.length();
-        int end_idx;
-        if (TextUtils.isEmpty(end)) {
-            end_idx = source.length();
+    @JvmStatic
+    fun getMiddleString(source: String, start: String, end: String?): String {
+        var startIdx = source.indexOf(start)
+        if (startIdx == -1)
+            return ""
+        startIdx += start.length
+        var endIdx: Int
+        if (end.isNullOrEmpty()) {
+            endIdx = source.length
         } else {
-            end_idx = source.indexOf(end, start_idx);
-            if (end_idx == -1) {
-                end_idx = source.length();
+            endIdx = source.indexOf(end, startIdx)
+            if (endIdx == -1) {
+                endIdx = source.length
             }
         }
 
-        if (end_idx == -1 || end_idx <= start_idx) {
-            return "";
+        if (endIdx == -1 || endIdx <= startIdx) {
+            return ""
         }
-        return source.substring(start_idx, end_idx);
+        return source.substring(startIdx, endIdx)
     }
 
-    public static int parseInt(String s) {
-        try {
-            return Integer.parseInt(s.trim());
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    public static float parseFloat(String s) {
-        try {
-            return Float.parseFloat(s.trim());
-        } catch (Exception e) {
-            return 0f;
+    @Suppress("TrimLambda")
+    @JvmStatic
+    fun parseInt(s: String?): Int {
+        return try {
+            // As Java's String.trim(): control characters and spaces only. Kotlin's trim() would also take
+            // no-break and other Unicode spaces, so "12 " would read as 12 instead of 0.
+            s!!.trim { it <= ' ' }.toInt()
+        } catch (e: Exception) {
+            0
         }
     }
 
-    public static void download(Context ctx, OkHttpHelper okHttpHelper, String url, String filename) {
+    @JvmStatic
+    fun download(ctx: Context, okHttpHelper: OkHttpHelper, url: String?, filename: String?) {
         // Only the forum itself gets the login cookie (TD-01).
-        boolean forumUrl = HiUtils.isForumUrl(url);
-        String authCookie = forumUrl ? okHttpHelper.getAuthCookie(url) : null;
+        val forumUrl = HiUtils.isForumUrl(url)
+        val authCookie = if (forumUrl) okHttpHelper.getAuthCookie(url!!) else null
 
-        if (TextUtils.isEmpty(url) || TextUtils.isEmpty(filename)
-                || (forumUrl && TextUtils.isEmpty(authCookie))) {
-            UIUtils.toast("下载信息不完整，无法进行下载");
-            return;
+        if (url.isNullOrEmpty() || filename.isNullOrEmpty() ||
+            (forumUrl && authCookie.isNullOrEmpty())
+        ) {
+            UIUtils.toast("下载信息不完整，无法进行下载")
+            return
         }
 
         if (UIUtils.askForStoragePermission(ctx)) {
-            return;
+            return
         }
 
         if (DownloadManagerResolver.resolve(ctx)) {
-            DownloadManager dm = (DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.addRequestHeader("User-agent", HiUtils.getUserAgent());
+            val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val req = DownloadManager.Request(url.toUri())
+            req.addRequestHeader("User-agent", HiUtils.getUserAgent())
             if (forumUrl) {
-                req.addRequestHeader("Cookie", "cdb_auth=" + authCookie);
+                req.addRequestHeader("Cookie", "cdb_auth=$authCookie")
             }
-            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
-            if (filename.toLowerCase().endsWith(".apk"))
-                req.setMimeType("application/vnd.android.package-archive");
-            dm.enqueue(req);
+            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+            if (filename.lowercase().endsWith(".apk"))
+                req.setMimeType("application/vnd.android.package-archive")
+            dm.enqueue(req)
         }
     }
 
-    public static String readFromAssets(Context context, String filename) throws IOException {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(context.getAssets().open(filename)));
+    @JvmStatic
+    @Throws(IOException::class)
+    fun readFromAssets(context: Context, filename: String): String {
+        val reader = BufferedReader(InputStreamReader(context.assets.open(filename)))
 
-        StringBuilder sb = new StringBuilder();
-        String line = reader.readLine();
+        val sb = StringBuilder()
+        var line = reader.readLine()
         while (line != null) {
-            sb.append(line).append("\n");
-            line = reader.readLine();
+            sb.append(line).append("\n")
+            line = reader.readLine()
         }
-        reader.close();
-        return sb.toString();
+        reader.close()
+        return sb.toString()
     }
 
-    public static String readFileContent(File file) throws IOException {
-        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            StringBuilder sb = new StringBuilder();
-            String line = reader.readLine();
+    @JvmStatic
+    @Throws(IOException::class)
+    fun readFileContent(file: File): String {
+        BufferedReader(FileReader(file)).use { reader ->
+            val sb = StringBuilder()
+            var line = reader.readLine()
             while (line != null) {
-                sb.append(line).append(System.lineSeparator());
-                line = reader.readLine();
+                sb.append(line).append(System.lineSeparator())
+                line = reader.readLine()
             }
-            return sb.toString();
+            return sb.toString()
         }
     }
 
-    public static String getDeviceInfo() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("设备名称 : ");
-        String manufacturer = Build.MANUFACTURER;
-        String model = Build.MODEL;
-        if (model.toLowerCase().startsWith(manufacturer.toLowerCase())) {
-            sb.append(model);
+    @JvmStatic
+    fun getDeviceInfo(): String {
+        val sb = StringBuilder()
+        sb.append("设备名称 : ")
+        val manufacturer = Build.MANUFACTURER
+        val model = Build.MODEL
+        if (model.lowercase().startsWith(manufacturer.lowercase())) {
+            sb.append(model)
         } else {
-            sb.append(manufacturer).append(" ").append(model);
+            sb.append(manufacturer).append(" ").append(model)
         }
-        sb.append("\n");
-        sb.append("内存限制 : ").append(toSizeText(Runtime.getRuntime().maxMemory())).append("\n");
-        sb.append("系统版本 : ").append(Build.VERSION.RELEASE).append("\n");
-        sb.append("客户端版本 : ").append(HiApplication.getAppVersion()).append("\n");
-        return sb.toString();
+        sb.append("\n")
+        sb.append("内存限制 : ").append(toSizeText(Runtime.getRuntime().maxMemory())).append("\n")
+        sb.append("系统版本 : ").append(Build.VERSION.RELEASE).append("\n")
+        sb.append("客户端版本 : ").append(HiApplication.getAppVersion()).append("\n")
+        return sb.toString()
     }
 
-    public static String getRingtoneTitle(Context context, Uri uri) {
+    @JvmStatic
+    fun getRingtoneTitle(context: Context, uri: Uri?): String {
         try {
             if (uri == null || TextUtils.isEmpty(uri.toString())) {
-                return "无";
+                return "无"
             }
-            Ringtone ringtone = RingtoneManager.getRingtone(context, uri);
-            return ringtone.getTitle(context);
-        } catch (Exception e) {
-            return "-";
+            val ringtone = RingtoneManager.getRingtone(context, uri)
+            return ringtone.getTitle(context)
+        } catch (e: Exception) {
+            return "-"
         }
     }
 
-    public static String md5(String content) throws UnsupportedEncodingException, NoSuchAlgorithmException {
-        byte[] hash;
-        hash = MessageDigest.getInstance("MD5").digest(content.getBytes("UTF-8"));
+    @JvmStatic
+    @Throws(UnsupportedEncodingException::class, NoSuchAlgorithmException::class)
+    fun md5(content: String): String {
+        val hash: ByteArray = MessageDigest.getInstance("MD5").digest(content.toByteArray(Charsets.UTF_8))
 
-        StringBuilder hex = new StringBuilder(hash.length * 2);
-        for (byte b : hash) {
-            if ((b & 0xFF) < 0x10) {
-                hex.append("0");
+        val hex = StringBuilder(hash.size * 2)
+        for (b in hash) {
+            if ((b.toInt() and 0xFF) < 0x10) {
+                hex.append("0")
             }
-            hex.append(Integer.toHexString(b & 0xFF));
+            hex.append(Integer.toHexString(b.toInt() and 0xFF))
         }
-        return hex.toString();
+        return hex.toString()
     }
 
-    public static boolean isDestroyed(Activity activity) {
+    @JvmStatic
+    fun isDestroyed(activity: Activity?): Boolean {
         if (activity == null)
-            return true;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-            return activity.isDestroyed() || activity.isFinishing();
-        } else {
-            return activity.isFinishing();
-        }
+            return true
+        return activity.isDestroyed || activity.isFinishing
     }
 
-    public static Bitmap getCircleBitmap(Bitmap bitmap) {
-        Bitmap output;
-        Rect srcRect, dstRect;
-        float r;
-        final int width = bitmap.getWidth();
-        final int height = bitmap.getHeight();
+    @JvmStatic
+    fun getCircleBitmap(bitmap: Bitmap): Bitmap {
+        val output: Bitmap
+        val srcRect: Rect
+        val dstRect: Rect
+        val r: Float
+        val width = bitmap.width
+        val height = bitmap.height
 
         if (width > height) {
-            output = Bitmap.createBitmap(height, height, Bitmap.Config.ARGB_8888);
-            int left = (width - height) / 2;
-            int right = left + height;
-            srcRect = new Rect(left, 0, right, height);
-            dstRect = new Rect(0, 0, height, height);
-            r = height / 2;
+            output = createBitmap(height, height)
+            val left = (width - height) / 2
+            val right = left + height
+            srcRect = Rect(left, 0, right, height)
+            dstRect = Rect(0, 0, height, height)
+            r = (height / 2).toFloat()
         } else {
-            output = Bitmap.createBitmap(width, width, Bitmap.Config.ARGB_8888);
-            int top = (height - width) / 2;
-            int bottom = top + width;
-            srcRect = new Rect(0, top, width, bottom);
-            dstRect = new Rect(0, 0, width, width);
-            r = width / 2;
+            output = createBitmap(width, width)
+            val top = (height - width) / 2
+            val bottom = top + width
+            srcRect = Rect(0, top, width, bottom)
+            dstRect = Rect(0, 0, width, width)
+            r = (width / 2).toFloat()
         }
 
-        Canvas canvas = new Canvas(output);
+        val canvas = Canvas(output)
 
-        final int color = 0xff424242;
-        final Paint paint = new Paint();
+        val color = 0xff424242.toInt()
+        val paint = Paint()
 
-        paint.setAntiAlias(true);
-        canvas.drawARGB(0, 0, 0, 0);
-        paint.setColor(color);
-        canvas.drawCircle(r, r, r, paint);
-        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
-        canvas.drawBitmap(bitmap, srcRect, dstRect, paint);
+        paint.isAntiAlias = true
+        canvas.drawARGB(0, 0, 0, 0)
+        paint.color = color
+        canvas.drawCircle(r, r, r, paint)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
 
-        bitmap.recycle();
+        bitmap.recycle()
 
-        return output;
+        return output
     }
 
-    public static Bitmap.Config getBitmapConfig() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return Bitmap.Config.ARGB_8888;
+    @JvmStatic
+    fun getBitmapConfig(): Bitmap.Config {
+        return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            Bitmap.Config.ARGB_8888
         } else {
-            return Bitmap.Config.HARDWARE;
+            Bitmap.Config.HARDWARE
         }
     }
 
-    public static String getStackTrace(Throwable e) {
-        StringWriter sw = new StringWriter();
-        PrintWriter pw = new PrintWriter(sw);
-        e.printStackTrace(pw);
-        return sw.toString();
+    @JvmStatic
+    fun getStackTrace(e: Throwable): String {
+        val sw = StringWriter()
+        val pw = PrintWriter(sw)
+        e.printStackTrace(pw)
+        return sw.toString()
     }
 
-    public static File getFilesSubDir(String subDir) {
-        File filesDir = HiApplication.getAppContext().getFilesDir();
-        File subCacheDir = new File(filesDir, subDir);
+    @JvmStatic
+    fun getFilesSubDir(subDir: String): File {
+        val filesDir = HiApplication.getAppContext().filesDir
+        val subCacheDir = File(filesDir, subDir)
         if (!subCacheDir.exists()) {
-            subCacheDir.mkdirs();
+            subCacheDir.mkdirs()
         }
-        return subCacheDir;
+        return subCacheDir
     }
 
-    public static File getFontsDir() {
-        return getFilesSubDir("fonts");
+    @JvmStatic
+    fun getFontsDir(): File {
+        return getFilesSubDir("fonts")
     }
 
-    public static File getLogsDir() {
-        return getFilesSubDir("logs");
+    @JvmStatic
+    fun getLogsDir(): File {
+        return getFilesSubDir("logs")
     }
 
-    public static File getUploadDir() {
-        return getFilesSubDir("upload");
+    @JvmStatic
+    fun getUploadDir(): File {
+        return getFilesSubDir("upload")
     }
 
-    public static void saveCrashLog(Throwable t) {
+    @JvmStatic
+    fun saveCrashLog(t: Throwable?) {
         try {
-            String dateTime = Utils.formatDate(new Date(), "yyyyMMdd-HHmmss");
-            File logFile = new File(getLogsDir(), "crash-" + dateTime + ".log");
-            FileWriter writer = new FileWriter(logFile);
+            val dateTime = formatDate(Date(), "yyyyMMdd-HHmmss")
+            val logFile = File(getLogsDir(), "crash-$dateTime.log")
+            val writer = FileWriter(logFile)
             // CrashReport.parse reads these header lines back to fill in the crash form (docs/feedback.md).
-            writer.write(Utils.getDeviceInfo()
-                    + "构建号 : " + BuildConfig.VERSION_CODE + "\n"
-                    + "渠道 : " + BuildConfig.CHANNEL + "\n"
-                    + System.lineSeparator() + getStackTrace(t));
-            writer.close();
-        } catch (Exception e) {
-            Logger.e(e);
+            writer.write(
+                getDeviceInfo() +
+                    "构建号 : " + BuildConfig.VERSION_CODE + "\n" +
+                    "渠道 : " + BuildConfig.CHANNEL + "\n" +
+                    System.lineSeparator() + getStackTrace(t!!),
+            )
+            writer.close()
+        } catch (e: Exception) {
+            Logger.e(e)
         }
     }
 
