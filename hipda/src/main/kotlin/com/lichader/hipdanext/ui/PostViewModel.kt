@@ -214,7 +214,8 @@ class PostViewModel @Inject constructor(
                 typeId = savedState[STATE_TYPE] ?: editor.typeId,
                 deletable = editor.isDeleteable,
                 subject = subject ?: it.subject,
-                showSubject = it.showSubject || subject != null,
+                // Also when the subject came first, from the draft or the saved state.
+                showSubject = it.showSubject || !editor.subject.isNullOrEmpty(),
             )
         }
         updateHasInput()

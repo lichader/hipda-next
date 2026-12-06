@@ -208,30 +208,34 @@ class PostDraftsTest {
 
     @Test
     fun anEditsDraftWinsOverThePostWhicheverComesFirst() = runTest(dispatcher) {
-        editor(edit).apply {
-            settle()
-            setContent("内容 1，改过了")
-            setSubject("主题 1，改过了")
-            saveDraft()
-        }
-        settle()
+        val text = "内容 1，改过了\n[attachimg]9000001[/attachimg]\n"
+        drafts.saveDraftInBackground(
+            Draft(PostHelper.MODE_EDIT_POST, 2, "3000001", "4000001", 2, 1, null, null, "主题 1，改过了", text, null, listOf(DraftImage("9000001", null))),
+        )
 
         // The forum's editor comes after the draft.
         val gate = CompletableDeferred<Unit>()
         repository.gate = gate
         val late = editor(edit)
         settle()
-        assertEquals("内容 1，改过了", late.content)
+        assertEquals(text, late.content)
         gate.complete(Unit)
         settle()
-        assertEquals(listOf("内容 1，改过了", "主题 1，改过了"), listOf(late.content, late.state.value.subject))
-        assertTrue(late.canUploadImages())
+        assertEquals(listOf(text, "主题 1，改过了"), listOf(late.content, late.state.value.subject))
+        assertTrue("the first post's subject can be changed", late.state.value.showSubject)
+        late.send()
 
         // The forum's editor comes first (the drafts' thread answers after it here).
         repository.gate = null
         val early = editor(edit)
         settle()
-        assertEquals(listOf("内容 1，改过了", "主题 1，改过了"), listOf(early.content, early.state.value.subject))
+        assertEquals(listOf(text, "主题 1，改过了"), listOf(early.content, early.state.value.subject))
+        assertTrue(early.state.value.showSubject)
+        early.send()
+
+        // Either way the image goes with the post.
+        assertEquals(listOf(listOf("9000001"), listOf("9000001")), sender.sent.map { it.info.newAttaches })
+        assertEquals(listOf("主题 1，改过了", "主题 1，改过了"), sender.sent.map { it.post.subject })
     }
 
     @Test
