@@ -1,0 +1,28 @@
+# Commits that only converted Java to Kotlin. Use with:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+# #186 refactor: 把 cache 和 db 改写成 Kotlin
+4296f7a45fa74c4b2766795cce11aa7d78c2dea9
+# #187 refactor: 把 bean 改写成 Kotlin
+945f4d0ad1a49f1a232d11a308e249b949b628f7
+# #191 refactor: 把 job 和常用工具类改写成 Kotlin
+f5c9286250173533d4c6c6792ae137be3a423610
+# #192 refactor: 把 okhttp 改写成 Kotlin
+3fddc0b4f25a14eaadde40f1cc93fd7fe6610b27
+# #196 refactor: 把 ui 的小类和 ThreadUpdatedEvent 改写成 Kotlin
+f48109fbaa27e7f7c969784537c8260334578949
+# #197 refactor: 把 glide 改写成 Kotlin
+c53f260a3e47540f05e568f0dc50b21f88ae8705
+# #198 refactor: 把后台任务和 NotiWorker 改写成 Kotlin
+8955368df8d91c4350f7c7e02c2db86e2deb5230
+# #199 refactor: 把 Profile 和 SearchBean 改写成 Kotlin
+7727bdcef9ec7865dac982e7a784a062b2f2bff7
+# #200 refactor: 把 HiUtils、OkHttpHelper 改写成 Kotlin
+479b2f44419da6078f14dec1904efa3111abf585
+# #201 refactor: 把 Utils 和 UIUtils 改写成 Kotlin
+c14abb1967cd2234df220b6ea6cad15304adaaf3
+# #202 refactor: 把 HiSettingsHelper 改写成 Kotlin
+3609340554c64e543a1177aad8c3d440010a53e4
+# #203 refactor: 把 FragmentUtils 改写成 Kotlin
+ba5547c6385e526f96195bbdf1abe7005d3afb40
+# #204 refactor: 把 HiApplication 和 di 改写成 Kotlin
+02f17a36f6d01509e4a46f984e30cb2460c2f8f8

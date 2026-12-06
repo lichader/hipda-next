@@ -38,7 +38,7 @@ The script does not edit your shell startup files. At the end it prints the `AND
 | Android SDK build tools | 36.0.0 (AGP 9.5.3 default) | Gradle installs it on first build if missing |
 | Android SDK command-line tools | 23.0 | Pinned in [scripts/bootstrap.sh](../scripts/bootstrap.sh) |
 | Minimum device API | 24 (Android 7.0) | `minSdkVersion` in [build.gradle](../build.gradle) |
-| Java language level | 8 | `compileOptions` in both module `build.gradle` files |
+| Java language level | 21 | `compileOptions` in both module `build.gradle` files |
 
 Always use the wrapper (`./gradlew`, or `gradlew.bat` on Windows) rather than a system-installed Gradle.
 
@@ -123,7 +123,7 @@ Logging in, posting, and most forum flows need a HiPDA forum account.
 ./gradlew :hipda:lintDebug
 ```
 
-A new lint error fails the build. Findings that predate `hipda/lint-baseline.xml` are listed there; the HTML report is under `hipda/build/reports/`.
+A new lint error fails the build. There is no baseline to list old findings; fix them. The HTML report is under `hipda/build/reports/`.
 
 ```sh
 ./gradlew :forum:test :hipda:testDebugUnitTest
