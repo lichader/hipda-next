@@ -118,11 +118,8 @@ android {
         }
     }
 
-    // Findings that predate the baseline are listed in lint-baseline.xml; any new error fails the
-    // build, release builds included (TD-42). Regenerate it with ./gradlew :hipda:updateLintBaseline
-    // only after fixing listed findings, never to hide new ones.
+    // There is no baseline: any new lint error fails the build, release builds included (TD-42).
     lint {
-        baseline = file("lint-baseline.xml")
         abortOnError = true
         checkReleaseBuilds = true
     }

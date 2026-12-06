@@ -63,13 +63,37 @@ class DefaultForumServerRepositoryTest {
         assertEquals("not counted as read", 0L, settings.getLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, 0))
     }
 
+    @Test
+    fun aSiteWithoutImageHostKeepsThePreviousOne() = runTest {
+        settings.imageHost = "https://previous.invalid"
+        site.imageHost = null
+
+        repository.update(force = true)
+
+        assertEquals("https://previous.invalid", settings.imageHost)
+        assertEquals("https://previous.invalid/forum/", HiUtils.ImageBaseUrl)
+    }
+
+    @Test
+    fun aSiteWithoutImageHostAndNoPreviousOneGetsTheDefault() = runTest {
+        settings.imageHost = null
+        site.imageHost = null
+
+        repository.update(force = false)
+
+        assertEquals(HiUtils.ImageHost, settings.imageHost)
+        assertEquals(HiUtils.ImageHost + "/forum/", HiUtils.ImageBaseUrl)
+        assertTrue("still counts as read", settings.getLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, 0) > 0)
+    }
+
     private class FakeSiteApi : SiteApi {
         var calls = 0
+        var imageHost: String? = "https://img.invalid"
         var error: Exception? = null
-        override suspend fun imageHost(): String {
+        override suspend fun imageHost(): String? {
             calls++
             error?.let { throw it }
-            return "https://img.invalid"
+            return imageHost
         }
     }
 }

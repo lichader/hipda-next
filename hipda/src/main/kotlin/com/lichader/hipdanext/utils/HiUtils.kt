@@ -70,7 +70,7 @@ object HiUtils {
 
     @JvmStatic
     fun updateBaseUrls(settings: HiSettingsHelper) {
-        val imageHost = settings.imageHost
+        val imageHost = settings.imageHost ?: ImageHost
         val forumServer = settings.forumServer
 
         BaseUrl = "$forumServer/forum/"

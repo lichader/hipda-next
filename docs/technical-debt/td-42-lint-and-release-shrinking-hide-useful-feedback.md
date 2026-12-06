@@ -19,4 +19,6 @@ Still open: the broad keep rules for `com.lichader.hipdanext.**` and `androidx.*
 
 **Update 2026-12-05:** the `emoji` module is gone, and with it `emoji/lint-baseline.xml`; CI lints `:hipda` only.
 
+**Update 2026-12-06:** `hipda/lint-baseline.xml` is deleted too: it had no entries left, and the `baseline` setting is gone from `hipda/build.gradle`. Any new lint error now fails the build.
+
 [Review context, evidence definitions, and priorities](README.md).
