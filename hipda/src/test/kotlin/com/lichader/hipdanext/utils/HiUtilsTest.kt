@@ -22,8 +22,8 @@ class HiUtilsTest {
     private val settings = SingletonEntryPoint.get().settings()
 
     private fun useHosts(server: String, imageHost: String) {
-        settings.setForumServer(server)
-        settings.setImageHost(imageHost)
+        settings.forumServer = server
+        settings.imageHost = imageHost
         HiUtils.updateBaseUrls(settings)
     }
 
@@ -146,13 +146,13 @@ class HiUtilsTest {
 
     @Test
     fun theForumsSummaryNamesTheChosenForumsInOrder() {
-        settings.setForums(listOf(7, 2, 64))
+        settings.forums = listOf(7, 2, 64)
         assertEquals("Geek Talks, Discovery, 只讨论2.0", HiUtils.getForumsSummary(settings))
 
         // A forum the app does not know is left out; when it is last, the separator before it stays.
-        settings.setForums(listOf(2, 999, 6))
+        settings.forums = listOf(2, 999, 6)
         assertEquals("Discovery, Buy & Sell", HiUtils.getForumsSummary(settings))
-        settings.setForums(listOf(2, 999))
+        settings.forums = listOf(2, 999)
         assertEquals("Discovery, ", HiUtils.getForumsSummary(settings))
     }
 
