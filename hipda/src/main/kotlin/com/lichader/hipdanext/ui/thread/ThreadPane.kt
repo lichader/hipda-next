@@ -395,7 +395,7 @@ private class ThreadActions(
             content = postText(post.parts)
             if (post.floor == 1) subject = state.title
         }
-        services.postSender.send(sessionId, PostHelper.MODE_QUICK_DELETE, null, bean)
+        services.postSender.send(sessionId, PostHelper.MODE_QUICK_DELETE, null, bean, draft = null)
     }
 
     /** A post's words to share, headed with whether it starts the thread or replies, and the thread's title. */
@@ -416,7 +416,7 @@ private class ThreadActions(
             pollAnswers = answers
         }
         val info = PrePostInfoBean().apply { formhash = poll.formhash }
-        services.postSender.send(sessionId, PostHelper.MODE_VOTE_POLL, info, post)
+        services.postSender.send(sessionId, PostHelper.MODE_VOTE_POLL, info, post, draft = null)
     }
 
     /** The loaded posts' pictures in the viewer, at the one tapped. */

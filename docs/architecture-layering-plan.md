@@ -218,7 +218,7 @@ Done on 2026-11-28 in #18.
 - **Thread detail** reloads from its arguments, so the reader returns to the page the thread was opened on, not the page they were reading. Author-only mode switched on later is also lost. (Since W10b the screen comes back at the first post it showed, in author-only mode if it was on, without loading again.)
 - **Search** loses text typed into the search box but not yet submitted, because the box lives in the toolbar menu, which is rebuilt. (Since W6b the submitted search and its results are kept.)
 - Nothing in the lists, private messages or user info reloads any more: the thread list keeps its data since W5, the simple lists and search since W6, the conversation since W7, and user info since W3.
-- **Post editor:** typed text is restored by its views, and the draft is kept, being keyed by session ID. The thumbnails of images uploaded in this session are lost, but the forum lists those images as unused attachments, and the editor already offers to add them again.
+- **Post editor:** typed text is restored by its views, and the draft is kept, being keyed by session ID. The thumbnails of images uploaded in this session are lost, but the forum lists those images as unused attachments, and the editor already offers to add them again. (Since the complete drafts of TD-23 the draft is keyed by the post, and its images come back from it with their thumbnails.)
 
 ### W2. Check the Blacklist PoC with a logged-in account
 

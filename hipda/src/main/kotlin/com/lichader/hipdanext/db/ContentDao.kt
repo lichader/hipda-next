@@ -1,9 +1,11 @@
 package com.lichader.hipdanext.db
 
 import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
+import androidx.core.database.sqlite.transaction
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.utils.Logger
 import java.util.concurrent.ExecutorService
@@ -12,6 +14,8 @@ import java.util.concurrent.Future
 import java.util.function.Consumer
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 @Singleton
 class ContentDao @Inject constructor(
@@ -21,12 +25,27 @@ class ContentDao @Inject constructor(
 
     // Drafts are read and written here, one at a time, never on the main thread (TD-18).
     private val mExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val mDispatcher = mExecutor.asCoroutineDispatcher()
     private val mMainHandler = Handler(Looper.getMainLooper())
 
-    /** Saves [content], taken on the caller's thread, as the draft of [sessionId] in the background. */
-    fun saveContentInBackground(sessionId: String?, content: String?): Future<*> {
-        return mExecutor.submit(Runnable { saveContent(sessionId, content) })
+    /**
+     * Saves [draft], taken on the caller's thread, in the background, for the current account: it takes the place of
+     * the draft with its key, and an empty draft ([Draft.isEmpty]) deletes that one.
+     */
+    fun saveDraftInBackground(draft: Draft): Future<*> {
+        return mExecutor.submit(Runnable { saveDraft(draft) })
     }
+
+    /** Deletes the draft of [key], with its images, in the background. */
+    fun deleteDraftInBackground(key: String): Future<*> {
+        return mExecutor.submit(Runnable { deleteDraft(key) })
+    }
+
+    /**
+     * The current account's draft of [key], its thumbnails decoded, after the drafts saved before; null if there is
+     * none newer than [MAX_AGE_MS] or it could not be read.
+     */
+    suspend fun draft(key: String): Draft? = withContext(mDispatcher) { readDraft(key) }
 
     /**
      * Reads the saved drafts in the background, then gives them to [onMain] on the main thread: null if they could not
@@ -41,18 +60,37 @@ class ContentDao @Inject constructor(
 
     // The helper keeps one connection for the app; it is not closed after each call (TD-19).
     @Synchronized
-    internal fun saveContent(sessionId: String?, content: String?) {
+    internal fun saveDraft(draft: Draft) {
+        if (draft.isEmpty) return deleteDraft(draft.key)
         try {
-            val db = mDbHelper.writableDatabase
-            if (!TextUtils.isEmpty(content)) {
-                val contentValues = ContentValues()
-                contentValues.put("session_id", sessionId)
-                contentValues.put("username", mSettings.username)
-                contentValues.put("time", System.currentTimeMillis())
-                contentValues.put("content", content)
-                db.replace(ContentDBHelper.TABLE_NAME, null, contentValues)
-            } else {
-                db.delete(ContentDBHelper.TABLE_NAME, "session_id=?", arrayOf(sessionId))
+            mDbHelper.writableDatabase.transaction {
+                val values = ContentValues().apply {
+                    put("session_id", draft.key)
+                    put("username", mSettings.username)
+                    put("time", System.currentTimeMillis())
+                    put("content", draft.content)
+                    put("subject", draft.subject)
+                    put("mode", draft.mode)
+                    put("fid", draft.fid)
+                    put("tid", draft.tid)
+                    put("pid", draft.pid)
+                    put("page", draft.page)
+                    put("floor", draft.floor)
+                    put("floor_author", draft.floorAuthor)
+                    put("quote", draft.quote)
+                    put("type_id", draft.typeId)
+                }
+                replace(ContentDBHelper.TABLE_NAME, null, values)
+                delete(ContentDBHelper.IMAGES_TABLE_NAME, "session_id=?", arrayOf(draft.key))
+                draft.images.forEachIndexed { position, image ->
+                    val row = ContentValues().apply {
+                        put("session_id", draft.key)
+                        put("position", position)
+                        put("image_id", image.id)
+                        put("thumbnail", image.data)
+                    }
+                    insertWithOnConflict(ContentDBHelper.IMAGES_TABLE_NAME, null, row, SQLiteDatabase.CONFLICT_REPLACE)
+                }
             }
         } catch (e: Exception) {
             Logger.e(e)
@@ -60,15 +98,85 @@ class ContentDao @Inject constructor(
     }
 
     @Synchronized
+    internal fun deleteDraft(key: String) {
+        try {
+            val db = mDbHelper.writableDatabase
+            db.delete(ContentDBHelper.TABLE_NAME, "session_id=?", arrayOf(key))
+            db.delete(ContentDBHelper.IMAGES_TABLE_NAME, "session_id=?", arrayOf(key))
+        } catch (e: Exception) {
+            Logger.e(e)
+        }
+    }
+
+    @Synchronized
+    internal fun readDraft(key: String): Draft? {
+        try {
+            val db = mDbHelper.readableDatabase
+            val oldest = (System.currentTimeMillis() - MAX_AGE_MS).toString()
+            return db.query(
+                ContentDBHelper.TABLE_NAME,
+                null,
+                "session_id=? and ifnull(username,'')=? and time>=?",
+                arrayOf(key, mSettings.username, oldest),
+                null,
+                null,
+                null,
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                fun text(column: String): String? = cursor.getString(cursor.getColumnIndexOrThrow(column))
+                fun number(column: String): Int = cursor.getInt(cursor.getColumnIndexOrThrow(column))
+                Draft(
+                    mode = number("mode"),
+                    fid = number("fid"),
+                    tid = text("tid"),
+                    pid = text("pid"),
+                    page = number("page"),
+                    floor = number("floor"),
+                    floorAuthor = text("floor_author"),
+                    quote = text("quote"),
+                    subject = text("subject").orEmpty(),
+                    content = text("content").orEmpty(),
+                    typeId = text("type_id"),
+                    images = readImages(db, key),
+                    time = cursor.getLong(cursor.getColumnIndexOrThrow("time")),
+                )
+            }
+        } catch (e: Exception) {
+            Logger.e(e)
+            return null
+        }
+    }
+
+    private fun readImages(db: SQLiteDatabase, key: String): List<DraftImage> =
+        db.query(ContentDBHelper.IMAGES_TABLE_NAME, arrayOf("image_id", "thumbnail"), "session_id=?", arrayOf(key), null, null, "position")
+            .use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        val data: ByteArray? = cursor.getBlob(1)
+                        add(DraftImage(cursor.getString(0), data, data?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }))
+                    }
+                }
+            }
+
+    /** Keeps the newest [MAX_SIZE] drafts that belong to a post and are newer than [MAX_AGE_MS], with their images. */
+    @Synchronized
     fun cleanup() {
         try {
             val db = mDbHelper.writableDatabase
-            db.execSQL("delete from " + ContentDBHelper.TABLE_NAME +
-                " where session_id not in " +
-                "(select session_id from " + ContentDBHelper.TABLE_NAME +
-                " order by time desc limit " + MAX_SIZE + ")" +
-                " or session_id is null" +
-                " or session_id=''")
+            db.execSQL(
+                "delete from " + ContentDBHelper.TABLE_NAME +
+                    " where session_id not in " +
+                    "(select session_id from " + ContentDBHelper.TABLE_NAME +
+                    " order by time desc limit " + MAX_SIZE + ")" +
+                    " or session_id is null" +
+                    " or session_id=''" +
+                    " or time<?",
+                arrayOf(System.currentTimeMillis() - MAX_AGE_MS),
+            )
+            db.execSQL(
+                "delete from " + ContentDBHelper.IMAGES_TABLE_NAME +
+                    " where session_id not in (select session_id from " + ContentDBHelper.TABLE_NAME + ")",
+            )
         } catch (e: Exception) {
             Logger.e(e)
         }
@@ -119,5 +227,8 @@ class ContentDao @Inject constructor(
 
     private companion object {
         private const val MAX_SIZE = 10
+
+        /** A draft is dropped 30 days after it was last saved. */
+        private const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
     }
 }

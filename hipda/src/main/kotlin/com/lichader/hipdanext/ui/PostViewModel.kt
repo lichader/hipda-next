@@ -2,7 +2,6 @@ package com.lichader.hipdanext.ui
 
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,15 +14,17 @@ import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.db.Content
 import com.lichader.hipdanext.db.ContentDao
+import com.lichader.hipdanext.db.Draft
+import com.lichader.hipdanext.db.DraftImage
 import com.lichader.hipdanext.ui.smiley.SmileySpans
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Utils
 import com.vdurmont.emoji.EmojiParser
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -35,8 +36,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** An image uploaded while writing: the forum's ID, and its thumbnail if the app could make one. */
-class EditorImage(val id: String, val thumb: Bitmap?)
+/**
+ * An image uploaded while writing: the forum's ID, and its thumbnail if the app could make one, also as the [data] its
+ * draft keeps.
+ */
+class EditorImage(val id: String, val thumb: Bitmap?, val data: ByteArray? = null)
 
 /** What the post editor shows. The post's text is [PostViewModel.content]; [textVersion] changes when the editor changes it. */
 data class EditorState(
@@ -66,7 +70,7 @@ data class EditorState(
     val unusedImages: List<String> = emptyList(),
     /** The earlier drafts 恢复输入内容 offers, while it does. */
     val drafts: List<Content>? = null,
-    /** Something was written or uploaded, so leaving asks first. */
+    /** The user wrote, chose or uploaded something that is still there, so leaving asks whether to keep it. */
     val hasInput: Boolean = false,
     val textVersion: Int = 0,
 )
@@ -75,6 +79,10 @@ data class EditorState(
  * The post editor, for a new thread, a reply, a reply to or a quote of a post, and an edit: loads the forum's editor,
  * uploads images, keeps drafts and checks the post before [EditorSender] sends it, as the old `PostFragment` did.
  * The arguments are the screen's (`PostActivity.ARG_*`).
+ *
+ * Each post has one [Draft], with all the user wrote, chose and uploaded (TD-23). It is saved a moment after each
+ * change, when the editor is left and as the post is sent, and restored when the editor opens for the same post
+ * again. It goes when the user throws it away, or once the forum takes the post ([EditorSender]).
  */
 @HiltViewModel
 class PostViewModel @Inject constructor(
@@ -97,6 +105,9 @@ class PostViewModel @Inject constructor(
 
         /** The post went to [EditorSender]: the editor closes. */
         data object Sent : Event
+
+        /** The editor opened with the draft the user left: it says so, and offers to clear it. */
+        data object DraftRestored : Event
     }
 
     private val mode: Int = savedState[PostActivity.ARG_MODE_KEY] ?: PostHelper.MODE_REPLY_THREAD
@@ -107,8 +118,18 @@ class PostViewModel @Inject constructor(
     private val floor: Int = savedState[PostActivity.ARG_FLOOR_KEY] ?: 0
     private val parentSessionId: String = savedState.get<String>(PostActivity.ARG_PARENT_ID).orEmpty()
 
-    /** The drafts of this post are kept under this ID. */
-    val sessionId: String = savedState[STATE_SESSION] ?: UUID.randomUUID().toString().also { savedState[STATE_SESSION] = it }
+    /** The draft of this post is kept under this key: one for each new thread's forum, thread replied to, or post. */
+    val draftKey: String = Draft.key(mode, fid, tid, pid)
+
+    /** The editor is made again after the process ended: its text is in [savedState], its images only in the draft. */
+    private val returning: Boolean = savedState.contains(STATE_OPENED).also { savedState[STATE_OPENED] = true }
+
+    /** The user wrote, chose or uploaded something, or their draft was restored: the draft is saved. */
+    private var changed: Boolean = savedState[STATE_CHANGED] ?: false
+
+    /** The post was sent or thrown away: its draft is no longer saved from here. */
+    private var finished = false
+    private var pendingSave: Job? = null
 
     /** The post's text. */
     var content: String = savedState[STATE_CONTENT] ?: savedState[PostActivity.ARG_TEXT_KEY] ?: ""
@@ -120,7 +141,6 @@ class PostViewModel @Inject constructor(
 
     private var info: PrePostInfoBean? = null
     private var loads = 0
-    private var lastSaved = -1L
     private val uploaded = mutableSetOf<Uri>()
 
     private val _state = MutableStateFlow(
@@ -133,6 +153,7 @@ class PostViewModel @Inject constructor(
                 .takeIf { mode == PostHelper.MODE_REPLY_POST || mode == PostHelper.MODE_QUOTE_POST },
             showSubject = mode == PostHelper.MODE_NEW_THREAD,
             subject = savedState[STATE_SUBJECT] ?: "",
+            typeId = savedState[STATE_TYPE] ?: "0",
         ),
     )
     val state: StateFlow<EditorState> = _state.asStateFlow()
@@ -142,6 +163,7 @@ class PostViewModel @Inject constructor(
 
     init {
         updateHasInput()
+        viewModelScope.launch { drafts.draft(draftKey)?.let(::restore) }
         load()
         // The forum takes one post every 30 seconds; an edit is not a new post.
         if (mode != PostHelper.MODE_EDIT_POST) {
@@ -176,19 +198,24 @@ class PostViewModel @Inject constructor(
         }
     }
 
-    /** Fills in what the forum's editor holds: the edited post's text and subject, the thread types. */
+    /**
+     * Fills in what the forum's editor holds: the edited post's text and subject, the thread types; the type the user
+     * chose stays. The images of a restored draft go with the post, as when they were uploaded.
+     */
     private fun show(editor: PrePostInfoBean) {
         if (content.isEmpty() && !editor.text.isNullOrEmpty()) replaceContent(EmojiParser.parseToUnicode(editor.text), -1)
         val current = _state.value
         val subject = if (current.subject.isEmpty() && !editor.subject.isNullOrEmpty()) EmojiParser.parseToUnicode(editor.subject) else null
         subject?.let { savedState[STATE_SUBJECT] = it }
+        current.images.forEach { attach(editor, it.id) }
         _state.update {
             it.copy(
                 types = editor.typeValues,
-                typeId = editor.typeId,
+                typeId = savedState[STATE_TYPE] ?: editor.typeId,
                 deletable = editor.isDeleteable,
                 subject = subject ?: it.subject,
-                showSubject = it.showSubject || subject != null,
+                // Also when the subject came first, from the draft or the saved state.
+                showSubject = it.showSubject || !editor.subject.isNullOrEmpty(),
             )
         }
         updateHasInput()
@@ -198,9 +225,7 @@ class PostViewModel @Inject constructor(
         if (text == content) return
         content = text
         savedState[STATE_CONTENT] = text
-        updateHasInput()
-        // While writing, at most every three seconds.
-        if (SystemClock.uptimeMillis() - lastSaved > DRAFT_INTERVAL_MS) saveDraft()
+        changedByUser()
     }
 
     fun setCursor(position: Int) {
@@ -209,22 +234,102 @@ class PostViewModel @Inject constructor(
     }
 
     fun setSubject(text: String) {
+        if (text == _state.value.subject) return
         savedState[STATE_SUBJECT] = text
         _state.update { it.copy(subject = text) }
-        updateHasInput()
+        changedByUser()
     }
 
-    fun chooseType(id: String) = _state.update { it.copy(typeId = id) }
+    fun chooseType(id: String) {
+        savedState[STATE_TYPE] = id
+        _state.update { it.copy(typeId = id) }
+        changedByUser()
+    }
 
-    /** Saves the text as this post's draft. */
+    /** Saves this post's draft now, if the user wrote, chose or uploaded anything; one with nothing in it goes. */
     fun saveDraft() {
-        lastSaved = SystemClock.uptimeMillis()
-        drafts.saveContentInBackground(sessionId, content)
+        pendingSave?.cancel()
+        if (changed && !finished) drafts.saveDraftInBackground(draft(content))
+    }
+
+    /** 放弃: the post is thrown away with its draft, as the editor closes. */
+    fun discardDraft() {
+        pendingSave?.cancel()
+        finished = true
+        drafts.deleteDraftInBackground(draftKey)
+    }
+
+    /** 清空: the restored draft goes, and the editor starts again as it would have without it. */
+    fun clearDraft() {
+        pendingSave?.cancel()
+        drafts.deleteDraftInBackground(draftKey)
+        setChanged(false)
+        savedState.remove<String>(STATE_TYPE)
+        savedState[STATE_SUBJECT] = ""
+        _state.update { it.copy(subject = "", typeId = "0", images = emptyList()) }
+        replaceContent("", -1)
+        info?.let(::show)
+    }
+
+    /**
+     * Fills the editor from [draft] as it opens, unless the user started first, and says so. After the process ended,
+     * the editor has the rest back already, so only the images come from the draft.
+     */
+    private fun restore(draft: Draft) {
+        val images = draft.images.map { EditorImage(it.id, it.thumb, it.data) }
+        if (returning) {
+            if (_state.value.images.isEmpty()) addImages(images)
+            return
+        }
+        if (changed) return
+        addImages(images)
+        draft.typeId?.let { type ->
+            savedState[STATE_TYPE] = type
+            _state.update { it.copy(typeId = type) }
+        }
+        savedState[STATE_SUBJECT] = draft.subject
+        _state.update { it.copy(subject = draft.subject) }
+        replaceContent(draft.content, -1)
+        setChanged(true)
+        updateHasInput()
+        _events.trySend(Event.DraftRestored)
+    }
+
+    /** Images uploaded earlier: the text box draws them, and they go with the post. */
+    private fun addImages(images: List<EditorImage>) {
+        images.forEach { SmileySpans.addThumbnail(it.id, it.thumb) }
+        _state.update { it.copy(images = it.images + images) }
+        info?.let { editor -> images.forEach { attach(editor, it.id) } }
+    }
+
+    /** The draft of this post, with [text]. */
+    private fun draft(text: String): Draft {
+        val state = _state.value
+        return Draft(
+            mode, fid, tid, pid, page, floor, state.floorAuthor, state.quote, state.subject, text, savedState[STATE_TYPE],
+            state.images.map { DraftImage(it.id, it.data) },
+        )
+    }
+
+    /** The user changed the post: its draft is saved a moment later, once they pause. */
+    private fun changedByUser() {
+        setChanged(true)
+        updateHasInput()
+        pendingSave?.cancel()
+        pendingSave = viewModelScope.launch {
+            delay(DRAFT_DELAY_MS)
+            saveDraft()
+        }
+    }
+
+    private fun setChanged(value: Boolean) {
+        changed = value
+        savedState[STATE_CHANGED] = value
     }
 
     /** 恢复输入内容: offers the latest drafts of other posts. */
     fun showDrafts() {
-        drafts.getSavedContentsInBackground(sessionId) { contents ->
+        drafts.getSavedContentsInBackground(draftKey) { contents ->
             if (contents.isNullOrEmpty()) _events.trySend(Event.Message("没有之前输入的内容"))
             else _state.update { it.copy(drafts = contents.toList()) }
         }
@@ -238,6 +343,7 @@ class PostViewModel @Inject constructor(
         if (text.isNotEmpty() && !text.endsWith("\n")) text += "\n"
         text += draft
         replaceContent(text, text.length)
+        changedByUser()
         closeDrafts()
     }
 
@@ -269,7 +375,9 @@ class PostViewModel @Inject constructor(
             }
 
             override fun itemComplete(uri: Uri, total: Int, current: Int, message: String?, detail: String?, imgId: String?, thumbtail: Bitmap?) {
-                viewModelScope.launch { imageDone(uri, imgId, thumbtail, message, detail) }
+                // Here, off the main thread, the thumbnail is made into what the draft keeps.
+                val data = thumbtail?.let(DraftImage::encode)
+                viewModelScope.launch { imageDone(uri, imgId, thumbtail, data, message, detail) }
             }
         }
         // UploadImgHelper reads files, compresses and sends, blocking. Images are sent unchanged where the forum allows.
@@ -279,7 +387,7 @@ class PostViewModel @Inject constructor(
         }
     }
 
-    private fun imageDone(uri: Uri, imgId: String?, thumb: Bitmap?, message: String?, detail: String?) {
+    private fun imageDone(uri: Uri, imgId: String?, thumb: Bitmap?, data: ByteArray?, message: String?, detail: String?) {
         if (imgId.isNullOrEmpty() || imgId.length < 2 || !imgId.all(Char::isDigit)) {
             _events.trySend(Event.UploadFailed("图片上传失败：" + Utils.nullToText(message), detail))
             return
@@ -287,7 +395,7 @@ class PostViewModel @Inject constructor(
         uploaded += uri
         // The text box draws the image where its code is.
         SmileySpans.addThumbnail(imgId, thumb)
-        _state.update { it.copy(images = it.images + EditorImage(imgId, thumb)) }
+        _state.update { it.copy(images = it.images + EditorImage(imgId, thumb, data)) }
         insertImage(imgId)
     }
 
@@ -297,8 +405,14 @@ class PostViewModel @Inject constructor(
         var code = "[attachimg]$imgId[/attachimg]\n"
         if (at > 0 && content[at - 1] != '\n') code = "\n$code"
         replaceContent(content.substring(0, at) + code + content.substring(at), at + code.length)
-        info?.addNewAttach(imgId)
-        info?.addImage(imgId)
+        info?.let { attach(it, imgId) }
+        changedByUser()
+    }
+
+    /** Image [imgId] goes with the post. */
+    private fun attach(editor: PrePostInfoBean, imgId: String) {
+        editor.addNewAttach(imgId)
+        editor.addImage(imgId)
     }
 
     /** Checks the post and sends it; [delete] deletes the edited post instead. */
@@ -369,7 +483,11 @@ class PostViewModel @Inject constructor(
             floor = this@PostViewModel.floor
             isDelete = delete
         }
-        sender.send(parentSessionId, mode, editor, post)
+        // The draft, as sent, stays until the forum takes the post: if it doesn't, the editor restores it next time.
+        pendingSave?.cancel()
+        if (changed) drafts.saveDraftInBackground(draft(text))
+        finished = true
+        sender.send(parentSessionId, mode, editor, post, draftKey)
         _events.trySend(Event.Sent)
     }
 
@@ -387,15 +505,19 @@ class PostViewModel @Inject constructor(
     }
 
     private fun updateHasInput() {
-        val has = content.isNotEmpty() || _state.value.subject.isNotEmpty() || _state.value.images.isNotEmpty()
+        val has = changed && (content.isNotEmpty() || _state.value.subject.isNotEmpty() || _state.value.images.isNotEmpty())
         if (has != _state.value.hasInput) _state.update { it.copy(hasInput = has) }
     }
 
     private companion object {
-        const val STATE_SESSION = "editor_session"
+        const val STATE_OPENED = "editor_opened"
         const val STATE_CONTENT = "editor_content"
         const val STATE_CURSOR = "editor_cursor"
         const val STATE_SUBJECT = "editor_subject"
-        const val DRAFT_INTERVAL_MS = 3000L
+        const val STATE_TYPE = "editor_type"
+        const val STATE_CHANGED = "editor_changed"
+
+        /** The draft is saved once the user pauses this long. */
+        const val DRAFT_DELAY_MS = 1000L
     }
 }

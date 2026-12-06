@@ -6,6 +6,7 @@ import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
+import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.di.ApplicationScope
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
@@ -32,9 +33,9 @@ import javax.inject.Singleton
 fun interface EditorSender {
     /**
      * Sends [post] in [mode] (`PostHelper.MODE_*`) from the editor [info], or loads the editor first if it is null,
-     * for the screen of [sessionId].
+     * for the screen of [sessionId]. Once the forum takes the post, the draft of key [draft] is deleted.
      */
-    fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean)
+    fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: String?)
 }
 
 /**
@@ -49,6 +50,7 @@ class PostSender @Inject constructor(
     private val settings: HiSettingsHelper,
     private val errors: ForumErrorFormatter,
     private val threadUpdates: ThreadUpdates,
+    private val drafts: ContentDao,
     @ApplicationScope private val scope: CoroutineScope,
 ) : EditorSender {
 
@@ -58,9 +60,10 @@ class PostSender @Inject constructor(
     /**
      * Sends [post] in [mode] (`PostHelper.MODE_*`), from the editor [info], or loads the editor
      * first if it is null. Sends a [PostEvent] for [sessionId] in progress, then the same event
-     * with the result: [post] itself, with its status and message.
+     * with the result: [post] itself, with its status and message. Once the forum takes the post,
+     * the draft of key [draft] is deleted.
      */
-    override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean) {
+    override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: String?) {
         val event = PostEvent().apply {
             mMode = mode
             mSessionId = sessionId
@@ -69,12 +72,12 @@ class PostSender @Inject constructor(
         // Not immediate: the screen hears of it after the click that sent it, as before.
         scope.launch(Dispatchers.Main) {
             events.send(event)
-            run(event, mode, info, post)
+            run(event, mode, info, post, draft)
         }
     }
 
 
-    internal suspend fun run(event: PostEvent, mode: Int, info: PrePostInfoBean?, post: PostBean) {
+    internal suspend fun run(event: PostEvent, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: String?) {
         val start = System.currentTimeMillis()
         var sendMode = mode
         var editor = info
@@ -103,6 +106,9 @@ class PostSender @Inject constructor(
 
         val sending = Sending(sendMode, editor, post)
         sending.send()
+        // Only now that the forum has taken the post is its draft done with (TD-23); a failed post keeps it, and the
+        // editor restores it when it opens for the post again.
+        if (draft != null && post.status == Constants.STATUS_SUCCESS) drafts.deleteDraftInBackground(draft)
         event.mPostResult = post
         event.mStatus = post.status
         event.mMessage = post.message

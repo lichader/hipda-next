@@ -242,20 +242,16 @@ class PostViewModelTest {
 
     @Test
     fun draftsAreSavedAndAnEarlierOneComesBack() = runTest(dispatcher) {
-        val earlier = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001")
+        val earlier = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000002")
         earlier.setContent("上次没发出去的草稿")
         earlier.saveDraft()
 
         val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001", PostActivity.ARG_TEXT_KEY to "这次")
         advanceUntilIdle()
-        // Drafts are read and written in the background, one at a time.
-        drafts.saveContentInBackground("waiting", "").get()
         viewModel.showDrafts()
-        val deadline = System.currentTimeMillis() + 5000
-        while (viewModel.state.value.drafts == null && System.currentTimeMillis() < deadline) {
-            ShadowLooper.idleMainLooper()
-            Thread.sleep(10)
-        }
+        // Drafts are read and written in the background, one at a time; what was read comes on the main thread.
+        drafts.deleteDraftInBackground("waiting").get()
+        ShadowLooper.idleMainLooper()
         val offered = viewModel.state.value.drafts!!
         assertEquals(listOf("上次没发出去的草稿"), offered.map { it.content })
 
@@ -277,7 +273,6 @@ class PostViewModelTest {
 
         val again = PostViewModel(saved, repository, ForumErrorFormatter { true }, { _, _, _, _, _ -> error("not used") }, sender, drafts, settings)
         assertEquals(listOf("新帖子的主题", "写到一半", 2), listOf(again.state.value.subject, again.content, again.cursor))
-        assertEquals("the same drafts", first.sessionId, again.sessionId)
         assertTrue(again.state.value.hasInput)
     }
 
@@ -319,12 +314,12 @@ class PostViewModelTest {
         assertEquals("选择的图片重复", (events.last() as Event.Message).text)
     }
 
-    private data class Sent(val parent: String, val mode: Int, val info: PrePostInfoBean, val post: PostBean)
+    private data class Sent(val parent: String, val mode: Int, val info: PrePostInfoBean, val post: PostBean, val draft: String?)
 
     private class FakeSender : EditorSender {
         val sent = mutableListOf<Sent>()
-        override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean) {
-            sent += Sent(sessionId, mode, requireNotNull(info), post)
+        override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: String?) {
+            sent += Sent(sessionId, mode, requireNotNull(info), post, draft)
         }
     }
 

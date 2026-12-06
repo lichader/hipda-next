@@ -2,6 +2,9 @@ package com.lichader.hipdanext.ui.post
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.text.style.ImageSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -24,6 +27,8 @@ import com.lichader.hipdanext.R
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.db.ContentDBHelper
 import com.lichader.hipdanext.db.ContentDao
+import com.lichader.hipdanext.db.Draft
+import com.lichader.hipdanext.db.DraftImage
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.smiley.SmileySpan
@@ -44,12 +49,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The post editor against a forum that serves the captured editor pages. It never posts: the forum here refuses
  * anything but reading an editor, and each test checks that nothing was sent.
  */
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EditorScreenTest {
 
     @get:Rule
@@ -138,6 +145,29 @@ class EditorScreenTest {
 
     private val keyboard get() = shadowOf(context.getSystemService(InputMethodManager::class.java))
 
+    private fun text(scenario: ActivityScenario<PostActivity>): String {
+        var text = ""
+        scenario.onActivity { text = textBox(it).text.toString() }
+        return text
+    }
+
+    /** Waits until the text box holds [expected], as the editor fills it from its draft. */
+    private fun waitForText(scenario: ActivityScenario<PostActivity>, expected: String) {
+        compose.waitUntil(5000) {
+            compose.waitForIdle()
+            text(scenario) == expected
+        }
+    }
+
+    /** Saves [draft] in the app's drafts, as an earlier editor did. */
+    private fun saveDraft(draft: Draft) {
+        ContentDao(ContentDBHelper(context), settings).saveDraftInBackground(draft).get()
+    }
+
+    /** A reply to thread [tid], the thread [intent] replies to unless another is given. */
+    private fun reply(content: String, tid: String = "3000001", images: List<DraftImage> = emptyList()) =
+        Draft(PostHelper.MODE_REPLY_THREAD, 2, tid, null, 0, 0, null, null, "", content, null, images)
+
     @Test
     fun theForumsWaitHoldsSend() {
         PostHelper.markPosted()
@@ -198,10 +228,10 @@ class EditorScreenTest {
         launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
             write(scenario, "写了一半的回复")
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.onNodeWithText("放弃发表？").assertIsDisplayed()
+            compose.onNodeWithText("保存草稿？").assertIsDisplayed()
             scenario.onActivity { assertFalse(it.isFinishing) }
 
-            compose.onNodeWithText("确定").performClick()
+            compose.onNodeWithText("放弃").performClick()
             scenario.onActivity { assertTrue(it.isFinishing) }
         }
         launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
@@ -240,8 +270,83 @@ class EditorScreenTest {
     }
 
     @Test
+    fun aDraftKeptOnLeavingComesBackWhenTheEditorOpensAgain() {
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            write(scenario, "写了一半的回复")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithText("保存").performClick()
+            scenario.onActivity { assertTrue(it.isFinishing) }
+        }
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            waitForText(scenario, "写了一半的回复")
+            compose.onNodeWithText("已恢复上次的草稿").assertIsDisplayed()
+
+            // 清空 starts afresh, and the draft is gone.
+            compose.onNodeWithText("清空").performClick()
+            waitForText(scenario, "")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            scenario.onActivity { assertTrue("nothing to keep: it just goes", it.isFinishing) }
+        }
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            compose.waitForIdle()
+            assertEquals("", text(scenario))
+            compose.onNodeWithText("已恢复上次的草稿").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aDraftThrownAwayOnLeavingIsGone() {
+        launch(PostHelper.MODE_NEW_THREAD).use { scenario ->
+            write(scenario, "不想发了")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithText("放弃").performClick()
+        }
+        launch(PostHelper.MODE_NEW_THREAD).use { scenario ->
+            compose.waitForIdle()
+            assertEquals("", text(scenario))
+            compose.onNodeWithText("已恢复上次的草稿").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aDraftComesBackOnlyForItsPost() {
+        saveDraft(reply("回复这一帖的草稿"))
+        launch(PostHelper.MODE_QUOTE_POST).use { scenario ->
+            compose.waitForIdle()
+            assertEquals("", text(scenario))
+            compose.onNodeWithText("已恢复上次的草稿").assertDoesNotExist()
+        }
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario -> waitForText(scenario, "回复这一帖的草稿") }
+    }
+
+    @Test
+    fun aRestoredDraftsImagesShowAsTheyDidWhenUploaded() {
+        val thumb = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val text = "看图\n[attachimg]9000001[/attachimg]\n"
+        saveDraft(reply(text, images = listOf(DraftImage("9000001", DraftImage.encode(thumb)))))
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            waitForText(scenario, text)
+            compose.onNodeWithContentDescription("图片 9000001").assertIsDisplayed()
+            scenario.onActivity {
+                val shown = textBox(it).text!!
+                assertEquals("the text box draws the thumbnail in the image's place", 1, shown.getSpans(0, shown.length, ImageSpan::class.java).size)
+            }
+        }
+    }
+
+    @Test
+    fun recreationKeepsARestoredDraft() {
+        saveDraft(reply("上次的回复"))
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            waitForText(scenario, "上次的回复")
+            scenario.recreate()
+            waitForText(scenario, "上次的回复")
+        }
+    }
+
+    @Test
     fun anEarlierDraftComesBack() {
-        ContentDao(ContentDBHelper(context), settings).saveContentInBackground("earlier", "上次没发出去的草稿").get()
+        saveDraft(reply("上次没发出去的草稿", tid = "3000009"))
         launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
             compose.onNodeWithContentDescription("更多").performClick()
             compose.onNodeWithText("恢复输入内容").performClick()
