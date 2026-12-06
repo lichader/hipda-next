@@ -39,7 +39,6 @@ class PostActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        UIUtils.applyScreenOrientation(this, settings)
         val appearance = readAppearance(settings)
         setContent {
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {

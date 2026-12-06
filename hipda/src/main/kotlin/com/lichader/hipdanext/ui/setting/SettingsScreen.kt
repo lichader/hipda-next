@@ -43,19 +43,18 @@ import java.util.Date
 enum class SettingsPage(val title: String, @param:DrawableRes val icon: Int) {
     Forum("论坛选项", R.drawable.ic_forum),
     Appearance("外观与字号", R.drawable.ic_text_format),
-    Interface("用户界面", R.drawable.ic_phone_android),
     Notifications("消息通知", R.drawable.ic_notifications),
     Cache("图片与缓存", R.drawable.ic_image),
     Other("其它", R.drawable.ic_bug_report),
     About("关于", R.drawable.ic_info),
 
-    /** 自定义字体, which opens from 用户界面. */
+    /** 自定义字体, which opens from 外观与字号. */
     Fonts("自定义字体", R.drawable.ic_text_format),
     ;
 
     /** The page this one opens from, where back goes; null for those on the home list. */
     val parent: SettingsPage?
-        get() = if (this == Fonts) Interface else null
+        get() = if (this == Fonts) Appearance else null
 }
 
 /** What the user asked the settings screen to do. Changes of a value carry the new one. */
@@ -68,14 +67,9 @@ sealed interface SettingsAction {
     data object ChooseForums : SettingsAction
     data class TailText(val text: String) : SettingsAction
     data class TailUrl(val url: String) : SettingsAction
-    data object Blacklist : SettingsAction
 
     // 外观与字号
     data class ChangeAppearance(val appearance: Appearance) : SettingsAction
-
-    // 用户界面
-    data class AvatarLoadType(val type: String) : SettingsAction
-    data class ScreenOrientation(val orientation: Int) : SettingsAction
 
     // 自定义字体
     /** Choose the font file named [name], or the system's font if empty. */
@@ -141,7 +135,7 @@ fun SettingsScreen(
                         .width(if (layout == WindowLayout.Large) 400.dp else 360.dp)
                         .fillMaxHeight(),
                 ) {
-                    HomePage(state, checkingUpdates, homeScroll, selected = page?.let { it.parent ?: it }, onOpen = open, onAction = onAction)
+                    HomePage(state, checkingUpdates, fonts, homeScroll, selected = page?.let { it.parent ?: it }, onOpen = open, onAction = onAction)
                 }
                 Box(
                     Modifier
@@ -169,7 +163,7 @@ fun SettingsScreen(
         } else {
             val shown = page
             if (shown == null) {
-                HomePage(state, checkingUpdates, homeScroll, selected = null, onOpen = open, onAction = onAction)
+                HomePage(state, checkingUpdates, fonts, homeScroll, selected = null, onOpen = open, onAction = onAction)
             } else {
                 Page(shown, state, fonts, onBack = { page = shown.parent }, open, onAction)
             }
@@ -188,8 +182,7 @@ private fun Page(
 ) {
     when (page) {
         SettingsPage.Forum -> ForumPage(state, onBack, onAction)
-        SettingsPage.Appearance -> AppearancePage(state.appearance, onBack, onAction)
-        SettingsPage.Interface -> InterfacePage(state, fonts.chosenName, onBack, onOpen, onAction)
+        SettingsPage.Appearance -> AppearancePage(state.appearance, fonts.chosenName, onBack, onOpen, onAction)
         SettingsPage.Notifications -> NotificationsPage(state, onBack, onAction)
         SettingsPage.Cache -> CachePage(state, onBack, onAction)
         SettingsPage.Other -> OtherPage(state, onBack, onAction)
@@ -203,13 +196,12 @@ private fun Page(
 private fun HomePage(
     state: SettingsState,
     checkingUpdates: Boolean,
+    fonts: FontsState,
     scroll: ScrollState,
     selected: SettingsPage?,
     onOpen: (SettingsPage) -> Unit,
     onAction: (SettingsAction) -> Unit,
 ) {
-    val avatarTypes = choices(R.array.pref_avatar_load_type_values, R.array.pref_avatar_load_type)
-    val orientations = choices(R.array.pref_screen_orientation_values, R.array.pref_screen_orientation)
     val cacheSizes = choices(R.array.pref_cache_size_values, R.array.pref_cache_size_titles)
     PageScaffold("设置", onBack = { onAction(SettingsAction.Close) }, scroll) {
         SettingsGroup {
@@ -217,10 +209,8 @@ private fun HomePage(
                 // What each page holds, as it is set now.
                 val summary = when (page) {
                     SettingsPage.Forum ->
-                        "${state.forums.size} 个版面 · 小尾巴${if (state.addTail) "已开启" else "未开启"} · 黑名单 ${state.blacklistSize} 人"
-                    SettingsPage.Appearance -> appearanceSummary(state.appearance)
-                    SettingsPage.Interface ->
-                        "头像：${avatarTypes.label(state.avatarLoadType)} · 屏幕方向：${orientations.label(state.screenOrientation.toString())}"
+                        "${state.forums.size} 个版面 · 小尾巴${if (state.addTail) "已开启" else "未开启"}"
+                    SettingsPage.Appearance -> appearanceSummary(state.appearance, fonts.chosenName.takeIf { fonts.chosen.isNotEmpty() })
                     SettingsPage.Notifications -> notificationsSummary(state)
                     SettingsPage.Cache -> "图片缓存 ${cacheSizes.label(state.cacheSizeMb)}"
                     SettingsPage.Other -> "论坛服务器 ${state.forumServer}" + if (state.errorReportMode) " · 排错调试模式" else ""
@@ -266,10 +256,10 @@ internal val ThemeModes = listOf(
     HiSettingsHelper.THEME_MODE_DARK to "深色",
 )
 
-private fun appearanceSummary(appearance: Appearance): String {
+private fun appearanceSummary(appearance: Appearance, font: String?): String {
     val theme = ThemeModes.firstOrNull { it.first == appearance.themeMode }?.second.orEmpty()
     val size = if (appearance.fontScale == TextScale.FOLLOW_SYSTEM) "跟随系统" else "${appearance.fontScale}%"
-    return "$theme${if (appearance.black) " · 黑色" else ""} · 字体大小 $size"
+    return "$theme${if (appearance.black) " · 黑色" else ""} · 字体大小 $size${if (font != null) " · 字体：$font" else ""}"
 }
 
 private fun notificationsSummary(state: SettingsState): String {

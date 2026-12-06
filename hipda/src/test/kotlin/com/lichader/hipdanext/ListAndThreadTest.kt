@@ -414,7 +414,7 @@ class ListAndThreadTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun onAPhoneAnyBarDestinationClosesMyPostsAndTheDrawersNoticesOpenMessages() {
+    fun onAPhoneAnyBarDestinationClosesMyPostsAndTheMessagesPageHasTheNotices() {
         signIn()
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
@@ -425,8 +425,9 @@ class ListAndThreadTest {
             tab("论坛").performClick()
             compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
 
-            compose.onNodeWithContentDescription("论坛列表").performClick()
-            compose.onNodeWithText("信息提醒").performClick()
+            // 信息提醒 is a tab of 消息 now, not a drawer item.
+            tab("消息").performClick()
+            compose.onNode(hasText("信息提醒") and isToggleable()).performClick()
             waitFor("回复了您的帖子")
             tab("消息").assertIsSelected()
             compose.onNode(hasText("信息提醒") and isToggleable()).assertIsOn()

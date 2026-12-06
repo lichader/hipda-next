@@ -41,7 +41,6 @@ import com.lichader.hipdanext.async.LoginEvent
 import com.lichader.hipdanext.async.LoginHelper
 import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.async.PostSender
-import com.lichader.hipdanext.async.TaskHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.SearchBean
 import com.lichader.hipdanext.data.history.HistoryEntry
@@ -69,6 +68,7 @@ import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
+import com.lichader.hipdanext.ui.setting.BlacklistActivity
 import com.lichader.hipdanext.ui.thread.ThreadPane
 import com.lichader.hipdanext.ui.thread.ThreadRequest
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
@@ -101,7 +101,6 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var networkReady: NetworkReady
     @Inject lateinit var notiHelper: NotiHelper
     @Inject lateinit var endpoints: HiPdaEndpoints
-    @Inject lateinit var taskHelper: TaskHelper
     @Inject lateinit var startup: MainScreenStartup
     @Inject lateinit var history: HistoryDao
     @Inject lateinit var threadServices: ThreadServices
@@ -125,6 +124,7 @@ class MainScreenActivity : AppCompatActivity() {
     private val login: LoginViewModel by viewModels()
     private val smsSending: SmsDialogViewModel by viewModels()
     private val favorites: FavoritesViewModel by viewModels()
+    private val chores: ChoresViewModel by viewModels()
 
     private var forumId by mutableIntStateOf(0)
     private var typeId by mutableStateOf("")
@@ -211,6 +211,7 @@ class MainScreenActivity : AppCompatActivity() {
         threadList.setType(typeId)
         threadList.start()
         startup.onCreate(this, firstStart = savedInstanceState == null)
+        if (savedInstanceState == null) chores.onStart()
         if (link != null && link.type != FragmentArgs.TYPE_FORUM) open(link)
 
         setContent {
@@ -395,8 +396,7 @@ class MainScreenActivity : AppCompatActivity() {
             visited = seen.keys
             seenReplies = seen.mapNotNull { (tid, replies) -> replies?.let { tid to it } }.toMap()
         }
-        // The avatar setting can ask for pictures on Wi-Fi only, so the network decides each time.
-        avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null
+        avatars = AvatarSource(endpoints::avatar)
         // A thread read meanwhile moved up in 浏览记录.
         if (page == Destination.History) historyPage.load()
     }
@@ -557,8 +557,7 @@ class MainScreenActivity : AppCompatActivity() {
             }
             MainAction.MyThreads -> showMyPosts(MyPosts.Threads)
             MainAction.MyReplies -> showMyPosts(MyPosts.Replies)
-            // 消息, on its notices.
-            MainAction.ThreadNotifications -> openMessages(MessageList.Notices)
+            MainAction.Blacklist -> startActivity(Intent(this, BlacklistActivity::class.java))
             MainAction.Settings -> startActivity(Intent(this, SettingActivity::class.java))
             MainAction.Login -> showLogin()
             is MainAction.EditLogin -> login.edit(action.username, action.password, action.question, action.answer)
@@ -869,7 +868,7 @@ class MainScreenActivity : AppCompatActivity() {
                 updateAccount()
                 loggedOut = false
                 threadList.refresh()
-                taskHelper.runDailyTask(true)
+                chores.afterLogin()
             }
             // The session ended and no password is kept (#4).
             Constants.STATUS_FAIL_RELOGIN -> {

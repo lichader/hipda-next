@@ -36,7 +36,7 @@ public final class TestSetup {
     /**
      * The forum at {@code server}, such as a MockWebServer's address, and its pictures and avatars at
      * {@code imageHost}. The image host counts as read just now, so start-up doesn't read it from the forum and reset
-     * the forum's address (TaskHelper.updateImageHost). Each test that starts a screen sets the forum up so; the
+     * the forum's address (ForumServerRepository.update). Each test that starts a screen sets the forum up so; the
      * tests may not reach the real forum (LocalOnlyResolverProvider).
      */
     public static void useForum(String server, String imageHost) {

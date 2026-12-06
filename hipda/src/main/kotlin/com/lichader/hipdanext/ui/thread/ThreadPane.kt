@@ -184,7 +184,7 @@ fun ThreadPane(
             ownUid = services.settings.uid.orEmpty(),
             ownName = services.settings.username.orEmpty(),
             blacklisted = services.settings::isInBlacklist,
-            avatars = if (services.settings.isLoadAvatar) AvatarSource(services.endpoints::avatar) else null,
+            avatars = AvatarSource(services.endpoints::avatar),
             postStyle = postStyle(services.settings, font),
             appearance = appearance,
             showBack = showBack,
