@@ -560,6 +560,38 @@ class ThreadScreenTest {
     }
 
     @Test
+    @Config(qualifiers = PHONE)
+    fun aPictureLoadingAboveTheScreenDuringADragNeitherCrashesNorMovesWhatTheReaderSees() {
+        val url = "https://img.invalid/during-a-drag.jpg"
+        showPictured(url, lines = 20)
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(1)
+        list.performTouchInput {
+            swipe(Offset(centerX, bottom - 50f), Offset(centerX, bottom - 50f - 400.dp.toPx()), durationMillis = 2_000)
+        }
+        val next = { compose.onNodeWithText("第 2 楼").getUnclippedBoundsInRoot().top }
+        // The reader puts a finger down and starts dragging.
+        list.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -100f))
+        }
+        val before = next()
+
+        // The picture loads, and before the next frame recomposes it the finger moves on: the list measures the
+        // post, picture resized, in the middle of the drag's scroll.
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { PictureSizes[url] = IntSize(400, 1_200) }
+        list.performTouchInput { moveBy(Offset(0f, -500f), delayMillis = 0) }
+        // The drag's scroll runs before the next frame.
+        compose.mainClock.advanceTimeBy(0, ignoreFrameDuration = true)
+        compose.mainClock.advanceTimeByFrame()
+        val moved = with(compose.density) { 500f.toDp() }
+        assertEquals("what the reader sees moves with the finger only", (before - moved).value, next().value, 1f)
+        compose.mainClock.autoAdvance = true
+        list.performTouchInput { up() }
+    }
+
+    @Test
     fun thePicturesTheAppHasAreItsOwn() {
         assertEquals(R.drawable.win, smileyRes(HiUtils.BaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png"))
     }
