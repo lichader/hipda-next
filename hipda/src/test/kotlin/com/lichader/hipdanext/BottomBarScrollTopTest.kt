@@ -88,6 +88,12 @@ class BottomBarScrollTopTest {
         return MockResponse().setHeader("Content-Type", "text/html; charset=gbk").setBody(Buffer().write(text.toByteArray(Charset.forName("GBK"))))
     }
 
+    /**
+     * What the forum was asked for, apart from later pages. A list scrolled to its end asks for its next page, when the
+     * scroll and the response come is not up to the test, and a tap on the bar never does.
+     */
+    private fun asked() = requested.toList().filterNot { LATER_PAGE.containsMatchIn(it) }
+
     private fun waitFor(text: String) =
         compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
@@ -129,10 +135,10 @@ class BottomBarScrollTopTest {
     /** Taps the current page's button: its list goes to the top, and the forum is asked for nothing. */
     private fun assertTopOnRetap(label: String) {
         assertTrue(scrollDown() > 0f)
-        val before = requested.size
+        val before = asked()
         tab(label).performClick()
         waitScrolled(0f)
-        assertEquals("only scrolled", before, requested.size)
+        assertEquals("only scrolled", before, asked())
     }
 
     @Test
@@ -207,11 +213,11 @@ class BottomBarScrollTopTest {
             waitFor("回复了您的帖子")
             val where = scrollDown()
             open("论坛")
-            val before = requested.size
+            val before = asked()
             open("消息")
             assertEquals("the messages are not shown instead", 0, compose.onAllNodesWithText("user_1", substring = true).fetchSemanticsNodes().size)
             waitScrolled(where)
-            assertEquals("nothing asked again", before, requested.size)
+            assertEquals("nothing asked again", before, asked())
         }
     }
 
@@ -223,5 +229,9 @@ class BottomBarScrollTopTest {
             scenario.recreate()
             compose.waitUntil(10_000) { compose.waitForIdle(); scrolled() == where }
         }
+    }
+
+    private companion object {
+        val LATER_PAGE = Regex("[?&]page=([2-9]|\\d{2,})")
     }
 }
