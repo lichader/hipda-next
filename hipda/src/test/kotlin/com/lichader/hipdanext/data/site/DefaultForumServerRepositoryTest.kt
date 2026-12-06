@@ -30,7 +30,7 @@ class DefaultForumServerRepositoryTest {
 
     @Test
     fun theImageHostIsReadFromTheSiteAndTheServerReset() = runTest {
-        settings.setForumServer("https://forum.invalid")
+        settings.forumServer = "https://forum.invalid"
 
         repository.update(force = false)
 
@@ -52,7 +52,7 @@ class DefaultForumServerRepositoryTest {
 
     @Test
     fun aFailedReadStillResetsTheServer() = runTest {
-        settings.setForumServer("https://forum.invalid")
+        settings.forumServer = "https://forum.invalid"
         site.error = ForumException.Network(UnknownHostException())
 
         val error = runCatching { repository.update(force = true) }.exceptionOrNull()

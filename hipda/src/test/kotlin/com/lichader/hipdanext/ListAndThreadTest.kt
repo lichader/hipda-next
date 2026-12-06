@@ -106,7 +106,7 @@ class ListAndThreadTest {
 
     @After
     fun tearDown() {
-        settings.setForumServer(forumServer)
+        settings.forumServer = forumServer
         server.shutdown()
     }
 
@@ -364,8 +364,8 @@ class ListAndThreadTest {
     }
 
     private fun signIn() {
-        settings.setUsername("someone")
-        settings.setUid("100001")
+        settings.username = "someone"
+        settings.uid = "100001"
         // Logged in means the forum's auth cookie is held; the app's cookie store is private to its HTTP helper.
         val helper = SingletonEntryPoint.get().okHttpHelper()
         val store = helper.javaClass.getDeclaredField("mCookiestore").apply { isAccessible = true }.get(helper) as java.net.CookieStore

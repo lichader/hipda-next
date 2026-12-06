@@ -87,7 +87,7 @@ class DatabaseTest {
     @Test
     fun theFloorsPageComesFromTheForumsPageSize() = runBlocking {
         val settings = SingletonEntryPoint.get().settings()
-        settings.setMaxPostsInPage(50)
+        settings.maxPostsInPage = 50
         val positions = HistoryReadingPositions(history, settings)
         history.saveHistoryInBackground("3000051", "2", "主题 51", "", "", "")
         history.saveHistoryInBackground("3000052", "2", "主题 52", "", "", "")

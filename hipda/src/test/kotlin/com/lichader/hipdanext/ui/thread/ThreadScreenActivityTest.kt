@@ -44,7 +44,7 @@ class ThreadScreenActivityTest {
     private val settings = entry.settings()
     private val server = MockWebServer()
     private lateinit var forumServer: String
-    private lateinit var imageHost: String
+    private var imageHost: String? = null
     private val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     /** The real page: the thread's only one, of 12 posts. */
@@ -72,15 +72,15 @@ class ThreadScreenActivityTest {
         server.start()
         forumServer = settings.forumServer
         imageHost = settings.imageHost
-        settings.setForumServer(base)
+        settings.forumServer = base
         // Avatars too.
-        settings.setImageHost(base)
+        settings.imageHost = base
     }
 
     @After
     fun tearDown() {
-        settings.setForumServer(forumServer)
-        settings.setImageHost(imageHost)
+        settings.forumServer = forumServer
+        settings.imageHost = imageHost
         server.shutdown()
     }
 
@@ -104,7 +104,7 @@ class ThreadScreenActivityTest {
         history.saveHistoryInBackground(TID, "2", "主题 1", "", "", "")
         history.saveReadFloorInBackground(TID, 7).get(5, TimeUnit.SECONDS)
         val pageSize = settings.maxPostsInPage
-        settings.setMaxPostsInPage(5)
+        settings.maxPostsInPage = 5
         try {
             ActivityScenario.launch<ThreadScreenActivity>(ThreadScreenActivity.intent(context, TID, "", 0, "", false)).use { scenario ->
                 compose.waitUntil(10_000) { compose.onAllNodesWithText("#7").fetchSemanticsNodes().isNotEmpty() }
@@ -117,7 +117,7 @@ class ThreadScreenActivityTest {
             val floor = history.getReadFloorInBackground(TID).get(5, TimeUnit.SECONDS)
             assertTrue("the floor at the top of the screen, $floor", floor in 1..7)
         } finally {
-            settings.setMaxPostsInPage(pageSize)
+            settings.maxPostsInPage = pageSize
         }
     }
 
@@ -178,7 +178,7 @@ class ThreadScreenActivityTest {
                 }
             }
         } finally {
-            settings.setMaxPostsInPage(pageSize)
+            settings.maxPostsInPage = pageSize
         }
     }
 

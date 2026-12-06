@@ -141,11 +141,11 @@ class LoginViewModel @Inject constructor(
         _form.value = form.copy(submitting = true, error = null)
 
         if (account.isLoggedIn()) account.logout()
-        settings.setUsername(form.username)
-        settings.setPassword(form.password)
-        settings.setSecQuestion(form.question)
-        settings.setSecAnswer(form.answer)
-        settings.setUid("")
+        settings.username = form.username
+        settings.password = form.password
+        settings.secQuestion = form.question
+        settings.secAnswer = form.answer
+        settings.uid = ""
         if (!settings.isCredentialStorageAvailable) _messages.trySend("无法加密保存登录信息，下次启动需要重新登录")
 
         viewModelScope.launch { withContext(NonCancellable) { account.login(true) } }

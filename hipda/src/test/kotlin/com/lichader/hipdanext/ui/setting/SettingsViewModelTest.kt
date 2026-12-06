@@ -48,7 +48,7 @@ class SettingsViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        settings.setForumServer("https://forum.invalid")
+        settings.forumServer = "https://forum.invalid"
         HiApplication.setSettingStatus(HiApplication.IDLE)
         viewModel = ViewModelProvider.create(
             store,
@@ -114,10 +114,10 @@ class SettingsViewModelTest {
         var answer: CompletableDeferred<Unit>? = null
         override suspend fun update(force: Boolean) {
             forced += force
-            settings.setForumServer("https://www.4d4y.com")
+            settings.forumServer = "https://www.4d4y.com"
             answer?.await()
             error?.let { throw it }
-            settings.setImageHost("https://img.invalid")
+            settings.imageHost = "https://img.invalid"
         }
     }
 }

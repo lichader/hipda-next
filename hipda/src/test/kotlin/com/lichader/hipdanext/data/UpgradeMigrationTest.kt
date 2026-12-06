@@ -23,9 +23,9 @@ class UpgradeMigrationTest {
 
     @Test
     fun upgradeFromBefore5003MovesToTheNewDomain() {
-        settings.setInstalledVersion("5.0.02")
-        settings.setForumServer("https://www.hi-pda.com")
-        settings.setImageHost("https://img.hi-pda.com")
+        settings.installedVersion = "5.0.02"
+        settings.forumServer = "https://www.hi-pda.com"
+        settings.imageHost = "https://img.hi-pda.com"
 
         assertTrue(migration.migrate("5.0.05"))
 
@@ -36,8 +36,8 @@ class UpgradeMigrationTest {
 
     @Test
     fun upgradeFrom5003KeepsTheServerSettings() {
-        settings.setInstalledVersion("5.0.03")
-        settings.setForumServer("https://forum.invalid")
+        settings.installedVersion = "5.0.03"
+        settings.forumServer = "https://forum.invalid"
 
         assertTrue(migration.migrate("5.0.05"))
 
@@ -46,13 +46,13 @@ class UpgradeMigrationTest {
 
     @Test
     fun sameVersionIsNotAnUpgrade() {
-        settings.setInstalledVersion("5.0.05")
+        settings.installedVersion = "5.0.05"
         assertFalse(migration.migrate("5.0.05"))
     }
 
     @Test
     fun firstInstallIsNotAnUpgradeButIsRecorded() {
-        settings.setInstalledVersion("")
+        settings.installedVersion = ""
 
         assertFalse(migration.migrate("5.0.05"))
 
@@ -61,8 +61,8 @@ class UpgradeMigrationTest {
 
     @Test
     fun anUpgradeFromALaterNumberingKeepsTheServerSettings() {
-        settings.setInstalledVersion("5.1.0")
-        settings.setForumServer("https://forum.invalid")
+        settings.installedVersion = "5.1.0"
+        settings.forumServer = "https://forum.invalid"
 
         assertTrue(migration.migrate("5.1.1"))
 
@@ -102,7 +102,7 @@ class UpgradeMigrationTest {
     @Test
     fun theNewNumberingNeverRedoesTheDomainMove() {
         settings.installedVersion = "0.1+aaaaaaa"
-        settings.setForumServer("https://example.invalid")
+        settings.forumServer = "https://example.invalid"
 
         migration.migrate("0.2+bbbbbbb")
 
@@ -112,7 +112,7 @@ class UpgradeMigrationTest {
     @Test
     fun anOldInstallMovingToTheNewNumbering() {
         settings.installedVersion = "5.0.05"
-        settings.setForumServer("https://example.invalid")
+        settings.forumServer = "https://example.invalid"
         assertFalse(migration.migrate("0.1+aaaaaaa"))
         assertEquals("https://example.invalid", settings.forumServer)
 
