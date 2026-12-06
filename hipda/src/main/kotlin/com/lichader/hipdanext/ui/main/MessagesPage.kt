@@ -67,6 +67,7 @@ internal fun MessagesList(state: MainScreenState, query: String, contentPadding:
     val page = state.messages
     val direction = LocalLayoutDirection.current
     val listState = rememberLazyListState()
+    ScrollToTopEffect(listState)
     // Pulling shows the indicator until that load ends.
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(page.loading) { if (!page.loading) pulled = false }
