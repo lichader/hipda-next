@@ -1,6 +1,11 @@
 package com.lichader.hipdanext.ui.thread
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +26,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,6 +41,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Part
@@ -151,18 +158,19 @@ class ThreadScreenTest {
         compose.onNodeWithContentDescription("下一页").assertDoesNotExist()
     }
 
+    /** The four controls are all inside the screen, apart, and the reply button has its size */
     private fun assertFloatingRowFits(widthDp: Int) {
         show(listOf(post("10", 123, "1", "骑行老张", Part.Text("一", RunStyle()))), page = 12, lastPage = 12)
         val page = compose.onNodeWithContentDescription("第 12 页，第 123 楼，跳转").assertIsDisplayed().getUnclippedBoundsInRoot()
         val earliest = compose.onNodeWithContentDescription("跳到第一楼").assertIsDisplayed().getUnclippedBoundsInRoot()
         val latest = compose.onNodeWithContentDescription("跳到最新回复").assertIsDisplayed().getUnclippedBoundsInRoot()
         val reply = compose.onNodeWithContentDescription("回复").assertIsDisplayed().getUnclippedBoundsInRoot()
-        compose.onNodeWithText("最早").assertIsDisplayed()
-        compose.onNodeWithText("最新").assertIsDisplayed()
         val row = listOf(page, earliest, latest, reply)
         for ((a, b) in row.zipWithNext()) assertTrue("$a overlaps $b", a.right <= b.left)
-        assertTrue("fits $widthDp dp: ${page.left}", page.left >= 0.dp)
+        assertTrue("page button at the left: ${page.left}", page.left == 16.dp)
         assertTrue("fits $widthDp dp: ${reply.right}", reply.right <= widthDp.dp)
+        assertEquals("reply button width", 56.dp, reply.width)
+        assertEquals("reply button height", 56.dp, reply.height)
         // The labels don't wrap: the buttons stay one line high.
         assertTrue("最早 on one line: ${earliest.height}", earliest.height <= 48.dp)
         assertTrue("page on one line: ${page.height}", page.height <= 48.dp)
@@ -175,6 +183,67 @@ class ThreadScreenTest {
     @Test
     @Config(qualifiers = "w411dp-h891dp")
     fun theFloatingRowFitsOnAWiderPhone() = assertFloatingRowFits(411)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp", fontScale = 1.5f)
+    fun theFloatingRowFitsOnANarrowPhoneAtLargeText() = assertFloatingRowFits(360)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp", fontScale = 2.0f)
+    fun theFloatingRowFitsOnANarrowPhoneAtDoubleText() = assertFloatingRowFits(360)
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp", fontScale = 2.0f)
+    fun theFloatingRowFitsOnAWiderPhoneAtDoubleText() = assertFloatingRowFits(411)
+
+    /** The floating row in [width] dp, with a page button 120 dp wide, a group of 141 dp, or 89 dp as icons, and a reply button. */
+    private fun showRow(width: Int) {
+        compose.setContent {
+            Box(Modifier.width(width.dp)) {
+                FloatingRow(
+                    expanded = true,
+                    page = { Box(Modifier.size(120.dp, 48.dp).testTag("page")) },
+                    group = { iconOnly -> Box(Modifier.size(if (iconOnly) 89.dp else 141.dp, 48.dp).testTag(if (iconOnly) "icons" else "labels")) },
+                    reply = { Box(Modifier.size(56.dp).testTag("reply")) },
+                )
+            }
+        }
+    }
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+
+    @Test
+    @Config(qualifiers = "w480dp-h800dp")
+    fun theFloatingRowKeepsTheLabelsWhenTheyFit() {
+        showRow(400)
+        assertEquals(0.dp, bounds("page").left)
+        assertEquals(400.dp, bounds("reply").right)
+        assertEquals(141.dp, bounds("labels").width)
+        assertEquals("beside the reply button", bounds("reply").left - 8.dp, bounds("labels").right)
+        compose.onNodeWithTag("icons").assertDoesNotExist()
+    }
+
+    @Test
+    fun theFloatingRowShowsIconsOnlyWhenTheLabelsDontFit() {
+        showRow(300)
+        compose.onNodeWithTag("labels").assertDoesNotExist()
+        assertEquals(89.dp, bounds("icons").width)
+        assertEquals(120.dp, bounds("page").width)
+        assertEquals(56.dp, bounds("reply").width)
+        assertTrue(bounds("page").right <= bounds("icons").left)
+        assertTrue(bounds("icons").right <= bounds("reply").left)
+    }
+
+    @Test
+    fun theFloatingRowCutsThePageButtonShortWhenIconsDontFitEither() {
+        showRow(250)
+        assertEquals(89.dp, bounds("icons").width)
+        assertEquals(56.dp, bounds("reply").width)
+        assertEquals(250.dp, bounds("reply").right)
+        // 250 - 56 - 89, less two gaps of 8
+        assertEquals(89.dp, bounds("page").width)
+        assertTrue(bounds("page").right <= bounds("icons").left)
+    }
 
     @Test
     fun theEarliestButtonGoesToPageOne() {
