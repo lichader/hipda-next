@@ -29,7 +29,7 @@ class ProfileStorageTest {
     fun savedAccountsReadBackWithEveryField() {
         store.edit().putString("PERF_PROFILES", SAVED).commit()
 
-        val profile = HiSettingsHelper(context, store).getProfile("someone")
+        val profile = HiSettingsHelper(context, store).getProfile("someone")!!
 
         assertEquals("someone", profile.username)
         assertEquals("100001", profile.uid)
