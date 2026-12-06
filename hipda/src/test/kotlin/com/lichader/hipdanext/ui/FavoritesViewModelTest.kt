@@ -61,8 +61,8 @@ class FavoritesViewModelTest {
     fun theForumsMessageOrTheOldOnes() = runTest(dispatcher) {
         assertEquals("此主题已成功添加到收藏夹中", toastAfter { viewModel.add(SavedThreads.FAVORITES, "11") })
         assertEquals("此主题已成功从您的收藏夹中移除。", toastAfter { viewModel.remove(SavedThreads.ATTENTION, "11") })
-        assertEquals("已取消关注", toastAfter { viewModel.delete(SavedThreads.ATTENTION, "11") })
-        assertEquals("已取消收藏", toastAfter { viewModel.delete(SavedThreads.FAVORITES, "11") })
+        assertEquals("已取消关注", toastAfter { viewModel.delete(SavedThreads.ATTENTION, listOf("11")) })
+        assertEquals("已取消收藏", toastAfter { viewModel.delete(SavedThreads.FAVORITES, listOf("11")) })
 
         assertEquals(listOf("add favorites 11", "remove attention 11", "delete attention 11", "delete favorites 11"), repository.calls)
     }
@@ -72,7 +72,7 @@ class FavoritesViewModelTest {
         repository.error = ForumException.Network(UnknownHostException())
         assertEquals("添加失败 : 请检查网络连接.", toastAfter { viewModel.add(SavedThreads.FAVORITES, "11") })
         assertEquals("移除失败 : 请检查网络连接.", toastAfter { viewModel.remove(SavedThreads.ATTENTION, "11") })
-        assertEquals("移除失败 : 请检查网络连接.", toastAfter { viewModel.delete(SavedThreads.FAVORITES, "11") })
+        assertEquals("移除失败 : 请检查网络连接.", toastAfter { viewModel.delete(SavedThreads.FAVORITES, listOf("11")) })
 
         assertEquals("参数错误", toastAfter { viewModel.remove(SavedThreads.FAVORITES, "") })
         assertEquals("参数错误", toastAfter { viewModel.add(SavedThreads.FAVORITES, null) })
@@ -124,9 +124,9 @@ class FavoritesViewModelTest {
             calls += "remove ${list.item} $tid"
             return "此主题已成功从您的收藏夹中移除。"
         }
-        override suspend fun delete(list: SavedThreads, tid: String) {
+        override suspend fun delete(list: SavedThreads, tids: List<String>) {
             error?.let { throw it }
-            calls += "delete ${list.item} $tid"
+            calls += "delete ${list.item} ${tids.joinToString(",")}"
         }
     }
 }

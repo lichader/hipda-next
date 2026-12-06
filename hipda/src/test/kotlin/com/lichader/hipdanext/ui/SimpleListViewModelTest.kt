@@ -269,7 +269,7 @@ class SimpleListViewModelTest {
         override fun isSaved(list: SavedThreads, tid: String?) = false
         override suspend fun add(list: SavedThreads, tid: String) = ""
         override suspend fun remove(list: SavedThreads, tid: String) = ""
-        override suspend fun delete(list: SavedThreads, tid: String) = Unit
+        override suspend fun delete(list: SavedThreads, tids: List<String>) = Unit
     }
 
     private class FakeSimpleListRepository : SimpleListRepository {

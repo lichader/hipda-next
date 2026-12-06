@@ -49,7 +49,7 @@ class DefaultFavoritesRepositoryTest {
         cache.add(SavedThreads.ATTENTION, "12")
 
         repository.remove(SavedThreads.ATTENTION, "11")
-        repository.delete(SavedThreads.ATTENTION, "12")
+        repository.delete(SavedThreads.ATTENTION, listOf("12"))
 
         assertFalse(repository.isSaved(SavedThreads.ATTENTION, "11"))
         assertFalse(repository.isSaved(SavedThreads.ATTENTION, "12"))
@@ -71,7 +71,7 @@ class DefaultFavoritesRepositoryTest {
 
         repository.add(SavedThreads.FAVORITES, "11")
         repository.remove(SavedThreads.ATTENTION, "12")
-        repository.delete(SavedThreads.FAVORITES, "13")
+        repository.delete(SavedThreads.FAVORITES, listOf("13"))
         job.cancel()
 
         assertEquals(
@@ -93,11 +93,11 @@ class DefaultFavoritesRepositoryTest {
         for (call in listOf<suspend () -> Any>(
             { repository.add(SavedThreads.FAVORITES, "1") },
             { repository.remove(SavedThreads.FAVORITES, "1") },
-            { repository.delete(SavedThreads.FAVORITES, "1") },
+            { repository.delete(SavedThreads.FAVORITES, listOf("1")) },
         )) assertThrows(ForumException::class.java) { runBlocking { call() } }
         api.failure = null
         api.duringRequest = { account.generation.value++ }
-        assertThrows(AccountChangedException::class.java) { runBlocking { repository.delete(SavedThreads.FAVORITES, "2") } }
+        assertThrows(AccountChangedException::class.java) { runBlocking { repository.delete(SavedThreads.FAVORITES, listOf("2")) } }
         job.cancel()
 
         assertEquals(emptyList<SavedChange>(), seen)
@@ -110,10 +110,10 @@ class DefaultFavoritesRepositoryTest {
         val calls = mutableListOf<String>()
         override suspend fun add(list: SavedThreads, tid: String) = message.also { failure?.let { throw it }; duringRequest(); calls += "add ${list.item} $tid" }
         override suspend fun remove(list: SavedThreads, tid: String) = message.also { failure?.let { throw it }; duringRequest(); calls += "remove ${list.item} $tid" }
-        override suspend fun delete(list: SavedThreads, tid: String) {
+        override suspend fun delete(list: SavedThreads, tids: Collection<String>) {
             failure?.let { throw it }
             duringRequest()
-            calls += "delete ${list.item} $tid"
+            calls += "delete ${list.item} ${tids.joinToString(",")}"
         }
     }
 

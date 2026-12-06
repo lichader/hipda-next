@@ -21,11 +21,12 @@ interface FavoritesApi {
     suspend fun remove(list: SavedThreads, tid: String): String
 
     /**
-     * Removes thread [tid] from [list] through the list page's form, as the list screen does.
+     * Removes the threads [tids] from [list] through the list page's form, as the list screen does: one request
+     * for all of them, one `delete[]` field each. Does nothing for no threads.
      *
      * @throws ForumException.Parse if the form token can't be found
      */
-    suspend fun delete(list: SavedThreads, tid: String)
+    suspend fun delete(list: SavedThreads, tids: Collection<String>)
 }
 
 class HiPdaFavoritesApi(
@@ -42,11 +43,13 @@ class HiPdaFavoritesApi(
     override suspend fun remove(list: SavedThreads, tid: String): String =
         message(transport.get(endpoints.removeSavedThread(list.item, tid)))
 
-    override suspend fun delete(list: SavedThreads, tid: String) {
+    override suspend fun delete(list: SavedThreads, tids: Collection<String>) {
+        if (tids.isEmpty()) return
         val token = formhash.get() ?: fetchFormhash(list)
         val submit = if (list == SavedThreads.FAVORITES) "favsubmit" else "attentionsubmit"
         // The reply is the list page again; as before, it isn't read.
-        transport.post(endpoints.savedThreads(list.item, 1), linkedMapOf(submit to "true", "delete[]" to tid, "formhash" to token))
+        val form = listOf(submit to "true") + tids.map { "delete[]" to it } + ("formhash" to token)
+        transport.send(endpoints.savedThreads(list.item, 1), form)
     }
 
     private suspend fun message(reply: String): String = withContext(parseDispatcher) { Pages.ajaxMessage(reply) }

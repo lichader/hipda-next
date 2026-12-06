@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
+import org.jsoup.Jsoup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -56,7 +57,7 @@ class HiPdaFavoritesApiTest {
         enqueue(fixture("lists/attention-real.html"), "text/html")
         enqueue("<html></html>", "text/html")
 
-        api.delete(SavedThreads.ATTENTION, "3478001")
+        api.delete(SavedThreads.ATTENTION, listOf("3478001"))
 
         assertEquals("/forum/my.php?item=attention&type=thread", server.takeRequest().path)
         val post = server.takeRequest()
@@ -65,10 +66,38 @@ class HiPdaFavoritesApiTest {
     }
 
     @Test
+    fun deletingSeveralThreadsIsOneRequestWithEveryThreadInTheForm() = runBlocking {
+        val page = fixture("lists/favorites-real.html")
+        val form = Jsoup.parse(page).selectFirst("form[action*=favorites]")!!
+        val boxes = form.select("input[name=delete[]]").map { it.attr("value") }
+        val token = form.select("input[name=formhash]").first()?.attr("value") ?: Jsoup.parse(page).selectFirst("input[name=formhash]")!!.attr("value")
+        val submit = form.selectFirst("button[type=submit]")!!.attr("name")
+        val tids = boxes.take(3)
+        formhash.put(token)
+        enqueue("<html></html>", "text/html")
+
+        api.delete(SavedThreads.FAVORITES, tids)
+
+        assertEquals("one form submission for all of them", 1, server.requestCount)
+        val post = server.takeRequest()
+        assertEquals("POST", post.method)
+        assertEquals("/forum/my.php?item=favorites&type=thread", post.path)
+        val sent = URLDecoder.decode(post.body.readString(gbk), "GBK").split("&")
+        assertEquals(listOf("$submit=true") + tids.map { "delete[]=$it" } + "formhash=$token", sent)
+    }
+
+    @Test
+    fun deletingNothingSendsNothing() = runBlocking {
+        api.delete(SavedThreads.FAVORITES, emptyList())
+
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun withoutATokenNothingIsDeleted() {
         enqueue("<html><body>no form</body></html>", "text/html")
 
-        assertThrows(ForumException.Parse::class.java) { runBlocking { api.delete(SavedThreads.FAVORITES, "3478000") } }
+        assertThrows(ForumException.Parse::class.java) { runBlocking { api.delete(SavedThreads.FAVORITES, listOf("3478000")) } }
         assertEquals(1, server.requestCount)
     }
 }

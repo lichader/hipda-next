@@ -32,8 +32,8 @@ interface FavoritesRepository {
     /** Returns the forum's message. */
     suspend fun remove(list: SavedThreads, tid: String): String
 
-    /** Removes the thread through the list page's form, as the list screen does. */
-    suspend fun delete(list: SavedThreads, tid: String)
+    /** Removes the threads through the list page's form, as the list screen does: one request for all of them. */
+    suspend fun delete(list: SavedThreads, tids: List<String>)
 }
 
 @Singleton
@@ -60,10 +60,13 @@ class DefaultFavoritesRepository @Inject constructor(
             _changes.tryEmit(SavedChange(list, tid, added = false))
         }
 
-    override suspend fun delete(list: SavedThreads, tid: String) {
-        forAccount { api.delete(list, tid) }
-        cache.remove(list, tid)
-        _changes.tryEmit(SavedChange(list, tid, added = false))
+    override suspend fun delete(list: SavedThreads, tids: List<String>) {
+        if (tids.isEmpty()) return
+        forAccount { api.delete(list, tids) }
+        for (tid in tids) {
+            cache.remove(list, tid)
+            _changes.tryEmit(SavedChange(list, tid, added = false))
+        }
     }
 
     private suspend fun <T> forAccount(request: suspend () -> T): T {
