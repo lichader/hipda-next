@@ -1,5 +1,10 @@
 package com.lichader.hipdanext.ui.thread
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -13,15 +18,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,15 +37,15 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -58,6 +66,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -78,15 +87,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
@@ -96,6 +108,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lichader.hipdanext.R
@@ -294,22 +309,41 @@ fun ThreadScreen(
                     )
                 }
                 if (state.lastPage > 0 && !tabletop) {
-                    HorizontalFloatingToolbar(
+                    // The page button and the 最早 | 最新 group fold away while the reader scrolls down; the reply button stays.
+                    FloatingRow(
                         expanded = expanded,
-                        floatingActionButton = {
-                            FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = { onAction(ThreadAction.Reply) }) {
+                        page = {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shadowElevation = FLOATING_ELEVATION,
+                            ) {
+                                PositionCapsule(
+                                    position ?: Position(state.page, null),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    contentPadding = PaddingValues(start = 14.dp, end = 16.dp),
+                                    modifier = Modifier.height(48.dp),
+                                ) { jumpSheet = true }
+                            }
+                        },
+                        group = { iconOnly ->
+                            EndsGroup(
+                                iconOnly = iconOnly,
+                                onEarliest = { onAction(ThreadAction.GoTo(1)) },
+                                onLatest = { onAction(ThreadAction.Latest) },
+                            )
+                        },
+                        reply = {
+                            FloatingActionButton(onClick = { onAction(ThreadAction.Reply) }) {
                                 Icon(painterResource(R.drawable.ic_reply), contentDescription = "回复")
                             }
                         },
-                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(end = 16.dp, bottom = 16.dp),
-                    ) {
-                        PositionCapsule(position ?: Position(state.page, null)) { jumpSheet = true }
-                        LatestButton { onAction(ThreadAction.Latest) }
-                    }
+                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    )
                 }
             }
             if (tabletop) {
@@ -853,9 +887,9 @@ private fun ReadingControls(
         ) {
             if (state.lastPage > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHighest) { PositionCapsule(position, onJump) }
+                    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHighest) { PositionCapsule(position, onClick = onJump) }
                     Spacer(Modifier.weight(1f))
-                    LatestButton { onAction(ThreadAction.Latest) }
+                    EndsGroup(iconOnly = false, onEarliest = { onAction(ThreadAction.GoTo(1)) }, onLatest = { onAction(ThreadAction.Latest) })
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -918,28 +952,108 @@ private const val FONT_STEP = 10
 
 /** Where the reader is, as 第 3 页 · #52; it opens 跳转. */
 @Composable
-private fun PositionCapsule(position: Position, onClick: () -> Unit) {
+private fun PositionCapsule(
+    position: Position,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
+    onClick: () -> Unit,
+) {
     val floor = position.floor
     TextButton(
         onClick = onClick,
-        modifier = Modifier.semantics {
+        colors = if (color.isSpecified) ButtonDefaults.textButtonColors(contentColor = color) else ButtonDefaults.textButtonColors(),
+        contentPadding = contentPadding,
+        modifier = modifier.semantics {
             contentDescription = "第 ${position.page} 页" + (if (floor != null) "，第 $floor 楼" else "") + "，跳转"
         },
-    ) { Text("第 ${position.page} 页" + (if (floor != null) " · #$floor" else ""), fontWeight = FontWeight(650)) }
+    ) { Text("第 ${position.page} 页" + (if (floor != null) " · #$floor" else ""), fontWeight = FontWeight(650), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 }
 
-/** 最新: straight to the thread's last post. */
+/**
+ * The floating row: the page button at the left, the reply button at the right, and 最早 | 最新 beside the reply
+ * button. The reply button always keeps its size. When the labels don't fit, 最早 and 最新 are icons only; when the
+ * page button still doesn't fit, its text is cut short. What fits is measured, not guessed from the window width. The
+ * page button and the group show only while [expanded].
+ */
 @Composable
-private fun LatestButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = "跳到最新回复" }) {
+internal fun FloatingRow(
+    expanded: Boolean,
+    page: @Composable () -> Unit,
+    group: @Composable (iconOnly: Boolean) -> Unit,
+    reply: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SubcomposeLayout(modifier) { constraints ->
+        val gap = 8.dp.roundToPx()
+        val loose = Constraints(maxWidth = constraints.maxWidth)
+        val fab = subcompose("reply", reply).map { it.measure(loose) }
+        val replyWidth = fab.maxOfOrNull { it.width } ?: 0
+        val room = (constraints.maxWidth - replyWidth).coerceAtLeast(0)
+        // The group with labels and the page button are composed once more to measure them as they come, and never
+        // placed: no semantics of their own.
+        val withLabels = subcompose("labels") { Box(Modifier.clearAndSetSemantics {}) { group(false) } }.map { it.measure(loose) }
+        val natural = subcompose("natural") { Box(Modifier.clearAndSetSemantics {}) { page() } }.map { it.measure(loose) }
+        // Each placeable is zero wide once folded away; a gap goes with each shown one.
+        fun used(vararg widths: Int) = widths.filter { it > 0 }.sumOf { it + gap }
+        val labelsWidth = if (expanded) withLabels.maxOfOrNull { it.width } ?: 0 else 0
+        val pageWidth = natural.maxOfOrNull { it.width } ?: 0
+        val iconOnly = used(labelsWidth, pageWidth) > room
+        val groups = subcompose("group") { Visible(expanded) { group(iconOnly) } }.map { it.measure(loose) }
+        val groupWidth = groups.maxOfOrNull { it.width } ?: 0
+        val pageWidthMax = (room - used(groupWidth) - gap).coerceAtLeast(0)
+        val pages = subcompose("page") { Visible(expanded) { page() } }.map { it.measure(Constraints(maxWidth = pageWidthMax)) }
+        val height = (fab + groups + pages).maxOfOrNull { it.height } ?: 0
+        layout(constraints.maxWidth, height) {
+            pages.forEach { it.placeRelative(0, (height - it.height) / 2) }
+            fab.forEach { it.placeRelative(constraints.maxWidth - it.width, (height - it.height) / 2) }
+            groups.forEach { it.placeRelative(constraints.maxWidth - replyWidth - gap - it.width, (height - it.height) / 2) }
+        }
+    }
+}
+
+/** [content] while [visible], faded and slid in and out. */
+@Composable
+private fun Visible(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(visible = visible, enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
+        content()
+    }
+}
+
+/** The shadow of the floating buttons. */
+private val FLOATING_ELEVATION = 6.dp
+
+/** 最早 | 最新: to floor #1 and to the thread's last post, as one white capsule. */
+@Composable
+private fun EndsGroup(iconOnly: Boolean, onEarliest: () -> Unit, onLatest: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = CircleShape, color = colors.surfaceContainerLowest, shadowElevation = FLOATING_ELEVATION) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            EndsButton("最早", R.drawable.ic_first_page, "跳到第一楼", iconOnly, onEarliest)
+            VerticalDivider(Modifier.height(20.dp), color = colors.outlineVariant)
+            EndsButton("最新", R.drawable.ic_last_page, "跳到最新回复", iconOnly, onLatest)
+        }
+    }
+}
+
+@Composable
+private fun EndsButton(label: String, icon: Int, description: String, iconOnly: Boolean, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = if (iconOnly) PaddingValues(horizontal = 11.dp) else PaddingValues(start = 6.dp, end = 10.dp),
+        modifier = Modifier
+            .defaultMinSize(minWidth = if (iconOnly) 40.dp else Dp.Unspecified)
+            .height(40.dp)
+            .semantics { contentDescription = description },
+    ) {
         Icon(
-            painterResource(R.drawable.ic_last_page),
+            painterResource(icon),
             contentDescription = null,
             modifier = Modifier
-                .padding(end = 4.dp)
+                .padding(end = if (iconOnly) 0.dp else 4.dp)
                 .size(18.dp),
         )
-        Text("最新")
+        if (!iconOnly) Text(label, fontWeight = FontWeight(650), maxLines = 1, softWrap = false)
     }
 }
 
@@ -1003,8 +1117,36 @@ private fun JumpSheet(page: Int, lastPage: Int, onDismiss: () -> Unit, onAction:
             }
             FloorField { choose(ThreadAction.GoToFloor(it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { choose(ThreadAction.GoTo(1)) }, modifier = Modifier.weight(1f)) { Text("第一页") }
-                Button(onClick = { choose(ThreadAction.Latest) }, modifier = Modifier.weight(1f)) { Text("最新回复") }
+                OutlinedButton(
+                    onClick = { choose(ThreadAction.GoTo(1)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "跳到第一楼" },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_first_page),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(20.dp),
+                    )
+                    Text("最早")
+                }
+                Button(
+                    onClick = { choose(ThreadAction.Latest) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "跳到最新回复" },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_last_page),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(20.dp),
+                    )
+                    Text("最新")
+                }
             }
         }
     }

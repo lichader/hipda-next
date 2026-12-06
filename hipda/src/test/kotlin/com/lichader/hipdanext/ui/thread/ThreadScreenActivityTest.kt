@@ -5,7 +5,10 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -270,6 +273,80 @@ class ThreadScreenActivityTest {
             assertEquals("the saved floor, not how far the reader is now", 4, seenFloor(scenario))
             assertDividerBetweenFloors4And5()
             assertEquals(1, asked.size)
+        }
+    }
+
+    private fun openLongThreadAt(page: Int, block: () -> Unit) {
+        TestSetup.useForum(base)
+        pages = { pageOfThree(it) }
+        ActivityScenario.launch<ThreadScreenActivity>(ThreadScreenActivity.intent(context, LONG_TID, "", page, 0, null)).use {
+            compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithText("#${(page - 1) * 12 + 2}").fetchSemanticsNodes().isNotEmpty() }
+            block()
+        }
+    }
+
+    private fun waitForFloor(floor: Int) =
+        compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithText("#$floor").fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun earliestScrollsToTheFirstFloorWithoutARequestWhenPageOneIsLoaded() {
+        openLongThreadAt(1) {
+            // Read on into page 2, which loads after page 1.
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(12)
+            compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithText("第 2 页").fetchSemanticsNodes().isNotEmpty() }
+            // A step down and back up, so the buttons are shown.
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(16)
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(15)
+            compose.waitForIdle()
+            assertEquals(0, compose.onAllNodesWithText("#1").fetchSemanticsNodes().size)
+            val before = asked.size
+
+            compose.onNodeWithContentDescription("跳到第一楼").performClick()
+            waitForFloor(1)
+            compose.onNodeWithText("#1").assertIsDisplayed()
+            assertEquals("no request", before, asked.size)
+            assertEquals(listOf("1", "2"), askedPages())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun earliestFromALaterPageLoadsPageOneOnceAndShowsItsFirstFloor() {
+        openLongThreadAt(3) {
+            assertEquals(listOf("3"), askedPages())
+            compose.onNodeWithContentDescription("跳到第一楼").performClick()
+            waitForFloor(1)
+            compose.onNodeWithText("#1").assertIsDisplayed()
+            assertEquals(listOf("3", "1"), settledPages())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun latestIsUnchanged() {
+        openLongThreadAt(1) {
+            compose.onNodeWithContentDescription("跳到最新回复").performClick()
+            waitForFloor(36)
+            assertEquals(listOf("1", "3"), settledPages())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theJumpSheetsEarliestAndLatestWork() {
+        openLongThreadAt(3) {
+            compose.onNodeWithContentDescription("第 3 页，第 25 楼，跳转").performClick()
+            compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithText("最早").fetchSemanticsNodes().size == 2 }
+            compose.onAllNodesWithText("最早").onLast().performClick()
+            waitForFloor(1)
+            assertEquals(listOf("3", "1"), settledPages())
+
+            compose.onNodeWithContentDescription("第 1 页，第 1 楼，跳转").performClick()
+            compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithText("最新").fetchSemanticsNodes().size == 2 }
+            compose.onAllNodesWithText("最新").onLast().performClick()
+            waitForFloor(36)
+            assertEquals(listOf("3", "1", "3"), settledPages())
         }
     }
 
