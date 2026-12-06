@@ -65,8 +65,8 @@ class DefaultThreadListRepository @Inject constructor(
         if (!settings.uid.isNullOrEmpty()) return false
         val name = header.accountName.orEmpty()
         val stored = settings.username.orEmpty()
-        if (stored != name && stored.equals(name, ignoreCase = true)) settings.setUsername(name)
-        settings.setUid(uid)
+        if (stored != name && stored.equals(name, ignoreCase = true)) settings.username = name
+        settings.uid = uid
         settings.saveCurrentProfile()
         return true
     }

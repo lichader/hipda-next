@@ -60,14 +60,14 @@ class SettingsSetsTest {
     fun forumsAreSavedInOneStep() {
         val settings = HiSettingsHelper(context)
 
-        assertEquals(listOf(HiSettingsHelper.PERF_FORUMS), changes { settings.setForums(listOf(2, 6)) })
-        assertEquals(listOf(2, 6), HiSettingsHelper(context).getForums())
+        assertEquals(listOf(HiSettingsHelper.PERF_FORUMS), changes { settings.forums = listOf(2, 6) })
+        assertEquals(listOf(2, 6), HiSettingsHelper(context).forums)
     }
 
     @Test
     fun theForumsSettingsHandOutCannotBeChanged() {
         val settings = HiSettingsHelper(context)
 
-        assertThrows(UnsupportedOperationException::class.java) { settings.getForums().add(9) }
+        assertThrows(UnsupportedOperationException::class.java) { (settings.forums as MutableList<Int>).add(9) }
     }
 }

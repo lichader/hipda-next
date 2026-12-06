@@ -68,7 +68,7 @@ class NotiHelper @Inject constructor(
         try {
             //check new sms
             if ((page == null && pageNoticeCount < 0) || settings.isCheckSms) {
-                settings.setLastCheckSmsTime(System.currentTimeMillis())
+                settings.lastCheckSmsTime = System.currentTimeMillis()
 
                 val newMessages = newMessages()
                 smsCount = newMessages.items.size
@@ -104,7 +104,7 @@ class NotiHelper @Inject constructor(
     @WorkerThread
     @Throws(ForumException::class)
     fun checkNow(context: Context) {
-        settings.setLastCheckSmsTime(System.currentTimeMillis())
+        settings.lastCheckSmsTime = System.currentTimeMillis()
         val newMessages = newMessages()
         update(newMessages.header.noticeCount, newMessages.items.size, newMessages.items.singleOrNull())
         showNotification(context, true)

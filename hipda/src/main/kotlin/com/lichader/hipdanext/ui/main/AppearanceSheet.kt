@@ -60,11 +60,11 @@ internal fun readAppearance(settings: HiSettingsHelper) = Appearance(
  * now; so does a new 字体大小 ([TextScale]).
  */
 internal fun saveAppearance(settings: HiSettingsHelper, old: Appearance, new: Appearance) {
-    settings.setDarkTheme(if (new.black) HiSettingsHelper.THEME_BLACK else HiSettingsHelper.THEME_DARK)
-    settings.setWallpaperColors(new.wallpaperColors)
+    settings.darkTheme = if (new.black) HiSettingsHelper.THEME_BLACK else HiSettingsHelper.THEME_DARK
+    settings.isWallpaperColors = new.wallpaperColors
     settings.fontScale = new.fontScale
     if (new.themeMode != old.themeMode) {
-        settings.setTheme(new.themeMode)
+        settings.theme = new.themeMode
         UIUtils.setLightDarkThemeMode(settings)
     }
 }

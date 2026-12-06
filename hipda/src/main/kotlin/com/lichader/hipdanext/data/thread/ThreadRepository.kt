@@ -63,7 +63,7 @@ class DefaultThreadRepository @Inject constructor(
         if (account.generation.value != generation) throw AccountChangedException()
         notiHelper.fetchNotificationAsync(context, page.header.noticeCount)
         HiSettingsHelper.updateMobileNetworkStatus(context)
-        page.postsPerPage?.let { settings.setMaxPostsInPage(it) }
+        page.postsPerPage?.let { settings.maxPostsInPage = it }
         // User info shows the signatures the thread pages showed.
         page.posts.forEach { post -> post.signature?.let { SignatureContainer.putSignature(post.uid, it) } }
         return page

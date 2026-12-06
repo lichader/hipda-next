@@ -36,17 +36,17 @@ class DefaultThreadListRepositoryTest {
     @Before
     fun setUp() {
         notiHelper.holdFetchNotify()
-        settings.setUid("100001")
-        settings.setUsername("test_user")
-        settings.setBlacklists(emptyList())
-        settings.setShowStickThreads(true)
+        settings.uid = "100001"
+        settings.username = "test_user"
+        settings.blacklists = mutableListOf()
+        settings.isShowStickThreads = true
     }
 
     @Test
     fun blacklistedAuthorsAndHiddenStickyThreadsAreLeftOut() = runBlocking {
         api.threads = listOf(summary("1", "user_1", sticky = true), summary("2", "user_2"), summary("3", "user_3"))
-        settings.setBlacklists(listOf("user_2"))
-        settings.setShowStickThreads(false)
+        settings.blacklists = mutableListOf("user_2")
+        settings.isShowStickThreads = false
 
         assertEquals(listOf("3"), repository.page(2, 1).threads.map { it.tid })
     }
@@ -64,7 +64,7 @@ class DefaultThreadListRepositoryTest {
         assertFalse(repository.page(2, 1).learnedUid)
         assertEquals("test_user", settings.username)
 
-        settings.setUid("")
+        settings.uid = ""
         assertTrue(repository.page(2, 1).learnedUid)
         assertEquals("100001", settings.uid)
         assertEquals("Test_User", settings.username)
@@ -72,7 +72,7 @@ class DefaultThreadListRepositoryTest {
 
     @Test
     fun aDifferentlyNamedAccountKeepsTheStoredUsername() = runBlocking {
-        settings.setUid("")
+        settings.uid = ""
         api.header = PageHeader("100002", "other_user", 0)
 
         assertTrue(repository.page(2, 1).learnedUid)
@@ -81,7 +81,7 @@ class DefaultThreadListRepositoryTest {
 
     @Test
     fun aPageFetchedAcrossAnAccountChangeIsDropped() {
-        settings.setUid("")
+        settings.uid = ""
         api.duringRequest = { account.generation.value++ }
 
         assertThrows(AccountChangedException::class.java) { runBlocking { repository.page(2, 1) } }

@@ -66,7 +66,7 @@ class InputValidationTest {
         val settings = HiSettingsHelper(ApplicationProvider.getApplicationContext<Context>())
         for (json in listOf("null", "not json", "{\"A\":null}", "{\"A\":{}}")) {
             HiSettingsHelper::class.java.getDeclaredField("mProfiles").apply { isAccessible = true }.set(settings, json)
-            assertEquals(json, emptyMap<String, Any>(), settings.getProfiles())
+            assertEquals(json, emptyMap<String, Any>(), settings.profiles)
         }
     }
 
@@ -74,7 +74,7 @@ class InputValidationTest {
     fun accountKeysAreTheSameInATurkishLocale() {
         Locale.setDefault(Locale.forLanguageTag("tr-TR"))
         val settings = HiSettingsHelper(ApplicationProvider.getApplicationContext<Context>())
-        settings.setUsername("ali")
+        settings.username = "ali"
         settings.saveCurrentProfile()
 
         assertNotNull(settings.getProfile("ALI"))
