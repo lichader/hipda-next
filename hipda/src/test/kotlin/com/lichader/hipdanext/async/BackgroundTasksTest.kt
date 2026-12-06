@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -41,5 +42,18 @@ class BackgroundTasksTest {
 
         assertTrue(executor.allowsCoreThreadTimeOut())
         assertEquals(BackgroundTasks.MAX_THREADS, executor.maximumPoolSize)
+    }
+
+    @Test
+    fun threadsEndAfterThirtyIdleSecondsAndTasksQueueWithoutLimit() {
+        val executor = BackgroundTasks.create() as ThreadPoolExecutor
+        try {
+            assertEquals(BackgroundTasks.MAX_THREADS, executor.corePoolSize)
+            assertEquals(30L, executor.getKeepAliveTime(TimeUnit.SECONDS))
+            assertTrue(executor.queue is LinkedBlockingQueue<*>)
+            assertEquals(Int.MAX_VALUE, executor.queue.remainingCapacity())
+        } finally {
+            executor.shutdownNow()
+        }
     }
 }
