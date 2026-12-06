@@ -1,5 +1,10 @@
 package com.lichader.hipdanext.ui.thread
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,11 +22,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,15 +36,15 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -58,6 +65,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -78,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -294,21 +303,42 @@ fun ThreadScreen(
                     )
                 }
                 if (state.lastPage > 0 && !tabletop) {
-                    HorizontalFloatingToolbar(
-                        expanded = expanded,
-                        floatingActionButton = {
-                            FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = { onAction(ThreadAction.Reply) }) {
-                                Icon(painterResource(R.drawable.ic_reply), contentDescription = "回复")
-                            }
-                        },
-                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                    // The page button and the 最早 | 最新 group fold away while the reader scrolls down; the reply button stays.
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .navigationBarsPadding()
                             .padding(end = 16.dp, bottom = 16.dp),
                     ) {
-                        PositionCapsule(position ?: Position(state.page, null)) { jumpSheet = true }
-                        LatestButton { onAction(ThreadAction.Latest) }
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+                            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shadowElevation = FLOATING_ELEVATION,
+                                ) {
+                                    PositionCapsule(
+                                        position ?: Position(state.page, null),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        contentPadding = PaddingValues(start = 14.dp, end = 16.dp),
+                                        modifier = Modifier.height(48.dp),
+                                    ) { jumpSheet = true }
+                                }
+                                EndsGroup(
+                                    onEarliest = { onAction(ThreadAction.GoTo(1)) },
+                                    onLatest = { onAction(ThreadAction.Latest) },
+                                )
+                            }
+                        }
+                        if (expanded) Spacer(Modifier.width(8.dp))
+                        FloatingActionButton(onClick = { onAction(ThreadAction.Reply) }) {
+                            Icon(painterResource(R.drawable.ic_reply), contentDescription = "回复")
+                        }
                     }
                 }
             }
@@ -853,9 +883,9 @@ private fun ReadingControls(
         ) {
             if (state.lastPage > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHighest) { PositionCapsule(position, onJump) }
+                    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHighest) { PositionCapsule(position, onClick = onJump) }
                     Spacer(Modifier.weight(1f))
-                    LatestButton { onAction(ThreadAction.Latest) }
+                    EndsGroup(onEarliest = { onAction(ThreadAction.GoTo(1)) }, onLatest = { onAction(ThreadAction.Latest) })
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -918,28 +948,57 @@ private const val FONT_STEP = 10
 
 /** Where the reader is, as 第 3 页 · #52; it opens 跳转. */
 @Composable
-private fun PositionCapsule(position: Position, onClick: () -> Unit) {
+private fun PositionCapsule(
+    position: Position,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
+    onClick: () -> Unit,
+) {
     val floor = position.floor
     TextButton(
         onClick = onClick,
-        modifier = Modifier.semantics {
+        colors = if (color.isSpecified) ButtonDefaults.textButtonColors(contentColor = color) else ButtonDefaults.textButtonColors(),
+        contentPadding = contentPadding,
+        modifier = modifier.semantics {
             contentDescription = "第 ${position.page} 页" + (if (floor != null) "，第 $floor 楼" else "") + "，跳转"
         },
-    ) { Text("第 ${position.page} 页" + (if (floor != null) " · #$floor" else ""), fontWeight = FontWeight(650)) }
+    ) { Text("第 ${position.page} 页" + (if (floor != null) " · #$floor" else ""), fontWeight = FontWeight(650), maxLines = 1, softWrap = false) }
 }
 
-/** 最新: straight to the thread's last post. */
+/** The shadow of the floating buttons. */
+private val FLOATING_ELEVATION = 6.dp
+
+/** 最早 | 最新: to floor #1 and to the thread's last post, as one white capsule. */
 @Composable
-private fun LatestButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = "跳到最新回复" }) {
+private fun EndsGroup(onEarliest: () -> Unit, onLatest: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = CircleShape, color = colors.surfaceContainerLowest, shadowElevation = FLOATING_ELEVATION) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            EndsButton("最早", R.drawable.ic_first_page, "跳到第一楼", onEarliest)
+            VerticalDivider(Modifier.height(20.dp), color = colors.outlineVariant)
+            EndsButton("最新", R.drawable.ic_last_page, "跳到最新回复", onLatest)
+        }
+    }
+}
+
+@Composable
+private fun EndsButton(label: String, icon: Int, description: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(start = 6.dp, end = 10.dp),
+        modifier = Modifier
+            .height(40.dp)
+            .semantics { contentDescription = description },
+    ) {
         Icon(
-            painterResource(R.drawable.ic_last_page),
+            painterResource(icon),
             contentDescription = null,
             modifier = Modifier
                 .padding(end = 4.dp)
                 .size(18.dp),
         )
-        Text("最新")
+        Text(label, fontWeight = FontWeight(650), maxLines = 1, softWrap = false)
     }
 }
 
@@ -1003,8 +1062,36 @@ private fun JumpSheet(page: Int, lastPage: Int, onDismiss: () -> Unit, onAction:
             }
             FloorField { choose(ThreadAction.GoToFloor(it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { choose(ThreadAction.GoTo(1)) }, modifier = Modifier.weight(1f)) { Text("第一页") }
-                Button(onClick = { choose(ThreadAction.Latest) }, modifier = Modifier.weight(1f)) { Text("最新回复") }
+                OutlinedButton(
+                    onClick = { choose(ThreadAction.GoTo(1)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "跳到第一楼" },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_first_page),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(20.dp),
+                    )
+                    Text("最早")
+                }
+                Button(
+                    onClick = { choose(ThreadAction.Latest) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "跳到最新回复" },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_last_page),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(20.dp),
+                    )
+                    Text("最新")
+                }
             }
         }
     }
