@@ -375,7 +375,7 @@ private class ThreadActions(
         when {
             HiUtils.isForumAttachmentUrl(url) -> download(url, "")
             link == null -> UIUtils.openUrlInApp(activity, url)
-            link.type == FragmentArgs.TYPE_THREAD && link.tid == tid && !link.postId.isNullOrEmpty() -> viewModel.openPost(link.postId, tid)
+            link.type == FragmentArgs.TYPE_THREAD && link.tid == tid && !link.postId.isNullOrEmpty() -> viewModel.openPost(link.postId!!, tid)
             else -> FragmentUtils.show(activity, link)
         }
     }

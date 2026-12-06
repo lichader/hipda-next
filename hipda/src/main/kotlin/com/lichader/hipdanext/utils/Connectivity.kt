@@ -1,143 +1,120 @@
-package com.lichader.hipdanext.utils;
+package com.lichader.hipdanext.utils
 
-import android.content.Context;
-import android.net.ConnectivityManager;
-import android.net.NetworkInfo;
-import android.telephony.TelephonyManager;
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkInfo
+import android.telephony.TelephonyManager
 
 /**
  * Check device's network connectivity and speed
  *
  * @author emil http://stackoverflow.com/users/220710/emil
  */
-public class Connectivity {
+@Suppress("DEPRECATION")
+object Connectivity {
 
     /**
      * Get the network info
      */
-    public static NetworkInfo getNetworkInfo(Context context) {
-        ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-        return cm.getActiveNetworkInfo();
+    @JvmStatic
+    fun getNetworkInfo(context: Context): NetworkInfo? {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        return cm.activeNetworkInfo
     }
 
     /**
      * Check if there is any connectivity
      */
-    public static boolean isConnected(Context context) {
-        NetworkInfo info = Connectivity.getNetworkInfo(context);
-        return (info != null && info.isConnected());
+    @JvmStatic
+    fun isConnected(context: Context): Boolean {
+        val info = getNetworkInfo(context)
+        return info != null && info.isConnected
     }
 
     /**
      * Check if there is any connectivity to a Wifi network
      */
-    public static boolean isConnectedWifi(Context context) {
-        NetworkInfo info = Connectivity.getNetworkInfo(context);
-        return (info != null && info.isConnected() && info.getType() == ConnectivityManager.TYPE_WIFI);
+    @JvmStatic
+    fun isConnectedWifi(context: Context): Boolean {
+        val info = getNetworkInfo(context)
+        return info != null && info.isConnected && info.type == ConnectivityManager.TYPE_WIFI
     }
 
     /**
      * Check if there is any connectivity to a mobile network
      */
-    public static boolean isConnectedMobile(Context context) {
-        NetworkInfo info = Connectivity.getNetworkInfo(context);
-        return (info != null && info.isConnected() && info.getType() == ConnectivityManager.TYPE_MOBILE);
+    @JvmStatic
+    fun isConnectedMobile(context: Context): Boolean {
+        val info = getNetworkInfo(context)
+        return info != null && info.isConnected && info.type == ConnectivityManager.TYPE_MOBILE
     }
 
     /**
      * Check if there is fast connectivity
      */
-    public static boolean isConnectedFast(Context context) {
-        NetworkInfo info = Connectivity.getNetworkInfo(context);
-        return (info != null && info.isConnected() && Connectivity.isConnectionFast(info.getType(), info.getSubtype()));
+    @JvmStatic
+    fun isConnectedFast(context: Context): Boolean {
+        val info = getNetworkInfo(context)
+        return info != null && info.isConnected && isConnectionFast(info.type, info.subtype)
     }
 
     /**
      * Check if the connection is fast
      */
-    public static boolean isConnectionFast(int type, int subType) {
+    @JvmStatic
+    fun isConnectionFast(type: Int, subType: Int): Boolean {
         if (type == ConnectivityManager.TYPE_WIFI) {
-            return true;
+            return true
         } else if (type == ConnectivityManager.TYPE_MOBILE) {
-            switch (subType) {
-                case TelephonyManager.NETWORK_TYPE_1xRTT:
-                    return false; // ~ 50-100 kbps
-                case TelephonyManager.NETWORK_TYPE_CDMA:
-                    return false; // ~ 14-64 kbps
-                case TelephonyManager.NETWORK_TYPE_EDGE:
-                    return false; // ~ 50-100 kbps
-                case TelephonyManager.NETWORK_TYPE_EVDO_0:
-                    return true; // ~ 400-1000 kbps
-                case TelephonyManager.NETWORK_TYPE_EVDO_A:
-                    return true; // ~ 600-1400 kbps
-                case TelephonyManager.NETWORK_TYPE_GPRS:
-                    return false; // ~ 100 kbps
-                case TelephonyManager.NETWORK_TYPE_HSDPA:
-                    return true; // ~ 2-14 Mbps
-                case TelephonyManager.NETWORK_TYPE_HSPA:
-                    return true; // ~ 700-1700 kbps
-                case TelephonyManager.NETWORK_TYPE_HSUPA:
-                    return true; // ~ 1-23 Mbps
-                case TelephonyManager.NETWORK_TYPE_UMTS:
-                    return true; // ~ 400-7000 kbps
-            /*
-             * Above API level 7, make sure to set android:targetSdkVersion
-             * to appropriate level to use these
-             */
-                case TelephonyManager.NETWORK_TYPE_EHRPD: // API level 11
-                    return true; // ~ 1-2 Mbps
-                case TelephonyManager.NETWORK_TYPE_EVDO_B: // API level 9
-                    return true; // ~ 5 Mbps
-                case TelephonyManager.NETWORK_TYPE_HSPAP: // API level 13
-                    return true; // ~ 10-20 Mbps
-                case TelephonyManager.NETWORK_TYPE_IDEN: // API level 8
-                    return false; // ~25 kbps
-                case TelephonyManager.NETWORK_TYPE_LTE: // API level 11
-                    return true; // ~ 10+ Mbps
-                // Unknown
-                case TelephonyManager.NETWORK_TYPE_UNKNOWN:
-                default:
-                    return false;
+            return when (subType) {
+                TelephonyManager.NETWORK_TYPE_1xRTT -> false // ~ 50-100 kbps
+                TelephonyManager.NETWORK_TYPE_CDMA -> false // ~ 14-64 kbps
+                TelephonyManager.NETWORK_TYPE_EDGE -> false // ~ 50-100 kbps
+                TelephonyManager.NETWORK_TYPE_EVDO_0 -> true // ~ 400-1000 kbps
+                TelephonyManager.NETWORK_TYPE_EVDO_A -> true // ~ 600-1400 kbps
+                TelephonyManager.NETWORK_TYPE_GPRS -> false // ~ 100 kbps
+                TelephonyManager.NETWORK_TYPE_HSDPA -> true // ~ 2-14 Mbps
+                TelephonyManager.NETWORK_TYPE_HSPA -> true // ~ 700-1700 kbps
+                TelephonyManager.NETWORK_TYPE_HSUPA -> true // ~ 1-23 Mbps
+                TelephonyManager.NETWORK_TYPE_UMTS -> true // ~ 400-7000 kbps
+                TelephonyManager.NETWORK_TYPE_EHRPD -> true // ~ 1-2 Mbps
+                TelephonyManager.NETWORK_TYPE_EVDO_B -> true // ~ 5 Mbps
+                TelephonyManager.NETWORK_TYPE_HSPAP -> true // ~ 10-20 Mbps
+                TelephonyManager.NETWORK_TYPE_IDEN -> false // ~25 kbps
+                TelephonyManager.NETWORK_TYPE_LTE -> true // ~ 10+ Mbps
+                else -> false // Unknown
             }
         } else {
-            return false;
+            return false
         }
     }
 
-
-    public static String getNetworkClass(Context context) {
-        ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-        NetworkInfo info = cm.getActiveNetworkInfo();
-        if (info == null || !info.isConnected())
-            return "-"; //not connected
-        if (info.getType() == ConnectivityManager.TYPE_WIFI)
-            return "WIFI";
-        if (info.getType() == ConnectivityManager.TYPE_MOBILE) {
-            int networkType = info.getSubtype();
-            switch (networkType) {
-                case TelephonyManager.NETWORK_TYPE_GPRS:
-                case TelephonyManager.NETWORK_TYPE_EDGE:
-                case TelephonyManager.NETWORK_TYPE_CDMA:
-                case TelephonyManager.NETWORK_TYPE_1xRTT:
-                case TelephonyManager.NETWORK_TYPE_IDEN: //api<8 : replace by 11
-                    return "2G";
-                case TelephonyManager.NETWORK_TYPE_UMTS:
-                case TelephonyManager.NETWORK_TYPE_EVDO_0:
-                case TelephonyManager.NETWORK_TYPE_EVDO_A:
-                case TelephonyManager.NETWORK_TYPE_HSDPA:
-                case TelephonyManager.NETWORK_TYPE_HSUPA:
-                case TelephonyManager.NETWORK_TYPE_HSPA:
-                case TelephonyManager.NETWORK_TYPE_EVDO_B: //api<9 : replace by 14
-                case TelephonyManager.NETWORK_TYPE_EHRPD:  //api<11 : replace by 12
-                case TelephonyManager.NETWORK_TYPE_HSPAP:  //api<13 : replace by 15
-                    return "3G";
-                case TelephonyManager.NETWORK_TYPE_LTE:    //api<11 : replace by 13
-                    return "4G";
-                default:
-                    return "?";
+    @JvmStatic
+    fun getNetworkClass(context: Context): String {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val info = cm.activeNetworkInfo
+        if (info == null || !info.isConnected) return "-" //not connected
+        if (info.type == ConnectivityManager.TYPE_WIFI) return "WIFI"
+        if (info.type == ConnectivityManager.TYPE_MOBILE) {
+            return when (info.subtype) {
+                TelephonyManager.NETWORK_TYPE_GPRS,
+                TelephonyManager.NETWORK_TYPE_EDGE,
+                TelephonyManager.NETWORK_TYPE_CDMA,
+                TelephonyManager.NETWORK_TYPE_1xRTT,
+                TelephonyManager.NETWORK_TYPE_IDEN -> "2G"
+                TelephonyManager.NETWORK_TYPE_UMTS,
+                TelephonyManager.NETWORK_TYPE_EVDO_0,
+                TelephonyManager.NETWORK_TYPE_EVDO_A,
+                TelephonyManager.NETWORK_TYPE_HSDPA,
+                TelephonyManager.NETWORK_TYPE_HSUPA,
+                TelephonyManager.NETWORK_TYPE_HSPA,
+                TelephonyManager.NETWORK_TYPE_EVDO_B,
+                TelephonyManager.NETWORK_TYPE_EHRPD,
+                TelephonyManager.NETWORK_TYPE_HSPAP -> "3G"
+                TelephonyManager.NETWORK_TYPE_LTE -> "4G"
+                else -> "?"
             }
         }
-        return "?";
+        return "?"
     }
-
 }

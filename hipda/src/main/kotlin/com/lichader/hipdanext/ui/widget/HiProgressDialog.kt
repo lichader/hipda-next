@@ -1,116 +1,105 @@
-package com.lichader.hipdanext.ui.widget;
+package com.lichader.hipdanext.ui.widget
 
-import android.app.ProgressDialog;
-import android.content.Context;
-import android.os.Bundle;
-import android.os.CountDownTimer;
-import android.view.WindowManager;
-
-import com.mikepenz.google_material_typeface_library.GoogleMaterial;
-import com.mikepenz.iconics.IconicsDrawable;
-
-import com.lichader.hipdanext.R;
-
-import androidx.core.content.ContextCompat;
+import android.app.ProgressDialog
+import android.content.Context
+import android.os.Bundle
+import android.os.CountDownTimer
+import android.view.WindowManager
+import androidx.core.content.ContextCompat
+import com.lichader.hipdanext.R
+import com.mikepenz.google_material_typeface_library.GoogleMaterial
+import com.mikepenz.iconics.IconicsDrawable
 
 /**
  * a simple progress dialog
  */
-public class HiProgressDialog extends ProgressDialog {
+@Suppress("DEPRECATION")
+class HiProgressDialog private constructor(context: Context) : ProgressDialog(context) {
 
-    private final static int INFO = 0;
-    private final static int ERROR = 9;
-    private final static int MIN_SHOW_TIME = 300;
+    private var mAttachedToWindow = false
+    private var mDismissed = false
+    private var mMillisToWait: Long = -1
 
-    private boolean mAttachedToWindow = false;
-    private boolean mDismissed = false;
-    private long mMillisToWait = -1;
-
-    private HiProgressDialog(Context context) {
-        super(context);
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setProgressStyle(STYLE_SPINNER)
     }
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setProgressStyle(ProgressDialog.STYLE_SPINNER);
+    fun dismiss(message: String?) {
+        setCancelable(true)
+        dismiss(message, 1000, INFO)
     }
 
-    public void dismiss(String message) {
-        setCancelable(true);
-        dismiss(message, 1000, INFO);
+    fun dismiss(message: String?, millisToWait: Int) {
+        setCancelable(true)
+        dismiss(message, millisToWait, INFO)
     }
 
-    public void dismiss(String message, int millisToWait) {
-        setCancelable(true);
-        dismiss(message, millisToWait, INFO);
+    fun dismissError(message: String?) {
+        setCancelable(true)
+        dismiss(message, 3000, ERROR)
     }
 
-    public void dismissError(String message) {
-        setCancelable(true);
-        dismiss(message, 3000, ERROR);
-    }
-
-    private void dismiss(String message, int millisToWait, int status) {
-        setCancelable(true);
-        if (message != null)
-            setMessage(message);
+    private fun dismiss(message: String?, millisToWait: Int, status: Int) {
+        setCancelable(true)
+        if (message != null) setMessage(message)
         if (status == ERROR) {
-            setIndeterminateDrawable(new IconicsDrawable(getContext(),
-                    GoogleMaterial.Icon.gmd_error).sizeDp(48)
-                    .color(ContextCompat.getColor(getContext(), R.color.red)));
+            setIndeterminateDrawable(
+                IconicsDrawable(context, GoogleMaterial.Icon.gmd_error).sizeDp(48)
+                    .color(ContextCompat.getColor(context, R.color.red)),
+            )
         } else {
-            setIndeterminateDrawable(new IconicsDrawable(getContext(),
-                    GoogleMaterial.Icon.gmd_info).sizeDp(48)
-                    .color(ContextCompat.getColor(getContext(), R.color.md_green_500)));
+            setIndeterminateDrawable(
+                IconicsDrawable(context, GoogleMaterial.Icon.gmd_info).sizeDp(48)
+                    .color(ContextCompat.getColor(context, R.color.md_green_500)),
+            )
         }
-        setIndeterminate(true);
-        mMillisToWait = Math.max(millisToWait, MIN_SHOW_TIME);
-        dismiss();
+        isIndeterminate = true
+        mMillisToWait = maxOf(millisToWait, MIN_SHOW_TIME).toLong()
+        dismiss()
     }
 
-    @Override
-    public void show() {
-        if (!mDismissed)
-            super.show();
+    override fun show() {
+        if (!mDismissed) super.show()
     }
 
-    @Override
-    public void dismiss() {
-        mDismissed = true;
-        mMillisToWait = Math.max(mMillisToWait, MIN_SHOW_TIME);
-        new CountDownTimer(mMillisToWait, mMillisToWait) {
-            public void onTick(long millisUntilFinished) {
+    override fun dismiss() {
+        mDismissed = true
+        mMillisToWait = maxOf(mMillisToWait, MIN_SHOW_TIME.toLong())
+        object : CountDownTimer(mMillisToWait, mMillisToWait) {
+            override fun onTick(millisUntilFinished: Long) {
             }
 
-            public void onFinish() {
-                if (mAttachedToWindow && HiProgressDialog.this.isShowing())
-                    HiProgressDialog.super.dismiss();
+            override fun onFinish() {
+                if (mAttachedToWindow && this@HiProgressDialog.isShowing) super@HiProgressDialog.dismiss()
             }
-        }.start();
+        }.start()
     }
 
-    @Override
-    public void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        mAttachedToWindow = true;
-        setCancelable(false);
-        if (getWindow() != null)
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        mAttachedToWindow = true
+        setCancelable(false)
+        window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
     }
 
-    @Override
-    public void onDetachedFromWindow() {
-        mAttachedToWindow = false;
-        super.onDetachedFromWindow();
+    override fun onDetachedFromWindow() {
+        mAttachedToWindow = false
+        super.onDetachedFromWindow()
     }
 
-    public static HiProgressDialog show(Context context, String message) {
-        HiProgressDialog progressDialog = new HiProgressDialog(context);
-        progressDialog.setMessage(message);
-        progressDialog.show();
-        progressDialog.setCancelable(false);
-        return progressDialog;
-    }
+    companion object {
+        private const val INFO = 0
+        private const val ERROR = 9
+        private const val MIN_SHOW_TIME = 300
 
+        @JvmStatic
+        fun show(context: Context, message: String?): HiProgressDialog {
+            val progressDialog = HiProgressDialog(context)
+            progressDialog.setMessage(message)
+            progressDialog.show()
+            progressDialog.setCancelable(false)
+            return progressDialog
+        }
+    }
 }

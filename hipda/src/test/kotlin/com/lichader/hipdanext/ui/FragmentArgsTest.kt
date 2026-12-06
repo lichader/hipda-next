@@ -53,7 +53,7 @@ class FragmentArgsTest {
 
     @Test
     fun onlyTheMainScreenKindsArePagesOfIt() {
-        val pages = (0..9).filter { kind -> FragmentArgs().also { it.type = kind }.isMainScreenPage() }
+        val pages = (0..9).filter { kind -> FragmentArgs().also { it.type = kind }.isMainScreenPage }
 
         assertEquals(
             listOf(

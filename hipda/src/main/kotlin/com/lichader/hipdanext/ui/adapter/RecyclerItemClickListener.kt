@@ -1,117 +1,98 @@
-package com.lichader.hipdanext.ui.adapter;
+package com.lichader.hipdanext.ui.adapter
 
-import android.content.Context;
-import android.view.GestureDetector;
-import android.view.MotionEvent;
-import android.view.View;
+import android.content.Context
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.View
+import androidx.core.view.GestureDetectorCompat
+import com.lichader.hipdanext.R
 
-import androidx.core.view.GestureDetectorCompat;
+class RecyclerItemClickListener(context: Context, private val mListener: OnItemClickListener?) : View.OnTouchListener {
 
-import com.lichader.hipdanext.R;
+    private var mChildView: View? = null
+    private var mLastClickTime: Long = 0
+    private val mGestureDetector = GestureDetectorCompat(context, object : GestureDetector.SimpleOnGestureListener() {
 
-public class RecyclerItemClickListener implements View.OnTouchListener {
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            val child = mChildView
+            if (child != null && mListener != null) {
+                val currentClickTime = System.currentTimeMillis()
+                val elapsedTime = currentClickTime - mLastClickTime
+                mLastClickTime = currentClickTime
 
-    private static final long MIN_CLICK_INTERVAL = 600;
+                if (elapsedTime <= MIN_CLICK_INTERVAL) return true
 
-    private OnItemClickListener mListener;
-    private View mChildView;
-    private long mLastClickTime;
-    private GestureDetectorCompat mGestureDetector;
-
-    public interface OnItemClickListener {
-        void onItemClick(View view, int position);
-
-        void onLongItemClick(View view, int position);
-
-        void onDoubleTap(View view, int position);
-    }
-
-    public static abstract class SimpleOnItemClickListener implements OnItemClickListener {
-
-        @Override
-        public void onItemClick(View view, int position) {
-
+                mListener.onItemClick(child, child.tag as Int)
+            }
+            return true
         }
 
-        @Override
-        public void onLongItemClick(View view, int position) {
-
+        override fun onLongPress(e: MotionEvent) {
+            val child = mChildView
+            if (child != null && mListener != null) {
+                mListener.onLongItemClick(child, child.tag as Int)
+            }
+            super.onLongPress(e)
         }
 
-        @Override
-        public void onDoubleTap(View view, int position) {
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            val child = mChildView
+            if (child != null && mListener != null) {
+                mListener.onDoubleTap(child, child.tag as Int)
+            }
+            return super.onDoubleTap(e)
+        }
+    })
 
+    interface OnItemClickListener {
+        fun onItemClick(view: View, position: Int)
+
+        fun onLongItemClick(view: View, position: Int)
+
+        fun onDoubleTap(view: View, position: Int)
+    }
+
+    abstract class SimpleOnItemClickListener : OnItemClickListener {
+
+        override fun onItemClick(view: View, position: Int) {
+        }
+
+        override fun onLongItemClick(view: View, position: Int) {
+        }
+
+        override fun onDoubleTap(view: View, position: Int) {
         }
     }
 
-    public RecyclerItemClickListener(Context context, OnItemClickListener listener) {
-        mListener = listener;
-        mGestureDetector = new GestureDetectorCompat(context, new GestureDetector.SimpleOnGestureListener() {
+    override fun onTouch(view: View, event: MotionEvent): Boolean {
+        mChildView = view
+        mGestureDetector.onTouchEvent(event)
 
-            @Override
-            public boolean onSingleTapUp(MotionEvent e) {
-                if (mChildView != null && mListener != null) {
-                    long currentClickTime = System.currentTimeMillis();
-                    long elapsedTime = currentClickTime - mLastClickTime;
-                    mLastClickTime = currentClickTime;
-
-                    if (elapsedTime <= MIN_CLICK_INTERVAL)
-                        return true;
-
-                    mListener.onItemClick(mChildView, (int) mChildView.getTag());
-                }
-                return true;
-            }
-
-            @Override
-            public void onLongPress(MotionEvent e) {
-                if (mChildView != null && mListener != null) {
-                    mListener.onLongItemClick(mChildView, (int) mChildView.getTag());
-                }
-                super.onLongPress(e);
-            }
-
-            @Override
-            public boolean onDoubleTap(MotionEvent e) {
-                if (mChildView != null && mListener != null) {
-                    mListener.onDoubleTap(mChildView, (int) mChildView.getTag());
-                }
-                return super.onDoubleTap(e);
-            }
-
-        });
-    }
-
-    @Override
-    public boolean onTouch(final View view, MotionEvent event) {
-        mChildView = view;
-        mGestureDetector.onTouchEvent(event);
-
-        float x = event.getX();
-        float y = event.getY();
+        val x = event.x
+        val y = event.y
 
         //hack to delay ripple effect, should be replaced by better way
-        view.drawableHotspotChanged(x, y);
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                view.setTag(R.id.rippleKey, "");
-                view.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            if (view.getTag(R.id.rippleKey) != null)
-                                view.setPressed(true);
-                        } catch (Exception ignored) {
-                        }
+        view.drawableHotspotChanged(x, y)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                view.setTag(R.id.rippleKey, "")
+                view.postDelayed({
+                    try {
+                        if (view.getTag(R.id.rippleKey) != null) view.isPressed = true
+                    } catch (ignored: Exception) {
                     }
-                }, 200);
-                break;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                view.setTag(R.id.rippleKey, null);
-                view.setPressed(false);
-                break;
+                }, 200)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                view.setTag(R.id.rippleKey, null)
+                view.isPressed = false
+                if (event.actionMasked == MotionEvent.ACTION_UP) view.performClick()
+            }
         }
-        return true;
+        return true
+    }
+
+    private companion object {
+        const val MIN_CLICK_INTERVAL = 600L
     }
 }

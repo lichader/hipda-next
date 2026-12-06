@@ -1,52 +1,38 @@
-package com.lichader.hipdanext.ui.adapter;
+package com.lichader.hipdanext.ui.adapter
 
-import android.view.ViewGroup;
+import android.view.ViewGroup
+import androidx.recyclerview.widget.RecyclerView
 
-import androidx.recyclerview.widget.RecyclerView;
+abstract class BaseRvAdapter<V> : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-import java.util.ArrayList;
-import java.util.List;
+    protected var mItemClickListener: RecyclerItemClickListener? = null
 
-public abstract class BaseRvAdapter<V> extends RecyclerView.Adapter {
+    var datas: List<V> = ArrayList()
+        set(value) {
+            val removed = field.size
+            field = value
+            // The list is replaced as a whole: the old rows go, the new ones come.
+            notifyItemRangeRemoved(0, removed)
+            notifyItemRangeInserted(0, value.size)
+        }
 
-    protected RecyclerItemClickListener mItemClickListener;
+    abstract fun onCreateViewHolderImpl(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder
 
-    private List<V> mDatas = new ArrayList<>();
+    abstract fun onBindViewHolderImpl(viewHolder: RecyclerView.ViewHolder, position: Int)
 
-    public abstract RecyclerView.ViewHolder onCreateViewHolderImpl(ViewGroup parent, int viewType);
+    override fun getItemCount(): Int = datas.size
 
-    public abstract void onBindViewHolderImpl(RecyclerView.ViewHolder viewHolder, int position);
-
-    @Override
-    public int getItemCount() {
-        return mDatas.size();
+    fun getItem(position: Int): V? {
+        if (position < 0 || position >= datas.size) return null
+        return datas[position]
     }
 
-    public void setDatas(List<V> datas) {
-        mDatas = datas;
-        notifyDataSetChanged();
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+        onCreateViewHolderImpl(parent, viewType)
 
-    public List<V> getDatas() {
-        return mDatas;
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        onBindViewHolderImpl(holder, position)
+        holder.itemView.tag = position
+        holder.itemView.setOnTouchListener(mItemClickListener)
     }
-
-    public V getItem(int position) {
-        if (position < 0 || position >= mDatas.size())
-            return null;
-        return mDatas.get(position);
-    }
-
-    @Override
-    public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-        return onCreateViewHolderImpl(parent, viewType);
-    }
-
-    @Override
-    public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
-        onBindViewHolderImpl(holder, position);
-        holder.itemView.setTag(position);
-        holder.itemView.setOnTouchListener(mItemClickListener);
-    }
-
 }
