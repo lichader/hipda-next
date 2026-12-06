@@ -3,9 +3,11 @@ package com.lichader.hipdanext.okhttp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import okhttp3.Dns
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.InetAddress
+import java.net.UnknownHostException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -59,6 +61,35 @@ class CachedDnsTest {
     fun otherHostsAreNotCached() {
         dns.lookup("example.invalid")
         dns.lookup("example.invalid")
+
+        assertEquals(2, lookups.get())
+    }
+
+    @Test
+    fun aForumHostWithoutAddressesIsNotCached() {
+        val empty = CachedDns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                lookups.incrementAndGet()
+                return emptyList()
+            }
+        }) { now }
+
+        empty.lookup(forum)
+        empty.lookup(forum)
+
+        assertEquals(2, lookups.get())
+    }
+
+    @Test
+    fun aFailedLookupIsThrownAndNotCached() {
+        val failing = CachedDns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                lookups.incrementAndGet()
+                throw UnknownHostException(hostname)
+            }
+        }) { now }
+
+        repeat(2) { assertThrows(UnknownHostException::class.java) { failing.lookup(forum) } }
 
         assertEquals(2, lookups.get())
     }
