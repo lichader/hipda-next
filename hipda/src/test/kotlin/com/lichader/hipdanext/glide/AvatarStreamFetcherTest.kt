@@ -2,7 +2,9 @@ package com.lichader.hipdanext.glide
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bumptech.glide.Priority
+import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.data.DataFetcher
+import com.lichader.hipdanext.utils.HiUtils
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -114,5 +116,106 @@ class AvatarStreamFetcherTest {
         val file = GlideHelper.getAvatarFile(url(2))!!
         assertFalse(file.exists())
         assertFalse(java.io.File(file.path + ".part").exists())
+    }
+
+    @Test
+    fun aCachedAvatarIsAskedForAgainOnlyAfterThreeDays() {
+        server.enqueue(MockResponse().setBody(Buffer().write(avatar)))
+        load(url(6)).first.cleanup()
+        val (cached, stream) = load(url(6))
+
+        assertArrayEquals(avatar, stream!!.readBytes())
+        cached.cleanup()
+        assertEquals(1, server.requestCount)
+
+        val file = GlideHelper.getAvatarFile(url(6))!!
+        file.setLastModified(System.currentTimeMillis() - 2 * DAY)
+        load(url(6)).first.cleanup()
+        assertEquals(1, server.requestCount)
+
+        val newer = ByteArray(100) { 7 }
+        server.enqueue(MockResponse().setBody(Buffer().write(newer)))
+        file.setLastModified(System.currentTimeMillis() - 3 * DAY - 60_000)
+        val (fetcher, fetched) = load(url(6))
+
+        assertArrayEquals(newer, fetched!!.readBytes())
+        fetcher.cleanup()
+        assertEquals(2, server.requestCount)
+    }
+
+    /** Loads the avatar of [model] and returns how the load ended: the stream, or the failure. */
+    private fun outcome(model: AvatarModel): Any? {
+        val fetcher = AvatarStreamFetcher(OkHttpClient(), model)
+        var outcome: Any? = null
+        fetcher.loadData(Priority.NORMAL, object : DataFetcher.DataCallback<InputStream> {
+            override fun onDataReady(d: InputStream?) {
+                outcome = d
+            }
+
+            override fun onLoadFailed(e: Exception) {
+                outcome = e
+            }
+        })
+        fetcher.cleanup()
+        return outcome
+    }
+
+    @Test
+    fun aMissingAvatarIsAskedForAgainOnlyAfterADay() {
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertTrue(outcome(AvatarModel(url(7), false)) is java.io.FileNotFoundException)
+        assertTrue(outcome(AvatarModel(url(7), false)) is java.io.FileNotFoundException)
+        assertEquals(1, server.requestCount)
+
+        server.enqueue(MockResponse().setResponseCode(404))
+        GlideHelper.getAvatarFile(url(7))!!.setLastModified(System.currentTimeMillis() - DAY - 60_000)
+        assertTrue(outcome(AvatarModel(url(7), false)) is java.io.FileNotFoundException)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun aServerErrorCachesNothing() {
+        server.enqueue(MockResponse().setResponseCode(500))
+        val (fetcher, stream) = load(url(8))
+        fetcher.cleanup()
+
+        assertEquals(null, stream)
+        assertFalse(GlideHelper.getAvatarFile(url(8))!!.exists())
+    }
+
+    @Test
+    fun anAvatarIsAskedForWithTheAppsUserAgent() {
+        server.enqueue(MockResponse().setBody(Buffer().write(avatar)))
+        load(url(9)).first.cleanup()
+
+        val request = server.takeRequest()
+        assertEquals("/uc_server/data/avatar/000/00/00/9_avatar_middle.jpg", request.path)
+        assertEquals(listOf(HiUtils.getUserAgent()), request.headers.values("User-Agent"))
+    }
+
+    @Test
+    fun anAddressOutsideTheAvatarFolderIsNotAskedFor() {
+        val failures = mutableListOf<Exception>()
+        val fetcher = AvatarStreamFetcher(OkHttpClient(), AvatarModel(server.url("/forum/a.jpg").toString()))
+        fetcher.loadData(
+            Priority.NORMAL,
+            object : DataFetcher.DataCallback<InputStream> {
+                override fun onDataReady(d: InputStream?) = throw AssertionError("no data expected")
+                override fun onLoadFailed(e: Exception) {
+                    failures += e
+                }
+            },
+        )
+        fetcher.cleanup()
+        fetcher.cancel()
+
+        assertEquals("cannot get avatar file", (failures.single() as IOException).message)
+        assertEquals(0, server.requestCount)
+        assertEquals(InputStream::class.java, fetcher.dataClass)
+        assertEquals(DataSource.REMOTE, fetcher.dataSource)
+    }
+
+    private companion object {
+        const val DAY = 24 * 60 * 60 * 1000L
     }
 }
