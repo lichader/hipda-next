@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -54,9 +55,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +67,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -177,6 +181,41 @@ data class MainScreenState(
     val myThreads: PostsList = PostsList(),
     val myReplies: PostsList = PostsList(),
 )
+
+/**
+ * Taps on the current page's button in the navigation bar, as a count the visible list watches: it scrolls to the top
+ * each time the count grows (see [ScrollToTopEffect]).
+ */
+@Stable
+class ScrollToTopRequests {
+    var count by mutableIntStateOf(0)
+        private set
+
+    fun request() {
+        count++
+    }
+}
+
+internal val LocalScrollToTop = staticCompositionLocalOf { ScrollToTopRequests() }
+
+/**
+ * Scrolls [listState] back to the top when the navigation bar's current button is tapped. A long list jumps near the
+ * top first, so it never animates through many rows. It only scrolls: nothing is requested from the forum.
+ */
+@Composable
+internal fun ScrollToTopEffect(listState: LazyListState) {
+    val requests = LocalScrollToTop.current
+    // Only requests made while this list shows count; a list that comes back starts from the current count.
+    val seen = remember { requests.count }
+    LaunchedEffect(requests.count) {
+        if (requests.count != seen) {
+            if (listState.firstVisibleItemIndex > NearTopIndex) listState.scrollToItem(NearTopIndex)
+            listState.animateScrollToItem(0)
+        }
+    }
+}
+
+private const val NearTopIndex = 3
 
 /** What the user asked the main screen to do. */
 sealed interface MainAction {
@@ -302,6 +341,7 @@ fun MainScreen(
     // shows.
     val listStates = rememberSaveableStateHolder()
     val pageStates = rememberSaveableStateHolder()
+    val scrollToTop = remember { ScrollToTopRequests() }
     // What the page is filtered by; it starts empty each time a page opens.
     var query by rememberSaveable(state.page, state.myPosts) { mutableStateOf("") }
     // The search being written, and its choices, from the last one sent each time the search opens.
@@ -379,7 +419,17 @@ fun MainScreen(
                                     }
                                 }
                             },
-                            bottomBar = { FloatingNavigationBar(state.page.takeIf { state.myPosts == null }, state.unreadMessages, onAction) },
+                            bottomBar = {
+                                FloatingNavigationBar(state.page.takeIf { state.myPosts == null }, state.unreadMessages) { destination ->
+                                    // The current page's button scrolls its list to the top; another page's opens it
+                                    // where it was left.
+                                    if (destination == state.page && state.myPosts == null) {
+                                        scrollToTop.request()
+                                    } else {
+                                        onAction(MainAction.Open(destination))
+                                    }
+                                }
+                            },
                             floatingActionButton = {
                                 // Each page's own action: 发帖 on 论坛, 写短消息 on 消息.
                                 val primary = when {
@@ -403,7 +453,7 @@ fun MainScreen(
                             modifier = listModifier,
                         ) { padding ->
                             pageStates.SaveableStateProvider(if (state.searching) "Search" else state.myPosts?.name ?: state.page.name) {
-                                when {
+                                CompositionLocalProvider(LocalScrollToTop provides scrollToTop) { when {
                                     state.searching -> PostItems(
                                         state, state.search.list,
                                         heading = null,
@@ -448,7 +498,7 @@ fun MainScreen(
                                     state.page == Destination.Favorites -> SavedList(state, query, padding, onAction)
                                     state.page == Destination.Messages -> MessagesList(state, query, padding, onAction)
                                     else -> ThreadList(state, padding, onAction)
-                                }
+                                } }
                             }
                         }
                     }
@@ -647,7 +697,7 @@ private fun LogoutDialog(username: String, onDismiss: () -> Unit, onLogout: (for
  * its icon above its label, the selected one's icon on a filled indicator.
  */
 @Composable
-private fun FloatingNavigationBar(page: Destination?, unreadMessages: Int, onAction: (MainAction) -> Unit) {
+private fun FloatingNavigationBar(page: Destination?, unreadMessages: Int, onSelect: (Destination) -> Unit) {
     ShortNavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         // The margins around the pill keep it off the system bars.
@@ -662,7 +712,7 @@ private fun FloatingNavigationBar(page: Destination?, unreadMessages: Int, onAct
             val unread = destination == Destination.Messages && unreadMessages > 0
             ShortNavigationBarItem(
                 selected = destination == page,
-                onClick = { if (destination != page) onAction(MainAction.Open(destination)) },
+                onClick = { onSelect(destination) },
                 icon = {
                     BadgedBox(badge = { if (unread) Badge { Text("$unreadMessages") } }) {
                         Icon(painterResource(destination.icon), contentDescription = null)

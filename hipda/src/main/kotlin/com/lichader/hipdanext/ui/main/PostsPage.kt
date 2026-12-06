@@ -90,6 +90,7 @@ internal fun PostItems(
 ) {
     val direction = LocalLayoutDirection.current
     val listState = rememberLazyListState()
+    ScrollToTopEffect(listState)
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(list.loading) { if (!list.loading) pulled = false }
     PullToRefreshBox(

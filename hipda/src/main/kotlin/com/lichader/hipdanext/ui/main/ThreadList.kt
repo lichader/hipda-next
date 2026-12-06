@@ -114,6 +114,7 @@ internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, o
 @Composable
 private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> Unit) {
     val listState = rememberLazyListState()
+    ScrollToTopEffect(listState)
     val sticky = state.threads.filter { it.sticky }
     val latest = state.threads.filterNot { it.sticky }
     LazyColumn(
