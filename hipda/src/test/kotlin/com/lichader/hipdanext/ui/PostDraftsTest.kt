@@ -88,6 +88,8 @@ class PostDraftsTest {
 
     @After
     fun tearDown() {
+        // The drafts' thread hands its reads back on Dispatchers.Main: it must be done before Main is reset.
+        drained()
         Dispatchers.resetMain()
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
         SmileySpans.recycleThumbnails()
