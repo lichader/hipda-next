@@ -106,6 +106,60 @@ class ForumTransportTest {
     }
 
     @Test
+    fun aFormSentOnceThatNeverConnectedWasNotSent() {
+        val url = url()
+        server.shutdown()
+        val e = assertFails<ForumException.Network> { transport.sendOnce(url, listOf("message" to "内容")) }
+        assertEquals(false, e.sent)
+    }
+
+    @Test
+    fun aFormSentOnceWithNoAnswerMayHaveBeenSent() {
+        client = OkHttpClient.Builder().readTimeout(200, TimeUnit.MILLISECONDS).build()
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+
+        val e = assertFails<ForumException.Timeout> { transport.sendOnce(url(), listOf("message" to "内容")) }
+
+        assertEquals(true, e.sent)
+        assertEquals("the server had the whole form", "message=%C4%DA%C8%DD", server.takeRequest().body.readUtf8())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun aFormSentOnceIsNotSentAgainWhenTheConnectionDropsAfterIt() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        server.enqueue(MockResponse().setBody("again"))
+
+        val e = assertFails<ForumException.Network> { transport.sendOnce(url(), listOf("message" to "内容")) }
+
+        assertEquals(true, e.sent)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun aFormSentOnceIsNotSentAgainWhenTheServerAsksForIt() {
+        // OkHttp repeats a request at once for a 503 that says to retry after 0 seconds, unless it may go only once.
+        server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
+        server.enqueue(MockResponse().setBody("again"))
+
+        val e = assertFails<ForumException.Http> { transport.sendOnce(url(), listOf("message" to "内容")) }
+
+        assertEquals(503, e.code)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun aFormSentOnceFollowsTheForumOnToItsPage() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/forum/viewthread.php?tid=1"))
+        server.enqueue(body("帖子", gbk, "text/html"))
+
+        val fetched = transport.sendOnce(url(), listOf("message" to "内容"))
+
+        assertEquals(listOf("/forum/viewthread.php?tid=1", "帖子"), listOf(fetched.url.substringAfter(server.url("/").toString().removeSuffix("/")), fetched.body))
+        assertEquals(listOf("POST", "GET"), listOf(server.takeRequest().method, server.takeRequest().method))
+    }
+
+    @Test
     fun cancellingTheCallerCancelsTheHttpCall() = runBlocking {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         val request = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { transport.get(url()) }

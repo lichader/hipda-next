@@ -249,4 +249,34 @@ class DatabaseTest {
             for (table in listOf("Contents", "DraftImages")) assertEquals(table, columns(fresh, table), columns(helper.readableDatabase, table))
         }
     }
+
+    @Test
+    fun aVersion3DraftsDatabaseKeepsItsDraftsAndGainsTheOutbox() {
+        // The drafts as version 3, complete drafts without the outbox, left them.
+        val file = context.getDatabasePath("content.db").apply { parentFile!!.mkdirs(); delete() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL(
+                "CREATE TABLE Contents (session_id TEXT PRIMARY KEY, username TEXT,time NUMERIC, content TEXT, subject TEXT, " +
+                    "mode INTEGER, fid INTEGER, tid TEXT, pid TEXT, page INTEGER, floor INTEGER, floor_author TEXT, quote TEXT, type_id TEXT);",
+            )
+            db.execSQL("CREATE TABLE DraftImages (session_id TEXT NOT NULL, position INTEGER NOT NULL, image_id TEXT NOT NULL, thumbnail BLOB, PRIMARY KEY (session_id, image_id));")
+            db.execSQL(
+                "INSERT INTO Contents VALUES ('reply:3000001', '', ${System.currentTimeMillis()}, '草稿', '', ${PostHelper.MODE_REPLY_THREAD}, 2, '3000001', NULL, 1, 0, NULL, NULL, NULL)",
+            )
+            db.execSQL("INSERT INTO DraftImages VALUES ('reply:3000001', 0, '9000001', NULL)")
+            db.version = 3
+        }
+
+        val helper = ContentDBHelper(context)
+        val upgraded = ContentDao(helper, SingletonEntryPoint.get().settings())
+        val outbox = OutboxDao(helper)
+
+        assertEquals(listOf("草稿", "9000001"), runBlocking { upgraded.draft("reply:3000001") }!!.let { listOf(it.content, it.images.single().id) })
+        val id = outbox.add("", reply("3000001", "草稿"), com.lichader.hipdanext.forum.post.PostTarget.Reply("3000001"), com.lichader.hipdanext.forum.post.PostForm("f", "草稿"), 1)
+        assertEquals(listOf(id), outbox.entries("").map { it.id })
+        SQLiteDatabase.create(null).use { fresh ->
+            helper.onCreate(fresh)
+            for (table in listOf("Contents", "DraftImages", "Outbox")) assertEquals(table, columns(fresh, table), columns(helper.readableDatabase, table))
+        }
+    }
 }

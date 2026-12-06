@@ -5,12 +5,15 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
+import com.lichader.hipdanext.data.post.OutboxRepository
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.db.ContentDBHelper
 import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.db.Draft
+import com.lichader.hipdanext.db.OutboxDao
+import com.lichader.hipdanext.db.OutboxState
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
@@ -24,6 +27,7 @@ import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.ThreadPage
 import com.lichader.hipdanext.forum.thread.Warnings
 import com.lichader.hipdanext.job.PostEvent
+import com.lichader.hipdanext.testing.NoForumPages
 import com.lichader.hipdanext.job.ThreadUpdatedEvent
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.Constants
@@ -52,8 +56,10 @@ class PostSenderTest {
     private val settings = SingletonEntryPoint.get().settings()
     private val posts = FakePostRepository()
     private val threadUpdates = ThreadUpdates()
-    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext()), settings)
-    private val sender = PostSender(posts, FakeThreadRepository(), settings, ForumErrorFormatter { true }, threadUpdates, drafts, CoroutineScope(SupervisorJob()))
+    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext())
+    private val drafts = ContentDao(helper, settings)
+    private val outbox = OutboxRepository(OutboxDao(helper), posts, NoForumPages, NoForumPages, drafts, settings)
+    private val sender = PostSender(posts, FakeThreadRepository(), settings, ForumErrorFormatter { true }, threadUpdates, outbox, CoroutineScope(SupervisorJob()))
     private val listening = CoroutineScope(Dispatchers.Unconfined)
     private val heard = mutableListOf<String>()
     private val updates = mutableListOf<ThreadUpdatedEvent>()
@@ -91,7 +97,7 @@ class PostSenderTest {
         pollAnswers = mutableListOf("3", "11")
     }
 
-    private fun send(mode: Int, post: PostBean = post(), info: PrePostInfoBean? = editor(), draft: String? = null): PostEvent {
+    private fun send(mode: Int, post: PostBean = post(), info: PrePostInfoBean? = editor(), draft: Draft? = null): PostEvent {
         val event = PostEvent()
         runBlocking { sender.run(event, mode, info, post, draft) }
         return event
@@ -243,7 +249,7 @@ class PostSenderTest {
         drafts.saveDraftInBackground(other).get(5, TimeUnit.SECONDS)
         posts.whileSending = { assertTrue("still there while the forum answers", saved(reply.key) != null) }
 
-        val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply.key)
+        val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
 
         assertEquals(Constants.STATUS_SUCCESS, event.mStatus)
         assertEquals(1, posts.sent.size)
@@ -257,7 +263,7 @@ class PostSenderTest {
         drafts.saveDraftInBackground(edit).get(5, TimeUnit.SECONDS)
         posts.answer = PostResult.ThreadDeleted
 
-        send(PostHelper.MODE_EDIT_POST, post().apply { isDelete = true }, draft = edit.key)
+        send(PostHelper.MODE_EDIT_POST, post().apply { isDelete = true }, draft = edit)
 
         assertNull(saved(edit.key))
     }
@@ -267,18 +273,51 @@ class PostSenderTest {
         drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
 
         posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
-        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply.key).mStatus)
+        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply).mStatus)
         assertEquals("refused", "你好 😀", saved(reply.key)?.content)
 
         posts.error = ForumException.Network(UnknownHostException())
-        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply.key).mStatus)
+        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply).mStatus)
         assertEquals("unanswered", "你好 😀", saved(reply.key)?.content)
 
         posts.error = null
         posts.editorError = ForumException.Server("没有权限")
-        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, info = null, draft = reply.key).mStatus)
+        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, info = null, draft = reply).mStatus)
         assertEquals("never sent", "你好 😀", saved(reply.key)?.content)
         assertEquals("one request a try, as before", 2, posts.sent.size)
+    }
+
+    @Test
+    fun aPostFromTheEditorIsInTheOutboxUntilTheForumTakesIt() {
+        posts.whileSending = {
+            val entry = outbox.entries.value.single()
+            assertEquals(listOf(OutboxState.SENDING, reply.key, "你好 &#128512;"), listOf(entry.state, entry.draft.key, entry.form.message))
+        }
+
+        send(PostHelper.MODE_REPLY_THREAD, draft = reply)
+
+        assertEquals(emptyList<Any>(), runBlocking { outbox.refresh(); outbox.entries.value })
+    }
+
+    @Test
+    fun aPostTheForumRefusedStaysInTheOutboxWithItsReason() {
+        posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
+
+        val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
+
+        assertEquals("发表失败! \n您两次发表间隔少于 30 秒", event.mMessage)
+        val entry = outbox.entries.value.single()
+        assertEquals(listOf(OutboxState.FAILED, "您两次发表间隔少于 30 秒"), listOf(entry.state, entry.reason))
+    }
+
+    @Test
+    fun quickDeletesAndVotesDontGoInTheOutbox() {
+        posts.answer = PostResult.Refused("没有权限")
+        send(PostHelper.MODE_QUICK_DELETE, info = null)
+        send(PostHelper.MODE_VOTE_POLL)
+
+        assertEquals(2, posts.sent.size)
+        assertEquals(emptyList<Any>(), runBlocking { outbox.refresh(); outbox.entries.value })
     }
 
     private class FakePostRepository : PostRepository {

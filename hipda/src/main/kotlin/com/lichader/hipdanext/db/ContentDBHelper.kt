@@ -14,6 +14,7 @@ class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) 
     override fun onCreate(sqLiteDatabase: SQLiteDatabase) {
         sqLiteDatabase.execSQL(CONTENTS_TABLE_CREATE)
         sqLiteDatabase.execSQL(IMAGES_TABLE_CREATE)
+        sqLiteDatabase.execSQL(OUTBOX_TABLE_CREATE)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -26,15 +27,22 @@ class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) 
             DRAFT_COLUMNS.forEach { db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN $it") }
             db.execSQL(IMAGES_TABLE_CREATE)
         }
+        if (oldVersion < 4) {
+            // The posts being sent, and those whose sending failed or may not have reached the forum (TD-23).
+            db.execSQL(OUTBOX_TABLE_CREATE)
+        }
     }
 
     companion object {
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
         private const val DATABASE_NAME = "content.db"
         const val TABLE_NAME = "Contents"
 
         /** The images uploaded for each draft, in their order, with their thumbnails. */
         const val IMAGES_TABLE_NAME = "DraftImages"
+
+        /** The outbox: each post sent from the editor, until the forum takes it or the user lets it go ([OutboxDao]). */
+        const val OUTBOX_TABLE_NAME = "Outbox"
 
         /** What a draft keeps besides its text: what the post is about, its subject and its thread type. */
         private val DRAFT_COLUMNS = listOf(
@@ -57,5 +65,21 @@ class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) 
                 "image_id TEXT NOT NULL, " +
                 "thumbnail BLOB, " +
                 "PRIMARY KEY (session_id, image_id));"
+
+        /**
+         * One row a post: its draft's key ([Draft.key]), the account that sent it, when it was first sent, its
+         * [OutboxState] with the reason for it, the draft it was sent from and the request that went to the forum, both
+         * as JSON.
+         */
+        private const val OUTBOX_TABLE_CREATE =
+            "CREATE TABLE " + OUTBOX_TABLE_NAME + " (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "session_id TEXT NOT NULL, " +
+                "username TEXT, " +
+                "time INTEGER NOT NULL, " +
+                "state TEXT NOT NULL, " +
+                "reason TEXT, " +
+                "draft TEXT NOT NULL, " +
+                "request TEXT NOT NULL);"
     }
 }

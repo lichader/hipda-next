@@ -90,7 +90,7 @@ The phases are layers. The PoC goes through all of them for one feature, and eac
 | 2. Site adapter | `ForumTransport`, typed errors, `SessionGuard` (log-in detection and one retry, currently copied into each job), feature APIs in `:forum` |
 | 3. Repositories, account boundary | `AccountRepository` takes over credentials and session from `HiSettingsHelper` and adds an account generation (TD-22); `ThreadRepository` owns `ThreadDetailCache` and replaces `ThreadUpdatedEvent` |
 | 4. ViewModels per screen | Each fragment only renders; its Job/Event/`@Subscribe`/direct OkHttp code is deleted |
-| 5. Remove old plumbing | EventBus, read jobs, `AsyncTask`s, static URL fields and `SingletonEntryPoint` callers; posting moves to WorkManager with the outbox (TD-23) |
+| 5. Remove old plumbing | EventBus, read jobs, `AsyncTask`s, static URL fields and `SingletonEntryPoint` callers; posting moves to WorkManager with the outbox (TD-23). The outbox came on 2026-12-06 without WorkManager: posts are still sent in the application scope, one request per tap, and never sent again by themselves |
 
 **How this relates to the redesign:** screens that will be redesigned don't need their old fragment converted. Build the ViewModel together with the new UI, then delete the old fragment.
 
