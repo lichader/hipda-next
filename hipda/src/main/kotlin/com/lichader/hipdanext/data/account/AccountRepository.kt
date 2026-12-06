@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.data.account
 
+import com.lichader.hipdanext.async.StickyEvents
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.favorites.FavoritesCache
 import com.lichader.hipdanext.forum.ForumConfig
@@ -45,6 +46,25 @@ sealed interface LoginOutcome {
     data class SubmitFailed(val error: ForumException) : LoginOutcome
 }
 
+/** What the screens hear of logins, typed in ([manual]) or automatic, such as the site adapter's session renewal. */
+sealed interface LoginEvent {
+    val manual: Boolean
+
+    /** A login is on its way. */
+    class Started(override val manual: Boolean) : LoginEvent
+
+    /** A login ended so. */
+    class Ended(override val manual: Boolean, val outcome: LoginOutcome) : LoginEvent
+
+    /**
+     * The stored account's session ended and nothing is at hand to log in with (#4): the user has to log in again.
+     * Sent once, and again only after a login or a logout.
+     */
+    class SessionEnded : LoginEvent {
+        override val manual get() = false
+    }
+}
+
 /**
  * The logged-in forum account: its session, login and logout.
  *
@@ -56,6 +76,9 @@ sealed interface LoginOutcome {
 interface AccountRepository {
 
     val generation: StateFlow<Int>
+
+    /** Each login as it starts and ends, and a session that ended; the latest is kept until a screen takes it. */
+    val loginEvents: StickyEvents<LoginEvent>
 
     /** Whether a username is stored and the forum's session cookie is present. */
     fun isLoggedIn(): Boolean
@@ -70,8 +93,10 @@ interface AccountRepository {
     fun hasStoredCredentials(): Boolean
 
     /**
-     * Logs in with the stored credentials. Main-safe. Logins run one at a time; an automatic login
-     * that waited while another one succeeded reuses that session instead of logging in again.
+     * Logs in with the stored credentials, and tells [loginEvents] as it starts and ends. Main-safe. Logins run one
+     * at a time; an automatic login that waited while another one succeeded reuses that session instead of logging
+     * in again. An automatic login without credentials sends nothing; if an account is stored, its session has ended,
+     * which [LoginEvent.SessionEnded] tells once.
      */
     suspend fun login(manual: Boolean): LoginOutcome
 
@@ -92,6 +117,12 @@ class DefaultAccountRepository @Inject constructor(
     private val _generation = MutableStateFlow(0)
     override val generation: StateFlow<Int> = _generation.asStateFlow()
 
+    override val loginEvents = StickyEvents<LoginEvent>()
+
+    /** Whether the user was told that the session ended; told again only after a login or logout. */
+    @Volatile
+    private var sessionEndTold = false
+
     /** One login at a time: the jobs' relogin and the site adapter's session renewal can coincide. */
     private val loginLock = Mutex()
 
@@ -107,12 +138,22 @@ class DefaultAccountRepository @Inject constructor(
         !settings.username.isNullOrEmpty() && !settings.password.isNullOrEmpty()
 
     override suspend fun login(manual: Boolean): LoginOutcome {
-        if (!manual && !hasStoredCredentials()) return LoginOutcome.NoCredentials
+        if (!manual && !hasStoredCredentials()) {
+            if (hasAccount() && !sessionEndTold) {
+                sessionEndTold = true
+                loginEvents.send(LoginEvent.SessionEnded())
+            }
+            return LoginOutcome.NoCredentials
+        }
+        loginEvents.send(LoginEvent.Started(manual))
         val seen = logins
-        return loginLock.withLock {
+        val outcome = loginLock.withLock {
             // Another login finished while this one waited; for an automatic login, its session will do.
             if (!manual && logins != seen && isLoggedIn()) LoginOutcome.Success else submitLogin(manual)
         }
+        if (outcome == LoginOutcome.Success) sessionEndTold = false
+        loginEvents.send(LoginEvent.Ended(manual, outcome))
+        return outcome
     }
 
     private suspend fun submitLogin(manual: Boolean): LoginOutcome {
@@ -144,6 +185,7 @@ class DefaultAccountRepository @Inject constructor(
     }
 
     override fun logout() {
+        sessionEndTold = false
         settings.setUsername("")
         settings.forgetSavedPassword()
         settings.setSecQuestion("")

@@ -3,6 +3,8 @@ package com.lichader.hipdanext.di
 import android.content.Context
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.SettingsForumConfig
+import com.lichader.hipdanext.data.account.AccountRepository
+import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.forum.ForumConfig
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.forum.auth.AuthApi
@@ -10,7 +12,6 @@ import com.lichader.hipdanext.forum.auth.HiPdaAuthApi
 import com.lichader.hipdanext.forum.blacklist.BlacklistApi
 import com.lichader.hipdanext.forum.blacklist.HiPdaBlacklistApi
 import com.lichader.hipdanext.forum.http.ForumTransport
-import com.lichader.hipdanext.async.LoginHelper
 import com.lichader.hipdanext.forum.session.FormhashCache
 import com.lichader.hipdanext.forum.post.HiPdaPostApi
 import com.lichader.hipdanext.forum.post.PostApi
@@ -28,7 +29,6 @@ import com.lichader.hipdanext.forum.thread.HiPdaThreadApi
 import com.lichader.hipdanext.forum.thread.ThreadApi
 import com.lichader.hipdanext.forum.threads.HiPdaThreadListApi
 import com.lichader.hipdanext.forum.threads.ThreadListApi
-import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.forum.user.HiPdaUserApi
 import com.lichader.hipdanext.forum.user.UserApi
 import com.lichader.hipdanext.ui.ForumErrorFormatter
@@ -69,13 +69,12 @@ object ForumModule {
     fun provideFormhashCache(config: ForumConfig): FormhashCache = FormhashCache(config)
 
     /**
-     * Logs in again through [LoginHelper], so a renewal looks to the UI like the jobs' relogin:
-     * the same `LoginEvent`s reach the main screen.
+     * Logs in again through [AccountRepository], whose `LoginEvent`s tell the main screen, as a login typed in does.
      */
     @Provides
     @Singleton
-    fun provideSessionRenewer(loginHelper: dagger.Lazy<LoginHelper>): SessionRenewer =
-        SessionRenewer { loginHelper.get().loginAndAnnounce(manual = false) == Constants.STATUS_SUCCESS }
+    fun provideSessionRenewer(account: dagger.Lazy<AccountRepository>): SessionRenewer =
+        SessionRenewer { account.get().login(manual = false) == LoginOutcome.Success }
 
     @Provides
     @Singleton

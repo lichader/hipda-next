@@ -2,9 +2,13 @@ package com.lichader.hipdanext.ui.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.lichader.hipdanext.async.LoginHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
-import com.lichader.hipdanext.utils.Constants
+import com.lichader.hipdanext.data.account.AccountRepository
+import com.lichader.hipdanext.data.account.LoginEvent
+import com.lichader.hipdanext.data.account.LoginOutcome
+import com.lichader.hipdanext.forum.ForumException
+import com.lichader.hipdanext.forum.auth.LoginResult
+import com.lichader.hipdanext.ui.ForumErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -42,15 +46,16 @@ data class LoginForm(
 }
 
 /**
- * The login sheet: it keeps what is typed through a configuration change, and sends the login through the same
- * [LoginHelper] the old login dialog used. Its result comes back as [LoginHelper]'s events, which the main screen
- * also hears to reload its list. The password and the answer stay in memory (#4); nothing more is saved than the
- * dialog saved.
+ * The main screen's account: the login sheet, which keeps what is typed through a configuration change and sends the
+ * login through [AccountRepository], and the account's logins and logout. A login's result comes back as the
+ * repository's [LoginEvent]s, which the main screen also hears, through [loginEvents], to reload its list. The
+ * password and the answer stay in memory (#4); nothing more is saved than the old dialog saved.
  */
 @HiltViewModel
 class LoginViewModel @Inject constructor(
     private val settings: HiSettingsHelper,
-    private val loginHelper: LoginHelper,
+    private val account: AccountRepository,
+    private val errors: ForumErrorFormatter,
 ) : ViewModel() {
 
     private val _form = MutableStateFlow<LoginForm?>(null)
@@ -63,18 +68,46 @@ class LoginViewModel @Inject constructor(
     /** Notices to show once. */
     val messages: Flow<String> = _messages.receiveAsFlow()
 
+    /**
+     * Each login, typed in or automatic, as it starts and ends, and a session that ended; the latest is kept until
+     * [take]n, so a screen that starts listening later still hears it.
+     */
+    val loginEvents: Flow<LoginEvent> get() = account.loginEvents.events
+
     init {
         viewModelScope.launch {
-            loginHelper.events.events.collect { event ->
+            account.loginEvents.events.collect { event ->
                 // Only the answer to the login this sheet sent; an automatic login does not touch the sheet.
-                if (!event.mManual || _form.value?.submitting != true) return@collect
-                when (event.mStatus) {
-                    Constants.STATUS_IN_PROGRESS -> Unit
-                    Constants.STATUS_SUCCESS -> _form.value = null
-                    else -> _form.update { it?.copy(submitting = false, error = event.mMessage.ifEmpty { "登录失败" }) }
+                if (event !is LoginEvent.Ended || !event.manual || _form.value?.submitting != true) return@collect
+                if (event.outcome == LoginOutcome.Success) {
+                    _form.value = null
+                } else {
+                    _form.update { it?.copy(submitting = false, error = failureMessage(event.outcome).ifEmpty { "登录失败" }) }
                 }
             }
         }
+    }
+
+    /** Takes [event], so a screen that starts listening later doesn't hear it again. */
+    fun take(event: LoginEvent) = account.loginEvents.take(event)
+
+    fun isLoggedIn(): Boolean = account.isLoggedIn()
+
+    fun logout() = account.logout()
+
+    /** What the user is told of a login that didn't succeed, in the old words; empty if there is nothing to tell. */
+    fun failureMessage(outcome: LoginOutcome): String = when (outcome) {
+        LoginOutcome.Success, LoginOutcome.NoCredentials -> ""
+        LoginOutcome.Incomplete -> "登录信息不完整"
+        is LoginOutcome.Refused -> when (val result = outcome.result) {
+            is LoginResult.Rejected -> result.message ?: "登录失败,请检查账户信息"
+            else -> "登录失败,未知错误"
+        }
+        is LoginOutcome.FormUnavailable -> when (val e = outcome.error) {
+            is ForumException.Parse -> "无法获取登录凭据"
+            else -> errors.format(e)
+        }
+        is LoginOutcome.SubmitFailed -> "登录失败 : " + errors.format(outcome.error)
     }
 
     /** Opens the sheet for an account, with its username and security question filled in; nothing if it is open. */
@@ -107,7 +140,7 @@ class LoginViewModel @Inject constructor(
         if (!form.canSubmit) return
         _form.value = form.copy(submitting = true, error = null)
 
-        if (loginHelper.isLoggedIn()) loginHelper.logout()
+        if (account.isLoggedIn()) account.logout()
         settings.setUsername(form.username)
         settings.setPassword(form.password)
         settings.setSecQuestion(form.question)
@@ -115,6 +148,6 @@ class LoginViewModel @Inject constructor(
         settings.setUid("")
         if (!settings.isCredentialStorageAvailable) _messages.trySend("无法加密保存登录信息，下次启动需要重新登录")
 
-        viewModelScope.launch { withContext(NonCancellable) { loginHelper.loginAndAnnounce(true) } }
+        viewModelScope.launch { withContext(NonCancellable) { account.login(true) } }
     }
 }

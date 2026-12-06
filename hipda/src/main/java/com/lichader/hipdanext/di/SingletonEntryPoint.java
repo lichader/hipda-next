@@ -1,8 +1,8 @@
 package com.lichader.hipdanext.di;
 
 import com.lichader.hipdanext.data.favorites.FavoritesCache;
-import com.lichader.hipdanext.async.LoginHelper;
 import com.lichader.hipdanext.bean.HiSettingsHelper;
+import com.lichader.hipdanext.data.account.AccountRepository;
 import com.lichader.hipdanext.db.HistoryDao;
 import com.lichader.hipdanext.okhttp.CachedDns;
 import com.lichader.hipdanext.okhttp.OkHttpHelper;
@@ -32,7 +32,7 @@ public interface SingletonEntryPoint {
 
     HistoryDao historyDao();
 
-    LoginHelper loginHelper();
+    AccountRepository accountRepository();
 
     NotiHelper notiHelper();
 

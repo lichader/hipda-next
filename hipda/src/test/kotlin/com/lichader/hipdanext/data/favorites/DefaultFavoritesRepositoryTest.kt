@@ -2,8 +2,10 @@ package com.lichader.hipdanext.data.favorites
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.async.StickyEvents
 import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
+import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.forum.favorites.FavoritesApi
 import com.lichader.hipdanext.forum.lists.SavedThreads
@@ -72,6 +74,7 @@ class DefaultFavoritesRepositoryTest {
 
     private class FakeAccount : AccountRepository {
         override val generation = MutableStateFlow(0)
+        override val loginEvents = StickyEvents<LoginEvent>()
         override fun isLoggedIn() = true
         override fun hasAccount() = true
         override fun hasStoredCredentials() = true

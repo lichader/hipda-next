@@ -37,12 +37,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.lichader.hipdanext.R
-import com.lichader.hipdanext.async.LoginEvent
-import com.lichader.hipdanext.async.LoginHelper
 import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.SearchBean
+import com.lichader.hipdanext.data.account.LoginEvent
+import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.data.history.HistoryEntry
 import com.lichader.hipdanext.data.messages.ConversationsChanged
 import com.lichader.hipdanext.data.thread.ThreadUpdates
@@ -95,7 +95,6 @@ class MainScreenActivity : AppCompatActivity() {
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(TextScale.wrap(this, newBase))
 
     @Inject lateinit var settings: HiSettingsHelper
-    @Inject lateinit var loginHelper: LoginHelper
     @Inject lateinit var postSender: PostSender
     @Inject lateinit var threadUpdates: ThreadUpdates
     @Inject lateinit var networkReady: NetworkReady
@@ -305,7 +304,7 @@ class MainScreenActivity : AppCompatActivity() {
                         if (messages.type == SimpleListTypes.TYPE_SMS) messages.refresh()
                     }
                 }
-                launch { loginHelper.events.events.collect(::onLoginEvent) }
+                launch { login.loginEvents.collect(::onLoginEvent) }
                 launch { login.messages.collect(UIUtils::toast) }
                 launch { postSender.events.events.collect(::onPostEvent) }
                 launch {
@@ -859,25 +858,25 @@ class MainScreenActivity : AppCompatActivity() {
     /** What the main screen does with a login, typed in or automatic. */
 
     private fun onLoginEvent(event: LoginEvent) {
-        loginHelper.events.take(event)
-        when (event.mStatus) {
+        login.take(event)
+        when (event) {
             // The sheet shows the progress.
-            Constants.STATUS_IN_PROGRESS -> Unit
-            Constants.STATUS_SUCCESS -> {
-                if (event.mManual) UIUtils.toast("登录成功")
+            is LoginEvent.Started -> Unit
+            // The session ended and no password is kept (#4).
+            is LoginEvent.SessionEnded -> {
+                updateAccount()
+                UIUtils.toast("登录已过期，请重新登录")
+                showLogin()
+            }
+            is LoginEvent.Ended -> if (event.outcome == LoginOutcome.Success) {
+                if (event.manual) UIUtils.toast("登录成功")
                 updateAccount()
                 loggedOut = false
                 threadList.refresh()
                 chores.afterLogin()
-            }
-            // The session ended and no password is kept (#4).
-            Constants.STATUS_FAIL_RELOGIN -> {
-                updateAccount()
-                UIUtils.toast(event.mMessage)
-                showLogin()
-            }
-            else -> {
-                if (event.mStatus == Constants.STATUS_FAIL_ABORT) {
+            } else {
+                // The forum refused them: the stored login details go.
+                if (event.outcome is LoginOutcome.Refused) {
                     settings.removeProfile(settings.username)
                     settings.username = ""
                     settings.password = ""
@@ -886,14 +885,14 @@ class MainScreenActivity : AppCompatActivity() {
                 }
                 updateAccount()
                 // A login typed into the sheet shows its error there.
-                if (!event.mManual || login.form.value == null) showMessage(event.mMessage)
+                if (!event.manual || login.form.value == null) showMessage(login.failureMessage(event.outcome))
             }
         }
     }
 
     private fun logout(forget: Boolean) {
         val username = settings.username
-        loginHelper.logout()
+        login.logout()
         if (forget) settings.removeProfile(username)
         updateAccount()
         threadList.clear()
@@ -908,7 +907,7 @@ class MainScreenActivity : AppCompatActivity() {
     }
 
     private fun updateAccount() {
-        account = if (loginHelper.isLoggedIn()) AccountEntry(settings.username.orEmpty(), settings.uid.orEmpty()) else null
+        account = if (login.isLoggedIn()) AccountEntry(settings.username.orEmpty(), settings.uid.orEmpty()) else null
     }
 
     private fun updateUnread() {
