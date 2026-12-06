@@ -1,0 +1,27 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=gbk" />
+<title>举报 - Hi!PDA</title>
+</head>
+<body>
+<div id="umenu"><a href="space.php?uid=100001">test_user</a> <a href="logging.php?action=logout&amp;formhash=a1b2c3d4">退出</a></div>
+<div class="box message">
+<h1>举报</h1>
+<form method="post" id="reportform" action="misc.php?action=report&amp;reportsubmit=yes&amp;fid=6&amp;tid=3000001&amp;pid=4000001">
+<input type="hidden" name="formhash" value="a1b2c3d4" />
+<input type="hidden" name="referer" value="http://forum.invalid/forum/viewthread.php?tid=3000001" />
+<input type="hidden" name="tid" value="3000001" />
+<p>请选择举报理由，或在下面填写。举报将发给版主。</p>
+<select name="reportreason">
+<option value="">请选择</option>
+<option value="垃圾广告">垃圾广告</option>
+<option value="违规内容">违规内容</option>
+<option value="恶意灌水">恶意灌水</option>
+</select>
+<p><textarea name="reason" rows="4" cols="40" maxlength="200"></textarea></p>
+<p><button type="submit" name="reportsubmit" value="true">提交</button></p>
+</form>
+</div>
+</body>
+</html>
