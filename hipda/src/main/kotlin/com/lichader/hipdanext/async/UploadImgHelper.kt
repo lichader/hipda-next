@@ -141,7 +141,8 @@ open class UploadImgHelper @AssistedInject constructor(
             val uploadPath: String
             if (isDirectUploadable(imageFileInfo)) {
                 mime = imageFileInfo.mime
-                uploadPath = imageFileInfo.filePath
+                // Never null for a picture read from a file; an empty path fails to decode below, as null did in Java.
+                uploadPath = imageFileInfo.filePath.orEmpty()
             } else {
                 val compressed = compressImageFile(imageFileInfo)
                 compressedFile = compressed
