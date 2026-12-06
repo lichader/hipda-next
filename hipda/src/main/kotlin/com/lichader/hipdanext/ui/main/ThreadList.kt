@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import com.bumptech.glide.load.engine.DiskCacheStrategy
+import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
@@ -502,9 +503,10 @@ internal fun Avatar(
     ) {
         LetterAvatar(uid, name, size, contentDescription)
         if (url != null && !LocalInspectionMode.current) {
-            // Decoded at the circle's own size. The app's avatar loader keeps its own file cache. A user without an
-            // avatar fails the load instead of getting the default picture, and no error picture is set: the initial
-            // underneath shows instead.
+            // Asked for at the circle's own size. Cropped to the circle, its shorter side fills it, so it is decoded
+            // no smaller than that and never larger than it is. The app's avatar loader keeps its own file cache. A
+            // user without an avatar fails the load instead of getting the default picture, and no error picture is
+            // set: the initial underneath shows instead.
             val pixels = with(LocalDensity.current) { size.roundToPx() }
             SizedImage(
                 AvatarModel(url, false),
@@ -512,7 +514,7 @@ internal fun Avatar(
                 contentDescription = null,
                 modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,
-                request = { diskCacheStrategy(DiskCacheStrategy.NONE) },
+                request = { diskCacheStrategy(DiskCacheStrategy.NONE).downsample(DownsampleStrategy.AT_LEAST) },
             )
         }
     }

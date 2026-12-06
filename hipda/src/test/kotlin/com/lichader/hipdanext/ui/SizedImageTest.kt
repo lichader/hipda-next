@@ -190,7 +190,11 @@ class SizedImageTest {
         // 40 dp at 3 pixels a dp.
         assertEquals(120, load.width)
         assertEquals(120, load.height)
-        assertEquals(DownsampleStrategy.CENTER_INSIDE, load.downsample)
+        // Cropped to the circle: decoded with its shorter side no smaller than the circle, and never enlarged.
+        val downsample = load.downsample!!
+        assertEquals(DownsampleStrategy.AT_LEAST, downsample)
+        assertEquals("a small one stays its size", 1f, downsample.getScaleFactor(64, 64, 120, 120), 0f)
+        assertTrue("a wide one still fills the circle", 240 * downsample.getScaleFactor(400, 240, 120, 120) >= 120)
     }
 
     @Test

@@ -36,7 +36,8 @@ import kotlin.math.roundToInt
  * shows until it has loaded, nor when it fails; with [size] null nothing is asked for yet. Leaving the composition
  * clears the request, so Glide takes the bitmap back. An animated GIF plays.
  *
- * [request] adds to the request, such as its cache; [onLoaded] is told the picture Glide gives.
+ * [request] adds to the request, such as its cache or another downsample that doesn't enlarge; [onLoaded] is told the
+ * picture Glide gives.
  */
 @Composable
 internal fun SizedImage(
