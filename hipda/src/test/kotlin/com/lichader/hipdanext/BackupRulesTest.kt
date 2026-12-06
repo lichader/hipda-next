@@ -41,11 +41,12 @@ class BackupRulesTest {
 
     @Test
     fun theRulesNameTheFilesTheAppUses() {
-        assertTrue(source("bean/HiSettingsHelper.java").contains("\"encrypted_shared_prefs\""))
+        assertTrue(File("src/main/kotlin/com/lichader/hipdanext/bean/HiSettingsHelper.kt").readText()
+            .contains("\"encrypted_shared_prefs\""))
         assertTrue(File("src/main/kotlin/com/lichader/hipdanext/okhttp/PersistentCookieStore.kt").readText()
             .contains("FILE = \"encrypted_cookies\""))
-        assertTrue(source("utils/Utils.java").contains("getFilesSubDir(\"upload\")"))
-        assertTrue(source("utils/Utils.java").contains("getFilesSubDir(\"fonts\")"))
+        assertTrue(File("src/main/kotlin/com/lichader/hipdanext/utils/Utils.kt").readText().contains("getFilesSubDir(\"upload\")"))
+        assertTrue(File("src/main/kotlin/com/lichader/hipdanext/utils/Utils.kt").readText().contains("getFilesSubDir(\"fonts\")"))
     }
 
     @Test

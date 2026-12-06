@@ -55,7 +55,7 @@ class DefaultPostRepository @Inject constructor(
             tokenGenerations[page.formhash] = generation
             page.hash?.let { tokenGenerations[it] = generation }
         }
-        page.maxUploadSize?.let { settings.setMaxUploadFileSize(it) }
+        page.maxUploadSize?.let { settings.maxUploadFileSize = it }
         return page
     }
 

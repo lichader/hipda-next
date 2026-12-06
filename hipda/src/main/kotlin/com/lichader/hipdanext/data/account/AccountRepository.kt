@@ -186,14 +186,14 @@ class DefaultAccountRepository @Inject constructor(
 
     override fun logout() {
         sessionEndTold = false
-        settings.setUsername("")
+        settings.username = ""
         settings.forgetSavedPassword()
-        settings.setSecQuestion("")
-        settings.setUid("")
+        settings.secQuestion = ""
+        settings.uid = ""
         notiHelper.clearNotification()
         cookieStore.removeAll()
         favoritesCache.clear()
-        settings.setBlacklists(ArrayList())
+        settings.blacklists = ArrayList()
         _generation.update { it + 1 }
     }
 }

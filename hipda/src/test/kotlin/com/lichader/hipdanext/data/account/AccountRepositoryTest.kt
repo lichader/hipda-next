@@ -49,10 +49,10 @@ class AccountRepositoryTest {
 
     @Before
     fun setUp() {
-        settings.setUsername("user_1")
-        settings.setPassword("secret")
-        settings.setSecQuestion("1")
-        settings.setSecAnswer("answer")
+        settings.username = "user_1"
+        settings.password = "secret"
+        settings.secQuestion = "1"
+        settings.secAnswer = "answer"
         account = DefaultAccountRepository(api, settings, config, cookies, services.notiHelper(), services.favoritesCache())
         listening.launch {
             account.loginEvents.events.collect { event ->
@@ -72,7 +72,7 @@ class AccountRepositoryTest {
     fun aLoginIsToldAsItStartsAndEnds() = runBlocking {
         account.login(manual = true)
         api.result = LoginResult.Rejected("登录失败")
-        settings.setPassword("secret")
+        settings.password = "secret"
         account.login(manual = false)
 
         assertEquals(listOf("started true after 0", "ended true Success after 2", "started false after 2", "ended false Refused after 4"), heard)
@@ -80,8 +80,8 @@ class AccountRepositoryTest {
 
     @Test
     fun anAutomaticLoginWithoutAnAccountTellsNothing() = runBlocking {
-        settings.setUsername("")
-        settings.setPassword("")
+        settings.username = ""
+        settings.password = ""
 
         account.login(manual = false)
 
@@ -91,7 +91,7 @@ class AccountRepositoryTest {
     /** #4: no password is kept, so when the session of a stored account ends, the user is asked to log in, once. */
     @Test
     fun anEndedSessionIsToldOnce() = runBlocking {
-        settings.setPassword("")
+        settings.password = ""
 
         account.login(manual = false)
         account.login(manual = false)
@@ -101,9 +101,9 @@ class AccountRepositoryTest {
 
     @Test
     fun aLoginOrALogoutLetsTheNextEndedSessionBeToldAgain() = runBlocking {
-        settings.setPassword("")
+        settings.password = ""
         account.login(manual = false)
-        settings.setPassword("secret")
+        settings.password = "secret"
         account.login(manual = true)
         heard.clear()
 
@@ -111,7 +111,7 @@ class AccountRepositoryTest {
         assertEquals("the login used the password up", listOf("session ended after 2"), heard)
         account.login(manual = false)
         account.logout()
-        settings.setUsername("user_1")
+        settings.username = "user_1"
         account.login(manual = false)
 
         assertEquals(listOf("session ended after 2", "session ended after 2"), heard)
@@ -119,7 +119,7 @@ class AccountRepositoryTest {
 
     @Test
     fun automaticLoginWithoutStoredCredentialsSendsNothing() = runBlocking {
-        settings.setPassword("")
+        settings.password = ""
 
         assertEquals(LoginOutcome.NoCredentials, account.login(manual = false))
         assertEquals(emptyList<String>(), api.calls)
@@ -165,7 +165,7 @@ class AccountRepositoryTest {
 
     @Test
     fun incompleteDetailsAreReportedAfterReadingTheForm() = runBlocking {
-        settings.setPassword("")
+        settings.password = ""
 
         assertEquals(LoginOutcome.Incomplete, account.login(manual = true))
         assertEquals(listOf("token"), api.calls)
@@ -210,7 +210,7 @@ class AccountRepositoryTest {
         api.onSuccess = { cookies.add(URI.create("https://www.4d4y.com/forum/"), HttpCookie("cdb_auth", "auth")) }
         account.login(manual = false)
         // The password is used once (#4); the login dialog sets the one typed for the manual login.
-        settings.setPassword("typed")
+        settings.password = "typed"
         account.login(manual = true)
 
         assertEquals(2, api.calls.count { it.startsWith("submit") })
@@ -257,7 +257,7 @@ class AccountRepositoryTest {
     @Test
     fun logoutForgetsTheAccountAndStartsANewGeneration() {
         cookies.add(URI.create("https://www.4d4y.com/forum/"), HttpCookie("cdb_auth", "auth"))
-        settings.setUid("100002")
+        settings.uid = "100002"
         val before = account.generation.value
 
         account.logout()

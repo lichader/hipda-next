@@ -204,7 +204,7 @@ class UploadImgHelperTest {
 
     @Test
     fun anOversizedGifLeavesNoFiles() {
-        SingletonEntryPoint.get().settings().setMaxUploadFileSize(50)
+        SingletonEntryPoint.get().settings().maxUploadFileSize = 50
         upload(original = false, succeeds = false, image("gif"))
 
         assertNothingLeftBehind()
@@ -212,7 +212,7 @@ class UploadImgHelperTest {
 
     @Test
     fun anImageThatCantBeCompressedEnoughLeavesNoFiles() {
-        SingletonEntryPoint.get().settings().setMaxUploadFileSize(50)
+        SingletonEntryPoint.get().settings().maxUploadFileSize = 50
         upload(original = false, succeeds = false, image("png"))
 
         assertNothingLeftBehind()
