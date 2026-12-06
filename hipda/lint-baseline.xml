@@ -82,17 +82,6 @@
 
 
     <issue
-        id="NotifyDataSetChanged"
-        message="It will always be more efficient to use more specific change events if you can. Rely on `notifyDataSetChanged` as a last resort."
-        errorLine1="        notifyDataSetChanged();"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/adapter/BaseRvAdapter.java"
-            line="33"
-            column="9"/>
-    </issue>
-
-    <issue
         id="ObsoleteSdkInt"
         message="Unnecessary; `SDK_INT` is always >= 24"
         errorLine1="        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN_MR2) {"
@@ -178,17 +167,6 @@
             file="src/main/java/com/lichader/hipdanext/ui/HiApplication.java"
             line="44"
             column="13"/>
-    </issue>
-
-    <issue
-        id="ClickableViewAccessibility"
-        message="`RecyclerItemClickListener#onTouch` should call `View#performClick` when a click is detected"
-        errorLine1="    public boolean onTouch(final View view, MotionEvent event) {"
-        errorLine2="                   ~~~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/ui/adapter/RecyclerItemClickListener.java"
-            line="90"
-            column="20"/>
     </issue>
 
 

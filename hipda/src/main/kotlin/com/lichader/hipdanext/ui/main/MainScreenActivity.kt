@@ -309,9 +309,11 @@ class MainScreenActivity : AppCompatActivity() {
                 launch { postSender.events.events.collect(::onPostEvent) }
                 launch {
                     threadUpdates.events.collect { event ->
-                        if (event.mFid == forumId && event.mTid != null) threadList.updateThread(event.mTid, event.mTitle, event.mReplyCount)
+                        val tid = event.mTid
+                        // A null title throws here, as it did when the title was a platform type.
+                        if (event.mFid == forumId && tid != null) threadList.updateThread(tid, event.mTitle!!, event.mReplyCount)
                         // The thread's last page showed, as beside the list: the user has seen its replies.
-                        event.mTid?.let { tid -> sawReplies(tid, event.mReplyCount) }
+                        tid?.let { sawReplies(it, event.mReplyCount) }
                     }
                 }
                 launch {

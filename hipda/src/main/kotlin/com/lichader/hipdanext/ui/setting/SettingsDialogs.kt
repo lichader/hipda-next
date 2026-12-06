@@ -249,7 +249,7 @@ private class LogsAdapter(context: Context, itemClickListener: RecyclerItemClick
         object : RecyclerView.ViewHolder(inflater.inflate(R.layout.item_log, parent, false)) {}
 
     override fun onBindViewHolderImpl(viewHolder: RecyclerView.ViewHolder, position: Int) {
-        viewHolder.itemView.findViewById<AppCompatTextView>(R.id.tv_log).text = getItem(position).name
+        viewHolder.itemView.findViewById<AppCompatTextView>(R.id.tv_log).text = getItem(position)!!.name
     }
 }
 
