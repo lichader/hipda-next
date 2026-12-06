@@ -300,12 +300,12 @@ class ThreadScreenActivityTest {
             compose.onNode(hasScrollToIndexAction()).performScrollToIndex(15)
             compose.waitForIdle()
             assertEquals(0, compose.onAllNodesWithText("#1").fetchSemanticsNodes().size)
-            val before = server.requestCount
+            val before = asked.size
 
             compose.onNodeWithContentDescription("跳到第一楼").performClick()
             waitForFloor(1)
             compose.onNodeWithText("#1").assertIsDisplayed()
-            assertEquals("no request", before, server.requestCount)
+            assertEquals("no request", before, asked.size)
             assertEquals(listOf("1", "2"), askedPages())
         }
     }
