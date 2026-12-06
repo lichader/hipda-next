@@ -92,16 +92,6 @@
             column="13"/>
     </issue>
 
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; `SDK_INT` is never &lt; 24"
-        errorLine1="        if (Build.VERSION.SDK_INT &lt; Build.VERSION_CODES.M)"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/glide/MyGlideModule.java"
-            line="78"
-            column="13"/>
-    </issue>
 
     <issue
         id="ObsoleteSdkInt"
