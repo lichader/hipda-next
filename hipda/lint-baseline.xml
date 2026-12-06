@@ -81,16 +81,6 @@
 
 
 
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; `SDK_INT` is always >= 24"
-        errorLine1="        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN_MR2) {"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/lichader/hipdanext/utils/DownloadManagerResolver.java"
-            line="44"
-            column="13"/>
-    </issue>
 
     <issue
         id="ObsoleteSdkInt"

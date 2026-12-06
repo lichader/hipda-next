@@ -1,165 +1,173 @@
-package com.lichader.hipdanext.utils;
+package com.lichader.hipdanext.utils
 
-import android.text.TextUtils;
+import android.text.TextUtils
+import androidx.core.text.isDigitsOnly
+import com.lichader.hipdanext.bean.Forum
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.cache.SmallImages
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-import com.lichader.hipdanext.bean.Forum;
-import com.lichader.hipdanext.bean.HiSettingsHelper;
-import com.lichader.hipdanext.cache.SmallImages;
+object HiUtils {
+    const val UserAgentPrefix = "hipda-next"
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+    const val ForumServer = "https://www.4d4y.com"
+    const val ImageHost = "https://img02.4d4y.com"
+    const val AvatarPath = "uc_server/data/avatar/"
+    const val CookieDomain = "4d4y.com"
+    const val AvatarSuffix = "_avatar_middle.jpg"
+    const val NewPMImage = "images/default/notice_newpm.gif"
+    const val ForumUrlPattern = "." + CookieDomain + "/forum/"
 
-import okhttp3.HttpUrl;
+    @JvmField
+    var BaseUrl: String? = null
 
-public class HiUtils {
-    public static final String UserAgentPrefix = "hipda-next";
+    @JvmField
+    var ImageBaseUrl: String? = null
+    @JvmField
+    var AvatarBaseUrl: String? = null
 
-    public static final String ForumServer = "https://www.4d4y.com";
-    public static final String ImageHost = "https://img02.4d4y.com";
-    public static final String AvatarPath = "uc_server/data/avatar/";
-    public static final String CookieDomain = "4d4y.com";
-    public static final String AvatarSuffix = "_avatar_middle.jpg";
-    public static final String NewPMImage = "images/default/notice_newpm.gif";
-    public static final String ForumUrlPattern = "." + CookieDomain + "/forum/";
-
-
-    public static String BaseUrl;
-
-
-
-    public static String ImageBaseUrl;
-    public static String AvatarBaseUrl;
-
-    private final static String AVATAR_BASE = "000000000";
+    private const val AVATAR_BASE = "000000000"
     // max upload file size : 8M
-    public final static int DEFAULT_MAX_UPLOAD_FILE_SIZE = 8 * 1024 * 1024;
+    const val DEFAULT_MAX_UPLOAD_FILE_SIZE = 8 * 1024 * 1024
 
-    public final static int FID_BS = 6;
-    public final static int FID_DISCOVERY = 2;
+    const val FID_BS = 6
+    const val FID_DISCOVERY = 2
 
-    public final static Forum[] FORUMS = {
-            new Forum(FID_DISCOVERY, "Discovery"),
-            new Forum(FID_BS, "Buy & Sell"),
-            new Forum(7, "Geek Talks"),
-            new Forum(12, "PalmOS"),
-            new Forum(57, "疑似机器人"),
-            new Forum(63, "已完成交易"),
-            new Forum(62, "Joggler"),
-            new Forum(5, "站务与公告"),
-            new Forum(9, "Smartphone"),
-            new Forum(56, "iPhone, iPod Touch，iPad"),
-            new Forum(60, "Android, Chrome, & Google"),
-            new Forum(14, "Windows Mobile，PocketPC，HPC"),
-            new Forum(22, "麦客爱苹果"),
-            new Forum(50, "DC,NB,MP3,Gadgets"),
-            new Forum(24, "意欲蔓延"),
-            new Forum(23, "随笔与个人文集"),
-            new Forum(25, "吃喝玩乐"),
-            new Forum(51, "La Femme"),
-            new Forum(65, "改版建议"),
-            new Forum(64, "只讨论2.0")
-    };
+    @JvmField
+    val FORUMS = arrayOf(
+        Forum(FID_DISCOVERY, "Discovery"),
+        Forum(FID_BS, "Buy & Sell"),
+        Forum(7, "Geek Talks"),
+        Forum(12, "PalmOS"),
+        Forum(57, "疑似机器人"),
+        Forum(63, "已完成交易"),
+        Forum(62, "Joggler"),
+        Forum(5, "站务与公告"),
+        Forum(9, "Smartphone"),
+        Forum(56, "iPhone, iPod Touch，iPad"),
+        Forum(60, "Android, Chrome, & Google"),
+        Forum(14, "Windows Mobile，PocketPC，HPC"),
+        Forum(22, "麦客爱苹果"),
+        Forum(50, "DC,NB,MP3,Gadgets"),
+        Forum(24, "意欲蔓延"),
+        Forum(23, "随笔与个人文集"),
+        Forum(25, "吃喝玩乐"),
+        Forum(51, "La Femme"),
+        Forum(65, "改版建议"),
+        Forum(64, "只讨论2.0"),
+    )
 
-    private final static Map<Integer, Forum> FORUMS_MAP;
+    private val FORUMS_MAP: MutableMap<Int, Forum> = LinkedHashMap(FORUMS.size)
 
-    public final static int[] DEFAULT_FORUMS = {FID_DISCOVERY, FID_BS, 7};
+    @JvmField
+    val DEFAULT_FORUMS = intArrayOf(FID_DISCOVERY, FID_BS, 7)
 
-    static {
-        FORUMS_MAP = new LinkedHashMap<>(FORUMS.length);
-        for (Forum forum : FORUMS) {
-            FORUMS_MAP.put(forum.getId(), forum);
+    init {
+        for (forum in FORUMS) {
+            FORUMS_MAP[forum.id] = forum
         }
     }
 
-    public static void updateBaseUrls(HiSettingsHelper settings) {
-        String imageHost = settings.getImageHost();
-        String forumServer = settings.getForumServer();
+    @JvmStatic
+    fun updateBaseUrls(settings: HiSettingsHelper) {
+        val imageHost = settings.imageHost
+        val forumServer = settings.forumServer
 
-        BaseUrl = forumServer + "/forum/";
-        ImageBaseUrl = imageHost + "/forum/";
+        BaseUrl = "$forumServer/forum/"
+        ImageBaseUrl = "$imageHost/forum/"
 
-        AvatarBaseUrl = ImageBaseUrl + AvatarPath;
+        AvatarBaseUrl = ImageBaseUrl + AvatarPath
 
-        SmallImages.clear();
+        SmallImages.clear()
     }
 
     /**
-     * Whether {@code url} is on the forum itself: HTTPS, on the forum's domain, under {@code /forum/}.
+     * Whether `url` is on the forum itself: HTTPS, on the forum's domain, under `/forum/`.
      * Only such addresses get the login cookie. A look-alike such as
-     * {@code https://example.invalid/.4d4y.com/forum/attachment.php} is not on the forum.
+     * `https://example.invalid/.4d4y.com/forum/attachment.php` is not on the forum.
      */
-    public static boolean isForumUrl(String url) {
-        HttpUrl parsed = url == null ? null : HttpUrl.parse(url);
-        return parsed != null
-                && parsed.isHttps()
-                && (parsed.host().equals(CookieDomain) || parsed.host().endsWith("." + CookieDomain))
-                && parsed.encodedPath().startsWith("/forum/");
+    @JvmStatic
+    fun isForumUrl(url: String?): Boolean {
+        val parsed = url?.toHttpUrlOrNull()
+        return parsed != null &&
+            parsed.isHttps &&
+            (parsed.host == CookieDomain || parsed.host.endsWith(".$CookieDomain")) &&
+            parsed.encodedPath.startsWith("/forum/")
     }
 
-    /** Whether {@code url} is a forum attachment, which downloads with the login cookie. */
-    public static boolean isForumAttachmentUrl(String url) {
-        return isForumUrl(url) && HttpUrl.parse(url).encodedPath().equals("/forum/attachment.php");
+    /** Whether `url` is a forum attachment, which downloads with the login cookie. */
+    @JvmStatic
+    fun isForumAttachmentUrl(url: String?): Boolean {
+        return isForumUrl(url) && url!!.toHttpUrlOrNull()!!.encodedPath == "/forum/attachment.php"
     }
 
-    public static String getForumNameByFid(int fid) {
-        return FORUMS_MAP.containsKey(fid) ? FORUMS_MAP.get(fid).getName() : "";
+    @JvmStatic
+    fun getForumNameByFid(fid: Int): String {
+        return FORUMS_MAP[fid]?.name ?: ""
     }
 
-    public static boolean isForumValid(int fid) {
-        return FORUMS_MAP.containsKey(fid);
+    @JvmStatic
+    fun isForumValid(fid: Int): Boolean {
+        return FORUMS_MAP.containsKey(fid)
     }
 
-    public static Forum getForumByFid(int fid) {
-        return FORUMS_MAP.get(fid);
+    @JvmStatic
+    fun getForumByFid(fid: Int): Forum? {
+        return FORUMS_MAP[fid]
     }
 
-    public static String getAvatarUrlByUid(String uid) {
-        if (TextUtils.isEmpty(uid)
-                || uid.length() > AVATAR_BASE.length()
-                || !TextUtils.isDigitsOnly(uid))
-            return "";
+    @JvmStatic
+    fun getAvatarUrlByUid(uid: String?): String {
+        if (uid.isNullOrEmpty() ||
+            uid.length > AVATAR_BASE.length ||
+            !uid.isDigitsOnly()
+        )
+            return ""
 
-        String fullUid = AVATAR_BASE.substring(0, AVATAR_BASE.length() - uid.length()) + uid;
-        String url = AvatarBaseUrl
-                + fullUid.substring(0, 3) + "/"
-                + fullUid.substring(3, 5) + "/"
-                + fullUid.substring(5, 7) + "/"
-                + fullUid.substring(7, 9) + HiUtils.AvatarSuffix;
-        return url;
+        val fullUid = AVATAR_BASE.substring(0, AVATAR_BASE.length - uid.length) + uid
+        val url = AvatarBaseUrl +
+            fullUid.substring(0, 3) + "/" +
+            fullUid.substring(3, 5) + "/" +
+            fullUid.substring(5, 7) + "/" +
+            fullUid.substring(7, 9) + AvatarSuffix
+        return url
     }
 
-    public static boolean isValidId(String id) {
-        return !TextUtils.isEmpty(id) && Utils.parseInt(id) > 0;
+    @JvmStatic
+    fun isValidId(id: String?): Boolean {
+        return !TextUtils.isEmpty(id) && Utils.parseInt(id) > 0
     }
 
     /**
      * The same for every version (#4): the forum binds its login cookie to the User-Agent, so a User-Agent that
      * changed with each build ended the session at every update, and only the saved password hid that.
      */
-    public static String getUserAgent() {
-        return UserAgentPrefix;
+    @JvmStatic
+    fun getUserAgent(): String {
+        return UserAgentPrefix
     }
 
-    public static String getForumsSummary(HiSettingsHelper settings) {
-        List<Integer> fids = settings.getForums();
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < fids.size(); i++) {
-            int fid = fids.get(i);
-            Forum forum = getForumByFid(fid);
+    @JvmStatic
+    fun getForumsSummary(settings: HiSettingsHelper): String {
+        val fids = settings.forums
+        val sb = StringBuilder()
+        for (i in fids.indices) {
+            val fid = fids[i]
+            val forum = getForumByFid(fid)
             if (forum != null) {
-                sb.append(forum.getName());
-                if (i != fids.size() - 1)
-                    sb.append(", ");
+                sb.append(forum.name)
+                if (i != fids.size - 1)
+                    sb.append(", ")
             }
         }
-        return sb.toString();
+        return sb.toString()
     }
 
-    public static String replaceOldDomain(String s) {
+    @JvmStatic
+    fun replaceOldDomain(s: String?): String? {
         if (s != null && s.contains(".hi-pda.com")) {
-            return s.replace(".hi-pda.com", "." + CookieDomain);
+            return s.replace(".hi-pda.com", ".$CookieDomain")
         }
-        return s;
+        return s
     }
 }

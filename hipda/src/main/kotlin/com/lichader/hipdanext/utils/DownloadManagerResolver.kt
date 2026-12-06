@@ -1,34 +1,32 @@
-package com.lichader.hipdanext.utils;
+package com.lichader.hipdanext.utils
 
-import android.content.ActivityNotFoundException;
-import android.content.Context;
-import android.content.DialogInterface;
-import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.net.Uri;
-import android.os.Build;
-
-import androidx.appcompat.app.AlertDialog;
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.appcompat.app.AlertDialog
+import androidx.core.net.toUri
 
 /**
  * https://gist.github.com/Folyd/b9412bb6e2b06eb511f7
  */
-public final class DownloadManagerResolver {
+object DownloadManagerResolver {
 
-    private static final String DOWNLOAD_MANAGER_PACKAGE_NAME = "com.android.providers.downloads";
+    private const val DOWNLOAD_MANAGER_PACKAGE_NAME = "com.android.providers.downloads"
 
     /**
      * Resolve whether the DownloadManager is enable in current devices.
      *
      * @return true if DownloadManager is enable,false otherwise.
      */
-    public static boolean resolve(Context context) {
-        boolean enable = resolveEnable(context);
+    @JvmStatic
+    fun resolve(context: Context): Boolean {
+        val enable = resolveEnable(context)
         if (!enable) {
-            AlertDialog alertDialog = createDialog(context);
-            alertDialog.show();
+            val alertDialog = createDialog(context)
+            alertDialog.show()
         }
-        return enable;
+        return enable
     }
 
     /**
@@ -37,47 +35,39 @@ public final class DownloadManagerResolver {
      * @param context
      * @return true if DownloadManager is enable,false otherwise.
      */
-    private static boolean resolveEnable(Context context) {
-        int state = context.getPackageManager()
-                .getApplicationEnabledSetting(DOWNLOAD_MANAGER_PACKAGE_NAME);
+    private fun resolveEnable(context: Context): Boolean {
+        val state = context.packageManager
+            .getApplicationEnabledSetting(DOWNLOAD_MANAGER_PACKAGE_NAME)
 
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN_MR2) {
-            return !(state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
-                    state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
-                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED);
-        } else {
-            return !(state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
-                    state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER);
-        }
+        return !(state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+            state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ||
+            state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED)
     }
 
-    private static AlertDialog createDialog(final Context context) {
-        final AlertDialog.Builder builder = new AlertDialog.Builder(context)
-                .setTitle("启用下载")
-                .setMessage("\n下载管理器已停用，如需下载文件，请启用\n")
-                .setPositiveButton(context.getResources().getString(android.R.string.ok), new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        enableDownloadManager(context);
-                    }
-                }).setCancelable(false);
-        return builder.create();
+    private fun createDialog(context: Context): AlertDialog {
+        val builder = AlertDialog.Builder(context)
+            .setTitle("启用下载")
+            .setMessage("\n下载管理器已停用，如需下载文件，请启用\n")
+            .setPositiveButton(context.resources.getString(android.R.string.ok)) { _, _ ->
+                enableDownloadManager(context)
+            }.setCancelable(false)
+        return builder.create()
     }
 
     /**
      * Start activity to enable DownloadManager in Settings.
      */
-    private static void enableDownloadManager(Context context) {
+    private fun enableDownloadManager(context: Context) {
         try {
             //Open the specific App Info page:
-            Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-            intent.setData(Uri.parse("package:" + DOWNLOAD_MANAGER_PACKAGE_NAME));
-            context.startActivity(intent);
-        } catch (ActivityNotFoundException e) {
-            Logger.e(e);
+            val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            intent.data = "package:$DOWNLOAD_MANAGER_PACKAGE_NAME".toUri()
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Logger.e(e)
             //Open the generic Apps page:
-            Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS);
-            context.startActivity(intent);
+            val intent = Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
+            context.startActivity(intent)
         }
     }
 }

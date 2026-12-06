@@ -1,68 +1,56 @@
-package com.lichader.hipdanext.okhttp;
+package com.lichader.hipdanext.okhttp
 
-import java.net.CookieStore;
-import java.net.HttpCookie;
-import java.util.List;
-
-import javax.inject.Inject;
-import javax.inject.Singleton;
-
-import okhttp3.HttpUrl;
-import okhttp3.OkHttpClient;
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import java.net.CookieStore
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * The forum session's cookies, and the timeouts and cache directory the app's HTTP clients share.
- * Forum requests go through the {@code :forum} module.
+ * Forum requests go through the `:forum` module.
  */
 @Singleton
-public class OkHttpHelper {
+class OkHttpHelper @Inject constructor(
+    val client: OkHttpClient,
+    cookieStore: CookieStore,
+) {
 
-    public final static int CONNECT_TIMEOUT_SECS = 10;
-    public final static int READ_TIMEOUT_SECS = 10;
-    public final static int WRITE_TIMEOUT_SECS = 30;
+    // Tests that sign in reach the store by this name (ListAndThreadTest).
+    private val mCookiestore: CookieStore = cookieStore
 
-    public final static String CACHE_DIR_NAME = "okhttp";
-
-    public static final String ERROR_CODE_PREFIX = "Unexpected code ";
-
-    private final OkHttpClient mClient;
-    private final CookieStore mCookiestore;
-
-    @Inject
-    public OkHttpHelper(OkHttpClient client, CookieStore cookieStore) {
-        mClient = client;
-        mCookiestore = cookieStore;
+    fun clearCookies() {
+        mCookiestore.removeAll()
     }
 
-    public OkHttpClient getClient() {
-        return mClient;
-    }
-
-    public void clearCookies() {
-        if (mCookiestore != null)
-            mCookiestore.removeAll();
-    }
-
-    public boolean hasAuthCookie() {
-        List<HttpCookie> cookies = mCookiestore.getCookies();
-        for (HttpCookie cookie : cookies) {
-            if ("cdb_auth".equals(cookie.getName())) {
-                return true;
+    fun hasAuthCookie(): Boolean {
+        val cookies = mCookiestore.cookies
+        for (cookie in cookies) {
+            if ("cdb_auth" == cookie.name) {
+                return true
             }
         }
-        return false;
+        return false
     }
 
-    /** The forum's login cookie as the store would send it to {@code url}, by its host; null if none. */
-    public String getAuthCookie(String url) {
-        HttpUrl parsed = HttpUrl.parse(url);
-        if (parsed == null)
-            return null;
-        for (HttpCookie cookie : mCookiestore.get(parsed.uri())) {
-            if ("cdb_auth".equals(cookie.getName())) {
-                return cookie.getValue();
+    /** The forum's login cookie as the store would send it to `url`, by its host; null if none. */
+    fun getAuthCookie(url: String): String? {
+        val parsed = url.toHttpUrlOrNull() ?: return null
+        for (cookie in mCookiestore.get(parsed.toUri())) {
+            if ("cdb_auth" == cookie.name) {
+                return cookie.value
             }
         }
-        return null;
+        return null
+    }
+
+    companion object {
+        const val CONNECT_TIMEOUT_SECS = 10
+        const val READ_TIMEOUT_SECS = 10
+        const val WRITE_TIMEOUT_SECS = 30
+
+        const val CACHE_DIR_NAME = "okhttp"
+
+        const val ERROR_CODE_PREFIX = "Unexpected code "
     }
 }
