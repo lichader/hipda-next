@@ -1,61 +1,57 @@
-package com.lichader.hipdanext.okhttp;
+package com.lichader.hipdanext.okhttp
 
-import com.lichader.hipdanext.utils.Logger;
+import com.lichader.hipdanext.utils.Logger
+import okhttp3.Interceptor
+import okhttp3.Response
+import java.io.IOException
+import java.io.InterruptedIOException
 
-import java.io.IOException;
-import java.io.InterruptedIOException;
+class RetryIntercepter : Interceptor {
 
-import okhttp3.Interceptor;
-import okhttp3.Request;
-import okhttp3.Response;
+    @Throws(IOException::class)
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val url = request.url.toString()
 
-public class RetryIntercepter implements Interceptor {
+        val start = System.currentTimeMillis()
+        var tryNum = 1
 
-    private final static int MAX_TRY = 3;
-    private final static int MAX_TRY_SECS = 20;
-    private final static long RETRY_DELAY_MS = 500;
-
-    public RetryIntercepter() {
-    }
-
-    @Override
-    public Response intercept(Interceptor.Chain chain) throws IOException {
-        Request request = chain.request();
-        String url = request.url().toString();
-
-        long start = System.currentTimeMillis();
-        int tryNum = 1;
-
-        Response response = null;
+        var response: Response? = null
         while (response == null && tryNum <= MAX_TRY) {
             if (Logger.isDebug())
-                Logger.v(url + ", try#" + tryNum);
+                Logger.v("$url, try#$tryNum")
             // Wait only before a retry; give up at once if the caller stopped waiting.
             if (tryNum > 1) {
                 try {
-                    Thread.sleep(RETRY_DELAY_MS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new InterruptedIOException("Interrupted before retrying " + url);
+                    Thread.sleep(RETRY_DELAY_MS)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw InterruptedIOException("Interrupted before retrying $url")
                 }
             }
             try {
-                response = chain.proceed(request);
+                response = chain.proceed(request)
                 if (Logger.isDebug())
-                    Logger.v(url + ", try#" + tryNum + ", " + response.code());
-            } catch (IOException e) {
-                Logger.v(url + ", try#" + tryNum + ", "
-                        + e.getClass().getName() + " : " + e.getMessage());
-                if (tryNum == MAX_TRY
-                        || !"GET".equalsIgnoreCase(request.method())
-                        || chain.call().isCanceled()
-                        || (System.currentTimeMillis() - start) > 1000 * MAX_TRY_SECS) {
-                    throw e;
+                    Logger.v("$url, try#$tryNum, ${response.code}")
+            } catch (e: IOException) {
+                Logger.v("$url, try#$tryNum, ${e.javaClass.name} : ${e.message}")
+                if (tryNum == MAX_TRY ||
+                    !"GET".equals(request.method, ignoreCase = true) ||
+                    chain.call().isCanceled() ||
+                    (System.currentTimeMillis() - start) > 1000 * MAX_TRY_SECS
+                ) {
+                    throw e
                 }
             }
-            tryNum++;
+            tryNum++
         }
-        return response;
+        // The loop ends with a response or the last try's exception.
+        return response!!
     }
 
+    private companion object {
+        private const val MAX_TRY = 3
+        private const val MAX_TRY_SECS = 20
+        private const val RETRY_DELAY_MS = 500L
+    }
 }

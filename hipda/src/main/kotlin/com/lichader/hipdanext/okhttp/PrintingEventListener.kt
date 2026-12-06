@@ -13,163 +13,140 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.lichader.hipdanext.okhttp;
+package com.lichader.hipdanext.okhttp
 
-import com.lichader.hipdanext.utils.Logger;
+import com.lichader.hipdanext.utils.Logger
+import okhttp3.Call
+import okhttp3.Connection
+import okhttp3.EventListener
+import okhttp3.Handshake
+import okhttp3.HttpUrl
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.util.Locale
 
-import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.Proxy;
-import java.util.List;
+class PrintingEventListener : EventListener() {
 
-import okhttp3.Call;
-import okhttp3.Connection;
-import okhttp3.EventListener;
-import okhttp3.Handshake;
-import okhttp3.HttpUrl;
-import okhttp3.Protocol;
-import okhttp3.Request;
-import okhttp3.Response;
+    private var callStartNanos: Long = 0
 
-public final class PrintingEventListener extends EventListener {
-
-    long callStartNanos;
-
-    private void printEvent(String name) {
-        long nowNanos = System.nanoTime();
-        if (name.equals("callStart")) {
-            callStartNanos = nowNanos;
+    private fun printEvent(name: String) {
+        val nowNanos = System.nanoTime()
+        if (name == "callStart") {
+            callStartNanos = nowNanos
         }
-        long elapsedNanos = nowNanos - callStartNanos;
-        Logger.v(String.format("%.3f %s%n", elapsedNanos / 1000000000d, name));
+        val elapsedNanos = nowNanos - callStartNanos
+        Logger.v(String.format(Locale.ROOT, "%.3f %s%n", elapsedNanos / 1000000000.0, name))
     }
 
-    @Override
-    public void callStart(Call call) {
-        printEvent("callStart");
+    override fun callStart(call: Call) {
+        printEvent("callStart")
     }
 
-    @Override
-    public void proxySelectStart(Call call, HttpUrl url) {
-        printEvent("proxySelectStart");
+    override fun proxySelectStart(call: Call, url: HttpUrl) {
+        printEvent("proxySelectStart")
     }
 
-    @Override
-    public void proxySelectEnd(Call call, HttpUrl url, List<Proxy> proxies) {
-        printEvent("proxySelectEnd");
+    override fun proxySelectEnd(call: Call, url: HttpUrl, proxies: List<Proxy>) {
+        printEvent("proxySelectEnd")
     }
 
-    @Override
-    public void dnsStart(Call call, String domainName) {
-        printEvent("dnsStart");
+    override fun dnsStart(call: Call, domainName: String) {
+        printEvent("dnsStart")
     }
 
-    @Override
-    public void dnsEnd(Call call, String domainName, List<InetAddress> inetAddressList) {
-        printEvent("dnsEnd");
+    override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
+        printEvent("dnsEnd")
     }
 
-    @Override
-    public void connectStart(
-            Call call, InetSocketAddress inetSocketAddress, Proxy proxy) {
-        printEvent("connectStart");
+    override fun connectStart(
+        call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy,
+    ) {
+        printEvent("connectStart")
     }
 
-    @Override
-    public void secureConnectStart(Call call) {
-        printEvent("secureConnectStart");
+    override fun secureConnectStart(call: Call) {
+        printEvent("secureConnectStart")
     }
 
-    @Override
-    public void secureConnectEnd(Call call, Handshake handshake) {
-        printEvent("secureConnectEnd");
+    override fun secureConnectEnd(call: Call, handshake: Handshake?) {
+        printEvent("secureConnectEnd")
     }
 
-    @Override
-    public void connectEnd(
-            Call call, InetSocketAddress inetSocketAddress, Proxy proxy, Protocol protocol) {
-        printEvent("connectEnd");
+    override fun connectEnd(
+        call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?,
+    ) {
+        printEvent("connectEnd")
     }
 
-    @Override
-    public void connectFailed(Call call, InetSocketAddress inetSocketAddress, Proxy proxy,
-                              Protocol protocol, IOException ioe) {
-        printEvent("connectFailed");
+    override fun connectFailed(
+        call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy,
+        protocol: Protocol?, ioe: IOException,
+    ) {
+        printEvent("connectFailed")
     }
 
-    @Override
-    public void connectionAcquired(Call call, Connection connection) {
-        printEvent("connectionAcquired");
+    override fun connectionAcquired(call: Call, connection: Connection) {
+        printEvent("connectionAcquired")
     }
 
-    @Override
-    public void connectionReleased(Call call, Connection connection) {
-        printEvent("connectionReleased");
+    override fun connectionReleased(call: Call, connection: Connection) {
+        printEvent("connectionReleased")
     }
 
-    @Override
-    public void requestHeadersStart(Call call) {
-        printEvent("requestHeadersStart");
+    override fun requestHeadersStart(call: Call) {
+        printEvent("requestHeadersStart")
     }
 
-    @Override
-    public void requestHeadersEnd(Call call, Request request) {
-        printEvent("requestHeadersEnd");
+    override fun requestHeadersEnd(call: Call, request: Request) {
+        printEvent("requestHeadersEnd")
     }
 
-    @Override
-    public void requestBodyStart(Call call) {
-        printEvent("requestBodyStart");
+    override fun requestBodyStart(call: Call) {
+        printEvent("requestBodyStart")
     }
 
-    @Override
-    public void requestBodyEnd(Call call, long byteCount) {
-        printEvent("requestBodyEnd");
+    override fun requestBodyEnd(call: Call, byteCount: Long) {
+        printEvent("requestBodyEnd")
     }
 
-    @Override
-    public void requestFailed(Call call, IOException ioe) {
-        printEvent("requestFailed");
+    override fun requestFailed(call: Call, ioe: IOException) {
+        printEvent("requestFailed")
     }
 
-    @Override
-    public void responseHeadersStart(Call call) {
-        printEvent("responseHeadersStart");
+    override fun responseHeadersStart(call: Call) {
+        printEvent("responseHeadersStart")
     }
 
-    @Override
-    public void responseHeadersEnd(Call call, Response response) {
-        printEvent("responseHeadersEnd");
+    override fun responseHeadersEnd(call: Call, response: Response) {
+        printEvent("responseHeadersEnd")
     }
 
-    @Override
-    public void responseBodyStart(Call call) {
-        printEvent("responseBodyStart");
+    override fun responseBodyStart(call: Call) {
+        printEvent("responseBodyStart")
     }
 
-    @Override
-    public void responseBodyEnd(Call call, long byteCount) {
-        printEvent("responseBodyEnd");
+    override fun responseBodyEnd(call: Call, byteCount: Long) {
+        printEvent("responseBodyEnd")
     }
 
-    @Override
-    public void responseFailed(Call call, IOException ioe) {
-        printEvent("responseFailed");
+    override fun responseFailed(call: Call, ioe: IOException) {
+        printEvent("responseFailed")
     }
 
-    @Override
-    public void callEnd(Call call) {
-        printEvent("callEnd");
+    override fun callEnd(call: Call) {
+        printEvent("callEnd")
     }
 
-    @Override
-    public void callFailed(Call call, IOException ioe) {
-        printEvent("callFailed");
+    override fun callFailed(call: Call, ioe: IOException) {
+        printEvent("callFailed")
     }
 
-    @Override
-    public void canceled(Call call) {
-        printEvent("canceled");
+    override fun canceled(call: Call) {
+        printEvent("canceled")
     }
 }

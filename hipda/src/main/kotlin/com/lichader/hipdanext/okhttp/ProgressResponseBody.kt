@@ -1,58 +1,50 @@
-package com.lichader.hipdanext.okhttp;
+package com.lichader.hipdanext.okhttp
 
-import java.io.IOException;
+import okhttp3.MediaType
+import okhttp3.ResponseBody
+import okio.Buffer
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.Source
+import okio.buffer
+import java.io.IOException
 
-import okhttp3.MediaType;
-import okhttp3.ResponseBody;
-import okio.Buffer;
-import okio.BufferedSource;
-import okio.ForwardingSource;
-import okio.Okio;
-import okio.Source;
+/** [responseBody] may be null, as OkHttp's `Response.body()` may; as in Java, a null body throws only when used. */
+class ProgressResponseBody(
+    private val url: String?,
+    private val responseBody: ResponseBody?,
+    private val progressListener: ProgressListener,
+) : ResponseBody() {
 
-public class ProgressResponseBody extends ResponseBody {
+    private var bufferedSource: BufferedSource? = null
 
-    private final ResponseBody responseBody;
-    private final ProgressListener progressListener;
-    private BufferedSource bufferedSource;
-    private String url;
-
-    public ProgressResponseBody(String url, ResponseBody responseBody, ProgressListener progressListener) {
-        this.responseBody = responseBody;
-        this.progressListener = progressListener;
-        this.url = url;
+    override fun contentType(): MediaType? {
+        return responseBody!!.contentType()
     }
 
-    @Override
-    public MediaType contentType() {
-        return responseBody.contentType();
+    override fun contentLength(): Long {
+        return responseBody!!.contentLength()
     }
 
-    @Override
-    public long contentLength() {
-        return responseBody.contentLength();
-    }
-
-    @Override
-    public BufferedSource source() {
+    override fun source(): BufferedSource {
         if (bufferedSource == null) {
-            bufferedSource = Okio.buffer(source(responseBody.source()));
+            bufferedSource = source(responseBody!!.source()).buffer()
         }
-        return bufferedSource;
+        return bufferedSource!!
     }
 
-    private Source source(final Source source) {
-        return new ForwardingSource(source) {
-            long totalBytesRead = 0L;
+    private fun source(source: Source): Source {
+        return object : ForwardingSource(source) {
+            var totalBytesRead = 0L
 
-            @Override
-            public long read(Buffer sink, long byteCount) throws IOException {
-                long bytesRead = super.read(sink, byteCount);
+            @Throws(IOException::class)
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                val bytesRead = super.read(sink, byteCount)
                 // read() returns the number of bytes read, or -1 if this source is exhausted.
-                totalBytesRead += bytesRead != -1 ? bytesRead : 0;
-                progressListener.update(url, totalBytesRead, responseBody.contentLength(), bytesRead == -1);
-                return bytesRead;
+                totalBytesRead += if (bytesRead != -1L) bytesRead else 0L
+                progressListener.update(url, totalBytesRead, responseBody!!.contentLength(), bytesRead == -1L)
+                return bytesRead
             }
-        };
+        }
     }
 }

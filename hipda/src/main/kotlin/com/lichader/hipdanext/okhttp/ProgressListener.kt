@@ -1,5 +1,5 @@
-package com.lichader.hipdanext.okhttp;
+package com.lichader.hipdanext.okhttp
 
-public interface ProgressListener {
-    void update(String url, long bytesRead, long contentLength, boolean done);
+fun interface ProgressListener {
+    fun update(url: String?, bytesRead: Long, contentLength: Long, done: Boolean)
 }
