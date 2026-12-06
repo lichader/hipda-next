@@ -1,0 +1,165 @@
+package com.lichader.hipdanext
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.forum.lists.SavedThreads
+import com.lichader.hipdanext.okhttp.OkHttpHelper
+import com.lichader.hipdanext.okhttp.RetryIntercepter
+import com.lichader.hipdanext.service.NotiWorker
+import com.lichader.hipdanext.ui.HiApplication
+import com.lichader.hipdanext.ui.theme.TextScale
+import com.lichader.hipdanext.utils.HiUtils
+import dagger.hilt.internal.GeneratedComponentManagerHolder
+import java.util.concurrent.TimeUnit
+import okhttp3.Cookie
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Smoke tests for application start-up and the app-wide services it wires together.
+ * They guard the move from hand-written singletons to dependency injection.
+ */
+@RunWith(AndroidJUnit4::class)
+class AppStartupTest {
+
+    @Test
+    fun applicationStartsAndExposesContext() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(app is HiApplication)
+        assertNotNull(HiApplication.getAppContext())
+        assertNotNull(HiUtils.BaseUrl)
+        assertTrue(HiUtils.BaseUrl!!.endsWith("/forum/"))
+    }
+
+    @Test
+    fun applicationHostsHiltComponent() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(app is GeneratedComponentManagerHolder)
+        assertNotNull((app as GeneratedComponentManagerHolder).componentManager().generatedComponent())
+    }
+
+    @Test
+    fun coreServicesAreSingletons() {
+        val hilt = SingletonEntryPoint.get()
+        assertSame(hilt.okHttpHelper(), hilt.okHttpHelper())
+        assertSame(hilt.cachedDns(), hilt.cachedDns())
+        assertSame(hilt.settings(), hilt.settings())
+        assertSame(hilt.favoritesCache(), hilt.favoritesCache())
+    }
+
+    @Test
+    fun asyncHelpersComeFromHilt() {
+        val hilt = SingletonEntryPoint.get()
+        assertSame(hilt.accountRepository(), hilt.accountRepository())
+        assertSame(hilt.notiHelper(), hilt.notiHelper())
+    }
+
+    @Test
+    fun logoutClearsLoginState() {
+        val hilt = SingletonEntryPoint.get()
+        val login = hilt.accountRepository()
+        hilt.settings().username = "someone"
+        hilt.notiHelper().currentNotification.smsCount = 3
+        login.logout()
+        assertFalse(login.isLoggedIn())
+        assertEquals("", hilt.settings().username)
+        assertEquals(0, hilt.notiHelper().currentNotification.smsCount)
+    }
+
+    @Test
+    fun notiWorkerIsCreatedByHilt() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val worker = TestListenableWorkerBuilder.from(app, NotiWorker::class.java)
+            .setWorkerFactory((app as HiApplication).workManagerConfiguration.workerFactory)
+            .build()
+        // Logged out, so the worker checks nothing and succeeds offline.
+        SingletonEntryPoint.get().accountRepository().logout()
+        assertEquals(ListenableWorker.Result.success(), worker.doWork())
+    }
+
+    @Test
+    fun historyIsSavedThroughHilt() {
+        val history = SingletonEntryPoint.get().historyDao()
+        assertSame(history, SingletonEntryPoint.get().historyDao())
+        // Saved on the DAO's own thread, not the main one.
+        history.saveHistoryInBackground("424242", "2", "smoke", "1", "someone", "").get(5, TimeUnit.SECONDS)
+        var found = false
+        for (h in history.histories) {
+            if ("424242" == h.tid) found = true
+        }
+        assertTrue("saved thread must be in the history", found)
+    }
+
+    @Test
+    fun favoritesCacheRoundTrip() {
+        val favorites = SingletonEntryPoint.get().favoritesCache()
+        favorites.add(SavedThreads.FAVORITES, "12345")
+        assertTrue(favorites.contains(SavedThreads.FAVORITES, "12345"))
+        favorites.remove(SavedThreads.FAVORITES, "12345")
+        assertFalse(favorites.contains(SavedThreads.FAVORITES, "12345"))
+    }
+
+    @Test
+    fun settingsKeepTheFontScale() {
+        val settings = SingletonEntryPoint.get().settings()
+        assertEquals(TextScale.FOLLOW_SYSTEM, settings.fontScale)
+        settings.fontScale = 150
+        assertEquals(150, settings.fontScale)
+        // 字体大小 scales the post text, whose own size stays put.
+        assertEquals(17, settings.postTextSize)
+    }
+
+    @Test
+    fun httpClientIsConfigured() {
+        val client = SingletonEntryPoint.get().okHttpHelper().client
+        assertSame(SingletonEntryPoint.get().cachedDns(), client.dns)
+        assertNotNull(client.cache)
+        assertEquals(OkHttpHelper.CONNECT_TIMEOUT_SECS * 1000, client.connectTimeoutMillis)
+        assertEquals(OkHttpHelper.READ_TIMEOUT_SECS * 1000, client.readTimeoutMillis)
+        assertEquals(OkHttpHelper.WRITE_TIMEOUT_SECS * 1000, client.writeTimeoutMillis)
+        var hasRetry = false
+        for (i in client.interceptors) {
+            if (i is RetryIntercepter) hasRetry = true
+        }
+        assertTrue("RetryIntercepter must be installed", hasRetry)
+    }
+
+    @Test
+    fun authCookieIsStoredAndCleared() {
+        val http = SingletonEntryPoint.get().okHttpHelper()
+        http.clearCookies()
+        assertFalse(http.hasAuthCookie())
+
+        val url: HttpUrl = "https://www.4d4y.com/forum/index.php".toHttpUrl()
+        val auth = Cookie.Builder()
+            .name("cdb_auth").value("token123").domain("www.4d4y.com").path("/").build()
+        http.client.cookieJar.saveFromResponse(url, listOf(auth))
+
+        assertTrue(http.hasAuthCookie())
+        assertEquals("token123", http.getAuthCookie(url.toString()))
+
+        http.clearCookies()
+        assertFalse(http.hasAuthCookie())
+    }
+
+    @Test
+    fun settingsPersistToSharedPreferences() {
+        val settings = SingletonEntryPoint.get().settings()
+        val old = settings.getStringValue(HiSettingsHelper.PERF_TAILTEXT, "")
+        settings.setStringValue(HiSettingsHelper.PERF_TAILTEXT, "smoke")
+        assertEquals("smoke", settings.getStringValue(HiSettingsHelper.PERF_TAILTEXT, ""))
+        settings.setStringValue(HiSettingsHelper.PERF_TAILTEXT, old)
+    }
+}
