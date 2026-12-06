@@ -380,7 +380,7 @@ class UIUtilsTest {
             HiSettingsHelper.THEME_MODE_AUTO to AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
             "other" to AppCompatDelegate.MODE_NIGHT_YES,
         )) {
-            settings.setTheme(theme)
+            settings.theme = theme
             UIUtils.setLightDarkThemeMode(settings)
             assertEquals(theme, mode, AppCompatDelegate.getDefaultNightMode())
         }
