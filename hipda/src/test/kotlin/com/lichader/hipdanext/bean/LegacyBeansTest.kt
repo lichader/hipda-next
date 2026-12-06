@@ -131,7 +131,7 @@ class LegacyBeansTest {
 
     @Test
     fun theForumsAreKnownByTheirIds() {
-        val forum = HiUtils.getForumByFid(HiUtils.FID_DISCOVERY)
+        val forum = HiUtils.getForumByFid(HiUtils.FID_DISCOVERY)!!
 
         assertEquals(HiUtils.FID_DISCOVERY, forum.id)
         assertEquals("Discovery", forum.name)
