@@ -71,35 +71,47 @@ class HiPdaPostApiSubmitTest {
     }
 
     @Test
-    fun aPollThreadSendsEveryOptionAndSetting() {
+    fun aMultipleChoicePollThreadSendsExactlyTheFormsFields() {
         postedAnswers()
         val poll = PollPost(PollFields(overtName = "overt"), listOf("选项一", "选项二", "选项三"), 2, 7, hideResults = true, overt = true)
 
-        val (request, result) = send(PostTarget.NewThread(2, "9", poll = true), PostForm("f", "m", subject = "投票 &#128512;", poll = poll))
+        val (request, result) = send(PostTarget.NewThread(2, "9"), PostForm("a1b2c3d4", "内容 &#128512;", subject = "投票 &#128512;", poll = poll))
 
         assertTrue(result is PostResult.Posted)
-        assertEquals("/forum/post.php?action=newthread&fid=2&typeid=9&special=1&topicsubmit=yes", request.path)
+        assertEquals("/forum/post.php?action=newthread&fid=2&typeid=9&topicsubmit=yes", request.path)
         assertEquals(
             listOf(
-                "subject" to "投票 &#128512;", "attention_add" to "1", "special" to "1",
-                "polloptions[]" to "选项一", "polloptions[]" to "选项二", "polloptions[]" to "选项三",
-                "maxchoices" to "2", "expiration" to "7", "visibilitypoll" to "1", "overt" to "1",
+                "formhash" to "a1b2c3d4", "wysiwyg" to "0", "usesig" to "1", "message" to "内容 &#128512;",
+                "subject" to "投票 &#128512;", "attention_add" to "1", "special" to "1", "polls" to "yes",
+                "polloption[]" to "选项一", "polloption[]" to "选项二", "polloption[]" to "选项三",
+                "multiplepoll" to "1", "maxchoices" to "2", "expirationchecked" to "1", "expiration" to "7",
+                "visibilitypoll" to "1", "overt" to "1",
             ),
-            request.fields().filter { it.first !in setOf("formhash", "posttime", "wysiwyg", "usesig", "message") },
+            request.fields().filter { it.first != "posttime" },
         )
     }
 
     @Test
-    fun anUnlimitedPollLeavesOutTheOptionalSettings() {
+    fun aSingleChoicePollWithoutALimitSendsNoCheckboxes() {
         postedAnswers()
-        val poll = PollPost(PollFields(), listOf("a", "b"), 1, null, hideResults = false, overt = true)
+        val poll = PollPost(PollFields(overtName = "overt"), listOf("a", "b"), 1, null, hideResults = false, overt = false)
 
-        val request = send(PostTarget.NewThread(2, "9", poll = true), PostForm("f", "m", subject = "s", poll = poll)).first
+        val request = send(PostTarget.NewThread(2, "9"), PostForm("f", "m", subject = "s", poll = poll)).first
 
         assertEquals(
-            listOf("special" to "1", "polloptions[]" to "a", "polloptions[]" to "b", "maxchoices" to "1", "expiration" to "0"),
-            request.fields().filter { it.first in setOf("special", "polloptions[]", "maxchoices", "expiration", "visibilitypoll", "overt") },
+            listOf("special" to "1", "polls" to "yes", "polloption[]" to "a", "polloption[]" to "b"),
+            request.fields().dropWhile { it.first != "special" },
         )
+    }
+
+    @Test
+    fun anOvertPollOnAFormWithoutTheFieldSendsNone() {
+        postedAnswers()
+        val poll = PollPost(PollFields(overtName = null), listOf("a", "b"), 1, null, hideResults = false, overt = true)
+
+        val request = send(PostTarget.NewThread(2, "9"), PostForm("f", "m", subject = "s", poll = poll)).first
+
+        assertTrue(request.fields().none { it.first == "overt" })
     }
 
     @Test
@@ -107,7 +119,7 @@ class HiPdaPostApiSubmitTest {
         server.enqueue(MockResponse().setResponseCode(500))
         val poll = PollPost(PollFields(), listOf("a", "b"), 1, null, hideResults = false)
 
-        assertThrows(ForumException.Http::class.java) { runBlocking { api.submit(PostTarget.NewThread(2, "9", poll = true), PostForm("f", "m", poll = poll)) } }
+        assertThrows(ForumException.Http::class.java) { runBlocking { api.submit(PostTarget.NewThread(2, "9"), PostForm("f", "m", poll = poll)) } }
         assertEquals(1, server.requestCount)
     }
 

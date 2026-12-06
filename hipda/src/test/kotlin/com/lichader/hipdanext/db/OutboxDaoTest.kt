@@ -94,17 +94,17 @@ class OutboxDaoTest {
 
     @Test
     fun aPollThreadKeepsItsPollForSendingAgainAndForEditing() {
-        val input = PollInput(listOf("面", "饭", "", "饺子"), "2", "7", hideResults = true, overt = true)
+        val input = PollInput(listOf("面", "饭", "", "饺子"), true, "2", true, "7", hideResults = true, overt = true)
         val draft = Draft(PostHelper.MODE_NEW_THREAD, 6, null, null, 0, 0, null, null, "晚饭吃什么", "投个票", "7", emptyList(), input)
         val poll = PollPost(PollFields(overtName = "overt", maxOptions = 10), listOf("面", "饭", "饺子"), 2, 7, hideResults = true, overt = true)
-        val unlimited = PollPost(PollFields(expirationName = null, visibleName = null), listOf("甲", "乙"), 1, null, hideResults = false)
+        val unlimited = PollPost(PollFields(multipleName = null, expirationCheckedName = null, expirationName = null, visibleName = null), listOf("甲", "乙"), 1, null, hideResults = false)
 
-        dao.add("user_3", draft, PostTarget.NewThread(6, "7", poll = true), PostForm("h", "投个票", subject = "晚饭吃什么", poll = poll), 1000)
-        dao.add("user_4", draft, PostTarget.NewThread(6, "7", poll = true), PostForm("h", "投个票", subject = "晚饭吃什么", poll = unlimited), 1000)
+        dao.add("user_3", draft, PostTarget.NewThread(6, "7"), PostForm("h", "投个票", subject = "晚饭吃什么", poll = poll), 1000)
+        dao.add("user_4", draft, PostTarget.NewThread(6, "7"), PostForm("h", "投个票", subject = "晚饭吃什么", poll = unlimited), 1000)
 
         val entry = dao.entries("user_3").single()
         assertEquals(input, entry.draft.poll)
-        assertEquals(PostTarget.NewThread(6, "7", poll = true), entry.target)
+        assertEquals(PostTarget.NewThread(6, "7"), entry.target)
         assertEquals(poll, entry.form.poll)
         assertEquals(unlimited, dao.entries("user_4").single().form.poll)
     }

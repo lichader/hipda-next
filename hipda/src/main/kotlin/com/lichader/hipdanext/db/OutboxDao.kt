@@ -212,7 +212,6 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
                         put("kind", "new-thread")
                         put("fid", target.fid)
                         put("typeId", target.typeId)
-                        put("poll", target.poll)
                     }
                     is PostTarget.Edit -> {
                         put("kind", "edit")
@@ -246,7 +245,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
 
         private fun target(json: JSONObject): PostTarget = when (val kind = json.getString("kind")) {
             "reply" -> PostTarget.Reply(json.getString("tid"))
-            "new-thread" -> PostTarget.NewThread(json.getInt("fid"), json.text("typeId"), json.optBoolean("poll"))
+            "new-thread" -> PostTarget.NewThread(json.getInt("fid"), json.text("typeId"))
             "edit" -> PostTarget.Edit(json.getInt("fid"), json.getString("tid"), json.getString("pid"), json.getInt("page"))
             "vote" -> PostTarget.Vote(json.getInt("fid"), json.getString("tid"))
             else -> throw IllegalArgumentException("Unknown target $kind")

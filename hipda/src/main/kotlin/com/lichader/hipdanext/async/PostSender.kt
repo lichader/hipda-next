@@ -169,7 +169,7 @@ class PostSender @Inject constructor(
                     // The old code stopped here with no editor; this fails as below instead.
                     EmojiParser.parseToHtmlDecimal(info?.quoteText.orEmpty()) + "\n\n    " + replyText,
                 )
-                PostHelper.MODE_NEW_THREAD -> send(PostTarget.NewThread(fid, post.typeid, poll = post.poll != null), replyText, subject)
+                PostHelper.MODE_NEW_THREAD -> send(PostTarget.NewThread(fid, post.typeid), replyText, subject)
                 PostHelper.MODE_EDIT_POST -> send(PostTarget.Edit(fid, tid.orEmpty(), pid.orEmpty(), post.page), replyText, subject, post.typeid, post.isDelete)
                 PostHelper.MODE_VOTE_POLL -> send(PostTarget.Vote(fid, tid.orEmpty()), replyText)
             }

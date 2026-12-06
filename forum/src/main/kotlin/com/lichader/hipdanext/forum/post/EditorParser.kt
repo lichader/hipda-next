@@ -70,23 +70,27 @@ internal object EditorParser {
 
     private val visibleName = Regex("^(visib\\w*poll\\w*|poll\\w*visib\\w*)$", RegexOption.IGNORE_CASE)
     private val overtName = Regex("^(overt\\w*|poll\\w*overt\\w*)$", RegexOption.IGNORE_CASE)
-    private val maxPollOptions = Regex("maxpolloptions\\s*[=:]\\s*(\\d+)", RegexOption.IGNORE_CASE)
+    /** "最多可填写 20 个选项" */
+    private val maxPollOptions = Regex("最多可填写\\s*(?:<[^>]*>)?\\s*(\\d+)\\s*(?:<[^>]*>)?\\s*个选项")
 
     /** The poll fields of the form, or null if it has none: the forum does not allow polls here. */
     private fun pollFields(doc: Document): PollFields? {
         val defaults = PollFields()
         val options = doc.select("input[name^=polloption]")
-        val maxChoices = doc.selectFirst("[name^=maxchoices]")
-        if (options.isEmpty() && maxChoices == null) return null
+        val polls = doc.selectFirst("input[name=polls]")
+        if (options.isEmpty() && polls == null) return null
         val names = doc.select("input[name], select[name]").map { it.attr("name") }
-        val maxOptions = doc.select("script").firstNotNullOfOrNull { maxPollOptions.find(it.data())?.groupValues?.get(1)?.toIntOrNull() }
+        val maxOptions = maxPollOptions.find(doc.body().html())?.groupValues?.get(1)?.toIntOrNull()
         return PollFields(
             optionsName = options.firstOrNull()?.attr("name") ?: defaults.optionsName,
-            maxChoicesName = maxChoices?.attr("name") ?: defaults.maxChoicesName,
+            multipleName = names.firstOrNull { it.startsWith("multiplepoll") } ?: defaults.multipleName,
+            maxChoicesName = names.firstOrNull { it.startsWith("maxchoice") } ?: defaults.maxChoicesName,
+            expirationCheckedName = names.firstOrNull { it == "expirationchecked" } ?: defaults.expirationCheckedName,
             expirationName = names.firstOrNull { it == "expiration" } ?: defaults.expirationName,
             visibleName = names.firstOrNull { visibleName.matches(it) } ?: defaults.visibleName,
             overtName = names.firstOrNull { overtName.matches(it) },
             special = doc.selectFirst("input[name=special]")?.attr("value")?.takeIf(String::isNotEmpty) ?: defaults.special,
+            polls = polls?.attr("value")?.takeIf(String::isNotEmpty) ?: defaults.polls,
             maxOptions = maxOptions?.takeIf { it >= 2 } ?: defaults.maxOptions,
             maxOptionLength = options.firstNotNullOfOrNull { it.attr("maxlength").toIntOrNull()?.takeIf { n -> n > 0 } } ?: defaults.maxOptionLength,
         )

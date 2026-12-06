@@ -105,29 +105,36 @@ class EditorParserTest {
     private fun parsePoll(html: String) = EditorParser.parse(Jsoup.parse(html), quoting = false, poll = true)
 
     @Test
-    fun aPollFormHasItsFieldNamesAndLimits() {
-        val poll = parsePoll(fixture("post/newthread-poll-synthetic.html")).poll
+    fun theRealPollFormHasItsFieldNamesAndLimits() {
+        val page = parsePoll(fixture("post/newthread-poll-real.html"))
 
-        assertEquals(PollFields(overtName = null, maxOptions = 20, maxOptionLength = 80), poll)
-        assertEquals("a1b2c3d4", parsePoll(fixture("post/newthread-poll-synthetic.html")).formhash)
+        assertEquals(PollFields(overtName = "overt"), page.poll)
+        assertEquals("00000000", page.formhash)
+        assertEquals(listOf("0123456789abcdef0123456789abcdef", "100000"), listOf(page.hash, page.uid))
     }
 
     @Test
     fun aPollFormWithOtherNamesAndSettings() {
         val html = """<form><input name="formhash" value="h"><textarea></textarea>
-            <input type="hidden" name="special" value="1"><input name="polloption[]" maxlength="40">
-            <input name="maxchoice"><input name="expiration"><input type="checkbox" name="visiblepoll"><input type="checkbox" name="overt">
-            <script>var maxpolloptions = 10;</script></form>"""
+            <input type="hidden" name="special" value="2"><input type="hidden" name="polls" value="y">
+            <p>最多可填写 10 个选项</p><input name="polloptions[]" maxlength="40">
+            <input name="multiplepoll2"><input name="maxchoice"><input name="expirationchecked"><input name="expiration">
+            <input type="checkbox" name="visiblepoll"><input type="checkbox" name="overt"></form>"""
 
         val poll = parsePoll(html).poll!!
 
-        assertEquals(listOf("polloption[]", "maxchoices", "expiration", "visiblepoll", "overt"), listOf(poll.optionsName, poll.maxChoicesName, poll.expirationName, poll.visibleName, poll.overtName))
-        assertEquals(listOf(10, 40), listOf(poll.maxOptions, poll.maxOptionLength))
+        assertEquals(
+            PollFields(
+                optionsName = "polloptions[]", multipleName = "multiplepoll2", maxChoicesName = "maxchoice", visibleName = "visiblepoll",
+                overtName = "overt", special = "2", polls = "y", maxOptions = 10, maxOptionLength = 40,
+            ),
+            poll,
+        )
     }
 
     @Test
     fun aPollFormFallsBackToDiscuz7() {
-        val poll = parsePoll("""<form><input name="formhash" value="h"><textarea></textarea><input name="maxchoices"></form>""").poll!!
+        val poll = parsePoll("""<form><input name="formhash" value="h"><textarea></textarea><input type="hidden" name="polls" value="yes"></form>""").poll!!
 
         assertEquals(PollFields(), poll)
     }
@@ -137,6 +144,6 @@ class EditorParserTest {
         val error = assertThrows(ForumException.Server::class.java) { parsePoll(fixture("post/editor-new-thread.html")) }
 
         assertEquals("这个版块不能发起投票", error.message)
-        assertNull(parse("newthread-poll-synthetic.html").poll)
+        assertNull(parse("newthread-poll-real.html").poll)
     }
 }

@@ -74,9 +74,9 @@ class PollEditorScreenTest {
                 }
                 gets += path
                 return when {
-                    "post.php?action=newthread" in path && "special=1" in path && pollsAllowed -> page("post/newthread-poll-synthetic.html")
+                    "post.php?action=newthread" in path && "special=1" in path && pollsAllowed -> page("post/newthread-poll-real.html")
                     "post.php?action=newthread" in path -> page("post/editor-new-thread.html")
-                    "viewthread.php" in path -> page("thread/thread-synthetic.html")
+                    "viewthread.php" in path -> MockResponse().setHeader("Content-Type", "text/html; charset=gbk").setBody("<html><body></body></html>")
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -135,25 +135,28 @@ class PollEditorScreenTest {
             compose.onNodeWithTag(POLL_OPTION_TAG + 1).performScrollTo().performTextInput("米饭")
             compose.onNodeWithTag(POLL_ADD_TAG).performScrollTo().performClick()
             compose.onNodeWithTag(POLL_OPTION_TAG + 2).performScrollTo().performTextInput("饺子")
+            compose.onNodeWithTag(POLL_MAX_CHOICES_TAG).assertDoesNotExist()
+            compose.onNodeWithTag(POLL_MULTIPLE_TAG).performScrollTo().performClick()
             compose.onNodeWithTag(POLL_MAX_CHOICES_TAG).performScrollTo().performTextReplacement("2")
+            compose.onNodeWithTag(POLL_LIMITED_TAG).performScrollTo().performClick()
             compose.onNodeWithTag(POLL_DAYS_TAG).performScrollTo().performTextInput("7")
-            compose.onNodeWithText("投票后才能查看结果").performScrollTo().performClick()
+            compose.onNodeWithText("投票后结果可见").performScrollTo().performClick()
+            compose.onNodeWithText("公开投票参与人").performScrollTo().performClick()
 
             compose.onNodeWithContentDescription("发表").performClick()
-            // The captured form lists an image the text does not use: keep it.
-            compose.onNodeWithText("保留图片").performClick()
             // The post goes from the application scope, whose work the main looper has to run.
             compose.waitUntil(5000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); posts.isNotEmpty() }
 
             val (path, body) = posts.single()
-            assertEquals("/forum/post.php?action=newthread&fid=2&typeid=0&special=1&topicsubmit=yes", path)
+            assertEquals("/forum/post.php?action=newthread&fid=2&typeid=0&topicsubmit=yes", path)
             val sent = fields(body)
             assertEquals(
                 listOf(
-                    "special" to "1", "polloptions[]" to "面条", "polloptions[]" to "米饭", "polloptions[]" to "饺子",
-                    "maxchoices" to "2", "expiration" to "7", "visibilitypoll" to "1",
+                    "special" to "1", "polls" to "yes", "polloption[]" to "面条", "polloption[]" to "米饭", "polloption[]" to "饺子",
+                    "multiplepoll" to "1", "maxchoices" to "2", "expirationchecked" to "1", "expiration" to "7",
+                    "visibilitypoll" to "1", "overt" to "1",
                 ),
-                sent.filter { it.first in setOf("special", "polloptions[]", "maxchoices", "expiration", "visibilitypoll", "overt") },
+                sent.dropWhile { it.first != "special" },
             )
             assertTrue(("subject" to "晚饭吃什么") in sent)
             assertEquals("the poll form, once", 1, gets.count { "special=1" in it })

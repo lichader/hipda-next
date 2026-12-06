@@ -9,12 +9,15 @@ import com.lichader.hipdanext.forum.post.PollPost
  */
 data class PollInput(
     val options: List<String> = listOf("", ""),
-    val maxChoices: String = "1",
-    /** How many days the poll stays open; blank or 0 for no limit. */
+    /** 多选投票: a vote can pick up to [maxChoices] options. */
+    val multiple: Boolean = false,
+    val maxChoices: String = "2",
+    /** 限制天数: the poll stays open [days] days. */
+    val limited: Boolean = false,
     val days: String = "",
-    /** 投票后才能查看结果. */
+    /** 投票后结果可见. */
     val hideResults: Boolean = false,
-    /** Voters are public, if the forum has the setting. */
+    /** 公开投票参与人, if the forum has the setting. */
     val overt: Boolean = false,
 ) {
     /** The options the user filled in, trimmed. */
@@ -29,11 +32,13 @@ data class PollInput(
         if (options.size < fields.minOptions) return "投票至少需要 ${fields.minOptions} 个选项"
         if (options.size > fields.maxOptions) return "投票最多只能有 ${fields.maxOptions} 个选项"
         if (options.any { it.length > fields.maxOptionLength }) return "投票选项不能超过 ${fields.maxOptionLength} 个字"
-        val choices = maxChoices.trim().toIntOrNull()
-        if (choices == null || choices !in 1..options.size) return "最多可选必须是 1 到 ${options.size} 之间的数字"
-        if (fields.expirationName != null && days.isNotBlank()) {
+        if (multiple) {
+            val choices = maxChoices.trim().toIntOrNull()
+            if (choices == null || choices !in 2..options.size) return "最多可选必须是 2 到 ${options.size} 之间的数字"
+        }
+        if (limited && fields.expirationName != null) {
             val value = days.trim().toIntOrNull()
-            if (value == null || value !in 0..MAX_DAYS) return "有效天数必须是 0 到 $MAX_DAYS 之间的整数，留空为不限期"
+            if (value == null || value !in 1..MAX_DAYS) return "有效天数必须是 1 到 $MAX_DAYS 之间的整数"
         }
         return null
     }
@@ -42,8 +47,8 @@ data class PollInput(
     fun toPost(fields: PollFields): PollPost = PollPost(
         fields = fields,
         options = filled,
-        maxChoices = maxChoices.trim().toInt(),
-        days = if (fields.expirationName != null) days.trim().toIntOrNull()?.takeIf { it > 0 } else null,
+        maxChoices = if (multiple) maxChoices.trim().toInt() else 1,
+        days = if (limited && fields.expirationName != null) days.trim().toInt() else null,
         hideResults = hideResults,
         overt = overt && fields.overtName != null,
     )

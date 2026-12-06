@@ -106,10 +106,17 @@ class HiPdaPostApi(
 
     private fun pollFields(poll: PollPost): List<Pair<String, String>> {
         val names = poll.fields
-        val fields = mutableListOf("special" to names.special)
+        val fields = mutableListOf("special" to names.special, "polls" to names.polls)
         poll.options.forEach { fields += names.optionsName to it }
-        fields += names.maxChoicesName to poll.maxChoices.toString()
-        if (names.expirationName != null) fields += names.expirationName to (poll.days ?: 0).toString()
+        // As the form does: the checkboxes and their numbers only when chosen.
+        if (poll.maxChoices > 1 && names.multipleName != null) {
+            fields += names.multipleName to "1"
+            fields += names.maxChoicesName to poll.maxChoices.toString()
+        }
+        if (poll.days != null && names.expirationCheckedName != null && names.expirationName != null) {
+            fields += names.expirationCheckedName to "1"
+            fields += names.expirationName to poll.days.toString()
+        }
         if (names.visibleName != null && poll.hideResults) fields += names.visibleName to "1"
         if (names.overtName != null && poll.overt) fields += names.overtName to "1"
         return fields

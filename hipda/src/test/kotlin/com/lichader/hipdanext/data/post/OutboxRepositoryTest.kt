@@ -380,11 +380,11 @@ class OutboxRepositoryTest {
 
     @Test
     fun resendSendsAPollThreadWithItsPollOnceAndEditKeepsThePoll() {
-        val input = PollInput(listOf("面", "饭", "饺子"), "2", "7", hideResults = true)
+        val input = PollInput(listOf("面", "饭", "饺子"), true, "2", true, "7", hideResults = true, overt = true)
         val newThread = Draft(PostHelper.MODE_NEW_THREAD, 2, null, null, 0, 0, null, null, "晚饭吃什么", "投个票", "9", emptyList(), input)
-        val poll = PollPost(PollFields(), listOf("面", "饭", "饺子"), 2, 7, hideResults = true)
+        val poll = PollPost(PollFields(overtName = "overt"), listOf("面", "饭", "饺子"), 2, 7, hideResults = true, overt = true)
         val id = inOutbox(
-            OutboxState.FAILED, newThread, PostTarget.NewThread(2, "9", poll = true),
+            OutboxState.FAILED, newThread, PostTarget.NewThread(2, "9"),
             PostForm("a1b2c3d4", "投个票", subject = "晚饭吃什么", poll = poll),
         )
         assertEquals(input, runBlocking { outbox.edit(id) }.let { savedDraft(newThread.key)?.poll })
@@ -393,13 +393,14 @@ class OutboxRepositoryTest {
         assertEquals(Outcome.Sent, runBlocking { outbox.resend(id) })
 
         val request = server.takeRequest()
-        assertEquals("/forum/post.php?action=newthread&fid=2&typeid=9&special=1&topicsubmit=yes", request.path)
+        assertEquals("/forum/post.php?action=newthread&fid=2&typeid=9&topicsubmit=yes", request.path)
         assertEquals(
             listOf(
-                "special" to "1", "polloptions[]" to "面", "polloptions[]" to "饭", "polloptions[]" to "饺子",
-                "maxchoices" to "2", "expiration" to "7", "visibilitypoll" to "1",
+                "special" to "1", "polls" to "yes", "polloption[]" to "面", "polloption[]" to "饭", "polloption[]" to "饺子",
+                "multiplepoll" to "1", "maxchoices" to "2", "expirationchecked" to "1", "expiration" to "7",
+                "visibilitypoll" to "1", "overt" to "1",
             ),
-            fields(request.body.readString(gbk)).filter { it.first in setOf("special", "polloptions[]", "maxchoices", "expiration", "visibilitypoll", "overt") },
+            fields(request.body.readString(gbk)).dropWhile { it.first != "special" },
         )
         assertEquals("one post, and the forum's redirect to the thread", 2, server.requestCount)
     }

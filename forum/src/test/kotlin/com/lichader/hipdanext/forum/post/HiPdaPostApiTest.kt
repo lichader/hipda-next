@@ -50,7 +50,7 @@ class HiPdaPostApiTest {
 
     @Test
     fun aPollEditorHasItsFields() {
-        assertEquals("polloptions[]", editorOf("newthread-poll-synthetic.html", EditorKind.NewThread(2, poll = true)).second.poll!!.optionsName)
+        assertEquals("polloption[]", editorOf("newthread-poll-real.html", EditorKind.NewThread(2, poll = true)).second.poll!!.optionsName)
     }
 
     @Test
@@ -68,7 +68,7 @@ class HiPdaPostApiTest {
         assertEquals("/forum/post.php?action=reply&tid=3000001&reppost=4000001", editor(EditorKind.ReplyToPost("3000001", "4000001")).first)
         assertEquals("/forum/post.php?action=reply&tid=3000001&repquote=4000001", editor(EditorKind.Quote("3000001", "4000001")).first)
         assertEquals("/forum/post.php?action=newthread&fid=2", editor(EditorKind.NewThread(2)).first)
-        assertEquals("/forum/post.php?action=newthread&fid=2&special=1", editorOf("newthread-poll-synthetic.html", EditorKind.NewThread(2, poll = true)).first)
+        assertEquals("/forum/post.php?action=newthread&fid=2&special=1", editorOf("newthread-poll-real.html", EditorKind.NewThread(2, poll = true)).first)
         assertEquals("/forum/post.php?action=edit&fid=2&tid=3000001&pid=4000001&page=1", editor(EditorKind.Edit(2, "3000001", "4000001")).first)
     }
 

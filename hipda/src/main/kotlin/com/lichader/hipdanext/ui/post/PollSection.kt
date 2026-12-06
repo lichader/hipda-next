@@ -35,13 +35,15 @@ import com.lichader.hipdanext.ui.PollInput
 
 /** Test tags of the poll section: the option rows are `poll_option_<index>`. */
 internal const val POLL_OPTION_TAG = "poll_option_"
+internal const val POLL_MULTIPLE_TAG = "poll_multiple"
+internal const val POLL_LIMITED_TAG = "poll_limited"
 internal const val POLL_ADD_TAG = "poll_add_option"
 internal const val POLL_MAX_CHOICES_TAG = "poll_max_choices"
 internal const val POLL_DAYS_TAG = "poll_days"
 
 /**
- * 发起投票 for a new thread: the options, how many can be chosen, how long the poll stays open and whether results show
- * only after voting. [fields] are the forum's limits, or null while its poll form is still on its way.
+ * 发起投票 for a new thread: the options, 多选投票 with 最多可选, 限制天数 with the days, 投票后结果可见 and, where the forum has
+ * it, 公开投票参与人. [fields] are the forum's limits, or null while its poll form is still on its way.
  */
 @Composable
 internal fun PollSection(poll: PollInput, fields: PollFields?, onChange: (PollInput) -> Unit, modifier: Modifier = Modifier) {
@@ -94,7 +96,8 @@ internal fun PollSection(poll: PollInput, fields: PollFields?, onChange: (PollIn
                 Icon(painterResource(R.drawable.ic_add), contentDescription = null)
                 Text("添加选项", modifier = Modifier.padding(start = 8.dp))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SwitchRow("多选投票", poll.multiple, Modifier.testTag(POLL_MULTIPLE_TAG)) { onChange(poll.copy(multiple = it)) }
+            if (poll.multiple) {
                 OutlinedTextField(
                     value = poll.maxChoices,
                     onValueChange = { onChange(poll.copy(maxChoices = it.filter(Char::isDigit).take(2))) },
@@ -104,36 +107,38 @@ internal fun PollSection(poll: PollInput, fields: PollFields?, onChange: (PollIn
                     shape = RoundedCornerShape(16.dp),
                     colors = field,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .testTag(POLL_MAX_CHOICES_TAG),
                 )
-                if (limits.expirationName != null) {
+            }
+            if (limits.expirationName != null) {
+                SwitchRow("限制天数", poll.limited, Modifier.testTag(POLL_LIMITED_TAG)) { onChange(poll.copy(limited = it)) }
+                if (poll.limited) {
                     OutlinedTextField(
                         value = poll.days,
                         onValueChange = { onChange(poll.copy(days = it.filter(Char::isDigit).take(3))) },
                         label = { Text("有效天数") },
-                        placeholder = { Text("不限期") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(16.dp),
                         colors = field,
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .testTag(POLL_DAYS_TAG),
                     )
                 }
             }
-            SwitchRow("投票后才能查看结果", poll.hideResults) { onChange(poll.copy(hideResults = it)) }
-            if (limits.overtName != null) SwitchRow("公开投票参与者", poll.overt) { onChange(poll.copy(overt = it)) }
+            SwitchRow("投票后结果可见", poll.hideResults) { onChange(poll.copy(hideResults = it)) }
+            if (limits.overtName != null) SwitchRow("公开投票参与人", poll.overt) { onChange(poll.copy(overt = it)) }
         }
     }
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(label: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),

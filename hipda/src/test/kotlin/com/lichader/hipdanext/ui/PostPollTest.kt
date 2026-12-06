@@ -80,7 +80,7 @@ class PostPollTest {
         drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
     }
 
-    private fun PostViewModel.write(poll: PollInput = PollInput(listOf("面", "饭", ""), "2", "7", hideResults = true)) {
+    private fun PostViewModel.write(poll: PollInput = PollInput(listOf("面", "饭", ""), true, "2", true, "7", hideResults = true)) {
         setSubject("晚饭吃什么")
         setContent("大家晚饭吃什么")
         setPoll(poll)
@@ -186,10 +186,10 @@ class PostPollTest {
 
         for ((poll, message) in listOf(
             PollInput(listOf("面", "")) to "投票至少需要 2 个选项",
-            PollInput(listOf("面", "饭"), maxChoices = "3") to "最多可选必须是 1 到 2 之间的数字",
-            PollInput(listOf("面", "饭"), maxChoices = "") to "最多可选必须是 1 到 2 之间的数字",
-            PollInput(listOf("面", "饭"), maxChoices = "0") to "最多可选必须是 1 到 2 之间的数字",
-            PollInput(listOf("面", "饭"), days = "1000") to "有效天数必须是 0 到 999 之间的整数，留空为不限期",
+            PollInput(listOf("面", "饭"), multiple = true, maxChoices = "3") to "最多可选必须是 2 到 2 之间的数字",
+            PollInput(listOf("面", "饭"), multiple = true, maxChoices = "") to "最多可选必须是 2 到 2 之间的数字",
+            PollInput(listOf("面", "饭"), limited = true, days = "1000") to "有效天数必须是 1 到 999 之间的整数",
+            PollInput(listOf("面", "饭"), limited = true, days = "0") to "有效天数必须是 1 到 999 之间的整数",
             PollInput(listOf("面", "饭".repeat(81))) to "投票选项不能超过 80 个字",
         )) {
             viewModel.write(poll)
@@ -198,13 +198,10 @@ class PostPollTest {
         }
 
         assertTrue(sender.sent.isEmpty())
-        // Blank or 0 days is no limit.
-        for (days in listOf("", "0")) {
-            viewModel.write(PollInput(listOf("面", "饭"), days = days))
-            viewModel.send()
-        }
-        assertEquals(listOf(null, null), sender.sent.map { it.post.poll?.days })
-        assertEquals(2, sender.sent.size)
+        // Without the switches: single choice, no limit, whatever the fields still hold.
+        viewModel.write(PollInput(listOf("面", "饭"), false, "5", false, "9"))
+        viewModel.send()
+        assertEquals(listOf(1, null), sender.sent.single().post.poll!!.let { listOf(it.maxChoices, it.days) })
     }
 
     @Test
@@ -223,7 +220,7 @@ class PostPollTest {
 
     @Test
     fun theDraftKeepsThePollAndComesBackWithItsForm() = runTest(dispatcher) {
-        val poll = PollInput(listOf("面", "", "饭"), "2", "7", hideResults = true)
+        val poll = PollInput(listOf("面", "", "饭"), true, "2", true, "7", hideResults = true)
         val first = viewModel()
         settle()
         first.setPollEnabled(true)
@@ -250,7 +247,7 @@ class PostPollTest {
 
     @Test
     fun thePollSurvivesTheProcess() = runTest(dispatcher) {
-        val poll = PollInput(listOf("面", "饭"), "1", "3")
+        val poll = PollInput(listOf("面", "饭"), false, "2", true, "3")
         val viewModel = viewModel(saved = mapOf("editor_poll" to com.lichader.hipdanext.db.PollJson.input(poll).toString()))
         settle()
 

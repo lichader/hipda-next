@@ -369,7 +369,7 @@ class PostSenderTest {
         val event = send(PostHelper.MODE_NEW_THREAD, post().apply { this.poll = poll })
 
         val (target, form) = posts.sent.single()
-        assertEquals(PostTarget.NewThread(2, "9", poll = true), target)
+        assertEquals(PostTarget.NewThread(2, "9"), target)
         assertEquals(poll.copy(options = listOf("面 &#128512;", "饭")), form.poll)
         assertEquals(Constants.STATUS_SUCCESS, event.mStatus)
     }

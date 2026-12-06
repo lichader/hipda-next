@@ -16,7 +16,9 @@ internal object PollJson {
 
     fun input(poll: PollInput): JSONObject = JSONObject().apply {
         put("options", JSONArray(poll.options))
+        put("multiple", poll.multiple)
         put("maxChoices", poll.maxChoices)
+        put("limited", poll.limited)
         put("days", poll.days)
         put("hideResults", poll.hideResults)
         put("overt", poll.overt)
@@ -24,7 +26,9 @@ internal object PollJson {
 
     fun input(json: JSONObject) = PollInput(
         options = json.strings("options"),
+        multiple = json.optBoolean("multiple"),
         maxChoices = json.text("maxChoices").orEmpty(),
+        limited = json.optBoolean("limited"),
         days = json.text("days").orEmpty(),
         hideResults = json.optBoolean("hideResults"),
         overt = json.optBoolean("overt"),
@@ -34,11 +38,14 @@ internal object PollJson {
         put("fields", JSONObject().apply {
             val fields = poll.fields
             put("optionsName", fields.optionsName)
+            put("multipleName", fields.multipleName)
             put("maxChoicesName", fields.maxChoicesName)
+            put("expirationCheckedName", fields.expirationCheckedName)
             put("expirationName", fields.expirationName)
             put("visibleName", fields.visibleName)
             put("overtName", fields.overtName)
             put("special", fields.special)
+            put("polls", fields.polls)
             put("minOptions", fields.minOptions)
             put("maxOptions", fields.maxOptions)
             put("maxOptionLength", fields.maxOptionLength)
@@ -55,11 +62,14 @@ internal object PollJson {
         return PollPost(
             fields = PollFields(
                 optionsName = fields.getString("optionsName"),
+                multipleName = fields.text("multipleName"),
                 maxChoicesName = fields.getString("maxChoicesName"),
+                expirationCheckedName = fields.text("expirationCheckedName"),
                 expirationName = fields.text("expirationName"),
                 visibleName = fields.text("visibleName"),
                 overtName = fields.text("overtName"),
                 special = fields.getString("special"),
+                polls = fields.getString("polls"),
                 minOptions = fields.getInt("minOptions"),
                 maxOptions = fields.getInt("maxOptions"),
                 maxOptionLength = fields.getInt("maxOptionLength"),

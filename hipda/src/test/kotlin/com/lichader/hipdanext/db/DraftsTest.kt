@@ -195,7 +195,7 @@ class DraftsTest {
     @Test
     fun aNewThreadKeepsItsPoll() {
         val thread = draft(PostHelper.MODE_NEW_THREAD, fid = 6, tid = null, subject = "晚饭吃什么", content = "投个票")
-        assertRoundTrip(thread.copy(poll = PollInput(listOf("面", "饭", "", "饺子"), "2", "7", hideResults = true, overt = true)))
+        assertRoundTrip(thread.copy(poll = PollInput(listOf("面", "饭", "", "饺子"), true, "3", true, "7", hideResults = true, overt = true)))
     }
 
     @Test
