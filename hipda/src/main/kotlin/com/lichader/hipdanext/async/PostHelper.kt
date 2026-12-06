@@ -1,30 +1,32 @@
-package com.lichader.hipdanext.async;
+package com.lichader.hipdanext.async
 
-/** The post modes, and the wait between posts. Posts are sent by {@link PostSender}. */
-public class PostHelper {
+/** The post modes, and the wait between posts. Posts are sent by [PostSender]. */
+object PostHelper {
 
-    public static final int MODE_REPLY_THREAD = 0;
-    public static final int MODE_REPLY_POST = 1;
-    public static final int MODE_QUOTE_POST = 2;
-    public static final int MODE_NEW_THREAD = 3;
-    public static final int MODE_QUICK_REPLY = 4;
-    public static final int MODE_EDIT_POST = 5;
-    public static final int MODE_QUICK_DELETE = 6;
-    public static final int MODE_VOTE_POLL = 7;
+    const val MODE_REPLY_THREAD = 0
+    const val MODE_REPLY_POST = 1
+    const val MODE_QUOTE_POST = 2
+    const val MODE_NEW_THREAD = 3
+    const val MODE_QUICK_REPLY = 4
+    const val MODE_EDIT_POST = 5
+    const val MODE_QUICK_DELETE = 6
+    const val MODE_VOTE_POLL = 7
 
-    private static long LAST_POST_TIME = 0;
-    private static final long POST_DELAY_IN_SECS = 30;
+    private var LAST_POST_TIME: Long = 0
+    private const val POST_DELAY_IN_SECS: Long = 30
 
     /** Starts the wait before the next post. */
-    public static void markPosted() {
-        LAST_POST_TIME = System.currentTimeMillis();
+    @JvmStatic
+    fun markPosted() {
+        LAST_POST_TIME = System.currentTimeMillis()
     }
 
-    public static int getWaitTimeToPost() {
-        long delta = (System.currentTimeMillis() - LAST_POST_TIME) / 1000;
+    @JvmStatic
+    fun getWaitTimeToPost(): Int {
+        val delta = (System.currentTimeMillis() - LAST_POST_TIME) / 1000
         if (POST_DELAY_IN_SECS > delta) {
-            return (int) (POST_DELAY_IN_SECS - delta);
+            return (POST_DELAY_IN_SECS - delta).toInt()
         }
-        return 0;
+        return 0
     }
 }
