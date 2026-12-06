@@ -1,6 +1,5 @@
 package com.lichader.hipdanext.ui.main
 
-import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -52,6 +51,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -67,16 +68,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
-import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
+import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.glide.AvatarModel
+import com.lichader.hipdanext.ui.SizedImage
 import com.lichader.hipdanext.ui.theme.avatarColors
 import com.lichader.hipdanext.utils.Utils
 
@@ -501,22 +503,18 @@ internal fun Avatar(
     ) {
         LetterAvatar(uid, name, size, contentDescription)
         if (url != null && !LocalInspectionMode.current) {
-            AndroidView(
-                factory = { context -> ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
-                update = { view ->
-                    if (view.tag != url) {
-                        view.tag = url
-                        // The app's avatar loader keeps its own file cache. A user
-                        // without an avatar fails the load instead of getting the default picture, and no error
-                        // picture is set: the initial underneath shows instead.
-                        Glide.with(view).load(AvatarModel(url, false)).diskCacheStrategy(DiskCacheStrategy.NONE).into(view)
-                    }
-                },
-                onReset = { view ->
-                    view.tag = null
-                    Glide.with(view).clear(view)
-                },
+            // Asked for at the circle's own size. Cropped to the circle, its shorter side fills it, so it is decoded
+            // no smaller than that and never larger than it is. The app's avatar loader keeps its own file cache. A
+            // user without an avatar fails the load instead of getting the default picture, and no error picture is
+            // set: the initial underneath shows instead.
+            val pixels = with(LocalDensity.current) { size.roundToPx() }
+            SizedImage(
+                AvatarModel(url, false),
+                IntSize(pixels, pixels),
+                contentDescription = null,
                 modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+                request = { diskCacheStrategy(DiskCacheStrategy.NONE).downsample(DownsampleStrategy.AT_LEAST) },
             )
         }
     }

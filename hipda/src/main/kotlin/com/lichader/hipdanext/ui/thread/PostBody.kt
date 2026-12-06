@@ -1,11 +1,10 @@
 package com.lichader.hipdanext.ui.thread
 
-import android.graphics.drawable.Drawable
-import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,15 +60,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
 import androidx.core.text.HtmlCompat
-import com.bumptech.glide.Glide
-import com.bumptech.glide.request.target.DrawableImageViewTarget
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.cache.SmallImages
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.RunStyle
+import com.lichader.hipdanext.ui.SizedImage
 import com.lichader.hipdanext.ui.smiley.Smileys
 
 /** What a tap in a post asks for. */
@@ -317,43 +315,33 @@ private fun Picture(url: String, onClick: () -> Unit) {
             laidOut.height = height
         }
     }
-    AndroidView(
-        factory = { context ->
-            ImageView(context).apply {
-                scaleType = ImageView.ScaleType.FIT_START
-                contentDescription = "图片"
-            }
-        },
-        update = { view ->
-            if (view.tag != url) {
-                view.tag = url
-                // Not transformed: Glide would otherwise stretch a small picture to the width before the view could.
-                Glide.with(view).load(url).dontTransform().into(object : DrawableImageViewTarget(view) {
-                    override fun setResource(resource: Drawable?) {
-                        super.setResource(resource)
-                        if (resource != null && resource.intrinsicWidth > 0 && resource.intrinsicHeight > 0) {
-                            PictureSizes[url] = IntSize(resource.intrinsicWidth, resource.intrinsicHeight)
-                        }
-                    }
-                })
-            }
-            view.setOnClickListener { onClick() }
-        },
-        onReset = { view ->
-            view.tag = null
-            Glide.with(view).clear(view)
-        },
-        modifier = Modifier
+    // Asked for at the column's width once it is known, whatever the place the picture takes: so it is decoded once,
+    // the same before and after its size is known, and never larger than it is.
+    var column by remember(url) { mutableIntStateOf(0) }
+    Box(
+        Modifier
             .then(if (size == null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)) else Modifier)
             .onGloballyPositioned { laidOut.top = it.positionInRoot().y }
             .layout { measurable, constraints ->
                 val box = pictureBox(size, constraints.maxWidth)
                 laidOut.column = constraints.maxWidth
                 laidOut.height = box.height
+                column = constraints.maxWidth
                 val placeable = measurable.measure(Constraints.fixed(box.width, box.height))
                 layout(box.width, box.height) { placeable.place(0, 0) }
-            },
-    )
+            }
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .semantics { contentDescription = "图片" },
+    ) {
+        SizedImage(
+            url,
+            if (column > 0) IntSize(column, MAX_PICTURE_HEIGHT) else null,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            alignment = Alignment.TopStart,
+            onLoaded = { PictureSizes[url] = IntSize(it.intrinsicWidth, it.intrinsicHeight) },
+        )
+    }
 }
 
 /** Where a picture was laid out last, in pixels: its top in the window's root, the column's width and its height. */
@@ -363,13 +351,17 @@ private class LaidOutPicture {
     var height = 0
 }
 
-/** The sizes of the pictures loaded so far, by address, so a picture shown again takes its place at once. */
+/**
+ * The sizes of the pictures loaded so far, by address, so a picture shown again takes its place at once: each its own
+ * size in pixels, or, for one wider than the column, its proportions at the column's width.
+ */
 internal object PictureSizes {
     private val sizes = mutableStateMapOf<String, IntSize>()
 
     operator fun get(url: String): IntSize? = sizes[url]
 
     operator fun set(url: String, size: IntSize) {
+        if (size.width <= 0 || size.height <= 0) return
         if (sizes.size >= MAX_PICTURE_SIZES) sizes.clear()
         sizes[url] = size
     }
