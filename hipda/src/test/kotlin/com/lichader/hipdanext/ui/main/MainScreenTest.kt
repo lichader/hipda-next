@@ -653,6 +653,35 @@ class MainScreenTest {
         compose.onNodeWithText("昨天读的").assertIsDisplayed()
     }
 
+    private fun scrolledBy(): Float =
+        compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    /** 历史's button scrolls its list to the top; another page's button comes back to it where it was left. */
+    @Test
+    @Config(qualifiers = "w411dp-h480dp")
+    fun theHistoryButtonScrollsToTheTopAndThePageComesBackWhereItWasLeft() {
+        val many = (1..40).map { readToday.copy(tid = "h$it", title = "读过的 $it") }
+        compose.setContent {
+            var shown by remember { mutableStateOf(historyState(many)) }
+            HiPdaTheme {
+                MainScreen(shown, remember { SnackbarHostState() }) { action ->
+                    if (action is MainAction.Open) shown = shown.copy(page = action.destination)
+                }
+            }
+        }
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(39)
+        compose.waitForIdle()
+        val where = scrolledBy()
+        assertTrue(where > 0f)
+        tab("论坛").performClick()
+        compose.waitForIdle()
+        tab("历史").performClick()
+        compose.waitForIdle()
+        assertEquals("where it was left", where, scrolledBy(), 0f)
+        tab("历史").performClick()
+        compose.waitUntil(10_000) { compose.waitForIdle(); scrolledBy() == 0f }
+    }
+
     private val savedOne = ListItem(tid = "21", title = "收藏的帖子一", time = "user_1 2024-6-30 09:51", forum = "Discovery")
     private val savedTwo = ListItem(tid = "22", title = "收藏的帖子二", time = "小王2025-11-11 17:11", forum = "Buy & Sell")
 
