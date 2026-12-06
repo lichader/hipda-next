@@ -24,7 +24,7 @@ import org.junit.Test
 class ReportViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
-    private val form = ReportForm("https://forum.invalid/forum/misc.php?action=report", listOf("formhash" to "a1"), "reason", 10, listOf("垃圾广告"), null)
+    private val form = ReportForm("https://forum.invalid/forum/misc.php?action=report", listOf("formhash" to "a1"), "reason", 10, listOf("垃圾广告"), "type" to "0", null)
     private val repository = FakeReportRepository(form)
 
     @Before

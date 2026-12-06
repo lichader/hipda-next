@@ -29,7 +29,7 @@ class ReportSheetTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val form = ReportForm("https://forum.invalid/forum/misc.php?action=report", listOf("formhash" to "a1"), "reason", 200, listOf("垃圾广告", "恶意灌水"), null)
+    private val form = ReportForm("https://forum.invalid/forum/misc.php?action=report", listOf("formhash" to "a1"), "reason", 200, listOf("垃圾广告", "恶意灌水"), "type" to "0", null)
     private val repository = FakeReportRepository(form)
     private val viewModel = ReportViewModel(repository, ForumErrorFormatter { true })
 

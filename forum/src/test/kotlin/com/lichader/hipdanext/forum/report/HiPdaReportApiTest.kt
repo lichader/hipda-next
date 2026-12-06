@@ -46,7 +46,7 @@ class HiPdaReportApiTest {
 
     @Test
     fun theFormIsOneGetOfTheReportPage() {
-        serve("report-form-synthetic.html")
+        serve("report-form-real.html")
         form()
         assertEquals(1, server.requestCount)
         val request = server.takeRequest()
@@ -56,24 +56,27 @@ class HiPdaReportApiTest {
 
     @Test
     fun theFormGivesItsActionHiddenFieldsReasonFieldAndReasons() {
-        serve("report-form-synthetic.html")
+        serve("report-form-real.html")
         val form = form()
         assertEquals(
-            server.url("/forum/misc.php?action=report&reportsubmit=yes&fid=6&tid=3000001&pid=4000001").toString(),
+            server.url("/forum/misc.php?action=report&reportsubmit=yes&infloat=yes").toString(),
             form.action,
         )
         assertEquals(
             listOf(
-                "formhash" to "a1b2c3d4",
-                "referer" to "http://forum.invalid/forum/viewthread.php?tid=3000001",
-                "tid" to "3000001",
+                "formhash" to "00000000",
+                "fid" to "2",
+                "tid" to "3479379",
+                "pid" to "74996638",
+                "handlekey" to "report",
             ),
             form.hidden,
         )
         assertEquals("reason", form.reasonField)
-        assertEquals(200, form.maxLength)
-        assertEquals(listOf("垃圾广告", "违规内容", "恶意灌水"), form.reasons)
-        assertEquals("reportsubmit" to "true", form.submit)
+        assertNull(form.maxLength)
+        assertEquals(emptyList<String>(), form.reasons)
+        assertEquals("the radio labelled 举报, not the checked 推荐", "type" to "0", form.choice)
+        assertEquals("reportsubmit" to "提交", form.submit)
     }
 
     @Test
@@ -87,6 +90,22 @@ class HiPdaReportApiTest {
         assertNull(form.maxLength)
         assertEquals(emptyList<String>(), form.reasons)
         assertNull(form.submit)
+        assertNull(form.choice)
+    }
+
+    @Test
+    fun theReportChoiceIsFoundByItsLabelOrElseByValueZero() {
+        serveHtml(
+            """<form action="misc.php?action=report"><textarea name="reason"></textarea>
+               <label><input type="radio" name="kind" value="7" checked> 推荐</label>
+               <label><input type="radio" name="kind" value="5"> 举报</label></form>""",
+        )
+        assertEquals("kind" to "5", form().choice)
+        serveHtml(
+            """<form action="misc.php?action=report"><textarea name="reason"></textarea>
+               <input type="radio" name="kind" value="1" checked> <input type="radio" name="kind" value="0"></form>""",
+        )
+        assertEquals("kind" to "0", form().choice)
     }
 
     @Test
@@ -100,7 +119,7 @@ class HiPdaReportApiTest {
 
     @Test
     fun submitPostsOnceWithEveryHiddenFieldAndTheReasonInGbk() {
-        serve("report-form-synthetic.html")
+        serve("report-form-real.html")
         serve("report-sent-synthetic.html")
         val form = form()
         server.takeRequest()
@@ -111,25 +130,28 @@ class HiPdaReportApiTest {
         assertEquals("the form and the post, nothing else", 2, server.requestCount)
         val post = server.takeRequest()
         assertEquals("POST", post.method)
-        assertEquals("/forum/misc.php?action=report&reportsubmit=yes&fid=6&tid=3000001&pid=4000001", post.path)
+        assertEquals("/forum/misc.php?action=report&reportsubmit=yes&infloat=yes", post.path)
         val fields = post.body.readUtf8().split("&").map {
             val (name, value) = it.split("=", limit = 2)
             URLDecoder.decode(name, "GBK") to URLDecoder.decode(value, "GBK")
         }
         assertEquals(
             listOf(
-                "formhash" to "a1b2c3d4",
-                "referer" to "http://forum.invalid/forum/viewthread.php?tid=3000001",
-                "tid" to "3000001",
+                "formhash" to "00000000",
+                "fid" to "2",
+                "tid" to "3479379",
+                "pid" to "74996638",
+                "handlekey" to "report",
+                "type" to "0",
                 "reason" to "广告 & 灌水",
-                "reportsubmit" to "true",
+                "reportsubmit" to "提交",
             ),
             fields,
         )
     }
 
     private fun refusal(page: String): String? {
-        serve("report-form-synthetic.html")
+        serve("report-form-real.html")
         val form = form()
         serve(page)
         return assertThrows(ForumException.Server::class.java) { runBlocking { api.submit(form, "理由") } }.message
@@ -145,10 +167,35 @@ class HiPdaReportApiTest {
 
     @Test
     fun aReplyThatSaysNothingKnownIsAParseErrorAndIsNotSentAgain() {
-        serve("report-form-synthetic.html")
+        serve("report-form-real.html")
         val form = form()
-        serveHtml("<p>?</p>")
+        serveHtml("<p></p>")
         assertThrows(ForumException.Parse::class.java) { runBlocking { api.submit(form, "理由") } }
         assertEquals(2, server.requestCount)
+    }
+
+    private fun answer(reply: String): Result<String> {
+        serve("report-form-real.html")
+        val form = form()
+        serveHtml(reply)
+        return runCatching { runBlocking { api.submit(form, "理由") } }
+    }
+
+    @Test
+    fun anInajaxReplyIsReadThroughItsCdataWrapper() {
+        val ok = """<?xml version="1.0" encoding="gbk"?><root><![CDATA[举报成功<script type="text/javascript" reload="1">if(typeof submithandle_report=='function') {submithandle_report('viewthread.php?tid=3479379');}</script>]]></root>"""
+        assertEquals("举报成功", answer(ok).getOrThrow())
+
+        val refused = """<?xml version="1.0" encoding="gbk"?><root><![CDATA[您已经举报过该帖子<script type="text/javascript" reload="1">if(typeof errorhandle_report=='function') {errorhandle_report('您已经举报过该帖子');}</script>]]></root>"""
+        assertEquals("您已经举报过该帖子", (answer(refused).exceptionOrNull() as ForumException.Server).message)
+
+        val box = """<?xml version="1.0" encoding="gbk"?><root><![CDATA[<div class="alert_error"><p>您的操作过于频繁。</p></div>]]></root>"""
+        assertEquals("您的操作过于频繁。", (answer(box).exceptionOrNull() as ForumException.Server).message)
+    }
+
+    @Test
+    fun aBareMessageIsShownAsARefusalNotAsASuccess() {
+        val bare = """<?xml version="1.0" encoding="gbk"?><root><![CDATA[对不起，您还未登录，无法进行此操作。]]></root>"""
+        assertEquals("对不起，您还未登录，无法进行此操作。", (answer(bare).exceptionOrNull() as ForumException.Server).message)
     }
 }

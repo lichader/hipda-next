@@ -24,9 +24,13 @@ class ReportForm(
     val maxLength: Int?,
     /** The reasons the page offers to pick from, if it does. */
     val reasons: List<String>,
+    /** The radio choice that makes it a report rather than a recommendation: the group's name and its value. */
+    val choice: Pair<String, String>?,
     /** The form's named submit button, which the forum may look for. */
     val submit: Pair<String, String>?,
 )
+
+private val CDATA = Regex("<!\\[CDATA\\[(.*?)]]>", RegexOption.DOT_MATCHES_ALL)
 
 /** Reporting a post to the moderators. Main-safe; throws [ForumException] on failure. */
 interface ReportApi {
@@ -70,22 +74,47 @@ class HiPdaReportApi(
                 reasonField = reasonField,
                 maxLength = reason.attr("maxlength").toIntOrNull(),
                 reasons = form.select("select option").filter { it.attr("value").isNotEmpty() }.map { it.text() }.filter { it.isNotEmpty() },
+                choice = reportChoice(form),
                 submit = form.selectFirst("input[type=submit][name], button[type=submit][name]")?.let { it.attr("name") to it.attr("value") },
             )
         }
     }
 
     override suspend fun submit(form: ReportForm, reason: String): String {
-        val fields = form.hidden + (form.reasonField to reason) + listOfNotNull(form.submit)
+        val fields = form.hidden + listOfNotNull(form.choice) + (form.reasonField to reason) + listOfNotNull(form.submit)
         val html = transport.send(form.action, fields).body
-        return withContext(parseDispatcher) {
-            val doc = Jsoup.parse(html)
-            Pages.errorMessage(doc)?.let { throw ForumException.Server(it) }
-            // A notice that isn't a success is a refusal too, such as "操作过于频繁".
-            doc.selectFirst("div.alert_info")?.let { notice(it) }?.let { throw ForumException.Server(it) }
-            val done = doc.selectFirst("div.alert_right") ?: throw ForumException.Parse("Unrecognised reply to the report")
-            notice(done).orEmpty()
+        return withContext(parseDispatcher) { result(html) }
+    }
+
+    /**
+     * The forum's answer to a report, as a message page or as an `inajax` reply (`<root><![CDATA[...]]></root>`),
+     * whose text comes with a script that calls `submithandle_…` on success and `errorhandle_…` on a refusal.
+     */
+    private fun result(reply: String): String {
+        val html = CDATA.find(reply)?.groupValues?.get(1) ?: reply
+        val doc = Jsoup.parse(html)
+        Pages.errorMessage(doc)?.let { throw ForumException.Server(it) }
+        // A notice that isn't a success is a refusal too, such as "操作过于频繁".
+        doc.selectFirst("div.alert_info")?.let { notice(it) }?.let { throw ForumException.Server(it) }
+        doc.selectFirst("div.alert_right")?.let { return notice(it).orEmpty() }
+        val scripts = doc.select("script").joinToString("\n") { it.data() }
+        doc.select("script").remove()
+        val text = notice(doc.body()).orEmpty()
+        return when {
+            "errorhandle_" in scripts -> throw ForumException.Server(text.ifEmpty { "举报失败" })
+            "submithandle_" in scripts -> text
+            // A bare message says nothing of how it went, so it is shown as a refusal rather than a success.
+            text.isNotEmpty() -> throw ForumException.Server(text)
+            else -> throw ForumException.Parse("Unrecognised reply to the report")
         }
+    }
+
+    /** The radio of the choice named 举报, or else the one with value 0: the form is shared with 推荐. */
+    private fun reportChoice(form: Element): Pair<String, String>? {
+        val radios = form.select("input[type=radio][name]")
+        val radio = radios.firstOrNull { it.parent()?.text().orEmpty().contains("举报") }
+            ?: radios.firstOrNull { it.attr("value") == "0" }
+        return radio?.let { it.attr("name") to it.attr("value") }
     }
 
     /** The text of a message box without its links, or null if it has none. */
