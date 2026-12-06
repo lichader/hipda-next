@@ -1,5 +1,8 @@
 package com.lichader.hipdanext.data.post
 
+import com.lichader.hipdanext.forum.post.PollPost
+import com.lichader.hipdanext.forum.post.PollFields
+import com.lichader.hipdanext.ui.PollInput
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -373,5 +376,31 @@ class OutboxRepositoryTest {
             OutboxRepository.snippet("[quote]别人的话[/quote]\n回复一下:sweat: {:2_41:} [b]看看[/b][attachimg]9000001[/attachimg]\n这个[url=https://x]链接[/url]"),
         )
         assertEquals("", OutboxRepository.snippet("[attachimg]9000001[/attachimg] 😀"))
+    }
+
+    @Test
+    fun resendSendsAPollThreadWithItsPollOnceAndEditKeepsThePoll() {
+        val input = PollInput(listOf("面", "饭", "饺子"), "2", "7", hideResults = true)
+        val newThread = Draft(PostHelper.MODE_NEW_THREAD, 2, null, null, 0, 0, null, null, "晚饭吃什么", "投个票", "9", emptyList(), input)
+        val poll = PollPost(PollFields(), listOf("面", "饭", "饺子"), 2, 7, hideResults = true)
+        val id = inOutbox(
+            OutboxState.FAILED, newThread, PostTarget.NewThread(2, "9", poll = true),
+            PostForm("a1b2c3d4", "投个票", subject = "晚饭吃什么", poll = poll),
+        )
+        assertEquals(input, runBlocking { outbox.edit(id) }.let { savedDraft(newThread.key)?.poll })
+        taken()
+
+        assertEquals(Outcome.Sent, runBlocking { outbox.resend(id) })
+
+        val request = server.takeRequest()
+        assertEquals("/forum/post.php?action=newthread&fid=2&typeid=9&special=1&topicsubmit=yes", request.path)
+        assertEquals(
+            listOf(
+                "special" to "1", "polloptions[]" to "面", "polloptions[]" to "饭", "polloptions[]" to "饺子",
+                "maxchoices" to "2", "expiration" to "7", "visibilitypoll" to "1",
+            ),
+            fields(request.body.readString(gbk)).filter { it.first in setOf("special", "polloptions[]", "maxchoices", "expiration", "visibilitypoll", "overt") },
+        )
+        assertEquals("one post, and the forum's redirect to the thread", 2, server.requestCount)
     }
 }

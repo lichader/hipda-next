@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.db
 
+import com.lichader.hipdanext.ui.PollInput
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -189,5 +190,21 @@ class DraftsTest {
 
         val offered = drafts.getSavedContents(Draft.key(PostHelper.MODE_REPLY_THREAD, 2, "3000001", null))!!
         assertEquals(listOf("另一帖的"), offered.map { it.content })
+    }
+
+    @Test
+    fun aNewThreadKeepsItsPoll() {
+        val thread = draft(PostHelper.MODE_NEW_THREAD, fid = 6, tid = null, subject = "晚饭吃什么", content = "投个票")
+        assertRoundTrip(thread.copy(poll = PollInput(listOf("面", "饭", "", "饺子"), "2", "7", hideResults = true, overt = true)))
+    }
+
+    @Test
+    fun aPollWithNothingWrittenIsNotADraft() {
+        val empty = draft(PostHelper.MODE_NEW_THREAD, fid = 6, tid = null, content = "").copy(poll = PollInput())
+        assertTrue(empty.isEmpty)
+        save(empty)
+        assertNull(read(empty.key))
+
+        assertTrue(!empty.copy(poll = PollInput(listOf("面", ""))).isEmpty)
     }
 }

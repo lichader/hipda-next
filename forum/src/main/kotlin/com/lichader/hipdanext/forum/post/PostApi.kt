@@ -18,7 +18,8 @@ interface PostApi {
      * The editor of [kind].
      *
      * @throws ForumException.RealNameRequired if the forum asks for real-name verification first
-     * @throws ForumException.Server if the forum refused, saying why
+     * @throws ForumException.Server if the forum refused, saying why; also for a poll form without poll fields, which
+     *   means polls are not allowed in that forum
      * @throws ForumException.Parse if the page has no post form
      */
     suspend fun editor(kind: EditorKind): EditorPage
@@ -44,7 +45,8 @@ class HiPdaPostApi(
     override suspend fun editor(kind: EditorKind): EditorPage {
         val page = session.served(endpoints.editor(kind))
         if ("memcp.php?action=bind" in page.url) throw ForumException.RealNameRequired()
-        return EditorParser.parse(page.doc, quoting = kind is EditorKind.ReplyToPost || kind is EditorKind.Quote)
+        val poll = kind is EditorKind.NewThread && kind.poll
+        return EditorParser.parse(page.doc, quoting = kind is EditorKind.ReplyToPost || kind is EditorKind.Quote, poll = poll)
     }
 
     override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray): ImageUpload {
@@ -85,6 +87,7 @@ class HiPdaPostApi(
             is PostTarget.NewThread -> {
                 fields += "subject" to form.subject.orEmpty()
                 fields += "attention_add" to "1"
+                form.poll?.let { fields += pollFields(it) }
             }
             is PostTarget.Edit -> if (!form.subject.isNullOrEmpty()) {
                 fields += "subject" to form.subject
@@ -98,6 +101,17 @@ class HiPdaPostApi(
             fields += "noticeauthormsg" to form.noticeAuthorMsg.orEmpty()
             fields += "noticetrimstr" to form.noticeTrimStr.orEmpty()
         }
+        return fields
+    }
+
+    private fun pollFields(poll: PollPost): List<Pair<String, String>> {
+        val names = poll.fields
+        val fields = mutableListOf("special" to names.special)
+        poll.options.forEach { fields += names.optionsName to it }
+        fields += names.maxChoicesName to poll.maxChoices.toString()
+        if (names.expirationName != null) fields += names.expirationName to (poll.days ?: 0).toString()
+        if (names.visibleName != null && poll.hideResults) fields += names.visibleName to "1"
+        if (names.overtName != null && poll.overt) fields += names.overtName to "1"
         return fields
     }
 

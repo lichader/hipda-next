@@ -182,6 +182,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
             put("content", draft.content)
             put("typeId", draft.typeId)
             put("images", JSONArray(draft.images.map { it.id }))
+            draft.poll?.let { put("poll", PollJson.input(it)) }
         }
 
         private fun draft(json: JSONObject) = Draft(
@@ -197,6 +198,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
             content = json.text("content").orEmpty(),
             typeId = json.text("typeId"),
             images = json.strings("images").map { DraftImage(it, null) },
+            poll = json.optJSONObject("poll")?.let(PollJson::input),
         )
 
         private fun requestJson(target: PostTarget, form: PostForm) = JSONObject().apply {
@@ -210,6 +212,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
                         put("kind", "new-thread")
                         put("fid", target.fid)
                         put("typeId", target.typeId)
+                        put("poll", target.poll)
                     }
                     is PostTarget.Edit -> {
                         put("kind", "edit")
@@ -237,12 +240,13 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
                 put("noticeAuthor", form.noticeAuthor)
                 put("noticeAuthorMsg", form.noticeAuthorMsg)
                 put("noticeTrimStr", form.noticeTrimStr)
+                form.poll?.let { put("poll", PollJson.post(it)) }
             })
         }
 
         private fun target(json: JSONObject): PostTarget = when (val kind = json.getString("kind")) {
             "reply" -> PostTarget.Reply(json.getString("tid"))
-            "new-thread" -> PostTarget.NewThread(json.getInt("fid"), json.text("typeId"))
+            "new-thread" -> PostTarget.NewThread(json.getInt("fid"), json.text("typeId"), json.optBoolean("poll"))
             "edit" -> PostTarget.Edit(json.getInt("fid"), json.getString("tid"), json.getString("pid"), json.getInt("page"))
             "vote" -> PostTarget.Vote(json.getInt("fid"), json.getString("tid"))
             else -> throw IllegalArgumentException("Unknown target $kind")
@@ -260,6 +264,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
             noticeAuthor = json.text("noticeAuthor"),
             noticeAuthorMsg = json.text("noticeAuthorMsg"),
             noticeTrimStr = json.text("noticeTrimStr"),
+            poll = json.optJSONObject("poll")?.let(PollJson::post),
         )
     }
 }

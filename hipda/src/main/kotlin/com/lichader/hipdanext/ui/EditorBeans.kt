@@ -10,10 +10,11 @@ object EditorBeans {
 
     /** The editor a post in [mode] starts from; a reply's for modes without one, as before. */
     @JvmStatic
-    fun kind(mode: Int, fid: Int, tid: String?, pid: String?): EditorKind = when (mode) {
+    @JvmOverloads
+    fun kind(mode: Int, fid: Int, tid: String?, pid: String?, poll: Boolean = false): EditorKind = when (mode) {
         PostHelper.MODE_REPLY_POST -> EditorKind.ReplyToPost(tid.orEmpty(), pid.orEmpty())
         PostHelper.MODE_QUOTE_POST -> EditorKind.Quote(tid.orEmpty(), pid.orEmpty())
-        PostHelper.MODE_NEW_THREAD -> EditorKind.NewThread(fid)
+        PostHelper.MODE_NEW_THREAD -> EditorKind.NewThread(fid, poll)
         PostHelper.MODE_EDIT_POST -> EditorKind.Edit(fid, tid.orEmpty(), pid.orEmpty())
         else -> EditorKind.Reply(tid.orEmpty())
     }
@@ -36,6 +37,7 @@ object EditorBeans {
             page.attachments.forEach(::addAttach)
             typeValues = LinkedHashMap(page.types)
             typeId = page.typeId
+            pollFields = page.poll
         }
     }
 }

@@ -18,5 +18,6 @@ Captured on 2026-11-28 with the debug response recorder, by opening the editors 
 | `editor-edit.html` | edit one of the account's posts: deletable |
 | `upload.txt` | the forum's answer to an image upload |
 | `editor-synthetic.html` | written by hand: a selected type, a size in KB, the post's own images and attachments, links that are not attachments |
+| `newthread-poll-synthetic.html` | **synthetic**: `editor-new-thread.html` with the poll fields Discuz! 7 adds to `post.php?action=newthread&fid=2&special=1` (`special`, `polloptions[]`, `maxchoices`, `expiration`, `visibilitypoll`), written from memory of Discuz! 7, not captured. Replace it with a real capture (`scripts/forum-captures.sh`, scrubbed) before relying on its field names |
 
 In W9a the parser was also compared with the old `PrePostAsyncTask` on the raw pages, which weren't committed.

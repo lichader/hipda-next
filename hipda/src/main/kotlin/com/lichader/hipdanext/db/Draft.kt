@@ -2,6 +2,7 @@ package com.lichader.hipdanext.db
 
 import android.graphics.Bitmap
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.ui.PollInput
 import java.io.ByteArrayOutputStream
 
 /**
@@ -23,13 +24,15 @@ data class Draft(
     val content: String,
     val typeId: String?,
     val images: List<DraftImage>,
+    /** For a new thread: the poll being written (发起投票), null if the thread has none. */
+    val poll: PollInput? = null,
     /** When it was saved, in milliseconds; 0 for one not saved yet. */
     val time: Long = 0,
 ) {
     val key: String get() = key(mode, fid, tid, pid)
 
     /** Nothing written or uploaded: there is nothing to keep. */
-    val isEmpty: Boolean get() = content.isEmpty() && subject.isEmpty() && images.isEmpty()
+    val isEmpty: Boolean get() = content.isEmpty() && subject.isEmpty() && images.isEmpty() && poll?.isBlank != false
 
     companion object {
         /** The key of the draft of a post in [mode] about forum [fid], thread [tid] or post [pid]. */

@@ -31,10 +31,14 @@ class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) 
             // The posts being sent, and those whose sending failed or may not have reached the forum (TD-23).
             db.execSQL(OUTBOX_TABLE_CREATE)
         }
+        if (oldVersion < 5) {
+            // A new thread's draft keeps its poll (发起投票) as JSON.
+            db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN poll TEXT")
+        }
     }
 
     companion object {
-        private const val DATABASE_VERSION = 4
+        private const val DATABASE_VERSION = 5
         private const val DATABASE_NAME = "content.db"
         const val TABLE_NAME = "Contents"
 
@@ -56,7 +60,8 @@ class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) 
                 "username TEXT," +
                 "time NUMERIC, " +
                 "content TEXT, " +
-                DRAFT_COLUMNS.joinToString() + ");"
+                DRAFT_COLUMNS.joinToString() + ", " +
+                "poll TEXT);"
 
         private const val IMAGES_TABLE_CREATE =
             "CREATE TABLE " + IMAGES_TABLE_NAME + " (" +

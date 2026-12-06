@@ -10,13 +10,15 @@ internal object EditorParser {
 
     /**
      * @param quoting whether the editor replies to a post, so its notice fields are read
-     * @throws ForumException.Server if the forum refused, saying why
+     * @param poll whether the page is a poll's new-thread form, so its poll fields are read
+     * @throws ForumException.Server if the forum refused, saying why; also if [poll] and the form has no poll fields
      * @throws ForumException.Parse if the page has no form
      */
-    fun parse(doc: Document, quoting: Boolean): EditorPage {
+    fun parse(doc: Document, quoting: Boolean, poll: Boolean = false): EditorPage {
         val formhash = doc.selectFirst("input[name=formhash]")?.attr("value")
             ?: throw Pages.errorMessage(doc)?.let { ForumException.Server(it) } ?: ForumException.Parse("No post form")
         val page = Builder(formhash)
+        if (poll) page.poll = pollFields(doc) ?: throw ForumException.Server(POLL_NOT_ALLOWED)
         // As before, a missing text box, script or upload token ends the reading there.
         val textBox = doc.selectFirst("textarea") ?: return page.build()
         page.text = textBox.text()
@@ -64,6 +66,32 @@ internal object EditorParser {
         return page.build()
     }
 
+    private const val POLL_NOT_ALLOWED = "这个版块不能发起投票"
+
+    private val visibleName = Regex("^(visib\\w*poll\\w*|poll\\w*visib\\w*)$", RegexOption.IGNORE_CASE)
+    private val overtName = Regex("^(overt\\w*|poll\\w*overt\\w*)$", RegexOption.IGNORE_CASE)
+    private val maxPollOptions = Regex("maxpolloptions\\s*[=:]\\s*(\\d+)", RegexOption.IGNORE_CASE)
+
+    /** The poll fields of the form, or null if it has none: the forum does not allow polls here. */
+    private fun pollFields(doc: Document): PollFields? {
+        val defaults = PollFields()
+        val options = doc.select("input[name^=polloption]")
+        val maxChoices = doc.selectFirst("[name^=maxchoices]")
+        if (options.isEmpty() && maxChoices == null) return null
+        val names = doc.select("input[name], select[name]").map { it.attr("name") }
+        val maxOptions = doc.select("script").firstNotNullOfOrNull { maxPollOptions.find(it.data())?.groupValues?.get(1)?.toIntOrNull() }
+        return PollFields(
+            optionsName = options.firstOrNull()?.attr("name") ?: defaults.optionsName,
+            maxChoicesName = maxChoices?.attr("name") ?: defaults.maxChoicesName,
+            expirationName = names.firstOrNull { it == "expiration" } ?: defaults.expirationName,
+            visibleName = names.firstOrNull { visibleName.matches(it) } ?: defaults.visibleName,
+            overtName = names.firstOrNull { overtName.matches(it) },
+            special = doc.selectFirst("input[name=special]")?.attr("value")?.takeIf(String::isNotEmpty) ?: defaults.special,
+            maxOptions = maxOptions?.takeIf { it >= 2 } ?: defaults.maxOptions,
+            maxOptionLength = options.firstNotNullOfOrNull { it.attr("maxlength").toIntOrNull()?.takeIf { n -> n > 0 } } ?: defaults.maxOptionLength,
+        )
+    }
+
     /** "文件尺寸: 小于 8MB ..." gives 8 MB, in bytes, if over 1 KB. */
     private fun maxUploadSize(info: String): Int? {
         if ("文件尺寸" !in info) return null
@@ -97,10 +125,11 @@ internal object EditorParser {
         val attachments = LinkedHashSet<String>()
         val types = LinkedHashMap<String, String>()
         var typeId: String? = null
+        var poll: PollFields? = null
 
         fun build() = EditorPage(
             formhash, text, uid, hash, subject, deletable, maxUploadSize, noticeAuthor, noticeAuthorMsg,
-            noticeTrimStr, images.toList(), attachments.toList(), types, typeId,
+            noticeTrimStr, images.toList(), attachments.toList(), types, typeId, poll,
         )
     }
 }

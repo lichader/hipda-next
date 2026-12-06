@@ -101,4 +101,42 @@ class EditorParserTest {
         assertEquals("对不起，您没有权限", refused.message)
         assertThrows(ForumException.Parse::class.java) { EditorParser.parse(Jsoup.parse("<p>empty</p>"), false) }
     }
+
+    private fun parsePoll(html: String) = EditorParser.parse(Jsoup.parse(html), quoting = false, poll = true)
+
+    @Test
+    fun aPollFormHasItsFieldNamesAndLimits() {
+        val poll = parsePoll(fixture("post/newthread-poll-synthetic.html")).poll
+
+        assertEquals(PollFields(overtName = null, maxOptions = 20, maxOptionLength = 80), poll)
+        assertEquals("a1b2c3d4", parsePoll(fixture("post/newthread-poll-synthetic.html")).formhash)
+    }
+
+    @Test
+    fun aPollFormWithOtherNamesAndSettings() {
+        val html = """<form><input name="formhash" value="h"><textarea></textarea>
+            <input type="hidden" name="special" value="1"><input name="polloption[]" maxlength="40">
+            <input name="maxchoice"><input name="expiration"><input type="checkbox" name="visiblepoll"><input type="checkbox" name="overt">
+            <script>var maxpolloptions = 10;</script></form>"""
+
+        val poll = parsePoll(html).poll!!
+
+        assertEquals(listOf("polloption[]", "maxchoices", "expiration", "visiblepoll", "overt"), listOf(poll.optionsName, poll.maxChoicesName, poll.expirationName, poll.visibleName, poll.overtName))
+        assertEquals(listOf(10, 40), listOf(poll.maxOptions, poll.maxOptionLength))
+    }
+
+    @Test
+    fun aPollFormFallsBackToDiscuz7() {
+        val poll = parsePoll("""<form><input name="formhash" value="h"><textarea></textarea><input name="maxchoices"></form>""").poll!!
+
+        assertEquals(PollFields(), poll)
+    }
+
+    @Test
+    fun aFormWithoutPollFieldsDoesNotAllowPolls() {
+        val error = assertThrows(ForumException.Server::class.java) { parsePoll(fixture("post/editor-new-thread.html")) }
+
+        assertEquals("这个版块不能发起投票", error.message)
+        assertNull(parse("newthread-poll-synthetic.html").poll)
+    }
 }

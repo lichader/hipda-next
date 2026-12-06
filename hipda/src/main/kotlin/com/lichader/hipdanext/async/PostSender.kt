@@ -147,7 +147,7 @@ class PostSender @Inject constructor(
             while (info == null && count < 3) {
                 count++
                 info = try {
-                    EditorBeans.of(posts.editor(EditorBeans.kind(mode, fid, tid, pid)), mode)
+                    EditorBeans.of(posts.editor(EditorBeans.kind(mode, fid, tid, pid, poll = post.poll != null)), mode)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -169,7 +169,7 @@ class PostSender @Inject constructor(
                     // The old code stopped here with no editor; this fails as below instead.
                     EmojiParser.parseToHtmlDecimal(info?.quoteText.orEmpty()) + "\n\n    " + replyText,
                 )
-                PostHelper.MODE_NEW_THREAD -> send(PostTarget.NewThread(fid, post.typeid), replyText, subject)
+                PostHelper.MODE_NEW_THREAD -> send(PostTarget.NewThread(fid, post.typeid, poll = post.poll != null), replyText, subject)
                 PostHelper.MODE_EDIT_POST -> send(PostTarget.Edit(fid, tid.orEmpty(), pid.orEmpty(), post.page), replyText, subject, post.typeid, post.isDelete)
                 PostHelper.MODE_VOTE_POLL -> send(PostTarget.Vote(fid, tid.orEmpty()), replyText)
             }
@@ -201,6 +201,8 @@ class PostSender @Inject constructor(
                 delete = delete,
                 newAttachments = editor.newAttaches.toList(),
                 deletedAttachments = editor.deleteAttaches.toList(),
+                // The options are encoded as the text is: the forum takes only GBK.
+                poll = if (target is PostTarget.NewThread) post.poll?.let { poll -> poll.copy(options = poll.options.map(EmojiParser::parseToHtmlDecimal)) } else null,
                 pollAnswers = if (target is PostTarget.Vote) post.pollAnswers.orEmpty() else emptyList(),
                 noticeAuthor = if (quoting) editor.noticeAuthor else null,
                 noticeAuthorMsg = if (quoting) editor.noticeAuthorMsg else null,

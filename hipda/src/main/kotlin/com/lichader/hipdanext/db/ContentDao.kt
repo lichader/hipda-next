@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.core.database.sqlite.transaction
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.utils.Logger
+import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -79,6 +80,7 @@ class ContentDao @Inject constructor(
                     put("floor_author", draft.floorAuthor)
                     put("quote", draft.quote)
                     put("type_id", draft.typeId)
+                    put("poll", draft.poll?.let { PollJson.input(it).toString() })
                 }
                 replace(ContentDBHelper.TABLE_NAME, null, values)
                 delete(ContentDBHelper.IMAGES_TABLE_NAME, "session_id=?", arrayOf(draft.key))
@@ -138,6 +140,7 @@ class ContentDao @Inject constructor(
                     content = text("content").orEmpty(),
                     typeId = text("type_id"),
                     images = readImages(db, key),
+                    poll = text("poll")?.let { PollJson.input(JSONObject(it)) },
                     time = cursor.getLong(cursor.getColumnIndexOrThrow("time")),
                 )
             }

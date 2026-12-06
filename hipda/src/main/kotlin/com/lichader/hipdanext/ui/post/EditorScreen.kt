@@ -44,6 +44,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -102,6 +103,9 @@ import com.lichader.hipdanext.ui.PostViewModel
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
 import kotlinx.coroutines.launch
+
+/** The test tag of the 发起投票 chip. */
+internal const val POLL_SWITCH_TAG = "poll_switch"
 
 /** The test tag of the smiley panel. */
 internal const val EMOJI_PANEL_TAG = "emoji_panel"
@@ -261,12 +265,25 @@ internal fun EditorScreen(
                                 .onFocusChanged { if (it.isFocused) panel = false },
                         )
                     }
-                    if (state.types.isNotEmpty()) {
-                        AssistChip(
-                            onClick = { choosingType = true },
-                            label = { Text("分类：" + state.types[state.typeId].orEmpty()) },
-                        )
+                    if (state.types.isNotEmpty() || state.mode == PostHelper.MODE_NEW_THREAD) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (state.types.isNotEmpty()) {
+                                AssistChip(
+                                    onClick = { choosingType = true },
+                                    label = { Text("分类：" + state.types[state.typeId].orEmpty()) },
+                                )
+                            }
+                            if (state.mode == PostHelper.MODE_NEW_THREAD) {
+                                FilterChip(
+                                    selected = state.poll != null,
+                                    onClick = { viewModel.setPollEnabled(state.poll == null) },
+                                    label = { Text("发起投票") },
+                                    modifier = Modifier.testTag(POLL_SWITCH_TAG),
+                                )
+                            }
+                        }
                     }
+                    state.poll?.let { poll -> PollSection(poll, state.pollFields, viewModel::setPoll) }
                     state.quote?.let { quote -> QuoteCard(state, quote) { showingQuote = true } }
                     Surface(
                         shape = RoundedCornerShape(24.dp),

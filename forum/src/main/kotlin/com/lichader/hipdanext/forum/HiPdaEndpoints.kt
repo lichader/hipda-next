@@ -138,7 +138,7 @@ class HiPdaEndpoints(private val config: ForumConfig) {
         is EditorKind.Reply -> baseUrl + "post.php?action=reply&tid=" + kind.tid
         is EditorKind.ReplyToPost -> baseUrl + "post.php?action=reply&tid=" + kind.tid + "&reppost=" + kind.pid
         is EditorKind.Quote -> baseUrl + "post.php?action=reply&tid=" + kind.tid + "&repquote=" + kind.pid
-        is EditorKind.NewThread -> baseUrl + "post.php?action=newthread&fid=" + kind.fid
+        is EditorKind.NewThread -> baseUrl + "post.php?action=newthread&fid=" + kind.fid + (if (kind.poll) "&special=1" else "")
         is EditorKind.Edit -> baseUrl + "post.php?action=edit&fid=" + kind.fid + "&tid=" + kind.tid + "&pid=" + kind.pid + "&page=1"
     }
 
@@ -146,7 +146,7 @@ class HiPdaEndpoints(private val config: ForumConfig) {
 
     fun submit(target: PostTarget): String = when (target) {
         is PostTarget.Reply -> baseUrl + "post.php?action=reply&tid=" + target.tid + "&replysubmit=yes"
-        is PostTarget.NewThread -> baseUrl + "post.php?action=newthread&fid=" + target.fid + "&typeid=" + target.typeId + "&topicsubmit=yes"
+        is PostTarget.NewThread -> baseUrl + "post.php?action=newthread&fid=" + target.fid + "&typeid=" + target.typeId + (if (target.poll) "&special=1" else "") + "&topicsubmit=yes"
         is PostTarget.Edit -> baseUrl + "post.php?action=edit&extra=&editsubmit=yes&mod=&editsubmit=yes&fid=" + target.fid +
             "&tid=" + target.tid + "&pid=" + target.pid + "&page=" + target.page
         is PostTarget.Vote -> baseUrl + "misc.php?action=votepoll&fid=" + target.fid + "&tid=" + target.tid + "&pollsubmit=yes&quickforward=yes&inajax=1"

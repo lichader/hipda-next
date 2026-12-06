@@ -11,7 +11,8 @@ sealed interface EditorKind {
     /** A reply quoting post [pid], which notifies its author. */
     data class Quote(val tid: String, val pid: String) : EditorKind
 
-    data class NewThread(val fid: Int) : EditorKind
+    /** A new thread; with [poll], the form of a poll thread (`special=1`). */
+    data class NewThread(val fid: Int, val poll: Boolean = false) : EditorKind
 
     data class Edit(val fid: Int, val tid: String, val pid: String) : EditorKind
 }
@@ -45,6 +46,41 @@ class EditorPage(
     val types: Map<String, String>,
     /** The selected thread type, or the first. */
     val typeId: String?,
+    /** For a poll's new-thread form: what it asks for; null for any other editor. */
+    val poll: PollFields? = null,
+)
+
+/**
+ * The poll fields of a new-thread form (`post.php?action=newthread&special=1`). Names are read from the page and fall
+ * back to Discuz! 7's; a field the forum's form does not have is null.
+ */
+data class PollFields(
+    val optionsName: String = "polloptions[]",
+    val maxChoicesName: String = "maxchoices",
+    val expirationName: String? = "expiration",
+    val visibleName: String? = "visibilitypoll",
+    /** Public voters: only forums that have the setting. */
+    val overtName: String? = null,
+    /** The hidden `special` value that marks the thread as a poll. */
+    val special: String = "1",
+    val minOptions: Int = 2,
+    val maxOptions: Int = 20,
+    /** The longest option, in characters. */
+    val maxOptionLength: Int = 80,
+)
+
+/** A poll written for a new thread. */
+data class PollPost(
+    val fields: PollFields,
+    /** The options, not blank, in order. */
+    val options: List<String>,
+    val maxChoices: Int,
+    /** How many days it stays open; null or 0 for no limit. */
+    val days: Int?,
+    /** Results are shown only after voting. */
+    val hideResults: Boolean,
+    /** Voters are public. */
+    val overt: Boolean = false,
 )
 
 /** Where a post is sent. */
@@ -53,7 +89,8 @@ sealed interface PostTarget {
     /** A reply to the thread, or to one of its posts. */
     data class Reply(val tid: String) : PostTarget
 
-    data class NewThread(val fid: Int, val typeId: String?) : PostTarget
+    /** A new thread; with [poll], a poll thread. */
+    data class NewThread(val fid: Int, val typeId: String?, val poll: Boolean = false) : PostTarget
 
     /** Changes, or with [PostForm.delete] deletes, post [pid] shown on [page]. */
     data class Edit(val fid: Int, val tid: String, val pid: String, val page: Int) : PostTarget
@@ -74,6 +111,8 @@ class PostForm(
     val newAttachments: List<String> = emptyList(),
     val deletedAttachments: List<String> = emptyList(),
     val pollAnswers: List<String> = emptyList(),
+    /** For a new thread: the poll it starts. */
+    val poll: PollPost? = null,
     /** For a reply to a post: notifies its author when not empty. */
     val noticeAuthor: String? = null,
     val noticeAuthorMsg: String? = null,
