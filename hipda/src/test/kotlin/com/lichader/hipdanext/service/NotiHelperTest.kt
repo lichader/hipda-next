@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.service
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -15,6 +16,7 @@ import com.lichader.hipdanext.forum.lists.SearchQuery
 import com.lichader.hipdanext.forum.parser.PageHeader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,7 +28,7 @@ import java.io.IOException
 class NotiHelperTest {
 
     private val api = FakeListsApi()
-    private val noti = NotiHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings(), NewMessagesCheck(api))
+    private val noti = NotiHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings(), api)
 
     // A message's notification shows its author's avatar, which must not come from the forum's image server.
     @Before
@@ -95,6 +97,20 @@ class NotiHelperTest {
         noti.checkNow(context)
 
         assertEquals(1, notifications.allNotifications.size)
+    }
+
+    @Test
+    fun theNotificationIsUrgentAndOpensTheAppSafely() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
+
+        noti.checkNow(context)
+
+        val notification = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        @Suppress("DEPRECATION")
+        assertEquals(Notification.PRIORITY_HIGH, notification.priority)
+        assertTrue("its intent can't be changed by others", shadowOf(notification.contentIntent).isImmutable)
+        assertEquals("user_1 的短消息", shadowOf(notification).contentTitle)
     }
 
     private class FakeListsApi : ListsApi {
