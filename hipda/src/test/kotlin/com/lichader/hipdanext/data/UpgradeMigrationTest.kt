@@ -135,6 +135,19 @@ class UpgradeMigrationTest {
     }
 
     @Test
+    fun anUpgradeDeletesTheRemovedAvatarAndOrientationSettings() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit().putString("PERF_AVATAR_LOAD_TYPE", "1").putString("PERF_SCREEN_ORIENTATION", "0").putString("PERF_FONT", "keep").commit()
+        settings.installedVersion = "2+aaaaaaa"
+
+        migration.migrate("3+bbbbbbb")
+
+        assertFalse(prefs.contains("PERF_AVATAR_LOAD_TYPE"))
+        assertFalse(prefs.contains("PERF_SCREEN_ORIENTATION"))
+        assertEquals("keep", prefs.getString("PERF_FONT", null))
+    }
+
+    @Test
     fun versionsCompareNumberByNumber() {
 
         assertTrue(UpgradeMigration.isNewer("5.1.0", "5.0.05"))

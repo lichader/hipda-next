@@ -46,7 +46,6 @@ class SmsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        UIUtils.applyScreenOrientation(this, settings)
         show(intent)
         val appearance = readAppearance(settings)
         val actions = ConversationActions(
@@ -64,7 +63,7 @@ class SmsActivity : AppCompatActivity() {
                     viewModel.setUser(uid)
                     ConversationScreen(
                         viewModel, uid, author, settings,
-                        avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null,
+                        avatars = AvatarSource(endpoints::avatar),
                         actions = actions,
                     )
                 }

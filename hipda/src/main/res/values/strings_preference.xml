@@ -25,30 +25,6 @@
 
 
 
-    <!--  value should match ActivityInfo.SCREEN_ORIENTATION_*-->
-    <string-array name="pref_screen_orientation">
-        <item>@string/screen_auto</item>
-        <item>@string/screen_portrait</item>
-        <item>@string/screen_landscape</item>
-    </string-array>
-    <string-array name="pref_screen_orientation_values">
-        <item>2</item>
-        <item>1</item>
-        <item>0</item>
-    </string-array>
-
-    <string-array name="pref_avatar_load_type">
-        <item>始终显示</item>
-        <item>始终关闭</item>
-        <item>仅WiFi环境时显示</item>
-    </string-array>
-    <string-array name="pref_avatar_load_type_values">
-        <item>0</item>
-        <item>1</item>
-        <item>2</item>
-    </string-array>
-
-
     <string-array name="pref_cache_size_titles">
         <item>300M</item>
         <item>500M</item>

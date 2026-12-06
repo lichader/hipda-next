@@ -68,6 +68,7 @@ import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
+import com.lichader.hipdanext.ui.setting.BlacklistActivity
 import com.lichader.hipdanext.ui.thread.ThreadPane
 import com.lichader.hipdanext.ui.thread.ThreadRequest
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
@@ -395,8 +396,7 @@ class MainScreenActivity : AppCompatActivity() {
             visited = seen.keys
             seenReplies = seen.mapNotNull { (tid, replies) -> replies?.let { tid to it } }.toMap()
         }
-        // The avatar setting can ask for pictures on Wi-Fi only, so the network decides each time.
-        avatars = if (settings.isLoadAvatar) AvatarSource(endpoints::avatar) else null
+        avatars = AvatarSource(endpoints::avatar)
         // A thread read meanwhile moved up in 浏览记录.
         if (page == Destination.History) historyPage.load()
     }
@@ -557,8 +557,7 @@ class MainScreenActivity : AppCompatActivity() {
             }
             MainAction.MyThreads -> showMyPosts(MyPosts.Threads)
             MainAction.MyReplies -> showMyPosts(MyPosts.Replies)
-            // 消息, on its notices.
-            MainAction.ThreadNotifications -> openMessages(MessageList.Notices)
+            MainAction.Blacklist -> startActivity(Intent(this, BlacklistActivity::class.java))
             MainAction.Settings -> startActivity(Intent(this, SettingActivity::class.java))
             MainAction.Login -> showLogin()
             is MainAction.EditLogin -> login.edit(action.username, action.password, action.question, action.answer)

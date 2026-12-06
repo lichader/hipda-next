@@ -2,7 +2,6 @@ package com.lichader.hipdanext.bean;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.pm.ActivityInfo;
 import android.preference.PreferenceManager;
 import android.text.TextUtils;
 
@@ -18,7 +17,6 @@ import com.lichader.hipdanext.R;
 import com.lichader.hipdanext.ui.theme.TextScale;
 import com.lichader.hipdanext.service.NotiHelper;
 import com.lichader.hipdanext.utils.Connectivity;
-import com.lichader.hipdanext.utils.Constants;
 import com.lichader.hipdanext.utils.HiUtils;
 import com.lichader.hipdanext.utils.Logger;
 import com.lichader.hipdanext.utils.Utils;
@@ -52,7 +50,6 @@ public class HiSettingsHelper {
     /* end of encrypted user info */
 
     public static final String PERF_SHOWSTICKTHREADS = "PERF_SHOWSTICKTHREADS";
-    public static final String PERF_AVATAR_LOAD_TYPE = "PERF_AVATAR_LOAD_TYPE";
     public static final String PERF_SORTBYPOSTTIME_BY_FORUM = "PERF_SORTBYPOSTTIME_BY_FORUM";
     public static final String PERF_ADDTAIL = "PERF_ADDTAIL";
     public static final String PERF_TAILTEXT = "PERF_TAILTEXT";
@@ -63,7 +60,6 @@ public class HiSettingsHelper {
     public static final String PERF_FONT = "PERF_FONT";
     public static final String PERF_FORUMS = "PERF_FORUMS2";
     public static final String PERF_ENCODEUTF8 = "PERF_ENCODEUTF8";
-    public static final String PERF_SCREEN_ORIENTATION = "PERF_SCREEN_ORIENTATION";
     public static final String PERF_MAX_POSTS_IN_PAGE = "PERF_MAX_POSTS_IN_PAGE";
     public static final String PERF_LAST_FORUM_ID = "PERF_LAST_FORUM_ID";
     public static final String PERF_ERROR_REPORT_MODE = "PERF_ERROR_REPORT_MODE";
@@ -105,7 +101,6 @@ public class HiSettingsHelper {
     private String mUid = "";
 
     private boolean mShowStickThreads = false;
-    private String mAvatarLoadType = "0";
     private Set<String> mSortByPostTimeByForum;
 
     private boolean mAddTail = true;
@@ -121,7 +116,6 @@ public class HiSettingsHelper {
 
     private List<String> mBlacklists;
 
-    private int mScreenOrientation = ActivityInfo.SCREEN_ORIENTATION_USER;
     private int mMaxPostsInPage;
     private int mLastForumId = 0;
     private boolean mErrorReportMode;
@@ -151,11 +145,6 @@ public class HiSettingsHelper {
 
     public static boolean isMobileNetwork() {
         return mMobileNetwork;
-    }
-
-    public boolean isLoadAvatar() {
-        return Constants.LOAD_TYPE_ALWAYS.equals(mAvatarLoadType)
-                || (!isMobileNetwork() && Constants.LOAD_TYPE_ONLY_WIFI.equals(mAvatarLoadType));
     }
 
     public static void updateMobileNetworkStatus(Context context) {
@@ -242,7 +231,6 @@ public class HiSettingsHelper {
         getUidFromPref();
         getSecQuestionFromPref();
         isShowStickThreadsFromPref();
-        getAvatarLoadTypeFromPref();
         isSortByPostTimeByForumFromPref();
         isAddTailFromPref();
         getTailTextFromPref();
@@ -251,7 +239,6 @@ public class HiSettingsHelper {
         getDarkThemeFromPref();
         getFontFromPref();
         isEncodeUtf8FromPref();
-        getScreenOrietationFromPref();
         getLastForumIdFromPerf();
         isErrorReportModeFromPref();
         getForumsFromPref();
@@ -436,21 +423,6 @@ public class HiSettingsHelper {
         mShowStickThreads = showStickThreads;
         SharedPreferences.Editor editor = mSharedPref.edit();
         editor.putBoolean(PERF_SHOWSTICKTHREADS, showStickThreads).apply();
-    }
-
-    private String getAvatarLoadTypeFromPref() {
-        mAvatarLoadType = mSharedPref.getString(PERF_AVATAR_LOAD_TYPE, Constants.LOAD_TYPE_ALWAYS);
-        return mAvatarLoadType;
-    }
-
-    public String getAvatarLoadType() {
-        return mAvatarLoadType;
-    }
-
-    public void setAvatarLoadType(String avatarLoadType) {
-        this.mAvatarLoadType = avatarLoadType;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.putString(PERF_AVATAR_LOAD_TYPE, avatarLoadType).apply();
     }
 
     public boolean isSortByPostTime(int fid) {
@@ -730,25 +702,6 @@ public class HiSettingsHelper {
 
     public void setFontScale(int percent) {
         TextScale.set(mCtx, percent);
-    }
-
-    public int getScreenOrietation() {
-        return mScreenOrientation;
-    }
-
-    private int getScreenOrietationFromPref() {
-        try {
-            mScreenOrientation = Integer.parseInt(mSharedPref.getString(PERF_SCREEN_ORIENTATION, ActivityInfo.SCREEN_ORIENTATION_USER + ""));
-        } catch (Exception e) {
-            mScreenOrientation = ActivityInfo.SCREEN_ORIENTATION_USER;
-        }
-        return mScreenOrientation;
-    }
-
-    public void setScreenOrietation(int screenOrientation) {
-        mScreenOrientation = screenOrientation;
-        SharedPreferences.Editor editor = mSharedPref.edit();
-        editor.putString(PERF_SCREEN_ORIENTATION, mScreenOrientation + "").apply();
     }
 
     public int getMaxPostsInPage() {

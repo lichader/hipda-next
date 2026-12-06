@@ -48,7 +48,7 @@ import com.lichader.hipdanext.ui.theme.font
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Utils
 
-/** 论坛选项: the forums in the drawer, the tail added to posts, and the blacklist. */
+/** 论坛选项: the forums in the drawer, and the tail added to posts. */
 @Composable
 internal fun ForumPage(state: SettingsState, onBack: (() -> Unit)?, onAction: (SettingsAction) -> Unit) {
     PageScaffold(SettingsPage.Forum.title, onBack) {
@@ -62,21 +62,22 @@ internal fun ForumPage(state: SettingsState, onBack: (() -> Unit)?, onAction: (S
             TextRow("尾巴文字", state.tailText) { onAction(SettingsAction.TailText(it)) }
             TextRow("尾巴链接", state.tailUrl) { onAction(SettingsAction.TailUrl(it)) }
         }
-        SettingsGroup("黑名单") {
-            LinkRow(
-                "黑名单",
-                "黑名单用户 : ${state.blacklistSize}，上次同步 : ${Utils.shortyTime(state.blacklistSynced)}",
-            ) { onAction(SettingsAction.Blacklist) }
-        }
     }
 }
 
 /**
  * 外观与字号: a post drawn as the settings make it, then the theme and 字体大小, as the main screen's sheet offers
- * them. Each change applies at once; the post follows the 字体大小 slider while it is dragged.
+ * them, and 自定义字体, which opens its page. Each change applies at once; the post follows the 字体大小 slider while
+ * it is dragged. [font] is the chosen 自定义字体.
  */
 @Composable
-internal fun AppearancePage(appearance: Appearance, onBack: (() -> Unit)?, onAction: (SettingsAction) -> Unit) {
+internal fun AppearancePage(
+    appearance: Appearance,
+    font: String,
+    onBack: (() -> Unit)?,
+    onOpen: (SettingsPage) -> Unit,
+    onAction: (SettingsAction) -> Unit,
+) {
     val change = { new: Appearance -> onAction(SettingsAction.ChangeAppearance(new)) }
     var sliding by remember { mutableStateOf<Int?>(null) }
     PageScaffold(SettingsPage.Appearance.title, onBack) {
@@ -99,6 +100,7 @@ internal fun AppearancePage(appearance: Appearance, onBack: (() -> Unit)?, onAct
                     FontSize(appearance.fontScale, onSliding = { sliding = it }) { change(appearance.copy(fontScale = it)) }
                 }
             }
+            LinkRow(SettingsPage.Fonts.title, font) { onOpen(SettingsPage.Fonts) }
         }
     }
 }
@@ -154,30 +156,6 @@ private fun PreviewPostCard() {
 
 private const val PREVIEW_UID = "1"
 private const val PREVIEW_NAME = "HiPDA"
-
-/** 用户界面: avatars, the font, [font] now, and the screen's orientation. */
-@Composable
-internal fun InterfacePage(
-    state: SettingsState,
-    font: String,
-    onBack: (() -> Unit)?,
-    onOpen: (SettingsPage) -> Unit,
-    onAction: (SettingsAction) -> Unit,
-) {
-    PageScaffold(SettingsPage.Interface.title, onBack) {
-        SettingsGroup {
-            ChoiceRow("头像显示", choices(R.array.pref_avatar_load_type_values, R.array.pref_avatar_load_type), state.avatarLoadType) {
-                onAction(SettingsAction.AvatarLoadType(it))
-            }
-            LinkRow(SettingsPage.Fonts.title, font) { onOpen(SettingsPage.Fonts) }
-            ChoiceRow(
-                "屏幕方向",
-                choices(R.array.pref_screen_orientation_values, R.array.pref_screen_orientation),
-                state.screenOrientation.toString(),
-            ) { onAction(SettingsAction.ScreenOrientation(it.toInt())) }
-        }
-    }
-}
 
 /** 消息通知: whether to check for new messages, the sound, and the hours to keep quiet. */
 @Composable
