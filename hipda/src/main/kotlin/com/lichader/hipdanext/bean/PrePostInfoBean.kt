@@ -1,5 +1,7 @@
 package com.lichader.hipdanext.bean
 
+import com.lichader.hipdanext.forum.post.PollFields
+
 /**
  * bean for getting pre post info
  */
@@ -20,6 +22,9 @@ class PrePostInfoBean {
     val allImages: MutableList<String> = ArrayList(0)
     var typeValues: MutableMap<String, String> = LinkedHashMap()
     var isDeleteable = false
+
+    /** For a poll's new-thread form: the poll fields the forum asks for. */
+    var pollFields: PollFields? = null
 
     fun addDeleteAttach(attach: String) {
         if (!deleteAttaches.contains(attach))

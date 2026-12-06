@@ -1,5 +1,7 @@
 package com.lichader.hipdanext.bean
 
+import com.lichader.hipdanext.forum.post.PollPost
+
 /**
  * Used for post arguments
  */
@@ -17,4 +19,7 @@ class PostBean {
     var message: String? = null
     var isDelete = false
     var pollAnswers: List<String>? = null
+
+    /** For a new thread: the poll it starts. */
+    var poll: PollPost? = null
 }

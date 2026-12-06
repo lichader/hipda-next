@@ -182,6 +182,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
             put("content", draft.content)
             put("typeId", draft.typeId)
             put("images", JSONArray(draft.images.map { it.id }))
+            draft.poll?.let { put("poll", PollJson.input(it)) }
         }
 
         private fun draft(json: JSONObject) = Draft(
@@ -197,6 +198,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
             content = json.text("content").orEmpty(),
             typeId = json.text("typeId"),
             images = json.strings("images").map { DraftImage(it, null) },
+            poll = json.optJSONObject("poll")?.let(PollJson::input),
         )
 
         private fun requestJson(target: PostTarget, form: PostForm) = JSONObject().apply {
@@ -237,6 +239,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
                 put("noticeAuthor", form.noticeAuthor)
                 put("noticeAuthorMsg", form.noticeAuthorMsg)
                 put("noticeTrimStr", form.noticeTrimStr)
+                form.poll?.let { put("poll", PollJson.post(it)) }
             })
         }
 
@@ -260,6 +263,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
             noticeAuthor = json.text("noticeAuthor"),
             noticeAuthorMsg = json.text("noticeAuthorMsg"),
             noticeTrimStr = json.text("noticeTrimStr"),
+            poll = json.optJSONObject("poll")?.let(PollJson::post),
         )
     }
 }

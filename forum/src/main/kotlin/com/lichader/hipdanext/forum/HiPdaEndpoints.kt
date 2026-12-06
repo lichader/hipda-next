@@ -138,7 +138,7 @@ class HiPdaEndpoints(private val config: ForumConfig) {
         is EditorKind.Reply -> baseUrl + "post.php?action=reply&tid=" + kind.tid
         is EditorKind.ReplyToPost -> baseUrl + "post.php?action=reply&tid=" + kind.tid + "&reppost=" + kind.pid
         is EditorKind.Quote -> baseUrl + "post.php?action=reply&tid=" + kind.tid + "&repquote=" + kind.pid
-        is EditorKind.NewThread -> baseUrl + "post.php?action=newthread&fid=" + kind.fid
+        is EditorKind.NewThread -> baseUrl + "post.php?action=newthread&fid=" + kind.fid + (if (kind.poll) "&special=1" else "")
         is EditorKind.Edit -> baseUrl + "post.php?action=edit&fid=" + kind.fid + "&tid=" + kind.tid + "&pid=" + kind.pid + "&page=1"
     }
 

@@ -42,12 +42,33 @@ class HiPdaPostApiTest {
         return server.takeRequest().path to editor
     }
 
+    private fun editorOf(name: String, kind: EditorKind): Pair<String?, EditorPage> {
+        server.enqueue(page(name))
+        val editor = runBlocking { api.editor(kind) }
+        return server.takeRequest().path to editor
+    }
+
+    @Test
+    fun aPollEditorHasItsFields() {
+        assertEquals("polloption[]", editorOf("newthread-poll-real.html", EditorKind.NewThread(2, poll = true)).second.poll!!.optionsName)
+    }
+
+    @Test
+    fun aForumWithoutPollsRefusesAPollEditor() {
+        server.enqueue(page("editor-new-thread.html"))
+
+        val error = assertThrows(ForumException.Server::class.java) { runBlocking { api.editor(EditorKind.NewThread(2, poll = true)) } }
+
+        assertEquals("这个版块不能发起投票", error.message)
+    }
+
     @Test
     fun eachEditorHasItsUrl() {
         assertEquals("/forum/post.php?action=reply&tid=3000001", editor(EditorKind.Reply("3000001")).first)
         assertEquals("/forum/post.php?action=reply&tid=3000001&reppost=4000001", editor(EditorKind.ReplyToPost("3000001", "4000001")).first)
         assertEquals("/forum/post.php?action=reply&tid=3000001&repquote=4000001", editor(EditorKind.Quote("3000001", "4000001")).first)
         assertEquals("/forum/post.php?action=newthread&fid=2", editor(EditorKind.NewThread(2)).first)
+        assertEquals("/forum/post.php?action=newthread&fid=2&special=1", editorOf("newthread-poll-real.html", EditorKind.NewThread(2, poll = true)).first)
         assertEquals("/forum/post.php?action=edit&fid=2&tid=3000001&pid=4000001&page=1", editor(EditorKind.Edit(2, "3000001", "4000001")).first)
     }
 

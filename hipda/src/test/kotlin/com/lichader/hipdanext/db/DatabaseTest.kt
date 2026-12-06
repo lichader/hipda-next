@@ -279,4 +279,39 @@ class DatabaseTest {
             for (table in listOf("Contents", "DraftImages", "Outbox")) assertEquals(table, columns(fresh, table), columns(helper.readableDatabase, table))
         }
     }
+
+    @Test
+    fun aVersion4DraftsDatabaseKeepsItsDraftsAndGainsThePoll() {
+        // The drafts as version 4, with the outbox but without polls, left them.
+        val file = context.getDatabasePath("content.db").apply { parentFile!!.mkdirs(); delete() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL(
+                "CREATE TABLE Contents (session_id TEXT PRIMARY KEY, username TEXT,time NUMERIC, content TEXT, subject TEXT, " +
+                    "mode INTEGER, fid INTEGER, tid TEXT, pid TEXT, page INTEGER, floor INTEGER, floor_author TEXT, quote TEXT, type_id TEXT);",
+            )
+            db.execSQL("CREATE TABLE DraftImages (session_id TEXT NOT NULL, position INTEGER NOT NULL, image_id TEXT NOT NULL, thumbnail BLOB, PRIMARY KEY (session_id, image_id));")
+            db.execSQL(
+                "CREATE TABLE Outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, username TEXT, time INTEGER NOT NULL, " +
+                    "state TEXT NOT NULL, reason TEXT, draft TEXT NOT NULL, request TEXT NOT NULL);",
+            )
+            db.execSQL(
+                "INSERT INTO Contents VALUES ('reply:3000001', '', ${System.currentTimeMillis()}, '草稿', '', ${PostHelper.MODE_REPLY_THREAD}, 2, '3000001', NULL, 1, 0, NULL, NULL, NULL)",
+            )
+            db.version = 4
+        }
+
+        val helper = ContentDBHelper(context)
+        val upgraded = ContentDao(helper, SingletonEntryPoint.get().settings())
+
+        assertEquals(listOf("草稿", null), runBlocking { upgraded.draft("reply:3000001") }!!.let { listOf(it.content, it.poll) })
+        val thread = reply("3000001", "投个票").copy(
+            mode = PostHelper.MODE_NEW_THREAD, tid = null, poll = com.lichader.hipdanext.ui.PollInput(listOf("面", "饭")),
+        )
+        upgraded.saveDraftInBackground(thread).get(5, TimeUnit.SECONDS)
+        assertEquals(thread.poll, runBlocking { upgraded.draft(thread.key) }!!.poll)
+        SQLiteDatabase.create(null).use { fresh ->
+            helper.onCreate(fresh)
+            for (table in listOf("Contents", "DraftImages", "Outbox")) assertEquals(table, columns(fresh, table), columns(helper.readableDatabase, table))
+        }
+    }
 }

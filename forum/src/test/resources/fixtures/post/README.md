@@ -18,5 +18,6 @@ Captured on 2026-11-28 with the debug response recorder, by opening the editors 
 | `editor-edit.html` | edit one of the account's posts: deletable |
 | `upload.txt` | the forum's answer to an image upload |
 | `editor-synthetic.html` | written by hand: a selected type, a size in KB, the post's own images and attachments, links that are not attachments |
+| `newthread-poll-real.html` | new thread with a poll (`post.php?action=newthread&fid=2&special=1`): `polls`, `polloption[]`, `multiplepoll`, `maxchoices`, `expirationchecked`, `expiration`, `visibilitypoll`, `overt`. Captured 2026-12-06 by opening the form, not posting; the account is `testuser` / `100000`, the form token `00000000`, the upload token `0123456789abcdef0123456789abcdef`, and Cloudflare codes are zeroed |
 
 In W9a the parser was also compared with the old `PrePostAsyncTask` on the raw pages, which weren't committed.

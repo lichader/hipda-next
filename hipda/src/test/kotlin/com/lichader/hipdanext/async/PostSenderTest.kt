@@ -1,5 +1,7 @@
 package com.lichader.hipdanext.async
 
+import com.lichader.hipdanext.forum.post.PollPost
+import com.lichader.hipdanext.forum.post.PollFields
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -358,5 +360,24 @@ class PostSenderTest {
         override suspend fun authorId(tid: String) = "200001"
         override suspend fun read(html: String, tid: String?) = page()
         override suspend fun warnings(tid: String, uid: String) = Warnings("t", listOf("r"), "n")
+    }
+
+    @Test
+    fun aPollThreadIsSentToThePollFormWithItsOptionsEncoded() {
+        val poll = PollPost(PollFields(), listOf("面 😀", "饭"), 1, null, hideResults = true)
+
+        val event = send(PostHelper.MODE_NEW_THREAD, post().apply { this.poll = poll })
+
+        val (target, form) = posts.sent.single()
+        assertEquals(PostTarget.NewThread(2, "9"), target)
+        assertEquals(poll.copy(options = listOf("面 &#128512;", "饭")), form.poll)
+        assertEquals(Constants.STATUS_SUCCESS, event.mStatus)
+    }
+
+    @Test
+    fun aPollIsOnlyForANewThread() {
+        send(PostHelper.MODE_REPLY_THREAD, post().apply { poll = PollPost(PollFields(), listOf("a", "b"), 1, null, false) })
+
+        assertNull(posts.sent.single().second.poll)
     }
 }

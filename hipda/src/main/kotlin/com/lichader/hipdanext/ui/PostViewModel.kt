@@ -16,6 +16,9 @@ import com.lichader.hipdanext.db.Content
 import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.db.DraftImage
+import com.lichader.hipdanext.db.PollJson
+import com.lichader.hipdanext.forum.ForumException
+import com.lichader.hipdanext.forum.post.PollFields
 import com.lichader.hipdanext.ui.smiley.SmileySpans
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Utils
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * An image uploaded while writing: the forum's ID, and its thumbnail if the app could make one, also as the [data] its
@@ -73,6 +77,10 @@ data class EditorState(
     /** The user wrote, chose or uploaded something that is still there, so leaving asks whether to keep it. */
     val hasInput: Boolean = false,
     val textVersion: Int = 0,
+    /** For a new thread: the poll being written (发起投票), null while the switch is off. */
+    val poll: PollInput? = null,
+    /** What the forum's poll form asks for, once it is loaded. */
+    val pollFields: PollFields? = null,
 )
 
 /**
@@ -154,6 +162,7 @@ class PostViewModel @Inject constructor(
             showSubject = mode == PostHelper.MODE_NEW_THREAD,
             subject = savedState[STATE_SUBJECT] ?: "",
             typeId = savedState[STATE_TYPE] ?: "0",
+            poll = savedState.get<String>(STATE_POLL)?.let { PollJson.input(JSONObject(it)) },
         ),
     )
     val state: StateFlow<EditorState> = _state.asStateFlow()
@@ -183,18 +192,32 @@ class PostViewModel @Inject constructor(
         loads++
         _state.update { it.copy(loading = true) }
         viewModelScope.launch {
+            var loaded = false
             try {
-                val editor = EditorBeans.of(repository.editor(EditorBeans.kind(mode, fid, tid, pid)), mode)
+                val editor = EditorBeans.of(repository.editor(EditorBeans.kind(mode, fid, tid, pid, poll = _state.value.poll != null)), mode)
                 info = editor
                 show(editor)
+                loaded = true
                 if (loads > 1) _events.send(Event.Message("收集信息成功"))
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ForumException.Server) {
+                if (_state.value.poll != null && e.message == POLL_NOT_ALLOWED) {
+                    // This forum takes no polls: the poll goes, and the editor loads again without it.
+                    removePoll()
+                    _events.send(Event.Message(POLL_NOT_ALLOWED))
+                    loaded = true
+                } else {
+                    _events.send(Event.LoadFailed(errors.format(e)))
+                }
             } catch (e: Exception) {
                 _events.send(Event.LoadFailed(errors.format(e)))
             } finally {
                 _state.update { it.copy(loading = false) }
             }
+            // The poll was switched on while the editor loaded, or restored with a draft: its form is still to come. Or
+            // the forum has no polls, and the editor loads again without one.
+            if (loaded && (info == null || (_state.value.poll != null && info?.pollFields == null))) load()
         }
     }
 
@@ -212,6 +235,7 @@ class PostViewModel @Inject constructor(
             it.copy(
                 types = editor.typeValues,
                 typeId = savedState[STATE_TYPE] ?: editor.typeId,
+                pollFields = editor.pollFields,
                 deletable = editor.isDeleteable,
                 subject = subject ?: it.subject,
                 // Also when the subject came first, from the draft or the saved state.
@@ -240,6 +264,34 @@ class PostViewModel @Inject constructor(
         changedByUser()
     }
 
+    /** The 发起投票 switch of a new thread: on loads the forum's poll form, unless it is loaded. */
+    fun setPollEnabled(enabled: Boolean) {
+        if (mode != PostHelper.MODE_NEW_THREAD || enabled == (_state.value.poll != null)) return
+        if (enabled) {
+            applyPoll(PollInput())
+            if (info?.pollFields == null) load()
+        } else {
+            removePoll()
+        }
+        changedByUser()
+    }
+
+    fun setPoll(poll: PollInput) {
+        if (poll == _state.value.poll) return
+        applyPoll(poll)
+        changedByUser()
+    }
+
+    private fun applyPoll(poll: PollInput) {
+        savedState[STATE_POLL] = PollJson.input(poll).toString()
+        _state.update { it.copy(poll = poll) }
+    }
+
+    private fun removePoll() {
+        savedState.remove<String>(STATE_POLL)
+        _state.update { it.copy(poll = null) }
+    }
+
     fun chooseType(id: String) {
         savedState[STATE_TYPE] = id
         _state.update { it.copy(typeId = id) }
@@ -266,6 +318,7 @@ class PostViewModel @Inject constructor(
         setChanged(false)
         savedState.remove<String>(STATE_TYPE)
         savedState[STATE_SUBJECT] = ""
+        removePoll()
         _state.update { it.copy(subject = "", typeId = "0", images = emptyList()) }
         replaceContent("", -1)
         info?.let(::show)
@@ -289,6 +342,10 @@ class PostViewModel @Inject constructor(
         }
         savedState[STATE_SUBJECT] = draft.subject
         _state.update { it.copy(subject = draft.subject) }
+        draft.poll?.let { poll ->
+            applyPoll(poll)
+            if (info?.pollFields == null) load()
+        }
         replaceContent(draft.content, -1)
         setChanged(true)
         updateHasInput()
@@ -308,6 +365,7 @@ class PostViewModel @Inject constructor(
         return Draft(
             mode, fid, tid, pid, page, floor, state.floorAuthor, state.quote, state.subject, text, savedState[STATE_TYPE],
             state.images.map { DraftImage(it.id, it.data) },
+            state.poll,
         )
     }
 
@@ -434,6 +492,11 @@ class PostViewModel @Inject constructor(
             if (words > 80) return message("主题字数必须少于 80")
         }
         if (Utils.getWordCount(content) < 5) return message("帖子内容字数必须大于 5")
+        val poll = state.poll
+        if (poll != null) {
+            val fields = editor.pollFields ?: return message("请等待投票设置收集结束再发送")
+            poll.error(fields)?.let { return message(it) }
+        }
 
         // Images uploaded for the post but not in its text: keep them or drop them.
         val unused = editor.allImages.filter { "[attachimg]$it[/attachimg]" !in content }
@@ -482,6 +545,7 @@ class PostViewModel @Inject constructor(
             subject = state.subject
             floor = this@PostViewModel.floor
             isDelete = delete
+            this.poll = state.poll?.let { poll -> info?.pollFields?.let(poll::toPost) }
         }
         // The draft, as sent, stays until the forum takes the post: if it doesn't, the editor restores it next time.
         pendingSave?.cancel()
@@ -505,7 +569,10 @@ class PostViewModel @Inject constructor(
     }
 
     private fun updateHasInput() {
-        val has = changed && (content.isNotEmpty() || _state.value.subject.isNotEmpty() || _state.value.images.isNotEmpty())
+        val has = changed && (
+            content.isNotEmpty() || _state.value.subject.isNotEmpty() || _state.value.images.isNotEmpty() ||
+                _state.value.poll?.isBlank == false
+            )
         if (has != _state.value.hasInput) _state.update { it.copy(hasInput = has) }
     }
 
@@ -516,6 +583,10 @@ class PostViewModel @Inject constructor(
         const val STATE_SUBJECT = "editor_subject"
         const val STATE_TYPE = "editor_type"
         const val STATE_CHANGED = "editor_changed"
+        const val STATE_POLL = "editor_poll"
+
+        /** The forum's answer to a poll form in a forum without polls (`EditorParser`). */
+        const val POLL_NOT_ALLOWED = "这个版块不能发起投票"
 
         /** The draft is saved once the user pauses this long. */
         const val DRAFT_DELAY_MS = 1000L
