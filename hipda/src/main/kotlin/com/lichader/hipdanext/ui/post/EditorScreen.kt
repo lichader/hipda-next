@@ -181,6 +181,10 @@ internal fun EditorScreen(
                 }
                 is PostViewModel.Event.UploadFailed -> onUploadFailed(event.message, event.detail)
                 PostViewModel.Event.Sent -> onClose()
+                PostViewModel.Event.DraftRestored -> scope.launch {
+                    val result = snackbar.showSnackbar("已恢复上次的草稿", actionLabel = "清空", duration = SnackbarDuration.Long)
+                    if (result == SnackbarResult.ActionPerformed) viewModel.clearDraft()
+                }
             }
         }
     }
@@ -203,7 +207,7 @@ internal fun EditorScreen(
     }
 
     val leave = { if (state.hasInput) confirmLeave = true else onClose() }
-    // Back asks before throwing away what was written; with the smileys open, it closes them first.
+    // Back asks whether to keep what was written as a draft; with the smileys open, it closes them first.
     BackHandler(enabled = state.hasInput) { confirmLeave = true }
     BackHandler(enabled = panel) { panel = false }
 
@@ -312,17 +316,26 @@ internal fun EditorScreen(
     }
 
     if (confirmLeave) {
+        // Kept, the draft comes back when the editor opens for the same post; thrown away, it is gone. Dismissed, the
+        // user goes on writing.
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
-            title = { Text("放弃发表？") },
-            text = { Text("确认放弃已输入的内容吗？") },
+            title = { Text("保存草稿？") },
+            text = { Text("保存的草稿会在下次打开时恢复。") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLeave = false
+                    viewModel.saveDraft()
                     onClose()
-                }) { Text("确定") }
+                }) { Text("保存") }
             },
-            dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("取消") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmLeave = false
+                    viewModel.discardDraft()
+                    onClose()
+                }) { Text("放弃", color = colors.error) }
+            },
         )
     }
     if (confirmDelete) {

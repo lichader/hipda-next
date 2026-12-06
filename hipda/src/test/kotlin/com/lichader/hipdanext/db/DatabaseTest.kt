@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.data.thread.HistoryReadingPositions
 import com.lichader.hipdanext.data.thread.ReadingPosition
 import com.lichader.hipdanext.di.SingletonEntryPoint
@@ -26,6 +27,10 @@ class DatabaseTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val history = HistoryDao(HistoryDBHelper(context))
     private val drafts = ContentDao(ContentDBHelper(context), SingletonEntryPoint.get().settings())
+
+    /** A reply to thread [tid] with [content]. */
+    private fun reply(tid: String, content: String) =
+        Draft(PostHelper.MODE_REPLY_THREAD, 2, tid, null, 1, 0, null, null, "", content, null, emptyList())
 
     @Test
     fun historyIsSavedWithoutTheMainThread() {
@@ -160,7 +165,7 @@ class DatabaseTest {
 
     @Test
     fun savedDraftsAreReadInTheBackgroundAndHandedToTheMainThread() {
-        drafts.saveContentInBackground("session-1", "草稿").get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply("3000001", "草稿")).get(5, TimeUnit.SECONDS)
         var received: Array<Content>? = null
         var onMain = false
 
@@ -169,7 +174,7 @@ class DatabaseTest {
             onMain = Looper.myLooper() == Looper.getMainLooper()
         }
         // Waits for the read, then runs what it posted to the main thread.
-        drafts.saveContentInBackground("session-3", "").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("session-3").get(5, TimeUnit.SECONDS)
         shadowOf(Looper.getMainLooper()).idle()
 
         assertTrue(onMain)
@@ -207,7 +212,41 @@ class DatabaseTest {
         val upgraded = ContentDao(ContentDBHelper(context), SingletonEntryPoint.get().settings())
 
         assertEquals(listOf("旧草稿"), upgraded.getSavedContents("other")!!.map { it.content })
-        upgraded.saveContentInBackground("new", "新草稿").get(5, TimeUnit.SECONDS)
+        upgraded.saveDraftInBackground(reply("3000001", "新草稿")).get(5, TimeUnit.SECONDS)
         assertEquals(2, upgraded.getSavedContents("other")!!.size)
+    }
+
+    /** The columns of [table] in [db], by name. */
+    private fun columns(db: SQLiteDatabase, table: String): Set<String> = db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+        buildSet { while (cursor.moveToNext()) add(cursor.getString(cursor.getColumnIndexOrThrow("name"))) }
+    }
+
+    @Test
+    fun aVersion2DraftsDatabaseKeepsItsDraftsAndGainsWhatADraftIsAbout() {
+        // The drafts as version 2, the one before complete drafts, left them: the text alone, under a session ID.
+        val file = context.getDatabasePath("content.db").apply { parentFile!!.mkdirs(); delete() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL("CREATE TABLE Contents (session_id TEXT PRIMARY KEY, username TEXT, time NUMERIC, content TEXT)")
+            db.execSQL("INSERT INTO Contents VALUES ('6f1c0d2e-old', '作者甲', ${System.currentTimeMillis()}, '旧草稿')")
+            db.version = 2
+        }
+
+        val helper = ContentDBHelper(context)
+        val upgraded = ContentDao(helper, SingletonEntryPoint.get().settings())
+
+        // 恢复输入内容 still offers its text, which it adds to the post.
+        val old = upgraded.getSavedContents(reply("3000001", "").key)!!.single()
+        assertEquals(listOf("6f1c0d2e-old", "作者甲", "旧草稿"), listOf(old.sessionId, old.username, old.content))
+        // A complete draft is saved and read back beside it.
+        val draft = reply("3000001", "新草稿").copy(images = listOf(DraftImage("9000001", null)))
+        upgraded.saveDraftInBackground(draft).get(5, TimeUnit.SECONDS)
+        assertEquals(listOf("新草稿", "9000001"), runBlocking { upgraded.draft(draft.key) }!!.let { listOf(it.content, it.images.single().id) })
+        assertEquals(listOf("新草稿", "旧草稿"), upgraded.getSavedContents("other")!!.map { it.content })
+
+        // The upgraded tables have the columns of those a new install makes.
+        SQLiteDatabase.create(null).use { fresh ->
+            helper.onCreate(fresh)
+            for (table in listOf("Contents", "DraftImages")) assertEquals(table, columns(fresh, table), columns(helper.readableDatabase, table))
+        }
     }
 }

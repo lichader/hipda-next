@@ -1,12 +1,16 @@
 package com.lichader.hipdanext.async
 
 import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
+import com.lichader.hipdanext.db.ContentDBHelper
+import com.lichader.hipdanext.db.ContentDao
+import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
@@ -40,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import java.net.UnknownHostException
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class PostSenderTest {
@@ -47,7 +52,8 @@ class PostSenderTest {
     private val settings = SingletonEntryPoint.get().settings()
     private val posts = FakePostRepository()
     private val threadUpdates = ThreadUpdates()
-    private val sender = PostSender(posts, FakeThreadRepository(), settings, ForumErrorFormatter { true }, threadUpdates, CoroutineScope(SupervisorJob()))
+    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext()), settings)
+    private val sender = PostSender(posts, FakeThreadRepository(), settings, ForumErrorFormatter { true }, threadUpdates, drafts, CoroutineScope(SupervisorJob()))
     private val listening = CoroutineScope(Dispatchers.Unconfined)
     private val heard = mutableListOf<String>()
     private val updates = mutableListOf<ThreadUpdatedEvent>()
@@ -85,10 +91,19 @@ class PostSenderTest {
         pollAnswers = mutableListOf("3", "11")
     }
 
-    private fun send(mode: Int, post: PostBean = post(), info: PrePostInfoBean? = editor()): PostEvent {
+    private fun send(mode: Int, post: PostBean = post(), info: PrePostInfoBean? = editor(), draft: String? = null): PostEvent {
         val event = PostEvent()
-        runBlocking { sender.run(event, mode, info, post) }
+        runBlocking { sender.run(event, mode, info, post, draft) }
         return event
+    }
+
+    /** The reply this test sends, saved as its draft. */
+    private val reply = Draft(PostHelper.MODE_REPLY_THREAD, 2, "3000001", null, 3, 0, null, null, "", "你好 😀", null, emptyList())
+
+    /** The draft of [key] once the drafts' thread has done what it was given. */
+    private fun saved(key: String): Draft? {
+        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        return drafts.readDraft(key)
     }
 
     private val waiting get() = PostHelper.getWaitTimeToPost() > 0
@@ -199,7 +214,7 @@ class PostSenderTest {
 
     @Test
     fun theScreenHearsOfThePostInProgressThenItsResult() {
-        sender.send("session-1", PostHelper.MODE_REPLY_THREAD, editor(), post())
+        sender.send("session-1", PostHelper.MODE_REPLY_THREAD, editor(), post(), draft = null)
         assertEquals(emptyList<String>(), heard)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf("session-1 0 ${Constants.STATUS_IN_PROGRESS}"), heard)
@@ -221,8 +236,56 @@ class PostSenderTest {
         assertEquals(emptyList<PostEvent>(), later)
     }
 
+    @Test
+    fun theDraftGoesOnlyOnceTheForumTakesThePost() {
+        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        val other = reply.copy(tid = "3000009")
+        drafts.saveDraftInBackground(other).get(5, TimeUnit.SECONDS)
+        posts.whileSending = { assertTrue("still there while the forum answers", saved(reply.key) != null) }
+
+        val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply.key)
+
+        assertEquals(Constants.STATUS_SUCCESS, event.mStatus)
+        assertEquals(1, posts.sent.size)
+        assertNull(saved(reply.key))
+        assertTrue("another post's draft stays", saved(other.key) != null)
+    }
+
+    @Test
+    fun aDeletedPostsDraftGoesToo() {
+        val edit = reply.copy(mode = PostHelper.MODE_EDIT_POST, pid = "4000001")
+        drafts.saveDraftInBackground(edit).get(5, TimeUnit.SECONDS)
+        posts.answer = PostResult.ThreadDeleted
+
+        send(PostHelper.MODE_EDIT_POST, post().apply { isDelete = true }, draft = edit.key)
+
+        assertNull(saved(edit.key))
+    }
+
+    @Test
+    fun aPostTheForumDidNotTakeKeepsItsDraft() {
+        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+
+        posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
+        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply.key).mStatus)
+        assertEquals("refused", "你好 😀", saved(reply.key)?.content)
+
+        posts.error = ForumException.Network(UnknownHostException())
+        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply.key).mStatus)
+        assertEquals("unanswered", "你好 😀", saved(reply.key)?.content)
+
+        posts.error = null
+        posts.editorError = ForumException.Server("没有权限")
+        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, info = null, draft = reply.key).mStatus)
+        assertEquals("never sent", "你好 😀", saved(reply.key)?.content)
+        assertEquals("one request a try, as before", 2, posts.sent.size)
+    }
+
     private class FakePostRepository : PostRepository {
         val sent = mutableListOf<Pair<PostTarget, PostForm>>()
+
+        /** Runs as the forum is asked to take a post. */
+        var whileSending: () -> Unit = {}
         val editors = mutableListOf<EditorKind>()
         var answer: PostResult = PostResult.Posted("3000002", "<html></html>")
         var error: Exception? = null
@@ -239,6 +302,7 @@ class PostSenderTest {
 
         override suspend fun submit(target: PostTarget, form: PostForm): PostResult {
             sent += target to form
+            whileSending()
             error?.let { throw it }
             return answer
         }

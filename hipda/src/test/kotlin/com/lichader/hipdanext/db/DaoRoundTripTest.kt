@@ -3,6 +3,7 @@ package com.lichader.hipdanext.db
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -114,10 +115,11 @@ class DaoRoundTripTest {
         settings.username = "作者甲"
         try {
             val before = System.currentTimeMillis()
-            drafts.saveContentInBackground("session-1", "草稿 ab").get(5, TimeUnit.SECONDS)
+            val saved = Draft(PostHelper.MODE_REPLY_THREAD, 2, "3000001", null, 1, 0, null, null, "", "草稿 ab", null, emptyList())
+            drafts.saveDraftInBackground(saved).get(5, TimeUnit.SECONDS)
 
             val draft = drafts.getSavedContents("session-2")!!.single()
-            assertEquals("session-1", draft.sessionId)
+            assertEquals(saved.key, draft.sessionId)
             assertEquals("作者甲", draft.username)
             assertEquals("草稿 ab", draft.content)
             assertTrue(draft.time in before..System.currentTimeMillis())
@@ -149,21 +151,13 @@ class DaoRoundTripTest {
     }
 
     @Test
-    fun anEmptyDraftDeletesTheSavedOne() {
-        drafts.saveContentInBackground("session-1", "草稿").get(5, TimeUnit.SECONDS)
-        drafts.saveContentInBackground("session-1", "").get(5, TimeUnit.SECONDS)
-        drafts.saveContentInBackground("session-2", "草稿").get(5, TimeUnit.SECONDS)
-        drafts.saveContentInBackground("session-2", null).get(5, TimeUnit.SECONDS)
-
-        assertEquals(0, drafts.getSavedContents("other")!!.size)
-    }
-
-    @Test
     fun theCleanUpKeepsTheTenNewestDraftsThatBelongToAPost() {
         val db = draftsHelper.writableDatabase
-        for (i in 1..12) db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('s$i', $i, '草稿 $i')")
-        db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('', 0, '无主')")
-        db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES (NULL, 0, '无主')")
+        // Saved in the last few minutes, the drafts a second apart and after the two without a post.
+        val now = System.currentTimeMillis()
+        for (i in 1..12) db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('s$i', ${now - (13 - i) * 1000}, '草稿 $i')")
+        db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('', ${now - 100_000}, '无主')")
+        db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES (NULL, ${now - 100_000}, '无主')")
 
         drafts.cleanup()
 
