@@ -3,9 +3,12 @@ package com.lichader.hipdanext.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.bean.SearchBean
+import com.lichader.hipdanext.data.favorites.FavoritesRepository
+import com.lichader.hipdanext.data.favorites.SavedChange
 import com.lichader.hipdanext.data.lists.SimpleListRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem
+import com.lichader.hipdanext.forum.lists.SavedThreads
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -14,6 +17,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -23,6 +28,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SimpleListViewModel @Inject constructor(
     private val repository: SimpleListRepository,
+    favorites: FavoritesRepository,
     private val errors: ForumErrorFormatter,
 ) : ViewModel() {
 
@@ -46,8 +52,20 @@ class SimpleListViewModel @Inject constructor(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    private val stale = MutableStateFlow(false)
+
+    /**
+     * True once when the list, favorites or attention, missed an addition it can't draw a row for and isn't loading:
+     * the screen shows it, so it should load page 1. The list never loads on its own.
+     */
+    val reloadNeeded: Flow<Boolean> = combine(stale, _state) { stale, state -> stale && !state.loading }.distinctUntilChanged()
+
     private val _events = Channel<Event>(Channel.BUFFERED)
     val events: Flow<Event> = _events.receiveAsFlow()
+
+    init {
+        viewModelScope.launch { favorites.changes.collect(::onSavedChange) }
+    }
 
     /** The list's type; set once by [init], changed by [switchType]. */
     var type = NO_TYPE
@@ -87,9 +105,9 @@ class SimpleListViewModel @Inject constructor(
         refresh()
     }
 
-    /** Loads the first page unless the list has items or is loading. */
+    /** Loads the first page unless the list has items and isn't stale, or is loading. */
     fun start() {
-        if (_state.value.items.isEmpty() && !isLoading) load(1)
+        if ((_state.value.items.isEmpty() || stale.value) && !isLoading) refresh()
     }
 
     /** Loads page 1 again; new posts start a new search, so they show posts made since (S6). */
@@ -97,6 +115,7 @@ class SimpleListViewModel @Inject constructor(
         loadJob?.cancel()
         maxPage = 0
         searchId = null
+        stale.value = false
         load(1)
     }
 
@@ -107,10 +126,24 @@ class SimpleListViewModel @Inject constructor(
         return true
     }
 
-    /** Removes the thread [tid] from the list, after it was removed from favorites; reloads if it isn't there. */
-    fun remove(tid: String) {
-        val items = _state.value.items
-        if (items.none { it.tid == tid }) refresh() else _state.update { it.copy(items = items.filter { item -> item.tid != tid }) }
+    /**
+     * Follows a change the forum confirmed to the list shown. A removed thread leaves the list without a request. An
+     * added one, whose row the list can't draw (it lacks the latest post), makes the list stale: it loads page 1 when
+     * next shown, once.
+     */
+    private fun onSavedChange(change: SavedChange) {
+        val list = when (type) {
+            SimpleListTypes.TYPE_FAVORITES -> SavedThreads.FAVORITES
+            SimpleListTypes.TYPE_ATTENTION -> SavedThreads.ATTENTION
+            else -> return
+        }
+        if (change.list != list) return
+        val present = _state.value.items.any { it.tid == change.tid }
+        if (change.added) {
+            if (!present) stale.value = true
+        } else if (present) {
+            _state.update { state -> state.copy(items = state.items.filter { it.tid != change.tid }) }
+        }
     }
 
     private fun load(page: Int) {

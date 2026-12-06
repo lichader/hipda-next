@@ -292,6 +292,8 @@ class MainScreenActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { threadList.events.collect(::onListEvent) }
                 launch { savedThreads.events.collect(::onSavedEvent) }
+                // A favorite added elsewhere shows once the list is on screen: load page 1 then.
+                launch { savedThreads.reloadNeeded.collect { if (it && page == Destination.Favorites) showSaved() } }
                 launch { messages.events.collect(::onMessagesEvent) }
                 launch { searchList.events.collect(::onSavedEvent) }
                 launch { newPosts.events.collect(::onSavedEvent) }
@@ -500,10 +502,10 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.RefreshSaved -> savedThreads.refresh()
             MainAction.LoadMoreSaved -> savedThreads.loadMore()
             is MainAction.OpenSaved -> openThread(action.item, action.atLastPage)
-            // As the old lists did: through the list page's form, and the row goes at once.
+            // As the old lists did: through the list page's form.
             is MainAction.RemoveSaved -> {
+                // The row leaves the list when the forum confirms, through the repository's changes.
                 favorites.delete(action.list, action.tid)
-                savedThreads.remove(action.tid)
             }
             is MainAction.ChangeSaved ->
                 if (action.add) favorites.add(action.list, action.tid) else favorites.remove(action.list, action.tid)
