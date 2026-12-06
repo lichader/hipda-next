@@ -233,6 +233,15 @@ sealed interface MainAction {
     data object LoadMoreSaved : MainAction
     /** Opens [item]'s thread from 收藏与关注, at its last reply if [atLastPage]. */
     data class OpenSaved(val item: SavedThread, val atLastPage: Boolean = false) : MainAction
+    /** Picks thread [tid] for 取消收藏/取消关注, or unpicks it; the first starts selection mode. */
+    data class ToggleSaved(val tid: String) : MainAction
+    /** Picks all of [tids]. */
+    data class SelectSaved(val tids: List<String>) : MainAction
+    data object EndSavedSelection : MainAction
+    /** Takes the picked threads off the list in one request, after the user confirmed. */
+    data object RemoveSelectedSaved : MainAction
+    /** Opens or, with null, closes the 更多操作 sheet of thread [tid]. */
+    data class ShowSavedMenu(val tid: String?) : MainAction
     /** Takes thread [tid] off [list], the one shown, as 取消收藏 and 取消关注 there do. */
     data class RemoveSaved(val list: SavedThreads, val tid: String) : MainAction
     /** Adds thread [tid] to [list], or with [add] false takes it off, as the thread's own menu does. */
@@ -400,6 +409,12 @@ fun MainScreen(
                                     }
                                     state.page == Destination.History -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在浏览记录中搜索")
+                                    }
+                                    state.page == Destination.Favorites && state.saved.selection != null -> {
+                                        val picked = state.saved.selection
+                                        SavedSelectionBar(state.saved.list, picked.size, picked.singleOrNull(), onAction) {
+                                            onAction(MainAction.SelectSaved(filterSaved(state.saved.items, query).mapNotNull { it.tid }))
+                                        }
                                     }
                                     state.page == Destination.Favorites -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在收藏中搜索")

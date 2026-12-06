@@ -144,6 +144,11 @@ class MainScreenActivity : AppCompatActivity() {
     private var page by mutableStateOf(Destination.Forums)
     /** The list 收藏与关注 shows. */
     private var savedList by mutableStateOf(SavedThreads.FAVORITES)
+    /** The threads picked in 收藏与关注 for taking off the list, while it is in selection mode; and the one whose sheet is open. */
+    private var savedSelection by mutableStateOf<Set<String>?>(null)
+    private var savedMenu by mutableStateOf<String?>(null)
+    /** A request to take picked threads off the list is out; another isn't sent meanwhile. */
+    private var removingSaved = false
     /** The list 消息 shows. */
     private var messageList by mutableStateOf(MessageList.Sms)
     /** 写短消息, while it is open. */
@@ -245,7 +250,15 @@ class MainScreenActivity : AppCompatActivity() {
                 urlDialog = urlDialog,
                 page = page,
                 history = history,
-                saved = SavedPage(savedList, saved.items, saved.loading, saved.complete),
+                saved = SavedPage(
+                    savedList,
+                    saved.items,
+                    saved.loading,
+                    saved.complete,
+                    // Rows that have left the list are no longer picked.
+                    selection = savedSelection?.let { picked -> saved.items.mapNotNullTo(HashSet()) { it.tid }.filterTo(HashSet()) { it in picked } },
+                    menu = savedMenu,
+                ),
                 savedCheck = SavedCheck(favorites::isSaved),
                 messages = MessagesPage(messageList, messageItems.items, messageItems.loading, messageItems.complete),
                 smsDialog = smsDialog,
@@ -496,19 +509,49 @@ class MainScreenActivity : AppCompatActivity() {
             is MainAction.OpenThread -> openThread(action.thread, action.atLastPage)
             is MainAction.OpenHistory -> openThread(action.entry, action.atLastPage)
             is MainAction.SwitchSaved -> if (action.list != savedList) {
+                savedSelection = null
                 savedList = action.list
                 savedThreads.switchType(action.list.type)
             }
             MainAction.RefreshSaved -> savedThreads.refresh()
             MainAction.LoadMoreSaved -> savedThreads.loadMore()
-            is MainAction.OpenSaved -> openThread(action.item, action.atLastPage)
+            is MainAction.ToggleSaved -> savedSelection = (savedSelection ?: emptySet()).let { if (action.tid in it) it - action.tid else it + action.tid }
+            is MainAction.SelectSaved -> savedSelection = action.tids.toSet()
+            MainAction.EndSavedSelection -> {
+                savedSelection = null
+                savedMenu = null
+            }
+            MainAction.RemoveSelectedSaved -> {
+                val list = savedList
+                val picked = savedSelection.orEmpty()
+                val tids = savedThreads.state.value.items.mapNotNull { it.tid }.filter { it in picked }
+                if (!removingSaved && tids.isNotEmpty()) {
+                    removingSaved = true
+                    // One request for all of them; the rows leave the list when the forum confirms, and a failure keeps them.
+                    favorites.delete(list, tids) { done ->
+                        removingSaved = false
+                        if (done) savedSelection = null
+                    }
+                }
+            }
+            is MainAction.ShowSavedMenu -> savedMenu = action.tid
+            is MainAction.OpenSaved -> {
+                savedSelection = null
+                savedMenu = null
+                openThread(action.item, action.atLastPage)
+            }
             // As the old lists did: through the list page's form.
             is MainAction.RemoveSaved -> {
                 // The row leaves the list when the forum confirms, through the repository's changes.
-                favorites.delete(action.list, action.tid)
+                savedSelection = null
+                savedMenu = null
+                favorites.delete(action.list, listOf(action.tid))
             }
-            is MainAction.ChangeSaved ->
+            is MainAction.ChangeSaved -> {
+                savedSelection = null
+                savedMenu = null
                 if (action.add) favorites.add(action.list, action.tid) else favorites.remove(action.list, action.tid)
+            }
             is MainAction.SwitchMessages -> if (action.list != messageList) {
                 messageList = action.list
                 messages.switchType(action.list.type)
@@ -549,6 +592,8 @@ class MainScreenActivity : AppCompatActivity() {
                 // Another page closes 论坛's search, and 我的帖子.
                 searching = false
                 myPosts = null
+                savedSelection = null
+                savedMenu = null
                 page = action.destination
                 when (action.destination) {
                     Destination.Forums -> Unit

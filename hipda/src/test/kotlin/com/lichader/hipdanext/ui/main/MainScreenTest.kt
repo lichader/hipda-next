@@ -691,9 +691,11 @@ class MainScreenTest {
         list: SavedThreads = SavedThreads.FAVORITES,
         loading: Boolean = false,
         complete: Boolean = true,
+        selection: Set<String>? = null,
+        menu: String? = null,
     ) = state().copy(
         page = Destination.Favorites,
-        saved = SavedPage(list, items, loading, complete),
+        saved = SavedPage(list, items, loading, complete, selection, menu),
         savedCheck = SavedCheck { other, tid -> other == list.other && tid == "22" },
     )
 
@@ -744,24 +746,105 @@ class MainScreenTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun savedOpensAThreadAndALongPressOffersItsLastPageAndTheLists() {
+    fun savedOpensAThreadAndALongPressStartsSelection() {
         show(savedState())
         compose.onNodeWithText("收藏的帖子一").performClick()
-        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+        compose.onNodeWithText("收藏的帖子二").performTouchInput { longClick() }
+        assertEquals(listOf(MainAction.OpenSaved(savedOne), MainAction.ToggleSaved("22")), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun inSelectionModeATapPicksTheThreadInsteadOfOpeningIt() {
+        show(savedState(selection = setOf("21")))
+        compose.onNodeWithText("收藏的帖子二").performClick()
+        compose.onNodeWithText("收藏的帖子一").performClick()
+        assertEquals(listOf(MainAction.ToggleSaved("22"), MainAction.ToggleSaved("21")), taps)
+        compose.onNode(hasText("收藏的帖子一") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
+        compose.onNode(hasText("收藏的帖子二") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theSelectionBarCountsPicksAllAndLeaves() {
+        show(savedState(selection = setOf("21", "22")))
+        compose.onNodeWithText("已选 2").assertIsDisplayed()
+        compose.onNodeWithText("在收藏中搜索").assertDoesNotExist()
+        compose.onNodeWithContentDescription("更多操作").assertDoesNotExist()
+        compose.onNodeWithText("全选").performClick()
+        compose.onNodeWithContentDescription("退出选择").performClick()
+        assertEquals(listOf(MainAction.SelectSaved(listOf("21", "22")), MainAction.EndSavedSelection), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun selectAllPicksTheThreadsASearchShows() {
+        // A search filters what is loaded; 全选 takes what the user sees.
+        var current by mutableStateOf(savedState())
+        compose.setContent { Main(current) }
+        compose.onNode(hasSetTextAction()).performTextInput("buy")
+        current = savedState(selection = setOf("22"))
+        compose.onNodeWithText("全选").performClick()
+        assertEquals(listOf(MainAction.SelectSaved(listOf("22"))), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun removingThePickedThreadsAsksWithTheCountFirst() {
+        show(savedState(selection = setOf("21", "22")))
+        compose.onNodeWithText("取消收藏").performClick()
+        compose.onNodeWithText("要取消已选的 2 个帖子的收藏吗？").assertIsDisplayed()
+        compose.onNodeWithText("返回").performClick()
+        assertEquals("nothing is asked until it is confirmed", emptyList<MainAction>(), taps)
+        compose.onNodeWithText("取消收藏").performClick()
+        compose.onNodeWithText("确定").performClick()
+        assertEquals(listOf(MainAction.RemoveSelectedSaved), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun onAttentionTheSelectionBarOffersToCancelAttention() {
+        show(savedState(list = SavedThreads.ATTENTION, selection = setOf("21")))
+        compose.onNodeWithText("取消关注").performClick()
+        compose.onNodeWithText("要取消已选的 1 个帖子的关注吗？").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun withNothingPickedThereIsNothingToCancel() {
+        show(savedState(selection = emptySet()))
+        compose.onNodeWithText("已选 0").assertIsDisplayed()
+        compose.onNodeWithText("取消收藏").assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun withOneThreadPickedItsMoreActionsOpenFromTheBar() {
+        show(savedState(selection = setOf("21")))
+        compose.onNodeWithContentDescription("更多操作").performClick()
+        assertEquals(listOf(MainAction.ShowSavedMenu("21")), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theThreadsSheetOffersItsLastPageAndTheLists() {
+        var current by mutableStateOf(savedState(menu = "21"))
+        compose.setContent { Main(current) }
         compose.onNodeWithText("打开最后一页").performClick()
-        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
         compose.onNodeWithText("取消关注").assertDoesNotExist()
         compose.onNodeWithText("加入关注").performClick()
-        compose.onNodeWithText("收藏的帖子二").performTouchInput { longClick() }
+        current = savedState(menu = "22")
         compose.onNodeWithText("取消关注").performClick()
-        compose.onNodeWithText("收藏的帖子二").performTouchInput { longClick() }
         compose.onNodeWithText("取消收藏").performClick()
         assertEquals(
             listOf(
-                MainAction.OpenSaved(savedOne),
+                MainAction.ShowSavedMenu(null),
                 MainAction.OpenSaved(savedOne, atLastPage = true),
+                MainAction.ShowSavedMenu(null),
                 MainAction.ChangeSaved(SavedThreads.ATTENTION, "21", add = true),
+                MainAction.ShowSavedMenu(null),
                 MainAction.ChangeSaved(SavedThreads.ATTENTION, "22", add = false),
+                MainAction.ShowSavedMenu(null),
                 MainAction.RemoveSaved(SavedThreads.FAVORITES, "22"),
             ),
             taps,
@@ -770,16 +853,10 @@ class MainScreenTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun onAttentionTheLongPressOffersFavorites() {
-        show(savedState(list = SavedThreads.ATTENTION))
-        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
+    fun onAttentionTheSheetOffersFavorites() {
+        show(savedState(list = SavedThreads.ATTENTION, menu = "21"))
         compose.onNodeWithText("加入收藏").performClick()
-        compose.onNodeWithText("收藏的帖子一").performTouchInput { longClick() }
-        compose.onNodeWithText("取消关注").performClick()
-        assertEquals(
-            listOf(MainAction.ChangeSaved(SavedThreads.FAVORITES, "21", add = true), MainAction.RemoveSaved(SavedThreads.ATTENTION, "21")),
-            taps,
-        )
+        assertEquals(listOf(MainAction.ShowSavedMenu(null), MainAction.ChangeSaved(SavedThreads.FAVORITES, "21", add = true)), taps)
     }
 
     @Test

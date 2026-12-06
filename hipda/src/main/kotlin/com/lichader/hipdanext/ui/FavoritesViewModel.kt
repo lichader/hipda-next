@@ -28,10 +28,32 @@ class FavoritesViewModel @Inject constructor(
 
     fun remove(list: SavedThreads, tid: String?) = run(tid, "移除失败 : ") { repository.remove(list, it) }
 
-    /** Removes [tid] through the list page's form, from the list screen. */
-    fun delete(list: SavedThreads, tid: String?) = run(tid, "移除失败 : ") {
-        repository.delete(list, it)
-        "已取消" + if (list == SavedThreads.FAVORITES) "收藏" else "关注"
+    /**
+     * Removes [tids] through the list page's form, from the list screen, in one request. [onDone] is told whether
+     * the forum took them off.
+     */
+    fun delete(list: SavedThreads, tids: List<String>, onDone: (Boolean) -> Unit = {}) {
+        if (tids.isEmpty()) {
+            UIUtils.toast("参数错误")
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                var done = false
+                val message = try {
+                    repository.delete(list, tids)
+                    done = true
+                    "已取消" + if (list == SavedThreads.FAVORITES) "收藏" else "关注"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    "移除失败 : " + errors.format(e)
+                }
+                UIUtils.toast(message)
+                onDone(done)
+            }
+        }
     }
 
     private fun run(tid: String?, failure: String, action: suspend (String) -> String) {
