@@ -1,99 +1,46 @@
-package com.lichader.hipdanext.bean;
+package com.lichader.hipdanext.bean
 
-import com.lichader.hipdanext.utils.Utils;
+class SearchBean {
 
-public class SearchBean {
+    var query: String = ""
+    var author: String = ""
+    var uid: String = ""
+    var forum: String = "0"
+    var searchId: String = ""
+    var isFulltext: Boolean = false
 
-    private String mQuery = "";
-    private String mAuthor = "";
-    private String mUid = "";
-    private String mForum = "0";
-    private String mSearchId = "";
-    private boolean mFulltext;
-
-    public String getQuery() {
-        return mQuery;
+    fun newCopy(): SearchBean {
+        val bean = SearchBean()
+        bean.author = author
+        bean.forum = forum
+        bean.isFulltext = isFulltext
+        bean.query = query
+        bean.uid = uid
+        bean.searchId = searchId
+        return bean
     }
 
-    public void setQuery(String query) {
-        mQuery = Utils.nullToText(query);
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other == null || javaClass != other.javaClass) return false
+
+        val bean = other as SearchBean
+
+        if (isFulltext != bean.isFulltext) return false
+        if (query != bean.query) return false
+        if (author != bean.author) return false
+        if (uid != bean.uid) return false
+        if (forum != bean.forum) return false
+        return searchId == bean.searchId
     }
 
-    public String getAuthor() {
-        return Utils.nullToText(mAuthor);
-    }
-
-    public void setAuthor(String author) {
-        mAuthor = author;
-    }
-
-    public String getForum() {
-        return mForum;
-    }
-
-    public void setForum(String forum) {
-        mForum = Utils.nullToText(forum);
-    }
-
-    public boolean isFulltext() {
-        return mFulltext;
-    }
-
-    public void setFulltext(boolean fulltext) {
-        mFulltext = fulltext;
-    }
-
-    public String getUid() {
-        return mUid;
-    }
-
-    public void setUid(String uid) {
-        mUid = Utils.nullToText(uid);
-    }
-
-    public String getSearchId() {
-        return mSearchId;
-    }
-
-    public void setSearchId(String searchId) {
-        mSearchId = Utils.nullToText(searchId);
-    }
-
-    public SearchBean newCopy() {
-        SearchBean bean = new SearchBean();
-        bean.setAuthor(mAuthor);
-        bean.setForum(mForum);
-        bean.setFulltext(mFulltext);
-        bean.setQuery(mQuery);
-        bean.setUid(mUid);
-        bean.setSearchId(mSearchId);
-        return bean;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-
-        SearchBean bean = (SearchBean) o;
-
-        if (mFulltext != bean.mFulltext) return false;
-        if (mQuery != null ? !mQuery.equals(bean.mQuery) : bean.mQuery != null) return false;
-        if (mAuthor != null ? !mAuthor.equals(bean.mAuthor) : bean.mAuthor != null) return false;
-        if (mUid != null ? !mUid.equals(bean.mUid) : bean.mUid != null) return false;
-        if (mForum != null ? !mForum.equals(bean.mForum) : bean.mForum != null) return false;
-        return mSearchId != null ? mSearchId.equals(bean.mSearchId) : bean.mSearchId == null;
-
-    }
-
-    @Override
-    public int hashCode() {
-        int result = mQuery != null ? mQuery.hashCode() : 0;
-        result = 31 * result + (mAuthor != null ? mAuthor.hashCode() : 0);
-        result = 31 * result + (mUid != null ? mUid.hashCode() : 0);
-        result = 31 * result + (mForum != null ? mForum.hashCode() : 0);
-        result = 31 * result + (mSearchId != null ? mSearchId.hashCode() : 0);
-        result = 31 * result + (mFulltext ? 1 : 0);
-        return result;
+    override fun hashCode(): Int {
+        var result = query.hashCode()
+        result = 31 * result + author.hashCode()
+        result = 31 * result + uid.hashCode()
+        result = 31 * result + forum.hashCode()
+        result = 31 * result + searchId.hashCode()
+        result = 31 * result + if (isFulltext) 1 else 0
+        return result
     }
 }
