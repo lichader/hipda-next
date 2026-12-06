@@ -177,12 +177,18 @@ class MainScreenTest {
         tab("历史").performClick()
         tab("新帖").performClick()
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        listOf("信息提醒", "外观与字号", "打开站内地址", "设置").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        listOf("黑名单", "外观与字号", "打开站内地址", "设置").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        // 信息提醒 is on the 消息 page, not in the drawer.
+        compose.onNodeWithText("信息提醒").assertDoesNotExist()
         compose.onNodeWithText("Buy & Sell").performClick()
         assertEquals(
             listOf(MainAction.Open(Destination.History), MainAction.Open(Destination.NewPosts), MainAction.SelectForum(buyAndSell)),
             taps,
         )
+        // 黑名单 is in the drawer, which a tap closes.
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("黑名单").performClick()
+        assertEquals(MainAction.Blacklist, taps.last())
     }
 
     private fun divider() = compose.onNodeWithContentDescription("列表分隔条")

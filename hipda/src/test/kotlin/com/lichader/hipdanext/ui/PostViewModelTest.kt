@@ -287,7 +287,7 @@ class PostViewModelTest {
         val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001", uploaders = { listener, uid, hash, files, original ->
             assertEquals(listOf("100001", "h", files.toList(), true), listOf(uid, hash, uris, original))
             val entry = SingletonEntryPoint.get()
-            object : UploadImgHelper(ApplicationProvider.getApplicationContext(), entry.settings(), null, null, listener, uid, hash, files, original) {
+            object : UploadImgHelper(ApplicationProvider.getApplicationContext(), entry.settings(), repository, ForumErrorFormatter { true }, listener, uid, hash, files, original) {
                 override fun upload() {
                     listener.updateProgress(2, 0, -1)
                     listener.itemComplete(files[0], 2, 0, "", "", "9000001", null)

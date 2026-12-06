@@ -48,11 +48,14 @@ class UploadImgHelperTest {
     private class RecordingPostRepository : PostRepository {
         val sent = mutableListOf<Sent>()
         var error: Exception? = null
+
+        /** The forum's answer in place of an image ID, if set. */
+        var answer: ImageUpload? = null
         override suspend fun editor(kind: EditorKind): EditorPage = throw UnsupportedOperationException()
         override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray): ImageUpload {
             error?.let { throw it }
             sent += Sent(fileName, mimeType, bytes)
-            return ImageUpload.Uploaded("900000${sent.size}")
+            return answer ?: ImageUpload.Uploaded("900000${sent.size}")
         }
         override suspend fun submit(target: PostTarget, form: PostForm): PostResult = throw UnsupportedOperationException()
     }
@@ -74,6 +77,9 @@ class UploadImgHelperTest {
     /** Uploads [files]; each must be uploaded if [succeeds], else each must fail. Returns the image IDs. */
     private val thumbnails = mutableListOf<Bitmap?>()
 
+    /** What each image's result said. */
+    private val messages = mutableListOf<String?>()
+
     private fun upload(original: Boolean, succeeds: Boolean, vararg files: File): List<String?> {
         val results = mutableListOf<String?>()
         val listener = object : UploadImgHelper.UploadImgListener {
@@ -82,19 +88,20 @@ class UploadImgHelperTest {
                 assertEquals("$message $detail", succeeds, imgId != null)
                 results += imgId
                 thumbnails += thumbtail
+                messages += message
             }
         }
         UploadImgHelper(
             ApplicationProvider.getApplicationContext(),
             SingletonEntryPoint.get().settings(),
-            EditorBridge(repository),
+            repository,
             ForumErrorFormatter { true },
             listener, "100001", "hash", files.map { Uri.fromFile(it) }.toTypedArray(), original,
         ).upload()
         return results
     }
 
-    private fun orientation(file: File) = CursorUtils.getImageFileInfo(file).orientation
+    private fun orientation(file: File) = CursorUtils.getImageFileInfo(file)!!.orientation
 
     @Test
     fun orientationIsTheRotationTheCompressorApplies() {
@@ -216,6 +223,39 @@ class UploadImgHelperTest {
         repository.error = ForumException.Http(413, "Too Large")
         upload(original = false, succeeds = false, image("png"))
 
+        assertNothingLeftBehind()
+    }
+
+    @Test
+    fun aFailedOrRefusedUploadSaysWhy() {
+        repository.error = ForumException.Http(413, "Too Large")
+        upload(original = false, succeeds = false, image("png"))
+        repository.error = null
+        repository.answer = ImageUpload.NoImageId("ERROR")
+        upload(original = false, succeeds = false, image("png"))
+        repository.answer = ImageUpload.Unrecognized("<html>")
+        upload(original = false, succeeds = false, image("png"))
+
+        assertEquals(listOf("错误代码 (413)", "无效上传图片ID", "无法获取图片ID"), messages)
+    }
+
+    @Test
+    fun anEditorPageWithoutItsIdsSendsNothing() {
+        val results = mutableListOf<String?>()
+        val listener = object : UploadImgHelper.UploadImgListener {
+            override fun updateProgress(total: Int, current: Int, percentage: Int) = Unit
+            override fun itemComplete(uri: Uri, total: Int, current: Int, message: String?, detail: String?, imgId: String?, thumbtail: Bitmap?) {
+                results += imgId
+            }
+        }
+
+        UploadImgHelper(
+            ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings(), repository, ForumErrorFormatter { true },
+            listener, null, null, arrayOf(Uri.fromFile(image("png"))), false,
+        ).upload()
+
+        assertEquals(listOf<String?>(null), results)
+        assertTrue(repository.sent.isEmpty())
         assertNothingLeftBehind()
     }
 

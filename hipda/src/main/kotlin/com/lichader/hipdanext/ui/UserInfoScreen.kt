@@ -98,7 +98,6 @@ fun UserInfoScreen(
     uid: String,
     state: UserInfoViewModel.UiState,
     threads: SimpleListViewModel.UiState,
-    avatars: Boolean,
     onAction: (UserInfoAction) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -137,7 +136,7 @@ fun UserInfoScreen(
             ) {
                 item(key = "header") {
                     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        val source = state.avatarUrl?.takeIf { avatars && it.isNotEmpty() }?.let { url -> AvatarSource { url } }
+                        val source = state.avatarUrl?.takeIf { it.isNotEmpty() }?.let { url -> AvatarSource { url } }
                         key(avatarLoads) {
                             Avatar(
                                 uid,

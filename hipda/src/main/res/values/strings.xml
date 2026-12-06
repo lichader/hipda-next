@@ -10,10 +10,6 @@
 
     <!-- Pull to refresh related -->
 
-    <string name="screen_portrait">竖向</string>
-    <string name="screen_landscape">横向</string>
-    <string name="screen_auto">自动</string>
-
     <string name="title_drawer_search">搜索</string>
     <string name="title_drawer_new_posts">今日新帖</string>
     <string name="title_drawer_sms">短消息</string>
