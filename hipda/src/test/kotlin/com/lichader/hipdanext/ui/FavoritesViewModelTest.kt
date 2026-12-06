@@ -6,11 +6,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.data.favorites.FavoritesRepository
+import com.lichader.hipdanext.data.favorites.SavedChange
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -103,6 +105,7 @@ class FavoritesViewModelTest {
     }
 
     private class FakeFavoritesRepository : FavoritesRepository {
+        override val changes = MutableSharedFlow<SavedChange>()
         var error: Exception? = null
 
         /** The forum's answer to an add, which waits for the test if set. */

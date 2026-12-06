@@ -9,7 +9,11 @@ import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.forum.favorites.FavoritesApi
 import com.lichader.hipdanext.forum.lists.SavedThreads
+import com.lichader.hipdanext.forum.ForumException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,13 +64,54 @@ class DefaultFavoritesRepositoryTest {
         assertFalse(repository.isSaved(SavedThreads.FAVORITES, "11"))
     }
 
+    @Test
+    fun confirmedChangesArePublished() = runBlocking {
+        val seen = mutableListOf<SavedChange>()
+        val job = launch(UnconfinedTestDispatcher()) { repository.changes.toList(seen) }
+
+        repository.add(SavedThreads.FAVORITES, "11")
+        repository.remove(SavedThreads.ATTENTION, "12")
+        repository.delete(SavedThreads.FAVORITES, "13")
+        job.cancel()
+
+        assertEquals(
+            listOf(
+                SavedChange(SavedThreads.FAVORITES, "11", added = true),
+                SavedChange(SavedThreads.ATTENTION, "12", added = false),
+                SavedChange(SavedThreads.FAVORITES, "13", added = false),
+            ),
+            seen,
+        )
+    }
+
+    @Test
+    fun nothingIsPublishedForAFailedRequestOrAnAccountSwitch() = runBlocking {
+        val seen = mutableListOf<SavedChange>()
+        val job = launch(UnconfinedTestDispatcher()) { repository.changes.toList(seen) }
+
+        api.failure = ForumException.Parse("no")
+        for (call in listOf<suspend () -> Any>(
+            { repository.add(SavedThreads.FAVORITES, "1") },
+            { repository.remove(SavedThreads.FAVORITES, "1") },
+            { repository.delete(SavedThreads.FAVORITES, "1") },
+        )) assertThrows(ForumException::class.java) { runBlocking { call() } }
+        api.failure = null
+        api.duringRequest = { account.generation.value++ }
+        assertThrows(AccountChangedException::class.java) { runBlocking { repository.delete(SavedThreads.FAVORITES, "2") } }
+        job.cancel()
+
+        assertEquals(emptyList<SavedChange>(), seen)
+    }
+
     private class FakeFavoritesApi : FavoritesApi {
         var message = "此主题已成功添加到收藏夹中"
         var duringRequest: () -> Unit = {}
+        var failure: Exception? = null
         val calls = mutableListOf<String>()
-        override suspend fun add(list: SavedThreads, tid: String) = message.also { duringRequest(); calls += "add ${list.item} $tid" }
-        override suspend fun remove(list: SavedThreads, tid: String) = message.also { duringRequest(); calls += "remove ${list.item} $tid" }
+        override suspend fun add(list: SavedThreads, tid: String) = message.also { failure?.let { throw it }; duringRequest(); calls += "add ${list.item} $tid" }
+        override suspend fun remove(list: SavedThreads, tid: String) = message.also { failure?.let { throw it }; duringRequest(); calls += "remove ${list.item} $tid" }
         override suspend fun delete(list: SavedThreads, tid: String) {
+            failure?.let { throw it }
             duringRequest()
             calls += "delete ${list.item} $tid"
         }

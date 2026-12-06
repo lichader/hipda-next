@@ -2,10 +2,15 @@ package com.lichader.hipdanext.ui
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.SearchBean
+import com.lichader.hipdanext.data.favorites.FavoritesRepository
+import com.lichader.hipdanext.data.favorites.SavedChange
 import com.lichader.hipdanext.data.lists.SimpleListRepository
 import com.lichader.hipdanext.data.lists.SimpleListResult
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem
+import com.lichader.hipdanext.forum.lists.SavedThreads
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import com.lichader.hipdanext.ui.SimpleListViewModel.Event
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,6 +39,7 @@ class SimpleListViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeSimpleListRepository()
+    private val favorites = FakeFavorites()
     private val events = mutableListOf<Event>()
 
     @Before
@@ -43,7 +49,7 @@ class SimpleListViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.createViewModel(type: Int = SimpleListTypes.TYPE_MYREPLY): SimpleListViewModel {
-        val viewModel = SimpleListViewModel(repository, ForumErrorFormatter { true })
+        val viewModel = SimpleListViewModel(repository, favorites, ForumErrorFormatter { true })
         viewModel.init(type)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
         return viewModel
@@ -71,7 +77,7 @@ class SimpleListViewModelTest {
     fun theListIsCompleteOnceItsLastPageIsLoaded() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1", "2"), 2 to listOf("3"))
         repository.maxPage = 2
-        val viewModel = createViewModel()
+        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
 
         viewModel.start()
         advanceUntilIdle()
@@ -79,7 +85,8 @@ class SimpleListViewModelTest {
         viewModel.loadMore()
         advanceUntilIdle()
         assertTrue(viewModel.state.value.complete)
-        viewModel.remove("2")
+        favorites.changes.tryEmit(SavedChange(SavedThreads.FAVORITES, "2", added = false))
+        advanceUntilIdle()
         assertTrue("a row taken off keeps it whole", viewModel.state.value.complete)
     }
 
@@ -186,12 +193,56 @@ class SimpleListViewModelTest {
         viewModel.start()
         advanceUntilIdle()
 
-        viewModel.remove("1")
+        favorites.changes.tryEmit(SavedChange(SavedThreads.FAVORITES, "1", added = false))
+        advanceUntilIdle()
         assertEquals(listOf("2"), viewModel.tids())
 
-        viewModel.remove("9")
+        // A thread that isn't there, and the other list's change, change nothing and ask for nothing.
+        favorites.changes.tryEmit(SavedChange(SavedThreads.FAVORITES, "9", added = false))
+        favorites.changes.tryEmit(SavedChange(SavedThreads.ATTENTION, "2", added = false))
         advanceUntilIdle()
+        assertEquals(listOf("2"), viewModel.tids())
+        assertEquals(1, repository.requested.size)
+    }
+
+    @Test
+    fun anAddedFavoriteLoadsPageOneOnceWhenTheListIsNextStarted() = runTest(dispatcher) {
+        repository.pages = mapOf(1 to listOf("1", "2"))
+        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
+        viewModel.start()
+        advanceUntilIdle()
+
+        favorites.changes.tryEmit(SavedChange(SavedThreads.FAVORITES, "3", added = true))
+        advanceUntilIdle()
+        assertEquals("no request on its own", 1, repository.requested.size)
+        assertTrue(viewModel.reloadNeeded.first())
+
+        repository.pages = mapOf(1 to listOf("3", "1", "2"))
+        viewModel.start()
+        advanceUntilIdle()
+        assertEquals(listOf("3", "1", "2"), viewModel.tids())
         assertEquals(2, repository.requested.size)
+        assertFalse(viewModel.reloadNeeded.first())
+
+        viewModel.start()
+        advanceUntilIdle()
+        assertEquals("loaded once", 2, repository.requested.size)
+    }
+
+    @Test
+    fun anAddedFavoriteAlreadyInTheListOrInTheOtherListDoesNotMakeItStale() = runTest(dispatcher) {
+        repository.pages = mapOf(1 to listOf("1"))
+        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
+        viewModel.start()
+        advanceUntilIdle()
+
+        favorites.changes.tryEmit(SavedChange(SavedThreads.FAVORITES, "1", added = true))
+        favorites.changes.tryEmit(SavedChange(SavedThreads.ATTENTION, "5", added = true))
+        advanceUntilIdle()
+        viewModel.start()
+        advanceUntilIdle()
+
+        assertEquals(1, repository.requested.size)
     }
 
     @Test
@@ -211,6 +262,14 @@ class SimpleListViewModelTest {
 
         assertEquals(listOf("Android", "Android"), repository.searches)
         assertEquals("Android", viewModel.search?.query)
+    }
+
+    private class FakeFavorites : FavoritesRepository {
+        override val changes = MutableSharedFlow<SavedChange>(extraBufferCapacity = 16)
+        override fun isSaved(list: SavedThreads, tid: String?) = false
+        override suspend fun add(list: SavedThreads, tid: String) = ""
+        override suspend fun remove(list: SavedThreads, tid: String) = ""
+        override suspend fun delete(list: SavedThreads, tid: String) = Unit
     }
 
     private class FakeSimpleListRepository : SimpleListRepository {
