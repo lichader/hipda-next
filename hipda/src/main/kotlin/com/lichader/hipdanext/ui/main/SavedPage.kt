@@ -90,6 +90,7 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
     val saved = state.saved
     val direction = LocalLayoutDirection.current
     val listState = rememberLazyListState()
+    ScrollToTopEffect(listState)
     var sheet by remember { mutableStateOf<SavedThread?>(null) }
     // Pulling shows the indicator until that load ends.
     var pulled by remember { mutableStateOf(false) }
