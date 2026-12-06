@@ -41,9 +41,9 @@ class UpgradeMigration @Inject constructor(
             // Only for the old numbering (5.0.05 and before), which had no "+commit"; 0.1 started the new one.
             if (installedVersion != null && '+' !in installedVersion && isNewer("5.0.03", installedVersion)) {
                 // 5.0.03 moved the forum to the 4d4y domain.
-                settings.setForumServer(HiUtils.ForumServer)
-                settings.setImageHost(HiUtils.ImageHost)
-                settings.setTailUrl(HiUtils.replaceOldDomain(settings.tailUrl))
+                settings.forumServer = HiUtils.ForumServer
+                settings.imageHost = HiUtils.ImageHost
+                settings.tailUrl = HiUtils.replaceOldDomain(settings.tailUrl)
             }
             // The old search screen kept its last queries in this file; nothing has read it since that screen went.
             context.deleteSharedPreferences(OLD_SEARCH_QUERIES)
@@ -52,7 +52,7 @@ class UpgradeMigration @Inject constructor(
                 remove(OLD_AVATAR_LOAD_TYPE)
                 remove(OLD_SCREEN_ORIENTATION)
             }
-            settings.setInstalledVersion(currentVersion)
+            settings.installedVersion = currentVersion
         }
         // The commit after "+" doesn't make a version newer.
         return isNewer(currentVersion.substringBefore('+'), installedVersion?.substringBefore('+'))

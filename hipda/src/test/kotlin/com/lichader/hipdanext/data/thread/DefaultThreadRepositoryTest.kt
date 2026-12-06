@@ -34,7 +34,7 @@ class DefaultThreadRepositoryTest {
     @Before
     fun setUp() {
         entry.notiHelper().holdFetchNotify()
-        settings.setMaxPostsInPage(50)
+        settings.maxPostsInPage = 50
     }
 
     @Test

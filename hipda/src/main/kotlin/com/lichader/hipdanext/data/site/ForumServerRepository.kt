@@ -35,8 +35,8 @@ class DefaultForumServerRepository @Inject constructor(
             System.currentTimeMillis() - updatedAt <= HOUR_MILLIS
         ) return
 
-        settings.setForumServer(HiUtils.ForumServer)
-        settings.setImageHost(siteApi.imageHost())
+        settings.forumServer = HiUtils.ForumServer
+        settings.imageHost = siteApi.imageHost()
         HiUtils.updateBaseUrls(settings)
         settings.setLongValue(HiSettingsHelper.PERF_IMAGE_HOST_UPDATE_TIME, System.currentTimeMillis())
     }

@@ -32,13 +32,15 @@ class SessionExpiryTest {
     fun setUp() {
         TestSetup.initWorkManager()
         TestSetup.offline()
-        services.settings().setUsername("someone")
-        services.settings().setSecQuestion("")
+        services.settings().username = "someone"
+        services.settings().secQuestion = ""
         services.settings().forgetSavedPassword()
     }
 
     @After
-    fun tearDown() = services.settings().setUsername("")
+    fun tearDown() {
+        services.settings().username = ""
+    }
 
     @Test
     fun anEndedSessionOpensTheLoginSheetForTheAccount() {

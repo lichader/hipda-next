@@ -177,7 +177,7 @@ class MainScreenActivity : AppCompatActivity() {
                 ?: settings.lastForumId
             ).takeIf { HiUtils.isForumValid(it) } ?: settings.forums.first()
         // The forum shown is the one the app opens next time.
-        settings.setLastForumId(forumId)
+        settings.lastForumId = forumId
         typeId = savedInstanceState?.getString(STATE_TYPE) ?: settings.getThreadTypeId(forumId)
         page = savedInstanceState?.getString(STATE_PAGE)?.let(Destination::valueOf) ?: Destination.Forums
         savedList = savedInstanceState?.getString(STATE_SAVED)?.let(SavedThreads::valueOf) ?: SavedThreads.FAVORITES
@@ -533,7 +533,7 @@ class MainScreenActivity : AppCompatActivity() {
                 reload()
             }
             is MainAction.ShowSticky -> {
-                settings.setShowStickThreads(action.show)
+                settings.isShowStickThreads = action.show
                 showSticky = action.show
                 reload()
             }
@@ -598,7 +598,7 @@ class MainScreenActivity : AppCompatActivity() {
         if (fid == forumId) return
         forumId = fid
         typeId = settings.getThreadTypeId(fid)
-        settings.setLastForumId(fid)
+        settings.lastForumId = fid
         sortByPostTime = settings.isSortByPostTime(fid)
         loggedOut = false
         threadList.clear()

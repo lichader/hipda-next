@@ -64,7 +64,7 @@ class RememberedThreadTypeTest {
 
     @After
     fun tearDown() {
-        settings.setForumServer(forumServer)
+        settings.forumServer = forumServer
         server.shutdown()
     }
 
@@ -81,7 +81,7 @@ class RememberedThreadTypeTest {
         compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
 
     private fun open(fid: Int, block: (ActivityScenario<MainScreenActivity>) -> Unit) {
-        settings.setLastForumId(fid)
+        settings.lastForumId = fid
         ActivityScenario.launch(MainScreenActivity::class.java).use(block)
     }
 

@@ -23,11 +23,11 @@ class PasswordStorageTest {
     @Test
     fun aTypedPasswordIsNeverSaved() {
         HiSettingsHelper(context, store).apply {
-            setUsername("someone")
-            setUid("100001")
-            setSecQuestion("1")
-            setPassword("secret-password")
-            setSecAnswer("secret-answer")
+            username = "someone"
+            uid = "100001"
+            secQuestion = "1"
+            password = "secret-password"
+            secAnswer = "secret-answer"
             saveCurrentProfile()
         }
 
@@ -35,7 +35,7 @@ class PasswordStorageTest {
         val next = HiSettingsHelper(context, store)
         assertEquals("someone", next.username)
         assertEquals("", next.password)
-        assertEquals("1", next.getProfile("someone").secQuestion)
+        assertEquals("1", next.getProfile("someone")!!.secQuestion)
     }
 
     @Test
@@ -61,7 +61,7 @@ class PasswordStorageTest {
         assertFalse(saved, saved.contains("old-"))
         val next = HiSettingsHelper(context, store)
         assertEquals("", next.password)
-        assertEquals("100001", next.getProfile("someone").uid)
-        assertEquals("1", next.getProfile("someone").secQuestion)
+        assertEquals("100001", next.getProfile("someone")!!.uid)
+        assertEquals("1", next.getProfile("someone")!!.secQuestion)
     }
 }
