@@ -128,6 +128,7 @@ fun ThreadPane(
     val activity = LocalContext.current.findActivity()
     val viewModel: ThreadScreenViewModel = viewModel()
     val favorites: FavoritesViewModel = viewModel()
+    val report: ReportViewModel = viewModel()
     val sessionId = rememberSaveable { UUID.randomUUID().toString() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -195,6 +196,8 @@ fun ThreadPane(
         extras.copy(forumName = HiUtils.getForumByFid(state.fid)?.name.orEmpty())
     } else extras
     val tabletop = layout == WindowLayout.Tabletop
+    val reporting by report.state.collectAsStateWithLifecycle()
+    if (reporting.shown) ReportSheet(reporting, report::setReason, report::send, report::dismiss)
     // The thread stays in the same place in the tree whether or not the editor shows, so it keeps where the reader is.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val args = editor
@@ -215,6 +218,9 @@ fun ThreadPane(
                 when (action) {
                     ThreadAction.Back, ThreadAction.Login -> close() // Logging in is on the main screen.
                     is ThreadAction.ChangeAppearance -> onAppearance(action.appearance)
+                    is ThreadAction.Report -> report.open(
+                        state.fid.takeIf { it > 0 } ?: request.fid, state.tid, action.post.pid, "#${action.post.floor} · ${action.post.author}",
+                    )
                     else -> actions.handle(action)
                 }
             }
@@ -337,7 +343,7 @@ private class ThreadActions(
                 UIUtils.toast("帖子地址已经复制到粘贴板")
             }
             // The pane handles these itself.
-            ThreadAction.Back, ThreadAction.Login, is ThreadAction.ChangeAppearance -> Unit
+            ThreadAction.Back, ThreadAction.Login, is ThreadAction.ChangeAppearance, is ThreadAction.Report -> Unit
         }
     }
 

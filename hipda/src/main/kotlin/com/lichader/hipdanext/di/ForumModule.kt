@@ -15,6 +15,8 @@ import com.lichader.hipdanext.forum.http.ForumTransport
 import com.lichader.hipdanext.forum.session.FormhashCache
 import com.lichader.hipdanext.forum.post.HiPdaPostApi
 import com.lichader.hipdanext.forum.post.PostApi
+import com.lichader.hipdanext.forum.report.HiPdaReportApi
+import com.lichader.hipdanext.forum.report.ReportApi
 import com.lichader.hipdanext.forum.session.SessionGuard
 import com.lichader.hipdanext.forum.favorites.FavoritesApi
 import com.lichader.hipdanext.forum.favorites.HiPdaFavoritesApi
@@ -89,6 +91,11 @@ object ForumModule {
         formhash: FormhashCache,
         session: SessionGuard,
     ): BlacklistApi = HiPdaBlacklistApi(transport, endpoints, formhash, session)
+
+    @Provides
+    @Singleton
+    fun provideReportApi(transport: ForumTransport, endpoints: HiPdaEndpoints, session: SessionGuard): ReportApi =
+        HiPdaReportApi(transport, endpoints, session)
 
     @Provides
     @Singleton

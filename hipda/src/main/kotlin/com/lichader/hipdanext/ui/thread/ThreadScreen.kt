@@ -169,6 +169,8 @@ sealed interface ThreadAction {
     data class Edit(val post: Post) : ThreadAction
     /** Deletes [post], or empties it where the forum doesn't allow deleting; the user confirmed it. */
     data class Delete(val post: Post) : ThreadAction
+    /** Reports [post] to the moderators; the user's own posts can't be. */
+    data class Report(val post: Post) : ThreadAction
     data class UserInfo(val uid: String, val name: String) : ThreadAction
     data class Warnings(val uid: String) : ThreadAction
     data object CloseWarnings : ThreadAction
@@ -808,7 +810,10 @@ private fun ThreadMenu(saved: SavedState, onAppearance: () -> Unit, onAction: (T
     }
 }
 
-/** A post's actions: reply to it, quote, share or copy it; the user's own posts can be edited and deleted ([onDelete] asks first). */
+/**
+ * A post's actions: reply to it, quote, share or copy it; other users' posts can be reported, the user's own can be
+ * edited and deleted ([onDelete] asks first).
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PostActions(
@@ -849,6 +854,7 @@ private fun PostActions(
             item("分享") { onAction(ThreadAction.SharePost(post)) }
             item("复制文字") { onAction(ThreadAction.Copy(post)) }
             item("选择文字", onSelect)
+            if (!own) item("举报") { onAction(ThreadAction.Report(post)) }
             if (own) {
                 item("编辑") { onAction(ThreadAction.Edit(post)) }
                 item("快速删除", onDelete)

@@ -142,6 +142,9 @@ class HiPdaEndpoints(private val config: ForumConfig) {
         is EditorKind.Edit -> baseUrl + "post.php?action=edit&fid=" + kind.fid + "&tid=" + kind.tid + "&pid=" + kind.pid + "&page=1"
     }
 
+    fun reportForm(fid: Int, tid: String, pid: String): String =
+        baseUrl + "misc.php?action=report&fid=" + fid + "&tid=" + tid + "&pid=" + pid
+
     fun uploadImage(): String = baseUrl + "misc.php?action=swfupload&operation=upload&simple=1&type=image"
 
     fun submit(target: PostTarget): String = when (target) {

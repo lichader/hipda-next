@@ -357,6 +357,30 @@ class ThreadScreenTest {
     }
 
     @Test
+    @Config(qualifiers = PHONE)
+    fun onlyAnotherUsersPostCanBeReported() {
+        val others = post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))
+        val own = post("11", 2, "2", "lichader", Part.Text("二", RunStyle()))
+        show(listOf(others, own))
+        compose.onNodeWithText("二").performTouchInput { longClick() }
+        compose.onNodeWithText("编辑").assertIsDisplayed()
+        compose.onNodeWithText("举报").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(emptyList<ThreadAction>(), actions) }
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun reportingAnotherUsersPostAsksForIt() {
+        val post = post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))
+        show(listOf(post))
+        compose.onNodeWithText("一").performTouchInput { longClick() }
+        compose.onNodeWithText("举报").performClick()
+        // The sheet slides away first.
+        compose.waitForIdle()
+        assertEquals(listOf(ThreadAction.Report(post)), actions)
+    }
+
+    @Test
     fun aScreenReaderOpensAPostsActions() {
         show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))))
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).performSemanticsAction(SemanticsActions.OnLongClick)
