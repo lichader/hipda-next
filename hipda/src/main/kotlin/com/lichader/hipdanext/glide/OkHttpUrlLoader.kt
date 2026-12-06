@@ -1,51 +1,31 @@
-package com.lichader.hipdanext.glide;
+package com.lichader.hipdanext.glide
 
-import com.bumptech.glide.load.Options;
-import com.bumptech.glide.load.model.GlideUrl;
-import com.bumptech.glide.load.model.ModelLoader;
-import com.bumptech.glide.load.model.ModelLoaderFactory;
-import com.bumptech.glide.load.model.MultiModelLoaderFactory;
-import com.bumptech.glide.signature.ObjectKey;
+import com.bumptech.glide.load.Options
+import com.bumptech.glide.load.model.GlideUrl
+import com.bumptech.glide.load.model.ModelLoader
+import com.bumptech.glide.load.model.ModelLoaderFactory
+import com.bumptech.glide.load.model.MultiModelLoaderFactory
+import com.bumptech.glide.signature.ObjectKey
+import okhttp3.OkHttpClient
+import java.io.InputStream
 
-import java.io.InputStream;
+class OkHttpUrlLoader private constructor(private val client: OkHttpClient) : ModelLoader<GlideUrl, InputStream> {
 
-import androidx.annotation.NonNull;
-import okhttp3.OkHttpClient;
+    class Factory internal constructor(private val client: OkHttpClient) : ModelLoaderFactory<GlideUrl, InputStream> {
 
-public class OkHttpUrlLoader implements ModelLoader<GlideUrl, InputStream> {
-
-    public static class Factory implements ModelLoaderFactory<GlideUrl, InputStream> {
-        private OkHttpClient client;
-
-        Factory(OkHttpClient client) {
-            this.client = client;
+        override fun build(factories: MultiModelLoaderFactory): ModelLoader<GlideUrl, InputStream> {
+            return OkHttpUrlLoader(client)
         }
 
-        @NonNull
-        @Override
-        public ModelLoader<GlideUrl, InputStream> build(MultiModelLoaderFactory factories) {
-            return new OkHttpUrlLoader(client);
-        }
-
-        @Override
-        public void teardown() {
+        override fun teardown() {
         }
     }
 
-    private final OkHttpClient client;
-
-    private OkHttpUrlLoader(OkHttpClient client) {
-        this.client = client;
+    override fun buildLoadData(model: GlideUrl, width: Int, height: Int, options: Options): ModelLoader.LoadData<InputStream> {
+        return ModelLoader.LoadData(ObjectKey(model), ImageStreamFetcher(client, model))
     }
 
-    @Override
-    public LoadData<InputStream> buildLoadData(@NonNull GlideUrl model, int width, int height, @NonNull Options options) {
-        return new LoadData<>(new ObjectKey(model), new ImageStreamFetcher(client, model));
+    override fun handles(model: GlideUrl): Boolean {
+        return true
     }
-
-    @Override
-    public boolean handles(GlideUrl model) {
-        return true;
-    }
-
 }

@@ -1,62 +1,43 @@
-package com.lichader.hipdanext.glide;
+package com.lichader.hipdanext.glide
 
-import java.util.HashMap;
-import java.util.Map;
+class AvatarModel
+/**
+ * With [defaultWhenMissing] false, a user without an avatar fails the load instead of getting the default
+ * picture, so the screen can draw its own in its place.
+ */
+constructor(url: String, defaultWhenMissing: Boolean) {
 
-public class AvatarModel {
+    val url: String
+    val isDefaultWhenMissing: Boolean = defaultWhenMissing
 
-    private static final Map<String, String> AVATAR_CACHE_KEYS = new HashMap<>();
+    constructor(url: String) : this(url, true)
 
-    final private String mUrl;
-    final private boolean mDefaultWhenMissing;
-
-    public AvatarModel(String url) {
-        this(url, true);
-    }
-
-    /**
-     * With {@code defaultWhenMissing} false, a user without an avatar fails the load instead of getting the default
-     * picture, so the screen can draw its own in its place.
-     */
-    public AvatarModel(String url, boolean defaultWhenMissing) {
-        String cacheKey = AVATAR_CACHE_KEYS.get(url);
-        if (cacheKey != null) {
-            url = url + "?" + cacheKey;
-        }
-        mUrl = url;
-        mDefaultWhenMissing = defaultWhenMissing;
-    }
-
-    public String getUrl() {
-        return mUrl;
-    }
-
-    public boolean isDefaultWhenMissing() {
-        return mDefaultWhenMissing;
+    init {
+        val cacheKey = AVATAR_CACHE_KEYS[url]
+        this.url = if (cacheKey != null) "$url?$cacheKey" else url
     }
 
     // The two kinds of request get different results for a missing avatar, so Glide's caches keep them apart.
-    @Override
-    public String toString() {
-        return mDefaultWhenMissing ? mUrl : mUrl + "#no-default";
+    override fun toString(): String {
+        return if (isDefaultWhenMissing) url else "$url#no-default"
     }
 
-    @Override
-    public int hashCode() {
-        return 31 * mUrl.hashCode() + (mDefaultWhenMissing ? 1 : 0);
+    override fun hashCode(): Int {
+        return 31 * url.hashCode() + (if (isDefaultWhenMissing) 1 else 0)
     }
 
-    @Override
-    public boolean equals(Object o) {
-        if (o instanceof AvatarModel) {
-            AvatarModel other = (AvatarModel) o;
-            return mUrl.equals(other.getUrl()) && mDefaultWhenMissing == other.isDefaultWhenMissing();
+    override fun equals(other: Any?): Boolean {
+        if (other is AvatarModel) {
+            return url == other.url && isDefaultWhenMissing == other.isDefaultWhenMissing
         }
-        return false;
+        return false
     }
 
-    static void markClearCache(String url) {
-        AVATAR_CACHE_KEYS.put(url, System.currentTimeMillis() + "");
-    }
+    companion object {
+        private val AVATAR_CACHE_KEYS: MutableMap<String, String> = HashMap()
 
+        internal fun markClearCache(url: String) {
+            AVATAR_CACHE_KEYS[url] = System.currentTimeMillis().toString()
+        }
+    }
 }
