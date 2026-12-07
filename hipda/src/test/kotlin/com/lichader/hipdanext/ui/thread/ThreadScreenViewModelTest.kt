@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -92,6 +93,43 @@ class ThreadScreenViewModelTest {
         assertEquals(3, vm.state.value.page)
         assertEquals(ScrollTarget.Floor(5), vm.state.value.scrollTo)
         assertEquals("the floor's page, and no other", listOf("page 100 3 null"), repository.calls)
+    }
+
+    private suspend fun TestScope.openedAt(left: Int?, seen: Int?): ThreadScreenViewModel {
+        left?.let { positions.floors["100"] = it }
+        seen?.let { positions.seen["100"] = it }
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun withoutASavedFloorAThreadWithAFurthestFloorOpensAtTheDivider() = runTest(dispatcher) {
+        val vm = openedAt(left = null, seen = 5)
+        assertEquals(ScrollTarget.Floor(5), vm.state.value.scrollTo)
+        assertEquals("the divider's page, and no other", listOf("page 100 3 null"), repository.calls)
+    }
+
+    @Test
+    fun aSavedFloorNearTheDividerStillWins() = runTest(dispatcher) {
+        val vm = openedAt(left = 3, seen = 13)
+        assertEquals(ScrollTarget.Floor(3), vm.state.value.scrollTo)
+        assertEquals(listOf("page 100 2 null"), repository.calls)
+    }
+
+    @Test
+    fun aSavedFloorFarAboveTheDividerOpensAtTheDivider() = runTest(dispatcher) {
+        val vm = openedAt(left = 3, seen = 14)
+        assertEquals(ScrollTarget.Floor(14), vm.state.value.scrollTo)
+        assertEquals(listOf("page 100 7 null"), repository.calls)
+    }
+
+    @Test
+    fun aThreadWithNoHistoryOpensAtTheTop() = runTest(dispatcher) {
+        val vm = openedAt(left = null, seen = null)
+        assertEquals(ScrollTarget.Top, vm.state.value.scrollTo)
+        assertEquals(listOf("page 100 1 null"), repository.calls)
     }
 
     @Test

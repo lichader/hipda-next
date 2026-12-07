@@ -276,6 +276,52 @@ class ThreadScreenActivityTest {
         }
     }
 
+    /** Opens thread [LONG_TID] (pages of 12 posts, read as 10 a page, which puts every floor asked for on the page its number gives) as the history left it, and returns the pages asked for once it shows [floor]. */
+    private fun pagesAskedOpeningAt(readFloor: Int?, seenFloor: Int?, floor: Int): List<String?> {
+        TestSetup.useForum(base)
+        pages = { pageOfThree(it) }
+        val history = entry.historyDao()
+        if (seenFloor != null) {
+            history.saveHistoryInBackground(LONG_TID, "2", "主题 1", "", "", "")
+            history.saveReadFloorInBackground(LONG_TID, readFloor ?: 1, seenFloor).get(5, TimeUnit.SECONDS)
+        }
+        val pageSize = settings.maxPostsInPage
+        settings.maxPostsInPage = 10
+        try {
+            ActivityScenario.launch<ThreadScreenActivity>(ThreadScreenActivity.intent(context, LONG_TID, "", 0, "", false)).use {
+                waitForFloor(floor)
+                return settledPages()
+            }
+        } finally {
+            settings.maxPostsInPage = pageSize
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aThreadReadBeforeTheDividerOpensAtTheDividerWithOnePage() {
+        // No saved top floor, the furthest floor is 14 (page 2).
+        assertEquals(listOf("2"), pagesAskedOpeningAt(readFloor = null, seenFloor = 14, floor = 14))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aSavedFloorFarAboveTheDividerOpensAtTheDividerWithOnePage() {
+        assertEquals(listOf("3"), pagesAskedOpeningAt(readFloor = 2, seenFloor = 26, floor = 26))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aSavedFloorNearTheDividerStillOpensThere() {
+        assertEquals(listOf("2"), pagesAskedOpeningAt(readFloor = 14, seenFloor = 20, floor = 14))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aThreadWithoutHistoryOpensAtItsFirstPage() {
+        assertEquals(listOf("1"), pagesAskedOpeningAt(readFloor = null, seenFloor = null, floor = 2))
+    }
+
     private fun openLongThreadAt(page: Int, block: () -> Unit) {
         TestSetup.useForum(base)
         pages = { pageOfThree(it) }
