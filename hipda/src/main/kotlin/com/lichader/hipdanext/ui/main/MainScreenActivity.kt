@@ -134,6 +134,7 @@ class MainScreenActivity : AppCompatActivity() {
     private var reloading by mutableStateOf(false)
     private var loggedOut by mutableStateOf(false)
     private var account by mutableStateOf<AccountEntry?>(null)
+    private var savedAccounts by mutableStateOf(emptyList<AccountEntry>())
     private var unreadMessages by mutableIntStateOf(0)
     private var avatars by mutableStateOf<AvatarSource?>(null)
     private var appearance by mutableStateOf(Appearance())
@@ -247,6 +248,7 @@ class MainScreenActivity : AppCompatActivity() {
                 refreshingSaved = list.refreshingSaved,
                 loggedOut = loggedOut,
                 account = account,
+                savedAccounts = savedAccounts,
                 unreadMessages = unreadMessages,
                 avatars = avatars,
                 appearance = appearance,
@@ -639,6 +641,13 @@ class MainScreenActivity : AppCompatActivity() {
             }
             MainAction.CloseUrlDialog -> urlDialog = null
             is MainAction.Logout -> logout(action.forget)
+            is MainAction.SwitchAccount -> switchAccount(action.username)
+            MainAction.AddAccount -> showLogin(username = "", secQuestion = "")
+            is MainAction.RemoveAccount -> {
+                login.forget(action.username)
+                updateAccount()
+                showMessage("已移除账号 ${action.username}")
+            }
         }
     }
 
@@ -958,21 +967,27 @@ class MainScreenActivity : AppCompatActivity() {
                 showLogin()
             }
             is LoginEvent.Ended -> if (event.outcome == LoginOutcome.Success) {
-                if (event.manual) UIUtils.toast("登录成功")
-                updateAccount()
-                loggedOut = false
-                threadList.refresh()
-                chores.afterLogin()
+                if (event.manual) {
+                    UIUtils.toast("登录成功")
+                    // A login typed in may be another account's.
+                    onAccountChanged()
+                } else {
+                    updateAccount()
+                    loggedOut = false
+                    threadList.refresh()
+                    chores.afterLogin()
+                }
             } else {
-                // The forum refused them: the stored login details go.
+                // The forum refused them: the login details go. The saved account stays, as no password is kept
+                // with it (#4): a mistyped password doesn't take it off the accounts to switch between.
                 if (event.outcome is LoginOutcome.Refused) {
-                    settings.removeProfile(settings.username)
                     settings.username = ""
                     settings.password = ""
                     settings.secQuestion = ""
                     settings.secAnswer = ""
                 }
-                updateAccount()
+                // A typed login left the account before it; what showed of that one goes.
+                if (event.manual && !login.isLoggedIn()) onAccountChanged() else updateAccount()
                 // A login typed into the sheet shows its error there.
                 if (!event.manual || login.form.value == null) showMessage(login.failureMessage(event.outcome))
             }
@@ -982,12 +997,50 @@ class MainScreenActivity : AppCompatActivity() {
     private fun logout(forget: Boolean) {
         val username = settings.username
         login.logout()
-        if (forget) settings.removeProfile(username)
-        updateAccount()
-        threadList.clear()
-        loggedOut = true
+        if (forget) login.forget(username)
+        onAccountChanged()
         showMessage(if (forget) "已退出登录并清除登录信息" else "已退出登录")
         showLogin()
+    }
+
+    /**
+     * Switches to saved account [username] at once if its session was kept; otherwise the login sheet opens for it,
+     * and the switch happens when the user logs in.
+     */
+    private fun switchAccount(username: String) {
+        if (!login.switchTo(username)) return
+        onAccountChanged()
+        showMessage("已切换到 ${settings.username}")
+    }
+
+    /**
+     * Another account is current, or none. What showed of the last one goes: its lists, the unread count, the picks in
+     * 收藏. The forum's threads load again, once, and so does the page shown, for this account; the other pages load
+     * when next shown. The repositories drop what a request of the last account brings back (TD-22).
+     */
+    private fun onAccountChanged() {
+        updateAccount()
+        updateUnread()
+        savedSelection = null
+        savedMenu = null
+        listOf(savedThreads, messages, searchList, newPosts, myThreads, myReplies).forEach { it.clear() }
+        outbox.refresh()
+        if (!login.isLoggedIn()) {
+            threadList.clear()
+            loggedOut = true
+            return
+        }
+        loggedOut = false
+        threadList.refresh()
+        chores.afterLogin()
+        val mine = myPosts
+        when {
+            mine != null -> showMyPosts(mine)
+            page == Destination.Favorites -> showSaved()
+            page == Destination.Messages -> showMessages()
+            page == Destination.NewPosts -> showNewPosts()
+            else -> Unit
+        }
     }
 
     private fun showMessage(message: String?) {
@@ -997,6 +1050,7 @@ class MainScreenActivity : AppCompatActivity() {
 
     private fun updateAccount() {
         account = if (login.isLoggedIn()) AccountEntry(settings.username.orEmpty(), settings.uid.orEmpty()) else null
+        savedAccounts = login.savedAccounts()
     }
 
     private fun updateUnread() {

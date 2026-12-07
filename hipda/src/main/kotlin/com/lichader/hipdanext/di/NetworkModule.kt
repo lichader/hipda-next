@@ -2,6 +2,7 @@ package com.lichader.hipdanext.di
 
 import android.content.Context
 import com.bumptech.glide.Glide
+import com.lichader.hipdanext.okhttp.AccountCookieJars
 import com.lichader.hipdanext.okhttp.CachedDns
 import com.lichader.hipdanext.okhttp.LoggingInterceptor
 import com.lichader.hipdanext.okhttp.OkHttpHelper
@@ -32,9 +33,15 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideCookieStore(@ApplicationContext context: Context): CookieStore {
+    fun providePersistentCookieStore(@ApplicationContext context: Context): PersistentCookieStore {
         return PersistentCookieStore.open(context)
     }
+
+    @Provides
+    fun provideCookieStore(store: PersistentCookieStore): CookieStore = store
+
+    @Provides
+    fun provideAccountCookieJars(store: PersistentCookieStore): AccountCookieJars = store
 
     @Provides
     @Singleton

@@ -95,6 +95,25 @@ class LoginViewModel @Inject constructor(
 
     fun logout() = account.logout()
 
+    /** The saved accounts, by username. */
+    fun savedAccounts(): List<AccountEntry> = settings.profiles.values
+        .mapNotNull { profile -> profile.username?.let { AccountEntry(it, profile.uid.orEmpty()) } }
+        .sortedBy { it.username.lowercase() }
+
+    /**
+     * Switches to saved account [username] at once, without a request, if its session was kept, and returns true.
+     * Otherwise nothing changes yet: the sheet opens for the account, with its username and security question.
+     */
+    fun switchTo(username: String): Boolean {
+        if (account.switchTo(username)) return true
+        val profile = settings.getProfile(username)
+        open(profile?.username ?: username, profile?.secQuestion)
+        return false
+    }
+
+    /** Takes [username] off the saved accounts, with its kept session. */
+    fun forget(username: String) = account.forget(username)
+
     /** What the user is told of a login that didn't succeed, in the old words; empty if there is nothing to tell. */
     fun failureMessage(outcome: LoginOutcome): String = when (outcome) {
         LoginOutcome.Success, LoginOutcome.NoCredentials -> ""
@@ -140,7 +159,8 @@ class LoginViewModel @Inject constructor(
         if (!form.canSubmit) return
         _form.value = form.copy(submitting = true, error = null)
 
-        if (account.isLoggedIn()) account.logout()
+        // The current account steps aside with its session kept, so the user can switch back to it.
+        if (account.isLoggedIn() || !form.username.equals(settings.username, ignoreCase = true)) account.leave()
         settings.username = form.username
         settings.password = form.password
         settings.secQuestion = form.question

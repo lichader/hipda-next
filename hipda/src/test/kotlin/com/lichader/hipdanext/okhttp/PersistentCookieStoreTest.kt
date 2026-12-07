@@ -29,6 +29,9 @@ class PersistentCookieStoreTest {
     private fun PersistentCookieStore.sent(uri: URI = page): String =
         CookieManager(this, CookiePolicy.ACCEPT_ALL).get(uri, emptyMap())["Cookie"].orEmpty().joinToString("; ")
 
+    /** The session cookie's value that [store] sends; null if none. */
+    private fun PersistentCookieStore.sentAuth(): String? = Regex("cdb_auth=\"?(\\w+)").find(sent())?.groupValues?.get(1)
+
     @Test
     fun aRestartKeepsTheSession() {
         val store = store()
@@ -88,6 +91,82 @@ class PersistentCookieStoreTest {
         store.receive("cdb_auth=abc; max-age=2592000; path=/")
 
         assertTrue("cdb_auth" in store.sent())
+    }
+
+    @Test
+    fun eachAccountsCookiesArePutAwayApartAndComeBack() {
+        val store = store()
+        store.receive("cdb_auth=a; max-age=2592000; path=/", "cdb_sid=sa; path=/")
+        store.putAway("100001")
+        assertEquals("none are sent once put away", "", store.sent())
+
+        store.receive("cdb_auth=b; max-age=2592000; path=/")
+        store.putAway("100002")
+        assertEquals(listOf("a", "sa"), store.putAwayCookies("100001").map { it.value })
+        assertEquals(listOf("b"), store.putAwayCookies("100002").map { it.value })
+
+        store.takeOut("100001")
+        assertEquals("a", store.sentAuth())
+        assertTrue("cdb_sid=sa" in store.sent())
+        assertEquals("taken out, no longer put away", emptyList<String>(), store.putAwayCookies("100001").map { it.value })
+        store.putAway("100001")
+        store.takeOut("100002")
+        assertEquals("b", store.sentAuth())
+    }
+
+    @Test
+    fun putAwayCookiesLastARestart() {
+        store().apply {
+            receive("cdb_auth=a; max-age=2592000; path=/")
+            putAway("100001")
+            receive("cdb_auth=b; max-age=2592000; path=/")
+        }
+
+        val restarted = store()
+        assertEquals("b", restarted.sentAuth())
+        restarted.putAway("100002")
+        restarted.takeOut("100001")
+        assertEquals("a", store().sentAuth())
+        assertEquals(listOf("b"), store().putAwayCookies("100002").map { it.value })
+    }
+
+    @Test
+    fun putAwayCookiesExpireToo() {
+        val store = store()
+        store.receive("cdb_auth=a; max-age=60; path=/", "cdb_sid=sa; path=/")
+        store.putAway("100001")
+        time += 61_000
+
+        assertEquals("the session cookie only", listOf("cdb_sid"), store.putAwayCookies("100001").map { it.name })
+        store.takeOut("100001")
+        assertEquals("cdb_sid=sa", store.sent())
+    }
+
+    @Test
+    fun aForgottenAccountsCookiesGo() {
+        val store = store()
+        store.receive("cdb_auth=a; max-age=2592000; path=/")
+        store.putAway("100001")
+        store.receive("cdb_auth=b; max-age=2592000; path=/")
+
+        store.forget("100001")
+
+        assertTrue(store().putAwayCookies("100001").isEmpty())
+        assertEquals("the current ones stay", "b", store().sentAuth())
+        assertEquals(setOf("cookies"), prefs.all.keys)
+    }
+
+    @Test
+    fun withoutAFileAccountsArePutAwayForTheRun() {
+        val store = PersistentCookieStore(null) { time }
+        store.receive("cdb_auth=a; max-age=2592000; path=/")
+        store.putAway("100001")
+        store.receive("cdb_auth=b; max-age=2592000; path=/")
+        store.putAway("100002")
+
+        store.takeOut("100001")
+        assertEquals("a", store.sentAuth())
+        assertEquals(listOf("b"), store.putAwayCookies("100002").map { it.value })
     }
 
     @Test

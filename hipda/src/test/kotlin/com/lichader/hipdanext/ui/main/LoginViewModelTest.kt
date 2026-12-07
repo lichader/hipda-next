@@ -220,6 +220,107 @@ class LoginViewModelTest {
         assertEquals("", settings.uid)
     }
 
+    @Test
+    fun anAccountWithItsSessionKeptSwitchesAtOnceWithoutTheSheet() = runTest(dispatcher) {
+        account.kept += "user_2"
+        val viewModel = viewModel()
+
+        assertTrue(viewModel.switchTo("user_2"))
+        advanceUntilIdle()
+
+        assertNull("no sheet", viewModel.form.value)
+        assertEquals(listOf("switch user_2"), account.calls)
+        assertEquals("no login", 0, account.logins)
+    }
+
+    @Test
+    fun anAccountWithoutItsSessionOpensTheSheetFilledInForIt() = runTest(dispatcher) {
+        settings.username = "user_2"
+        settings.uid = "100002"
+        settings.secQuestion = "3"
+        settings.saveCurrentProfile()
+        settings.username = "user_1"
+        settings.secQuestion = "0"
+        val viewModel = viewModel()
+
+        assertFalse(viewModel.switchTo("USER_2"))
+        advanceUntilIdle()
+
+        assertEquals("the saved spelling and question, no password", LoginForm(username = "user_2", question = "3"), viewModel.form.value)
+        assertEquals("nothing changed yet", "user_1", settings.username)
+        assertEquals(listOf("switch USER_2"), account.calls)
+        assertEquals(0, account.logins)
+    }
+
+    @Test
+    fun cancellingTheSheetKeepsTheCurrentAccount() = runTest(dispatcher) {
+        account.loggedIn = true
+        settings.username = "user_1"
+        val viewModel = viewModel()
+        viewModel.switchTo("user_2")
+        viewModel.type("user_2", "secret")
+
+        viewModel.close()
+        advanceUntilIdle()
+
+        assertEquals("user_1", settings.username)
+        assertEquals(listOf("switch user_2"), account.calls)
+    }
+
+    @Test
+    fun loggingInToAnotherAccountLeavesTheCurrentOneFirst() = runTest(dispatcher) {
+        settings.username = "user_1"
+        val viewModel = viewModel()
+        viewModel.open("", "0")
+        viewModel.type("user_2", "secret")
+
+        viewModel.submit()
+        advanceUntilIdle()
+
+        assertEquals(listOf("leave", "login"), account.calls)
+        assertEquals(listOf("user_2/secret/0/"), account.seen)
+    }
+
+    @Test
+    fun loggingInAgainToTheSameAccountLeavesItOnlyWhileItsSessionLasts() = runTest(dispatcher) {
+        settings.username = "user_1"
+        val viewModel = viewModel()
+        viewModel.open("user_1", "0")
+        viewModel.type("User_1", "secret")
+        viewModel.submit()
+        advanceUntilIdle()
+        assertEquals("its session ended: nothing to keep", listOf("login"), account.calls)
+
+        account.loggedIn = true
+        viewModel.open("user_1", "0")
+        viewModel.type("user_1", "secret")
+        viewModel.submit()
+        advanceUntilIdle()
+
+        assertEquals(listOf("login", "leave", "login"), account.calls)
+    }
+
+    @Test
+    fun theSavedAccountsAreListedByName() = runTest(dispatcher) {
+        for ((name, uid) in listOf("zed" to "3", "Amy" to "1", "bob" to "")) {
+            settings.username = name
+            settings.uid = uid
+            settings.saveCurrentProfile()
+        }
+
+        assertEquals(
+            listOf(AccountEntry("Amy", "1"), AccountEntry("bob", ""), AccountEntry("zed", "3")),
+            viewModel().savedAccounts(),
+        )
+    }
+
+    @Test
+    fun removingAnAccountForgetsIt() = runTest(dispatcher) {
+        viewModel().forget("user_2")
+
+        assertEquals(listOf("forget user_2"), account.calls)
+    }
+
     private class FakeAccount : AccountRepository {
         var outcome: LoginOutcome = LoginOutcome.Success
         var logins = 0
@@ -229,12 +330,19 @@ class LoginViewModelTest {
 
         override val generation: StateFlow<Int> = MutableStateFlow(0)
         override val loginEvents = StickyEvents<LoginEvent>()
-        override fun isLoggedIn() = false
+        var loggedIn = false
+        override fun isLoggedIn() = loggedIn
         override fun hasAccount() = true
         override fun hasStoredCredentials() = hasPassword
 
+        /** The accounts whose session is kept, which switch at once. */
+        val kept = mutableSetOf<String>()
+        /** What was asked of the account besides logins, in order, a login as `login`. */
+        val calls = mutableListOf<String>()
+
         override suspend fun login(manual: Boolean): LoginOutcome {
             logins++
+            calls += "login"
             this.manual += manual
             val s = SingletonEntryPoint.get().settings()
             seen += "${s.username}/${s.password}/${s.secQuestion}/${s.secAnswer}"
@@ -245,5 +353,18 @@ class LoginViewModelTest {
         }
 
         override fun logout() = Unit
+
+        override fun leave() {
+            calls += "leave"
+        }
+
+        override fun switchTo(username: String): Boolean {
+            calls += "switch $username"
+            return username in kept
+        }
+
+        override fun forget(username: String) {
+            calls += "forget $username"
+        }
     }
 }

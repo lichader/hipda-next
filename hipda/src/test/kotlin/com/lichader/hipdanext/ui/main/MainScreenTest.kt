@@ -27,6 +27,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
@@ -455,6 +456,85 @@ class MainScreenTest {
         compose.onNodeWithText("登录").performClick()
         compose.onNodeWithContentDescription("登录").performClick()
         assertEquals(listOf(MainAction.Login, MainAction.Login), taps)
+    }
+
+    private val saved = listOf(AccountEntry("lichader", "123456"), AccountEntry("second", "654321"))
+
+    /** [text] in the open menu, apart from the drawer's header, which shows the account too. */
+    private fun inMenu(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(isPopup()))
+
+    @Test
+    fun theAccountMenuListsTheSavedAccountsWithTheCurrentOneMarked() {
+        show(state().copy(savedAccounts = saved))
+        compose.onNodeWithContentDescription("我的账号").performClick()
+
+        inMenu("lichader").assertIsDisplayed()
+        compose.onNodeWithText("second").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("当前账号").assertCountEquals(1)
+        compose.onNodeWithContentDescription("移除 lichader").assertDoesNotExist()
+        compose.onNodeWithContentDescription("移除 second").assertIsDisplayed()
+
+        // The current one changes nothing.
+        inMenu("lichader").performClick()
+        assertEquals(emptyList<MainAction>(), taps)
+    }
+
+    @Test
+    fun choosingAnotherAccountSwitchesToIt() {
+        show(state().copy(savedAccounts = saved))
+        compose.onNodeWithContentDescription("我的账号").performClick()
+        compose.onNodeWithText("second").performClick()
+
+        assertEquals(listOf(MainAction.SwitchAccount("second")), taps)
+        compose.onNodeWithText("我的帖子").assertDoesNotExist()
+    }
+
+    @Test
+    fun addAccountOpensTheLogin() {
+        show(state().copy(savedAccounts = saved))
+        compose.onNodeWithContentDescription("我的账号").performClick()
+        compose.onNodeWithText("添加账号").performClick()
+
+        assertEquals(listOf(MainAction.AddAccount), taps)
+    }
+
+    @Test
+    fun removingASavedAccountAsksFirst() {
+        show(state().copy(savedAccounts = saved))
+        compose.onNodeWithContentDescription("我的账号").performClick()
+        compose.onNodeWithContentDescription("移除 second").performClick()
+        compose.onNodeWithText("从保存的账号中移除 <second>？再用它需要重新登录。").assertIsDisplayed()
+        compose.onNodeWithText("取消").performClick()
+        assertEquals("cancelled", emptyList<MainAction>(), taps)
+
+        compose.onNodeWithContentDescription("我的账号").performClick()
+        compose.onNodeWithContentDescription("移除 second").performClick()
+        compose.onNodeWithText("移除").performClick()
+
+        assertEquals(listOf(MainAction.RemoveAccount("second")), taps)
+    }
+
+    @Test
+    fun loggedOutWithSavedAccountsTheButtonOffersThem() {
+        show(state(threads = emptyList(), loggedOut = true).copy(account = null, savedAccounts = saved))
+        compose.onNodeWithContentDescription("登录").performClick()
+
+        compose.onAllNodesWithContentDescription("当前账号").assertCountEquals(0)
+        compose.onNodeWithText("我的帖子").assertDoesNotExist()
+        compose.onNodeWithText("退出登录").assertDoesNotExist()
+        inMenu("lichader").performClick()
+
+        assertEquals(listOf(MainAction.SwitchAccount("lichader")), taps)
+    }
+
+    @Test
+    fun theDrawersHeaderOpensTheAccountMenu() {
+        show(state().copy(savedAccounts = saved))
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("UID 123456").performClick()
+        compose.onNodeWithText("second").performClick()
+
+        assertEquals(listOf(MainAction.SwitchAccount("second")), taps)
     }
 
     @Test
