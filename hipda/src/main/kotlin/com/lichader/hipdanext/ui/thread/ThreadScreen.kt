@@ -7,6 +7,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,6 +95,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -155,6 +158,8 @@ sealed interface ThreadAction {
     data object AuthorOnly : ThreadAction
     data object Share : ThreadAction
     data object Reply : ThreadAction
+    /** Closes the quick-reply bar; its draft stays. */
+    data object CloseReply : ThreadAction
     data class GoTo(val page: Int) : ThreadAction
     data class GoToFloor(val floor: Int) : ThreadAction
     /** The thread's last post. */
@@ -194,7 +199,8 @@ data class SavedState(val favorite: Boolean = false, val attention: Boolean = fa
 /**
  * The redesigned thread screen on a phone: the title, then the loaded pages' posts, each page a segmented list after
  * a 第 N 页 divider, and a floating toolbar for paging with reply as its button. The toolbar folds away to the button
- * while the reader scrolls down.
+ * while the reader scrolls down. While the quick-reply bar, [replyBar], is open, it is under the posts in the
+ * toolbar's place, and a tap on the posts closes it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -208,6 +214,7 @@ fun ThreadScreen(
     tabletop: Boolean = false,
     /** Told the floors of the posts at the top and at the bottom of the screen whenever they change. */
     onReading: (Int, Int) -> Unit = { _, _ -> },
+    replyBar: (@Composable () -> Unit)? = null,
     onAction: (ThreadAction) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -297,7 +304,8 @@ fun ThreadScreen(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .then(if (replyBar != null) Modifier.onTap { action(ThreadAction.CloseReply) } else Modifier),
             ) {
                 when {
                     state.loggedOut -> Message("未登录", "登录后查看帖子", "登录") { onAction(ThreadAction.Login) }
@@ -312,7 +320,7 @@ fun ThreadScreen(
                             .padding(top = 8.dp),
                     )
                 }
-                if (state.lastPage > 0 && !tabletop) {
+                if (state.lastPage > 0 && !tabletop && replyBar == null) {
                     // The page button and the 最早 | 最新 group fold away while the reader scrolls down; the reply button stays.
                     FloatingRow(
                         expanded = expanded,
@@ -350,6 +358,7 @@ fun ThreadScreen(
                     )
                 }
             }
+            replyBar?.invoke()
             if (tabletop) {
                 ReadingControls(
                     state, position ?: Position(state.page, null), extras.appearance, onJump = { jumpSheet = true }, onAction,
@@ -377,6 +386,28 @@ fun ThreadScreen(
     }
     if (jumpSheet) {
         JumpSheet((position ?: Position(state.page, null)).page, state.lastPage, onDismiss = { jumpSheet = false }, onAction)
+    }
+}
+
+/**
+ * A tap, but not a drag, anywhere on this goes to [onTap] instead of what was tapped; drags and scrolls go on as
+ * before.
+ */
+private fun Modifier.onTap(onTap: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var moved = false
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+            if (!change.pressed) {
+                if (!moved) {
+                    change.consume()
+                    onTap()
+                }
+                break
+            }
+        }
     }
 }
 
@@ -952,7 +983,7 @@ private fun ReadingControls(
                     ) { Text("A+") }
                 }
             }
-            // Replying opens the editor, until the app has a quick-reply box.
+            // Half-folded, replying opens the editor below the hinge.
             Surface(
                 onClick = { onAction(ThreadAction.Reply) },
                 shape = RoundedCornerShape(28.dp),

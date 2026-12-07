@@ -55,7 +55,7 @@ internal fun editorPlacement(layout: WindowLayout, paneWidth: Dp): EditorPlaceme
 /** How wide the editor is beside a thread in a pane [paneWidth] wide. */
 internal fun editorWidth(paneWidth: Dp): Dp = (paneWidth * 0.45f).coerceIn(320.dp, 480.dp)
 
-private const val ARG_EDITOR_KEY = "editor_key"
+internal const val ARG_EDITOR_KEY = "editor_key"
 
 /** [args] (`PostActivity.args`) for an editor in a pane: each opening is a post of its own. */
 fun paneEditorArgs(args: Bundle): Bundle = Bundle(args).apply { putString(ARG_EDITOR_KEY, UUID.randomUUID().toString()) }

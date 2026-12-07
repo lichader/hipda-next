@@ -369,17 +369,7 @@ internal fun EditorScreen(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
         )
     }
-    if (state.unusedImages.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = viewModel::keepWriting,
-            title = { Text("未使用的图片") },
-            text = {
-                Text("有 ${state.unusedImages.size} 张图片未以标签[attachimg]形式显示在帖子中\n\n如果您希望显示这些图片，请选择「保留图片」，否则请选择「丢弃图片」")
-            },
-            confirmButton = { TextButton(onClick = viewModel::keepUnusedImages) { Text("保留图片") } },
-            dismissButton = { TextButton(onClick = viewModel::discardUnusedImages) { Text("丢弃图片") } },
-        )
-    }
+    UnusedImagesDialog(state, viewModel)
     if (choosingType) {
         TypesDialog(state, onChoose = {
             choosingType = false
@@ -404,6 +394,21 @@ internal fun EditorScreen(
         )
     }
     state.drafts?.let { drafts -> DraftsDialog(drafts, onRestore = viewModel::restoreDraft, onDismiss = viewModel::closeDrafts) }
+}
+
+/** Images the post would send that its text doesn't show: keep them, drop them, or go on writing. */
+@Composable
+internal fun UnusedImagesDialog(state: EditorState, viewModel: PostViewModel) {
+    if (state.unusedImages.isEmpty()) return
+    AlertDialog(
+        onDismissRequest = viewModel::keepWriting,
+        title = { Text("未使用的图片") },
+        text = {
+            Text("有 ${state.unusedImages.size} 张图片未以标签[attachimg]形式显示在帖子中\n\n如果您希望显示这些图片，请选择「保留图片」，否则请选择「丢弃图片」")
+        },
+        confirmButton = { TextButton(onClick = viewModel::keepUnusedImages) { Text("保留图片") } },
+        dismissButton = { TextButton(onClick = viewModel::discardUnusedImages) { Text("丢弃图片") } },
+    )
 }
 
 /** The screen's title: what is being written. */
