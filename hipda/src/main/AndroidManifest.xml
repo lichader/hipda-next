@@ -129,10 +129,11 @@
             android:theme="@style/Theme.HiPda.Compose"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- The thread screen, drawn in Compose. -->
+        <!-- The thread screen, drawn in Compose; its quick-reply bar sits on the keyboard. -->
         <activity
             android:name=".ui.thread.ThreadScreenActivity"
-            android:theme="@style/Theme.HiPda.Compose" />
+            android:theme="@style/Theme.HiPda.Compose"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Hears from Android's installer about an update the app is installing. -->
         <receiver

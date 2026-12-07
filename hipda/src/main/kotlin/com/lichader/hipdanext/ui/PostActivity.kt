@@ -80,6 +80,15 @@ class PostActivity : AppCompatActivity() {
         const val ARG_PARENT_ID = "parent_id"
 
         /**
+         * The thread's quick-reply bar: the forum's editor loads only when the post needs it, to upload images or to
+         * send, and not as it opens.
+         */
+        const val ARG_QUICK_KEY = "quick"
+
+        /** The quick-reply bar handed its post over: the editor goes on from the bar's draft without saying so. */
+        const val ARG_CONTINUED_KEY = "continued"
+
+        /**
          * The editor's arguments: a post in [mode] (`PostHelper.MODE_*`) for the screen of [parentSessionId], about
          * thread [tid] of forum [fid] on [page], post [pid] on [floor] by [author], starting from [text]; [quoteText]
          * is the replied or quoted post's words.

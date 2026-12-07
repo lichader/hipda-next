@@ -68,9 +68,11 @@ import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.post.EditorPane
 import com.lichader.hipdanext.ui.post.EditorPlacement
+import com.lichader.hipdanext.ui.post.QuickReplyBar
 import com.lichader.hipdanext.ui.post.editorPlacement
 import com.lichader.hipdanext.ui.post.editorWidth
 import com.lichader.hipdanext.ui.post.paneEditorArgs
+import com.lichader.hipdanext.ui.post.quickReplyArgs
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
 import com.lichader.hipdanext.ui.theme.font
@@ -138,7 +140,14 @@ fun ThreadPane(
     val write by rememberUpdatedState { args: Bundle ->
         if (layout == WindowLayout.Compact) FragmentUtils.showPostActivity(activity, args) else editor = paneEditorArgs(args)
     }
-    val actions = remember(viewModel) { ThreadActions(activity, services, viewModel, favorites, sessionId, snackbar, scope) { write(it) } }
+    // On a phone, a reply starts in the quick-reply bar above the keyboard; elsewhere in the editor, as before.
+    var quickReply by rememberSaveable { mutableStateOf<Bundle?>(null) }
+    val reply by rememberUpdatedState { args: Bundle ->
+        if (layout == WindowLayout.Compact) quickReply = quickReplyArgs(args) else write(args)
+    }
+    val actions = remember(viewModel) {
+        ThreadActions(activity, services, viewModel, favorites, sessionId, snackbar, scope, write = { write(it) }, reply = { reply(it) })
+    }
     val editorShown = editor != null
     val shownChanged by rememberUpdatedState(onEditorShown)
     DisposableEffect(editorShown) {
@@ -214,9 +223,26 @@ fun ThreadPane(
         }
         Box(threadModifier) {
             // Below the hinge is the editor, not the reading controls.
-            ThreadScreen(state, shown, snackbar, viewModel::scrolled, actions.saved, tabletop && args == null, viewModel::reading) { action ->
+            val replyBar: (@Composable () -> Unit)? = quickReply?.let { quick ->
+                {
+                    QuickReplyBar(
+                        quick, services.settings,
+                        threadReply = actions::threadReplyArgs,
+                        onRetarget = { quickReply = it },
+                        onExpand = {
+                            quickReply = null
+                            write(it)
+                        },
+                        onClose = { quickReply = null },
+                    )
+                }
+            }
+            ThreadScreen(
+                state, shown, snackbar, viewModel::scrolled, actions.saved, tabletop && args == null, viewModel::reading, replyBar,
+            ) { action ->
                 when (action) {
                     ThreadAction.Back, ThreadAction.Login -> close() // Logging in is on the main screen.
+                    ThreadAction.CloseReply -> quickReply = null
                     is ThreadAction.ChangeAppearance -> onAppearance(action.appearance)
                     is ThreadAction.Report -> report.open(
                         state.fid.takeIf { it > 0 } ?: request.fid, state.tid, action.post.pid, "#${action.post.floor} · ${action.post.author}",
@@ -273,6 +299,8 @@ private class ThreadActions(
     private val scope: CoroutineScope,
     /** Opens the editor with `PostActivity.args`. */
     private val write: (Bundle) -> Unit,
+    /** Starts a reply, to the thread or to a post, with `PostActivity.args`. */
+    private val reply: (Bundle) -> Unit,
 ) {
     /** Whether the thread is in 收藏 and 关注. */
     var saved by mutableStateOf(SavedState())
@@ -291,9 +319,7 @@ private class ThreadActions(
         when (action) {
             ThreadAction.AuthorOnly -> viewModel.toggleAuthorOnly()
             ThreadAction.Share -> share(state)
-            ThreadAction.Reply -> write(
-                PostActivity.args(PostHelper.MODE_REPLY_THREAD, sessionId, state.fid, state.tid, state.page, null, -1, null, null, null),
-            )
+            ThreadAction.Reply -> reply(threadReplyArgs())
             is ThreadAction.GoTo -> viewModel.goTo(action.page)
             is ThreadAction.GoToFloor -> viewModel.goToFloor(action.floor)
             ThreadAction.Latest -> viewModel.goToLatest()
@@ -343,7 +369,7 @@ private class ThreadActions(
                 UIUtils.toast("帖子地址已经复制到粘贴板")
             }
             // The pane handles these itself.
-            ThreadAction.Back, ThreadAction.Login, is ThreadAction.ChangeAppearance, is ThreadAction.Report -> Unit
+            ThreadAction.Back, ThreadAction.Login, ThreadAction.CloseReply, is ThreadAction.ChangeAppearance, is ThreadAction.Report -> Unit
         }
     }
 
@@ -386,9 +412,15 @@ private class ThreadActions(
         }
     }
 
+    /** The arguments of a reply to the thread. */
+    fun threadReplyArgs(): Bundle {
+        val state = viewModel.state.value
+        return PostActivity.args(PostHelper.MODE_REPLY_THREAD, sessionId, state.fid, state.tid, state.page, null, -1, null, null, null)
+    }
+
     /** Replies to or quotes [post]: the editor gets its author and words. */
     private fun writeAbout(mode: Int, state: ThreadScreenViewModel.UiState, post: Post) {
-        write(PostActivity.args(mode, sessionId, state.fid, state.tid, -1, post.pid, post.floor, post.author, null, postText(post.parts)))
+        reply(PostActivity.args(mode, sessionId, state.fid, state.tid, -1, post.pid, post.floor, post.author, null, postText(post.parts)))
     }
 
     /** Deletes a post: the forum deletes it if it can, or else the post is emptied. */

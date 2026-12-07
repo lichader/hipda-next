@@ -9,6 +9,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
@@ -19,7 +20,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.di.SingletonEntryPoint
-import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.main.MainScreenActivity
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
@@ -205,12 +205,13 @@ class EditorPaneTest {
     }
 
     @Test
-    fun onAPhoneReplyingOpensTheEditorsOwnScreen() {
+    fun onAPhoneReplyingOpensTheQuickReplyBarInsteadOfTheEditor() {
         openThread().use { scenario ->
             compose.onNodeWithContentDescription("回复").performClick()
             compose.waitForIdle()
-            scenario.onActivity { assertEquals(PostActivity::class.java.name, shadowOf(it).nextStartedActivity?.component?.className) }
+            scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
             compose.onNodeWithText("回复帖子").assertDoesNotExist()
+            compose.onNodeWithTag(QUICK_REPLY_TAG).assertIsDisplayed()
         }
     }
 

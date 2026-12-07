@@ -126,6 +126,16 @@ class PostViewModel @Inject constructor(
     private val floor: Int = savedState[PostActivity.ARG_FLOOR_KEY] ?: 0
     private val parentSessionId: String = savedState.get<String>(PostActivity.ARG_PARENT_ID).orEmpty()
 
+    /** The quick-reply bar's post: the forum's editor loads when an image is to be uploaded or the post sent. */
+    private val quick: Boolean = savedState[PostActivity.ARG_QUICK_KEY] ?: false
+
+    /** Opened from the quick-reply bar, whose draft it goes on from. */
+    private val continued: Boolean = savedState[PostActivity.ARG_CONTINUED_KEY] ?: false
+
+    /** The quick-reply bar's post waits for the forum's editor to be sent, or to upload these images. */
+    private var sendWhenLoaded = false
+    private var uploadWhenLoaded: List<Uri>? = null
+
     /** The draft of this post is kept under this key: one for each new thread's forum, thread replied to, or post. */
     val draftKey: String = Draft.key(mode, fid, tid, pid)
 
@@ -173,7 +183,7 @@ class PostViewModel @Inject constructor(
     init {
         updateHasInput()
         viewModelScope.launch { drafts.draft(draftKey)?.let(::restore) }
-        load()
+        if (!quick) load()
         // The forum takes one post every 30 seconds; an edit is not a new post.
         if (mode != PostHelper.MODE_EDIT_POST) {
             viewModelScope.launch {
@@ -218,6 +228,15 @@ class PostViewModel @Inject constructor(
             // The poll was switched on while the editor loaded, or restored with a draft: its form is still to come. Or
             // the forum has no polls, and the editor loads again without one.
             if (loaded && (info == null || (_state.value.poll != null && info?.pollFields == null))) load()
+            // What the quick-reply bar's post waited for goes on, once; a failed load ends the wait.
+            val uploads = uploadWhenLoaded
+            val sending = sendWhenLoaded
+            uploadWhenLoaded = null
+            sendWhenLoaded = false
+            if (info != null) {
+                uploads?.let(::uploadImages)
+                if (sending) send()
+            }
         }
     }
 
@@ -304,6 +323,15 @@ class PostViewModel @Inject constructor(
         if (changed && !finished) drafts.saveDraftInBackground(draft(content))
     }
 
+    /**
+     * The quick-reply bar hands the post over to the full editor: its draft is saved now and goes on there, and is no
+     * longer saved from here.
+     */
+    fun handOver() {
+        saveDraft()
+        finished = true
+    }
+
     /** 放弃: the post is thrown away with its draft, as the editor closes. */
     fun discardDraft() {
         pendingSave?.cancel()
@@ -349,7 +377,17 @@ class PostViewModel @Inject constructor(
         replaceContent(draft.content, -1)
         setChanged(true)
         updateHasInput()
-        _events.trySend(Event.DraftRestored)
+        if (!continued) _events.trySend(Event.DraftRestored)
+    }
+
+    /**
+     * The quick-reply bar moved its post here, from a reply to or a quote of a floor to a reply to the thread: [text]
+     * and the [images] uploaded for it go on here, in place of this post's draft.
+     */
+    fun takeOver(text: String, images: List<EditorImage>) {
+        addImages(images)
+        replaceContent(text, -1)
+        changedByUser()
     }
 
     /** Images uploaded earlier: the text box draws them, and they go with the post. */
@@ -407,7 +445,8 @@ class PostViewModel @Inject constructor(
 
     /** Whether images can be picked now: they upload with the forum's editor, which may still be on its way. */
     fun canUploadImages(): Boolean {
-        if (info != null) return true
+        // The quick-reply bar's post loads the editor once the images are picked.
+        if (info != null || quick) return true
         load()
         _events.trySend(Event.Message("请等待信息收集结束再选择图片"))
         return false
@@ -423,6 +462,11 @@ class PostViewModel @Inject constructor(
         }
         val editor = info
         if (editor == null) {
+            if (quick) {
+                uploadWhenLoaded = uploadWhenLoaded.orEmpty() + fresh
+                load()
+                return
+            }
             _events.trySend(Event.Message("无法获取发帖信息"))
             return
         }
@@ -476,7 +520,7 @@ class PostViewModel @Inject constructor(
     /** Checks the post and sends it; [delete] deletes the edited post instead. */
     fun send(delete: Boolean = false) {
         val editor = info
-        if (editor == null) {
+        if (editor == null && !quick) {
             load()
             _events.trySend(Event.Message("请等待信息收集结束再发送"))
             return
@@ -492,6 +536,12 @@ class PostViewModel @Inject constructor(
             if (words > 80) return message("主题字数必须少于 80")
         }
         if (Utils.getWordCount(content) < 5) return message("帖子内容字数必须大于 5")
+        // The quick-reply bar's post loads the forum's editor only now, once the text is fit to send; it is sent then.
+        if (editor == null) {
+            sendWhenLoaded = true
+            load()
+            return
+        }
         val poll = state.poll
         if (poll != null) {
             val fields = editor.pollFields ?: return message("请等待投票设置收集结束再发送")
