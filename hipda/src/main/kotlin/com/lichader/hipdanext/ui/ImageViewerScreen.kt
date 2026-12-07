@@ -40,16 +40,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.bumptech.glide.Glide
+import com.bumptech.glide.RequestBuilder
+import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.davemorrissey.labs.subscaleview.ImageSource
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
@@ -68,6 +72,7 @@ import com.lichader.hipdanext.glide.ImageEvents
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
 import com.lichader.hipdanext.utils.Utils
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -250,7 +255,7 @@ private fun ViewerPage(image: ContentImg, thumbnailFirst: Boolean, loadImage: (S
         when {
             status == ImageInfo.SUCCESS && info.isSuccess -> {
                 if (info.isGif) {
-                    GifPicture(url, info)
+                    GifPicture(url, info.width, info.height)
                 } else {
                     ScalePicture(info, onTap = onTap, onLoaded = { thumbnailShown = false }, onError = { status = ImageInfo.FAIL })
                 }
@@ -262,9 +267,21 @@ private fun ViewerPage(image: ContentImg, thumbnailFirst: Boolean, loadImage: (S
     }
 }
 
-/** The small picture from Glide's cache, as the old viewer put on the first page. */
+/**
+ * [builder] for a picture shown inside the screen: decoded to fit [screen], and never larger than the picture itself, so
+ * its bitmap is no more than the screen's pixels however large the picture is.
+ */
+internal fun <T> screenRequest(builder: RequestBuilder<T>, width: Int, height: Int, screen: IntSize): RequestBuilder<T> {
+    // A picture of unknown size is asked for at the screen's; Glide's GIF decoder samples by the size it is asked for.
+    val scale = if (width > 0 && height > 0) minOf(1f, screen.width.toFloat() / width, screen.height.toFloat() / height) else 1f
+    val fit = if (scale < 1f) IntSize((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1)) else if (width > 0 && height > 0) IntSize(width, height) else screen
+    return builder.override(fit.width, fit.height).downsample(DownsampleStrategy.CENTER_INSIDE).dontTransform()
+}
+
+/** The small picture from Glide's cache, as the old viewer put on the first page, at the screen's size at most. */
 @Composable
-private fun Thumbnail(image: ContentImg) {
+internal fun Thumbnail(image: ContentImg) {
+    val screen = LocalWindowInfo.current.containerSize
     AndroidView(
         factory = { context -> ImageView(context) },
         update = { view ->
@@ -274,9 +291,7 @@ private fun Thumbnail(image: ContentImg) {
             val shown = if (thumb.isSuccess) thumb else info
             if (!info.isGif && GlideHelper.isOkToLoad(context) && shown.isSuccess && view.tag != shown.url) {
                 view.tag = shown.url
-                // The same arguments as the thread screen's, to hit Glide's memory cache.
-                Glide.with(context).asBitmap().load(shown.url)
-                    .override(shown.bitmapWidth, shown.bitmapHeight)
+                screenRequest(Glide.with(context).asBitmap().load(shown.url), shown.width, shown.height, screen)
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .into(view)
             }
@@ -286,15 +301,16 @@ private fun Thumbnail(image: ContentImg) {
     )
 }
 
+/** An animated picture, its frames decoded at the screen's size at most. */
 @Composable
-private fun GifPicture(url: String, info: ImageInfo) {
+internal fun GifPicture(url: String, width: Int, height: Int) {
+    val screen = LocalWindowInfo.current.containerSize
     AndroidView(
         factory = { context -> ImageView(context) },
         update = { view ->
             if (view.tag != url) {
                 view.tag = url
-                Glide.with(view.context).load(url).dontAnimate()
-                    .override(info.bitmapWidth, info.bitmapHeight)
+                screenRequest(Glide.with(view.context).load(url).dontAnimate(), width, height, screen)
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .into(view)
             }
