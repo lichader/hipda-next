@@ -88,5 +88,8 @@ class DefaultThreadRepositoryTest {
         override fun hasStoredCredentials() = true
         override suspend fun login(manual: Boolean) = LoginOutcome.Success
         override fun logout() {}
+        override fun leave() {}
+        override fun switchTo(username: String) = false
+        override fun forget(username: String) {}
     }
 }

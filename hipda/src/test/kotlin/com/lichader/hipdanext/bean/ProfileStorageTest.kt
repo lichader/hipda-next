@@ -5,6 +5,15 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.lichader.hipdanext.TestSetup
+import com.lichader.hipdanext.data.account.DefaultAccountRepository
+import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.forum.ForumConfig
+import com.lichader.hipdanext.forum.auth.AuthApi
+import com.lichader.hipdanext.forum.auth.Credentials
+import com.lichader.hipdanext.forum.auth.LoginResult
+import com.lichader.hipdanext.okhttp.PersistentCookieStore
+import java.nio.charset.Charset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -90,11 +99,42 @@ class ProfileStorageTest {
         )
     }
 
-    private val lastLoginField = Profile::class.java.getDeclaredField("lastLogin").apply { isAccessible = true }
+    /** Account switching reads today's accounts, and removing one writes the others back as they were. */
+    @Test
+    fun removingASavedAccountWritesTheOthersBackUnchanged() {
+        store.edit().putString("PERF_PROFILES", SAVED.dropLast(1) + "," + OTHER.drop(1)).commit()
+        val settings = HiSettingsHelper(context, store)
+        val services = SingletonEntryPoint.get()
+        val account = DefaultAccountRepository(
+            object : AuthApi {
+                override suspend fun loginToken(): String = error("no request")
+                override suspend fun submit(token: String, credentials: Credentials): LoginResult = error("no request")
+            },
+            settings,
+            object : ForumConfig {
+                override val forumServer = TestSetup.NOWHERE
+                override val charset: Charset = Charsets.UTF_8
+                override val userAgent = "test"
+                override val sessionKey: String? = null
+            },
+            PersistentCookieStore(null),
+            PersistentCookieStore(null),
+            services.notiHelper(),
+            services.favoritesCache(),
+        )
+
+        assertEquals(setOf("someone", "other"), settings.profiles.values.map { it.username }.toSet())
+        account.forget("Other")
+
+        assertEquals(SAVED, stored)
+    }
+
+    private val lastLoginField =Profile::class.java.getDeclaredField("lastLogin").apply { isAccessible = true }
 
     private fun lastLogin(profile: Profile) = lastLoginField.getLong(profile)
 
     private companion object {
         const val SAVED = """{"SOMEONE":{"username":"someone","uid":"100001","secQuestion":"1","lastLogin":1733400000000}}"""
+        const val OTHER = """{"OTHER":{"username":"other","uid":"100002","lastLogin":1733500000000}}"""
     }
 }

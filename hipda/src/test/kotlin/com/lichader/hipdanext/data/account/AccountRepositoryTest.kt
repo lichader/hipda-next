@@ -1,12 +1,18 @@
 package com.lichader.hipdanext.data.account
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.data.blacklist.DefaultBlacklistRepository
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.forum.blacklist.BlacklistApi
 import com.lichader.hipdanext.forum.ForumConfig
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.auth.AuthApi
 import com.lichader.hipdanext.forum.auth.Credentials
 import com.lichader.hipdanext.forum.auth.LoginResult
+import com.lichader.hipdanext.forum.lists.SavedThreads
+import com.lichader.hipdanext.okhttp.PersistentCookieStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -16,13 +22,15 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
-import java.net.CookieManager
 import java.net.HttpCookie
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -33,7 +41,9 @@ class AccountRepositoryTest {
 
     private val services = SingletonEntryPoint.get()
     private val settings = services.settings()
-    private val cookies = CookieManager().cookieStore
+    private val cookiePrefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("account-cookies-test", Context.MODE_PRIVATE)
+    /** The app's store, in a plain file in place of the encrypted one, which Robolectric can't open. */
+    private val cookies = PersistentCookieStore(cookiePrefs)
     private val api = FakeAuthApi()
     private val config = object : ForumConfig {
         override val forumServer = "https://forum.invalid"
@@ -53,7 +63,7 @@ class AccountRepositoryTest {
         settings.password = "secret"
         settings.secQuestion = "1"
         settings.secAnswer = "answer"
-        account = DefaultAccountRepository(api, settings, config, cookies, services.notiHelper(), services.favoritesCache())
+        account = DefaultAccountRepository(api, settings, config, cookies, cookies, services.notiHelper(), services.favoritesCache())
         listening.launch {
             account.loginEvents.events.collect { event ->
                 heard += when (event) {
@@ -270,6 +280,179 @@ class AccountRepositoryTest {
         assertTrue(cookies.cookies.isEmpty())
         assertFalse(account.isLoggedIn())
         assertEquals(before + 1, account.generation.value)
+    }
+
+    private val site = URI.create("https://www.4d4y.com/forum/")
+
+    /**
+     * Logs in to [username] as the login sheet does, leaving the account before it, and the forum sets [auth]; then the
+     * first page tells its [uid], as ThreadListRepository takes it.
+     */
+    private fun logInAs(username: String, uid: String, auth: String) = runBlocking {
+        if (account.isLoggedIn() || !username.equals(settings.username, ignoreCase = true)) account.leave()
+        settings.username = username
+        settings.password = "secret"
+        settings.secQuestion = "2"
+        settings.uid = ""
+        api.onSuccess = { cookies.add(site, HttpCookie("cdb_auth", auth).apply { path = "/"; maxAge = 2592000 }) }
+        assertEquals(LoginOutcome.Success, account.login(manual = true))
+        settings.uid = uid
+        settings.saveCurrentProfile()
+    }
+
+    /** Saves [username] as an account to switch to, as an older version left it: no session kept for it. */
+    private fun saveAccountWithoutSession(username: String, uid: String) {
+        val current = settings.username to settings.uid
+        settings.username = username
+        settings.uid = uid
+        settings.saveCurrentProfile()
+        settings.username = current.first
+        settings.uid = current.second
+    }
+
+    @Test
+    fun aSuccessfulLoginSavesTheAccountWithoutItsPassword() = runBlocking {
+        account.login(manual = true)
+
+        val saved = settings.getProfile("user_1")!!
+        assertEquals("user_1", saved.username)
+        assertEquals("1", saved.secQuestion)
+        assertEquals("the first page tells it", "", saved.uid)
+    }
+
+    @Test
+    fun anAccountWithItsSessionKeptIsSwitchedToWithoutARequest() {
+        logInAs("user_a", "100001", "auth_a")
+        logInAs("user_b", "100002", "auth_b")
+        val requests = api.calls.size
+        val before = account.generation.value
+
+        assertTrue(account.switchTo("USER_A"))
+
+        assertEquals("no request", requests, api.calls.size)
+        assertTrue(account.isLoggedIn())
+        assertEquals("auth_a", config.sessionKey)
+        assertEquals("user_a", settings.username)
+        assertEquals("100001", settings.uid)
+        assertEquals("2", settings.secQuestion)
+        assertTrue("a new generation", account.generation.value > before)
+
+        assertTrue("and back", account.switchTo("user_b"))
+        assertEquals("auth_b", config.sessionKey)
+        assertEquals("user_b", settings.username)
+        assertEquals(requests, api.calls.size)
+    }
+
+    @Test
+    fun switchingToTheCurrentAccountChangesNothing() {
+        logInAs("user_a", "100001", "auth_a")
+        val before = account.generation.value
+
+        assertTrue(account.switchTo("user_a"))
+
+        assertEquals(before, account.generation.value)
+        assertEquals("auth_a", config.sessionKey)
+    }
+
+    @Test
+    fun withoutAKeptSessionNothingChanges() {
+        logInAs("user_a", "100001", "auth_a")
+        saveAccountWithoutSession("user_c", "100003")
+        saveAccountWithoutSession("user_d", "")
+        val requests = api.calls.size
+        val before = account.generation.value
+
+        assertFalse(account.switchTo("user_c"))
+        assertFalse("its uid isn't known", account.switchTo("user_d"))
+        assertFalse("not saved", account.switchTo("nobody"))
+
+        assertEquals(requests, api.calls.size)
+        assertEquals(before, account.generation.value)
+        assertEquals("user_a", settings.username)
+        assertEquals("auth_a", config.sessionKey)
+    }
+
+    @Test
+    fun switchingLeavesNothingOfTheLastAccount() {
+        logInAs("user_a", "100001", "auth_a")
+        logInAs("user_b", "100002", "auth_b")
+        settings.blacklists = arrayListOf("blocked_by_b")
+        services.favoritesCache().add(SavedThreads.FAVORITES, "123")
+        services.notiHelper().currentNotification.smsCount = 3
+        settings.password = "typed"
+
+        assertTrue(account.switchTo("user_a"))
+
+        assertEquals(emptyList<String>(), settings.blacklists)
+        assertFalse(services.favoritesCache().contains(SavedThreads.FAVORITES, "123"))
+        assertEquals(0, services.notiHelper().currentNotification.smsCount)
+        assertEquals("", settings.password)
+        assertEquals("only its own cookies", listOf("auth_a"), cookies.cookies.map { it.value })
+    }
+
+    @Test
+    fun aRequestStartedForOneAccountIsDroppedAfterASwitch() {
+        logInAs("user_a", "100001", "auth_a")
+        logInAs("user_b", "100002", "auth_b")
+        val blacklist = DefaultBlacklistRepository(
+            object : BlacklistApi {
+                // The user switches while user_b's blacklist is on its way.
+                override suspend fun fetch(): List<String> = listOf("blocked_by_b").also { account.switchTo("user_a") }
+                override suspend fun add(username: String) = error("unused")
+                override suspend fun remove(username: String) = error("unused")
+            },
+            settings,
+            account,
+        )
+
+        assertThrows(AccountChangedException::class.java) { runBlocking { blacklist.sync() } }
+
+        assertEquals("user_a", settings.username)
+        assertEquals(emptyList<String>(), settings.blacklists)
+    }
+
+    @Test
+    fun aRemovedAccountGoesWithItsKeptSession() {
+        logInAs("user_a", "100001", "auth_a")
+        logInAs("user_b", "100002", "auth_b")
+        assertTrue(cookiePrefs.contains("account.100001"))
+
+        account.forget("user_a")
+
+        assertNull(settings.getProfile("user_a"))
+        assertFalse(cookiePrefs.contains("account.100001"))
+        assertFalse(account.switchTo("user_a"))
+        assertEquals("the current one stays", "auth_b", config.sessionKey)
+    }
+
+    @Test
+    fun logoutEndsOnlyTheCurrentSession() {
+        logInAs("user_a", "100001", "auth_a")
+        logInAs("user_b", "100002", "auth_b")
+
+        account.logout()
+
+        assertFalse(account.isLoggedIn())
+        assertTrue(cookies.cookies.isEmpty())
+        assertNotNull("still saved, to log in to again", settings.getProfile("user_b"))
+        assertFalse("its session went", account.switchTo("user_b"))
+        assertTrue("the other account's stays", account.switchTo("user_a"))
+        assertEquals("auth_a", config.sessionKey)
+    }
+
+    @Test
+    fun loggingInAgainAfterASwitchKeepsBothSessionsApart() {
+        logInAs("user_a", "100001", "auth_a")
+        logInAs("user_b", "100002", "auth_b")
+        account.switchTo("user_a")
+        // user_a's session ended on the forum; the user logs in to it again.
+        logInAs("user_a", "100001", "auth_a2")
+
+        assertEquals("auth_a2", config.sessionKey)
+        assertTrue(account.switchTo("user_b"))
+        assertEquals("auth_b", config.sessionKey)
+        assertTrue(account.switchTo("user_a"))
+        assertEquals("auth_a2", config.sessionKey)
     }
 
     private class FakeAuthApi : AuthApi {

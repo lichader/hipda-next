@@ -13,7 +13,27 @@ import java.net.HttpCookie
 import java.net.URI
 
 /**
- * The forum's cookies, kept between runs so that a restart keeps the session (#4).
+ * The cookies of the saved accounts other than the current one, each account's apart, by uid, so that the app can
+ * switch back to an account without logging in again.
+ */
+interface AccountCookieJars {
+
+    /** The cookies put away as account [uid]'s, without the expired ones; empty if none are. */
+    fun putAwayCookies(uid: String): List<HttpCookie>
+
+    /** Puts the current cookies away as account [uid]'s, in place of any it had; no cookies are current after. */
+    fun putAway(uid: String)
+
+    /** Makes the cookies put away as account [uid]'s current, in place of the current ones, which are dropped. */
+    fun takeOut(uid: String)
+
+    /** Drops the cookies put away as account [uid]'s. */
+    fun forget(uid: String)
+}
+
+/**
+ * The forum's cookies, kept between runs so that a restart keeps the session (#4); and apart from them the other saved
+ * accounts' ([AccountCookieJars]), in the same file and format, each account's under its own key.
  *
  * Each cookie is saved field by field, with its expiry as a time. The library store this replaces saved
  * `java.net.HttpCookie` through Gson reflection, which Android's hidden-API rules break: only `httpOnly` and
@@ -24,12 +44,15 @@ import java.net.URI
 class PersistentCookieStore(
     private val prefs: SharedPreferences?,
     private val now: () -> Long = System::currentTimeMillis,
-) : CookieStore {
+) : CookieStore, AccountCookieJars {
 
     /** A cookie, the address that set it, and when it expires: a time in milliseconds, or [SESSION]. */
     private class Entry(val uri: URI, val cookie: HttpCookie, val expiresAt: Long)
 
     private val entries = mutableListOf<Entry>()
+
+    /** What would be saved under each key, while there is no file. */
+    private val memory = HashMap<String, String>()
 
     init {
         load()
@@ -73,6 +96,28 @@ class PersistentCookieStore(
         return removed
     }
 
+    @Synchronized
+    override fun putAwayCookies(uid: String): List<HttpCookie> = read(jarKey(uid))?.let(::parse).orEmpty().map { it.cookie }
+
+    @Synchronized
+    override fun putAway(uid: String) {
+        write(jarKey(uid), format(live()))
+        entries.clear()
+        save()
+    }
+
+    @Synchronized
+    override fun takeOut(uid: String) {
+        val saved = read(jarKey(uid))?.let(::parse).orEmpty()
+        write(jarKey(uid), null)
+        entries.clear()
+        entries += saved
+        save()
+    }
+
+    @Synchronized
+    override fun forget(uid: String) = write(jarKey(uid), null)
+
     /** The cookies that haven't expired; expired ones are dropped. */
     private fun live(): List<Entry> {
         val time = now()
@@ -80,7 +125,24 @@ class PersistentCookieStore(
         return entries
     }
 
-    private fun save() {
+    private fun save() = write(KEY, format(entries))
+
+    private fun load() {
+        entries += read(KEY)?.let(::parse).orEmpty()
+    }
+
+    private fun read(key: String): String? = if (prefs != null) prefs.getString(key, null) else memory[key]
+
+    /** Saves [value] under [key], or with null removes the key. */
+    private fun write(key: String, value: String?) {
+        when {
+            prefs != null -> prefs.edit { if (value == null) remove(key) else putString(key, value) }
+            value == null -> memory.remove(key)
+            else -> memory[key] = value
+        }
+    }
+
+    private fun format(entries: List<Entry>): String {
         val saved = JSONArray()
         for (entry in entries) {
             val cookie = entry.cookie
@@ -97,11 +159,12 @@ class PersistentCookieStore(
                     .put("expiresAt", entry.expiresAt),
             )
         }
-        prefs?.edit { putString(KEY, saved.toString()) }
+        return saved.toString()
     }
 
-    private fun load() {
-        val saved = prefs?.getString(KEY, null) ?: return
+    /** The cookies in [saved] that haven't expired; none if it can't be read. */
+    private fun parse(saved: String): List<Entry> {
+        val parsed = mutableListOf<Entry>()
         try {
             val array = JSONArray(saved)
             val time = now()
@@ -117,12 +180,13 @@ class PersistentCookieStore(
                     version = json.getInt("version")
                     maxAge = if (expiresAt == SESSION) -1 else (expiresAt - time) / 1000
                 }
-                entries += Entry(URI(json.getString("uri")), cookie, expiresAt)
+                parsed += Entry(URI(json.getString("uri")), cookie, expiresAt)
             }
         } catch (e: Exception) {
             Logger.e(e)
-            entries.clear()
+            return emptyList()
         }
+        return parsed
     }
 
     companion object {
@@ -132,6 +196,9 @@ class PersistentCookieStore(
 
         /** The store this replaces; what it saved can't be read back (see above). */
         private const val OLD_FILE = "cookie"
+
+        /** Where account [uid]'s cookies are put away. */
+        private fun jarKey(uid: String) = "account.$uid"
 
         /** The app's cookie store, saved in an encrypted file whose key stays in the Android Keystore. */
         @JvmStatic

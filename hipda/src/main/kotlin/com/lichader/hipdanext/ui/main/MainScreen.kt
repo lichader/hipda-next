@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.main
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -70,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -101,7 +103,7 @@ import kotlinx.coroutines.launch
 /** A forum the user follows, as the drawer lists it. */
 data class ForumEntry(val fid: Int, val name: String)
 
-/** The signed-in account. */
+/** The signed-in account, or a saved one; a saved account's uid is empty until a page told it. */
 data class AccountEntry(val username: String, val uid: String)
 
 /** Where users' avatar pictures are, by user ID; null for a user without one. */
@@ -138,6 +140,8 @@ data class MainScreenState(
     /** The forum said the session is gone. */
     val loggedOut: Boolean,
     val account: AccountEntry?,
+    /** The accounts saved on the device to switch between, the signed-in one among them. */
+    val savedAccounts: List<AccountEntry> = emptyList(),
     /** Unread private messages and thread notifications, for the 消息 badge. */
     val unreadMessages: Int,
     /** Avatar pictures, or null to show the letter avatars only, as the avatar setting may ask on mobile data. */
@@ -293,6 +297,12 @@ sealed interface MainAction {
     data object CloseUrlDialog : MainAction
     /** Log out; [forget] also forgets the account, as 退出并清除登录信息 does. */
     data class Logout(val forget: Boolean) : MainAction
+    /** Switches to saved account [username]. */
+    data class SwitchAccount(val username: String) : MainAction
+    /** 添加账号: the login sheet, empty. */
+    data object AddAccount : MainAction
+    /** Takes saved account [username] off the list, after the user confirmed. */
+    data class RemoveAccount(val username: String) : MainAction
 }
 
 /**
@@ -585,7 +595,7 @@ private fun SearchAppBar(
         } else {
             Surface(shape = shape, color = color, modifier = pill, content = content)
         }
-        AccountButton(state.account, state.avatars, onAction)
+        AccountButton(state.account, state.savedAccounts, state.avatars, onAction)
     }
 }
 
@@ -639,32 +649,98 @@ private fun RowScope.SearchField(
     }
 }
 
+/**
+ * The account's avatar, which opens the account menu. Logged out, it is a button that logs in, or with saved accounts
+ * opens the menu to choose one.
+ */
 @Composable
-private fun AccountButton(account: AccountEntry?, avatars: AvatarSource?, onAction: (MainAction) -> Unit) {
-    if (account == null) {
+private fun AccountButton(account: AccountEntry?, saved: List<AccountEntry>, avatars: AvatarSource?, onAction: (MainAction) -> Unit) {
+    if (account == null && saved.isEmpty()) {
         IconButton(onClick = { onAction(MainAction.Login) }) {
             Icon(painterResource(R.drawable.ic_person), contentDescription = "登录")
         }
         return
     }
     var menu by remember { mutableStateOf(false) }
-    var confirmLogout by remember { mutableStateOf(false) }
     Box {
-        // The avatar fills the button's 40 dp circle.
         IconButton(onClick = { menu = true }) {
-            Avatar(account.uid, account.username, 40.dp, avatars, contentDescription = "我的账号")
+            if (account == null) {
+                Icon(painterResource(R.drawable.ic_person), contentDescription = "登录")
+            } else {
+                // The avatar fills the button's 40 dp circle.
+                Avatar(account.uid, account.username, 40.dp, avatars, contentDescription = "我的账号")
+            }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("我的帖子") }, onClick = { menu = false; onAction(MainAction.MyThreads) })
-            DropdownMenuItem(text = { Text("我的回复") }, onClick = { menu = false; onAction(MainAction.MyReplies) })
-            DropdownMenuItem(text = { Text("退出登录") }, onClick = { menu = false; confirmLogout = true })
+        AccountMenu(menu, onDismiss = { menu = false }, account, saved, avatars, onAction)
+    }
+}
+
+/**
+ * The account menu, from the account button or the drawer's header: the saved accounts, the signed-in one marked, to
+ * switch to another; 添加账号; and with an account, the user's own threads and replies, and 退出登录. Taking a saved
+ * account off the list and logging out each ask first.
+ */
+@Composable
+private fun AccountMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    account: AccountEntry?,
+    saved: List<AccountEntry>,
+    avatars: AvatarSource?,
+    onAction: (MainAction) -> Unit,
+) {
+    var confirmLogout by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf<String?>(null) }
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        saved.forEach { entry ->
+            val current = entry.username.equals(account?.username, ignoreCase = true)
+            DropdownMenuItem(
+                text = { Text(entry.username, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                // Only the signed-in account's picture, which shows already: the others' would each be a request.
+                leadingIcon = { Avatar(entry.uid, entry.username, 24.dp, avatars.takeIf { current }) },
+                trailingIcon = {
+                    if (current) {
+                        Icon(painterResource(R.drawable.ic_check), contentDescription = "当前账号")
+                    } else {
+                        IconButton(onClick = { onDismiss(); confirmRemove = entry.username }) {
+                            Icon(painterResource(R.drawable.ic_action_cancel), contentDescription = "移除 ${entry.username}")
+                        }
+                    }
+                },
+                onClick = {
+                    onDismiss()
+                    if (!current) onAction(MainAction.SwitchAccount(entry.username))
+                },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text("添加账号") },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+            onClick = { onDismiss(); onAction(MainAction.AddAccount) },
+        )
+        if (account != null) {
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("我的帖子") }, onClick = { onDismiss(); onAction(MainAction.MyThreads) })
+            DropdownMenuItem(text = { Text("我的回复") }, onClick = { onDismiss(); onAction(MainAction.MyReplies) })
+            DropdownMenuItem(text = { Text("退出登录") }, onClick = { onDismiss(); confirmLogout = true })
         }
     }
-    if (confirmLogout) {
+    if (confirmLogout && account != null) {
         LogoutDialog(account.username, onDismiss = { confirmLogout = false }) { forget ->
             confirmLogout = false
             onAction(MainAction.Logout(forget))
         }
+    }
+    confirmRemove?.let { username ->
+        AlertDialog(
+            onDismissRequest = { confirmRemove = null },
+            title = { Text("移除账号？") },
+            text = { Text("从保存的账号中移除 <$username>？再用它需要重新登录。") },
+            confirmButton = {
+                TextButton(onClick = { confirmRemove = null; onAction(MainAction.RemoveAccount(username)) }) { Text("移除") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("取消") } },
+        )
     }
 }
 
@@ -815,20 +891,30 @@ private fun ForumsDrawer(state: MainScreenState, onAppearance: () -> Unit, onAct
                 modifier = Modifier.padding(start = 16.dp, top = 16.dp),
             )
             state.account?.let { account ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-                ) {
-                    Avatar(account.uid, account.username, 40.dp, state.avatars)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(account.username, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "UID ${account.uid}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                // The header opens the account menu, to switch accounts.
+                var menu by remember { mutableStateOf(false) }
+                Box(Modifier.padding(top = 8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .clickable(onClickLabel = "切换账号") { menu = true }
+                            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+                    ) {
+                        Avatar(account.uid, account.username, 40.dp, state.avatars)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(account.username, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "UID ${account.uid}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null)
                     }
+                    AccountMenu(menu, onDismiss = { menu = false }, account, state.savedAccounts, state.avatars, onAction)
                 }
             }
             Text(

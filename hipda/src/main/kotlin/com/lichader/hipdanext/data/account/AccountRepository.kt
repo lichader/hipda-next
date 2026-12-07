@@ -8,6 +8,7 @@ import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.auth.AuthApi
 import com.lichader.hipdanext.forum.auth.Credentials
 import com.lichader.hipdanext.forum.auth.LoginResult
+import com.lichader.hipdanext.okhttp.AccountCookieJars
 import com.lichader.hipdanext.service.NotiHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,8 +69,8 @@ sealed interface LoginEvent {
 /**
  * The logged-in forum account: its session, login and logout.
  *
- * [generation] changes whenever the account may have changed: on every logout and every successful
- * manual login (an account switch is one or both). An automatic login renews the session of the
+ * [generation] changes whenever the account may have changed: on every logout, [leave] and [switchTo], and every
+ * successful manual login. An automatic login renews the session of the
  * stored account, so it keeps the generation. Work started under an older generation belongs to a
  * previous account, and its results can be discarded (TD-22).
  */
@@ -102,6 +103,22 @@ interface AccountRepository {
 
     /** Forgets the account: credentials, session cookies and the account's cached data. */
     fun logout()
+
+    /**
+     * Leaves the current account so that another one can log in: as [logout], but its session cookies are put away,
+     * by its uid, for switching back to it. It stays in the saved accounts.
+     */
+    fun leave()
+
+    /**
+     * Switches to saved account [username] with the session cookies put away for it, without a request: the current
+     * account is left as by [leave], and a new generation starts. False if the account isn't saved or its session
+     * isn't kept; nothing changes then, and the user has to log in to it.
+     */
+    fun switchTo(username: String): Boolean
+
+    /** Takes [username] off the saved accounts, and drops the session cookies put away for it. */
+    fun forget(username: String)
 }
 
 @Singleton
@@ -110,6 +127,7 @@ class DefaultAccountRepository @Inject constructor(
     private val settings: HiSettingsHelper,
     private val config: ForumConfig,
     private val cookieStore: CookieStore,
+    private val jars: AccountCookieJars,
     private val notiHelper: NotiHelper,
     private val favoritesCache: FavoritesCache,
 ) : AccountRepository {
@@ -180,20 +198,69 @@ class DefaultAccountRepository @Inject constructor(
         settings.forgetSavedPassword()
         if (result != LoginResult.Success) return LoginOutcome.Refused(result)
         logins++
-        if (manual) _generation.update { it + 1 }
+        if (manual) {
+            // Saved for switching back to it; its uid comes with the first page it loads (ThreadListRepository).
+            if (settings.getProfile(settings.username) == null) settings.saveCurrentProfile()
+            _generation.update { it + 1 }
+        }
         return LoginOutcome.Success
     }
 
     override fun logout() {
+        val uid = currentUid()
+        cookieStore.removeAll()
+        if (uid.isNotEmpty()) jars.forget(uid)
+        signOut()
+    }
+
+    override fun leave() {
+        if (!hasAccount()) return
+        val uid = currentUid()
+        if (uid.isNotEmpty()) jars.putAway(uid) else cookieStore.removeAll()
+        signOut()
+    }
+
+    override fun switchTo(username: String): Boolean {
+        if (isLoggedIn() && username.equals(settings.username, ignoreCase = true)) return true
+        val profile = settings.getProfile(username) ?: return false
+        val uid = profile.uid.orEmpty()
+        if (uid.isEmpty() || jars.putAwayCookies(uid).none { it.name == AUTH_COOKIE }) return false
+        leave()
+        jars.takeOut(uid)
+        settings.username = profile.username.orEmpty()
+        settings.uid = uid
+        settings.secQuestion = profile.secQuestion.orEmpty()
+        // Again, now that the new account is current.
+        _generation.update { it + 1 }
+        return true
+    }
+
+    override fun forget(username: String) {
+        settings.getProfile(username)?.uid?.takeIf { it.isNotEmpty() }?.let(jars::forget)
+        settings.removeProfile(username)
+    }
+
+    /** The current account's uid; until a page told it after a login, the one saved with the account. */
+    private fun currentUid(): String = settings.uid.ifEmpty { settings.getProfile(settings.username)?.uid.orEmpty() }
+
+    /**
+     * Forgets the current account's credentials and cached data, its session cookies having gone, and starts a new
+     * generation.
+     */
+    private fun signOut() {
         sessionEndTold = false
         settings.username = ""
         settings.forgetSavedPassword()
         settings.secQuestion = ""
         settings.uid = ""
         notiHelper.clearNotification()
-        cookieStore.removeAll()
         favoritesCache.clear()
         settings.blacklists = ArrayList()
         _generation.update { it + 1 }
+    }
+
+    private companion object {
+        /** The forum's session cookie, as [ForumConfig.sessionKey] reads it. */
+        const val AUTH_COOKIE = "cdb_auth"
     }
 }

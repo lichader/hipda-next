@@ -157,6 +157,9 @@ class NotiWorkerTest {
         override fun hasStoredCredentials() = false
         override suspend fun login(manual: Boolean): LoginOutcome = error("unused")
         override fun logout() = error("unused")
+        override fun leave() = error("unused")
+        override fun switchTo(username: String) = error("unused")
+        override fun forget(username: String) = error("unused")
     }
 
     private class FakeListsApi : ListsApi {

@@ -182,5 +182,8 @@ class ChoresViewModelTest {
         override fun hasStoredCredentials() = false
         override suspend fun login(manual: Boolean): LoginOutcome = LoginOutcome.NoCredentials
         override fun logout() = Unit
+        override fun leave() = Unit
+        override fun switchTo(username: String) = false
+        override fun forget(username: String) = Unit
     }
 }
