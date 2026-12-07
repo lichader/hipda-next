@@ -114,6 +114,8 @@ android {
                 // AndroidJUnit4 runs the Robolectric tests with this runner, which fails a test that asked for a
                 // real host (see the root build.gradle).
                 systemProperty 'android.junit.runner', 'com.lichader.hipdanext.testing.GuardedTestRunner'
+                // ReadmeScreenshots runs only when asked (scripts/readme-screenshots.sh).
+                systemProperty 'readme.screenshots', providers.systemProperty('readme.screenshots').getOrElse('false')
             }
         }
     }
