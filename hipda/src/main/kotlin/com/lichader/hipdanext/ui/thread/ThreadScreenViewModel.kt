@@ -160,8 +160,15 @@ class ThreadScreenViewModel @Inject constructor(
             page > 1 -> load(ScrollTarget.Top) { repository.page(tid, page, null) }
             else -> loadAt {
                 val left = positions.lastRead(tid)
-                if (left == null) ScrollTarget.Top to repository.page(tid, 1, null)
-                else ScrollTarget.Floor(left.floor) to repository.page(tid, left.page, null)
+                val seen = positions.furthestSeen(tid)
+                // Threads read before the divider existed have a furthest floor estimated from their reply count, and
+                // often no saved top floor: they open at the divider, so the jump and the divider agree.
+                val atDivider = seen != null && seen > 1 && (left == null || seen - left.floor > DIVIDER_FAR)
+                when {
+                    atDivider -> ScrollTarget.Floor(seen!!) to repository.page(tid, positions.pageOf(seen), null)
+                    left == null -> ScrollTarget.Top to repository.page(tid, 1, null)
+                    else -> ScrollTarget.Floor(left.floor) to repository.page(tid, left.page, null)
+                }
             }
         }
     }
@@ -509,3 +516,9 @@ class ThreadScreenViewModel @Inject constructor(
         })
     }
 }
+
+/**
+ * How many floors the divider may lie below the floor the reader left at, and the thread still opens at that floor: a
+ * screen shows a handful of posts, so past this the divider would be out of sight and the thread opens at it instead.
+ */
+private const val DIVIDER_FAR = 10
