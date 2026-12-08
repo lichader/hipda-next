@@ -94,7 +94,7 @@ class SettingsScreenTest {
                 "消息通知" to listOf("接收通知", "需要允许应用自启动", "通知声音", "免打扰", "免打扰时段", "开始", "结束"),
                 "图片与缓存" to listOf("图片缓存大小", "清除缓存", "清除图片缓存", "清除网络缓存"),
                 "其它" to listOf("调试功能", "论坛服务器", "排错调试模式", "应用错误日志", "使用UTF8编码"),
-                "关于 HiPDA Next" to listOf("维护者 ：lichader\n原作者 ：绿皮怪兽", "更新记录", "捐助名单", "感谢"),
+                "关于 HiPDA Next" to listOf("维护者 ：lichader\n原作者 ：绿皮怪兽", "更新记录", "感谢"),
             )
             for ((page, options) in pages) {
                 open(page)

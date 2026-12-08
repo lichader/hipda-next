@@ -230,11 +230,11 @@ internal fun OtherPage(state: SettingsState, onBack: (() -> Unit)?, onAction: (S
     }
 }
 
-private val AboutTabs = listOf("更新记录" to "release-notes.txt", "捐助名单" to "donors.txt", "感谢" to "license.txt")
+private val AboutTabs = listOf("更新记录" to "release-notes.txt", "感谢" to "license.txt")
 
 /**
  * 关于: the app's version, with its build number, commit, date and channel (docs/versioning.md), its maintainers, and
- * the release notes, donors and thanks.
+ * the release notes and thanks.
  */
 @Composable
 internal fun AboutPage(onBack: (() -> Unit)?) {
