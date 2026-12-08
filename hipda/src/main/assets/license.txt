@@ -5,6 +5,8 @@ Android Cookie Store - https://github.com/gotev/android-cookie-store
 
 Android Iconics - https://github.com/mikepenz/Android-Iconics
 
+Compressor - https://github.com/zetbaitsu/Compressor
+
 Emoji - https://github.com/vanniktech/Emoji
 
 Emoji Java - https://github.com/vdurmont/emoji-java
@@ -12,8 +14,6 @@ Emoji Java - https://github.com/vdurmont/emoji-java
 Glide - https://github.com/bumptech/glide
 
 Jsoup - http://jsoup.org/
-
-MaterialDrawer - https://github.com/mikepenz/MaterialDrawer
 
 OkHttp - https://github.com/square/okhttp
 
