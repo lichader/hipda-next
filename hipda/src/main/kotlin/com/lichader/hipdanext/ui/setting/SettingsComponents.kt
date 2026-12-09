@@ -26,9 +26,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -279,25 +276,6 @@ internal fun <T> ChoiceRow(
             confirmButton = {},
             dismissButton = { TextButton(onClick = { open = false }) { Text("取消") } },
         )
-    }
-}
-
-/** A setting with one of two or three values, chosen with segmented buttons under its title. */
-@Composable
-internal fun <T> SegmentedChoice(title: String, choices: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
-    Surface(shape = RowShape, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                choices.forEachIndexed { index, (value, label) ->
-                    SegmentedButton(
-                        selected = value == selected,
-                        onClick = { if (value != selected) onSelect(value) },
-                        shape = SegmentedButtonDefaults.itemShape(index, choices.size),
-                    ) { Text(label) }
-                }
-            }
-        }
     }
 }
 
