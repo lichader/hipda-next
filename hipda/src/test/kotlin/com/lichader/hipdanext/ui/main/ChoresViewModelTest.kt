@@ -170,6 +170,7 @@ class ChoresViewModelTest {
         }
         override fun isBlacklisted(username: String) = false
         override fun usernames(): Set<String> = emptySet()
+        override var foldPosts = true
         override suspend fun add(username: String) {}
         override suspend fun remove(username: String) {}
     }

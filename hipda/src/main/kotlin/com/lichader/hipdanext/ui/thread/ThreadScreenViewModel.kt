@@ -69,6 +69,8 @@ class ThreadScreenViewModel @Inject constructor(
         val authorOnlyName: String? = null,
         /** The usernames on the user's blacklist, as of when the screen last showed or the user changed it here. */
         val blocked: Set<String> = emptySet(),
+        /** Their posts fold to one row that opens; false hides them, showing only their floor. */
+        val foldBlocked: Boolean = true,
         /** What to bring into view, such as the last post or one a link points at; null once it is in view. */
         val scrollTo: ScrollTarget? = null,
         /**
@@ -636,10 +638,12 @@ class ThreadScreenViewModel @Inject constructor(
         }
     }
 
-    /** Reads the blacklist from the device; this asks the forum nothing. */
+    /** Reads the blacklist, and whether its users' posts fold, from the device; this asks the forum nothing. */
     private fun readBlacklist() {
         val usernames = blacklist.usernames()
-        if (usernames != _state.value.blocked) _state.update { it.copy(blocked = usernames) }
+        val fold = blacklist.foldPosts
+        val state = _state.value
+        if (usernames != state.blocked || fold != state.foldBlocked) _state.update { it.copy(blocked = usernames, foldBlocked = fold) }
     }
 
     /** Reads the warnings user [uid] got in this thread, to show them; a failure is a message. */

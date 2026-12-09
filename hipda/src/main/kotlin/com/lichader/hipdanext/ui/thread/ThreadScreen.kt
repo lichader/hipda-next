@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -125,6 +126,7 @@ import androidx.compose.ui.unit.sp
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.db.Draft
+import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.AppearanceSheet
@@ -202,6 +204,8 @@ sealed interface ThreadAction {
     data class ShowOnly(val post: Post) : ThreadAction
     /** Puts [post]'s author on the blacklist; the user can take it back. */
     data class Block(val post: Post) : ThreadAction
+    /** Takes [post]'s author off the blacklist, from their opened post. */
+    data class Unblock(val post: Post) : ThreadAction
     data class Edit(val post: Post) : ThreadAction
     /** Deletes [post], or empties it where the forum doesn't allow deleting; the user confirmed it. */
     data class Delete(val post: Post) : ThreadAction
@@ -467,7 +471,7 @@ fun ThreadScreen(
             onDismiss = { appearanceSheet = false },
         )
     }
-    state.peek?.let { peek -> QuotePeekSheet(peek, canReply = peek.tid == state.tid, state.blocked, extras, onAction) }
+    state.peek?.let { peek -> QuotePeekSheet(peek, canReply = peek.tid == state.tid, state.blocked, state.foldBlocked, quoteFold(state), extras, onAction) }
     if (jumpSheet) {
         JumpSheet((position ?: Position(state.page, null)).page, state.lastPage, onDismiss = { jumpSheet = false }, onAction)
     }
@@ -647,6 +651,9 @@ private fun Posts(
             listState.dispatchRawDelta(delta.toFloat())
         }
     }
+    // Blacklisted users' posts the reader opened.
+    var opened by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val foldQuote = quoteFold(state)
     LazyColumn(
         state = listState,
         // Room at the end for the toolbar, so it never covers the last post.
@@ -670,8 +677,11 @@ private fun Posts(
                     val bottom = if (row.last) 24.dp else 6.dp
                     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
                     val modifier = Modifier.padding(bottom = if (row.last) 0.dp else 2.dp)
-                    if (post.author in state.blocked) {
+                    val blocked = post.author in state.blocked
+                    if (blocked && !state.foldBlocked) {
                         HiddenPost(post.floor, shape, modifier)
+                    } else if (blocked && post.pid !in opened) {
+                        FoldedPost(post.floor, shape, modifier) { opened = opened + post.pid }
                     } else {
                         CompositionLocalProvider(LocalPictureAnchor provides pictures) {
                             PostCard(
@@ -685,6 +695,8 @@ private fun Posts(
                                 shape,
                                 onAction,
                                 modifier,
+                                foldQuote = foldQuote,
+                                onFold = if (blocked) ({ opened = opened - post.pid }) else null,
                             )
                         }
                     }
@@ -839,6 +851,49 @@ private fun Header(state: ThreadScreenViewModel.UiState, extras: ThreadScreenExt
     }
 }
 
+/**
+ * What a quote of a blacklisted user's post says while it is folded, with the floor it quotes if that is loaded; null
+ * for any other quote, or when their posts don't fold.
+ */
+private fun quoteFold(state: ThreadScreenViewModel.UiState) = { quote: Part.Quote ->
+    val author = quote.authorAndTime.substringBefore(" 发表于").trim()
+    if (!state.foldBlocked || author !in state.blocked) null
+    else state.posts.firstOrNull { it.pid == quote.pid }?.let { "#${it.floor} · 已屏蔽的用户" } ?: "已屏蔽的用户"
+}
+
+/** A blacklisted user's post, folded to one row: its floor, and 展开, which opens it ([onOpen]). */
+@Composable
+private fun FoldedPost(floor: Int, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = shape,
+        color = colors.surfaceContainerLow,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "展开", onClick = onOpen),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(start = 16.dp, end = 12.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_block), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Text(
+                "#$floor · 已屏蔽的用户",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("展开", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
 /** A blacklisted user's post: only its floor shows. */
 @Composable
 private fun HiddenPost(floor: Int, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier = Modifier) {
@@ -871,6 +926,10 @@ private fun PostCard(
     shape: androidx.compose.ui.graphics.Shape,
     onAction: (ThreadAction) -> Unit,
     modifier: Modifier = Modifier,
+    /** What a folded quote of a blacklisted user's post says, or null for a quote that shows. */
+    foldQuote: (Part.Quote) -> String? = { null },
+    /** For a blacklisted user's opened post: folds it again. It shows a shade darker, with 收起 and 移出黑名单. */
+    onFold: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     var showActions by remember { mutableStateOf(false) }
@@ -880,7 +939,7 @@ private fun PostCard(
     // A long press on a post offers what can be done with it.
     Surface(
         shape = shape,
-        color = colors.surfaceContainerLowest,
+        color = if (onFold != null) colors.surfaceContainerLow else colors.surfaceContainerLowest,
         modifier = modifier
             .fillMaxWidth()
             .pointerInput(Unit) {
@@ -896,7 +955,9 @@ private fun PostCard(
                 }
             },
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // An opened post's buttons end it, with their own room below.
+        val bottom = if (onFold != null) 6.dp else 18.dp
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Avatar(
                     post.uid, post.author, 40.dp, extras.avatars,
@@ -922,6 +983,18 @@ private fun PostCard(
                         }
                     }
                     Text(postTime(post.time), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                if (onFold != null) {
+                    Text(
+                        "已屏蔽",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight(650),
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier
+                            .offset(x = 6.dp)
+                            .background(colors.surfaceContainerHigh, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
                 }
                 if (draft) {
                     Text(
@@ -954,11 +1027,18 @@ private fun PostCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
-            PostBody(post.parts, extras.postStyle, markedQuote) { tap ->
+            PostBody(post.parts, extras.postStyle, markedQuote, foldQuote = foldQuote) { tap ->
                 onAction(if (tap is PostTap.Quote) ThreadAction.PeekQuote(tap.pid, tap.tid, from = post.pid) else ThreadAction.Tap(tap))
             }
             post.poll?.let { poll -> PollView(poll) { onAction(ThreadAction.Vote(it)) } }
             post.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+            if (onFold != null) {
+                // Text buttons in line with the post's words.
+                Row(Modifier.offset(x = (-12).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onFold) { Text("收起") }
+                    TextButton(onClick = { onAction(ThreadAction.Unblock(post)) }) { Text("移出黑名单") }
+                }
+            }
         }
     }
     if (showActions) {

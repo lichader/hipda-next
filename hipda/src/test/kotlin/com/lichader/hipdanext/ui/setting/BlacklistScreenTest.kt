@@ -71,6 +71,14 @@ class BlacklistScreenTest {
     }
 
     @Test
+    fun theSwitchBelowTheListFoldsOrHidesTheirPosts() {
+        show(UiState(usernames = listOf("alice"), loaded = true, foldPosts = true))
+        compose.onNodeWithText("折叠成一行，可以展开。关掉就完全隐藏").assertIsDisplayed()
+        compose.onNodeWithText("显示被屏蔽用户的楼层").performClick()
+        assertEquals(listOf<BlacklistAction>(BlacklistAction.FoldPosts(false)), actions)
+    }
+
+    @Test
     fun backClosesTheScreen() {
         show(UiState(loaded = true))
         compose.onNodeWithContentDescription("返回").performClick()

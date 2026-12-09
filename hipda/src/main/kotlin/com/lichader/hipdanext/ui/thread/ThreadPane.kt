@@ -390,6 +390,7 @@ private class ThreadActions(
             is ThreadAction.SharePost -> sharePost(state, action.post)
             is ThreadAction.ShowOnly -> viewModel.showOnly(action.post.uid, action.post.author)
             is ThreadAction.Block -> viewModel.block(action.post.author)
+            is ThreadAction.Unblock -> viewModel.unblock(action.post.author)
             is ThreadAction.Copy -> {
                 activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("帖子", postText(action.post.parts)))
                 UIUtils.toast("已复制")

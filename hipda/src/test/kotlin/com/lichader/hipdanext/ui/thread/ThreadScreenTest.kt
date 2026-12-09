@@ -152,13 +152,17 @@ class ThreadScreenTest {
     }
 
     /** Thread 100's floors 51 to 100 on page 2, with floor 80 at the top, and [peek] over them. */
-    private fun showPeek(peek: () -> ThreadScreenViewModel.Peek?, read: MutableList<Int> = mutableListOf()) {
+    private fun showPeek(
+        peek: () -> ThreadScreenViewModel.Peek?,
+        read: MutableList<Int> = mutableListOf(),
+        blocked: Set<String> = emptySet(),
+    ) {
         val posts = (51..100).map { post("$it", it, "2", "user_$it", Part.Text("第 $it 楼", RunStyle())) }
         compose.setContent {
             HiPdaTheme {
                 val state = ThreadScreenViewModel.UiState(
                     tid = "100", title = "长帖", page = 2, lastPage = 3, pages = listOf(LoadedPage(2, posts)), peek = peek(),
-                    scrollTo = ThreadScreenViewModel.ScrollTarget.Floor(80),
+                    scrollTo = ThreadScreenViewModel.ScrollTarget.Floor(80), blocked = blocked,
                 )
                 ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, onReading = { top, _ -> read += top }) { actions += it }
             }
@@ -185,6 +189,15 @@ class ThreadScreenTest {
         compose.onNodeWithText("跳到这一楼").performClick()
         compose.waitForIdle()
         assertEquals(listOf(ThreadAction.JumpToPeek), actions)
+    }
+
+    @Test
+    fun aBlacklistedUsersQuotedPostFoldsUntilTapped() {
+        val quoted = post("31", 31, "3", "绿皮怪兽", Part.Text("原楼", RunStyle()))
+        showPeek({ ThreadScreenViewModel.Peek("31", "100", "53", "31", post = quoted, page = 1) }, blocked = setOf("绿皮怪兽"))
+        compose.onNodeWithText("原楼").assertDoesNotExist()
+        compose.onNodeWithText("内容已折叠，点一下查看").performClick()
+        compose.onNodeWithText("原楼").assertIsDisplayed()
     }
 
     @Test
@@ -731,6 +744,7 @@ class ThreadScreenTest {
                 LoadedPage(1, listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle())), post("12", 2, "3", "mosquito", Part.Text("三", RunStyle())))),
             ),
             blocked = setOf("mosquito"),
+            foldBlocked = false,
         )
         compose.setContent {
             HiPdaTheme {
@@ -742,6 +756,50 @@ class ThreadScreenTest {
         compose.onNodeWithText("#2").assertIsDisplayed()
         compose.onNodeWithText("mosquito").assertDoesNotExist()
         compose.onNodeWithText("三").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aBlacklistedUsersPostFoldsToOneRowThatOpens() {
+        val blocked = post("12", 2, "3", "mosquito", Part.Text("三", RunStyle()))
+        val state = ThreadScreenViewModel.UiState(
+            tid = "100", title = "标题", page = 1, lastPage = 1,
+            pages = listOf(LoadedPage(1, listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle())), blocked))),
+            blocked = setOf("mosquito"),
+        )
+        compose.setContent { HiPdaTheme { ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}) { actions += it } } }
+        compose.onNodeWithText("#2 · 已屏蔽的用户").assertIsDisplayed()
+        compose.onNodeWithText("三").assertDoesNotExist()
+        compose.onNodeWithText("展开").performClick()
+        compose.onNodeWithText("三").assertIsDisplayed()
+        compose.onNodeWithText("已屏蔽").assertIsDisplayed()
+        compose.onNodeWithText("移出黑名单").performClick()
+        assertEquals(listOf(ThreadAction.Unblock(blocked)), actions)
+        compose.onNodeWithText("收起").performClick()
+        compose.onNodeWithText("三").assertDoesNotExist()
+        compose.onNodeWithText("#2 · 已屏蔽的用户").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aQuoteOfABlacklistedUsersPostFoldsUntilTapped() {
+        val quoting = post(
+            "14", 3, "1", "骑行老张",
+            Part.Quote("被屏蔽的人说的话", "mosquito 发表于 2020-1-2 09:41", "100", "12"), Part.Text("我的回复", RunStyle()),
+        )
+        val state = ThreadScreenViewModel.UiState(
+            tid = "100", title = "标题", page = 1, lastPage = 1,
+            pages = listOf(LoadedPage(1, listOf(post("12", 2, "3", "mosquito", Part.Text("三", RunStyle())), quoting))),
+            blocked = setOf("mosquito"),
+        )
+        compose.setContent { HiPdaTheme { ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}) { actions += it } } }
+        compose.onNodeWithText("我的回复").assertIsDisplayed()
+        compose.onNodeWithText("被屏蔽的人说的话").assertDoesNotExist()
+        // The quoted floor's own row and the quote say the same floor.
+        compose.onAllNodesWithText("#2 · 已屏蔽的用户").assertCountEquals(2)
+        compose.onNodeWithText("内容已折叠，点一下查看").performClick()
+        compose.onNodeWithText("被屏蔽的人说的话").assertIsDisplayed()
+        assertEquals("opening it opens no other post", emptyList<ThreadAction>(), actions)
     }
 
     @Test

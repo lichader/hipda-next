@@ -19,7 +19,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** The blacklist screen: loads the forum's blacklist and removes users from it. */
+/**
+ * The blacklist screen: loads the forum's blacklist and removes users from it, and sets whether a thread folds the
+ * blacklisted users' posts or hides them.
+ */
 @HiltViewModel
 class BlacklistViewModel @Inject constructor(
     private val repository: BlacklistRepository,
@@ -34,9 +37,11 @@ class BlacklistViewModel @Inject constructor(
         val refreshing: Boolean = false,
         /** True once a fetch has finished, successfully or not. */
         val loaded: Boolean = false,
+        /** A thread folds a blacklisted user's posts to one row that opens; false hides them. */
+        val foldPosts: Boolean = true,
     )
 
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(UiState(foldPosts = repository.foldPosts))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val _messages = Channel<String>(Channel.BUFFERED)
@@ -70,6 +75,12 @@ class BlacklistViewModel @Inject constructor(
                 _messages.send(if (e is ForumException.Server) text else "获取黑名单发生错误 : $text")
             }
         }
+    }
+
+    /** Folds the blacklisted users' posts in threads, or hides them; on the device only. */
+    fun setFoldPosts(fold: Boolean) {
+        repository.foldPosts = fold
+        _state.update { it.copy(foldPosts = fold) }
     }
 
     fun remove(username: String) {
