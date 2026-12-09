@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -202,6 +204,20 @@ fun ThreadPane(
             services.postSender.events.events.collect { actions.onPostEvent(it, close) }
         }
     }
+    // 屏蔽 says it is done, with 撤销; a failure is a message.
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.notices.collect { notice ->
+                when (notice) {
+                    is ThreadScreenViewModel.Notice.Blocked -> {
+                        val result = snackbar.showSnackbar("已屏蔽 ${notice.username}", actionLabel = "撤销", duration = SnackbarDuration.Long)
+                        if (result == SnackbarResult.ActionPerformed) viewModel.unblock(notice.username)
+                    }
+                    is ThreadScreenViewModel.Notice.Message -> snackbar.showSnackbar(notice.text)
+                }
+            }
+        }
+    }
     LaunchedEffect(request.tid) { actions.saveHistory(request.tid) }
     // Where the reader is, kept when they leave the app or the thread.
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.saveReadingPosition() }
@@ -214,7 +230,6 @@ fun ThreadPane(
             starterUid = request.starterUid,
             ownUid = services.settings.uid.orEmpty(),
             ownName = services.settings.username.orEmpty(),
-            blacklisted = services.settings::isInBlacklist,
             avatars = AvatarSource(services.endpoints::avatar),
             postStyle = postStyle(services.settings, font),
             appearance = appearance,
@@ -373,6 +388,8 @@ private class ThreadActions(
             )
             is ThreadAction.Delete -> delete(state, action.post)
             is ThreadAction.SharePost -> sharePost(state, action.post)
+            is ThreadAction.ShowOnly -> viewModel.showOnly(action.post.uid, action.post.author)
+            is ThreadAction.Block -> viewModel.block(action.post.author)
             is ThreadAction.Copy -> {
                 activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("帖子", postText(action.post.parts)))
                 UIUtils.toast("已复制")

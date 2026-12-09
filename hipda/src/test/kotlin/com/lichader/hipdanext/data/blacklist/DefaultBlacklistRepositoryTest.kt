@@ -58,8 +58,10 @@ class DefaultBlacklistRepositoryTest {
     fun addAndRemoveUpdateTheDevicesCopy() = runBlocking {
         repository.add("user_3")
         assertTrue(settings.isInBlacklist("user_3"))
+        assertTrue("user_3" in repository.usernames())
         repository.remove("user_3")
         assertFalse(settings.isInBlacklist("user_3"))
+        assertFalse("user_3" in repository.usernames())
     }
 
     private class FakeBlacklistApi : BlacklistApi {

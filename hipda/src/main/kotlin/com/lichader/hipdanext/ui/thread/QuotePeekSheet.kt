@@ -41,13 +41,14 @@ import kotlinx.coroutines.launch
  * A quoted post over the thread, from the bottom, over a lighter scrim than other sheets': who wrote it, when, on
  * which page and floor, then its words. Its own quotes show the posts they quote in its place, further up the
  * conversation. 跳到这一楼 is the only way it moves the reader; closing it leaves them where they were. Replying to it
- * is offered for a post of this thread ([canReply]).
+ * is offered for a post of this thread ([canReply]). A post by a user on the blacklist ([blocked]) stays hidden.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun QuotePeekSheet(
     peek: ThreadScreenViewModel.Peek,
     canReply: Boolean,
+    blocked: Set<String>,
     extras: ThreadScreenExtras,
     onAction: (ThreadAction) -> Unit,
 ) {
@@ -96,7 +97,7 @@ internal fun QuotePeekSheet(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    if (extras.blacklisted(post.author)) {
+                    if (post.author in blocked) {
                         Text("黑名单用户的帖子已隐藏", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     } else {
                         PostBody(post.parts, extras.postStyle, quoteColor = colors.surfaceContainer) { tap ->

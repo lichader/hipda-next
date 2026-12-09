@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.data.site.NetworkCache
+import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.thread.ReadingPositions
 import com.lichader.hipdanext.data.thread.ThreadDrafts
 import com.lichader.hipdanext.data.thread.ThreadRepository
@@ -18,9 +19,12 @@ import com.lichader.hipdanext.utils.HiUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -38,6 +42,7 @@ class ThreadScreenViewModel @Inject constructor(
     private val threadUpdates: ThreadUpdates,
     private val positions: ReadingPositions,
     private val drafts: ThreadDrafts,
+    private val blacklist: BlacklistRepository,
     private val networkCache: NetworkCache,
 ) : ViewModel() {
 
@@ -58,8 +63,12 @@ class ThreadScreenViewModel @Inject constructor(
         /** Why the forum can't be opened, when that is why the last load failed; until the next one. */
         val down: String? = null,
         val loggedOut: Boolean = false,
-        /** Only the thread author's posts, whose uid this is; null for everyone's. */
+        /** Only one author's posts, whose uid this is: the thread author's (只看楼主) or another's; null for everyone's. */
         val authorOnly: String? = null,
+        /** The name of the author [authorOnly] shows, when the reader chose them from a post; null for 只看楼主. */
+        val authorOnlyName: String? = null,
+        /** The usernames on the user's blacklist, as of when the screen last showed or the user changed it here. */
+        val blocked: Set<String> = emptySet(),
         /** What to bring into view, such as the last post or one a link points at; null once it is in view. */
         val scrollTo: ScrollTarget? = null,
         /**
@@ -105,6 +114,14 @@ class ThreadScreenViewModel @Inject constructor(
 
         /** It failed, for this reason; it loads again only when the reader asks. */
         data class Failed(val message: String) : PageLoad
+    }
+
+    /** What the screen tells the reader once. */
+    sealed interface Notice {
+        /** [username] went on the blacklist; the reader can take it back. */
+        data class Blocked(val username: String) : Notice
+
+        data class Message(val text: String) : Notice
     }
 
     /** The thread's last page came from the forum at [time], with [added] posts the screen didn't have before. */
@@ -153,6 +170,9 @@ class ThreadScreenViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private val _notices = Channel<Notice>(Channel.BUFFERED)
+    val notices: Flow<Notice> = _notices.receiveAsFlow()
 
     /** Loads pages in place of the ones shown: opening the thread, jumping in it, 只看楼主. */
     private var loadJob: Job? = null
@@ -215,6 +235,7 @@ class ThreadScreenViewModel @Inject constructor(
         peekJob?.cancel()
         peekPages.clear()
         _state.value = UiState(tid = tid, title = title)
+        readBlacklist()
         loadSeenFloor(tid)
         loadDraft()
         when {
@@ -294,7 +315,10 @@ class ThreadScreenViewModel @Inject constructor(
     /** The screen is in front of the reader, or no longer is; pages load beside the loaded ones only while it is. */
     fun showing(showing: Boolean) {
         this.showing = showing
-        if (showing) loadNextIfNear()
+        if (!showing) return
+        // The blacklist can change on other screens meanwhile.
+        readBlacklist()
+        loadNextIfNear()
     }
 
     /** The reader scrolled up to the top of the loaded pages: the page before them loads. */
@@ -562,7 +586,7 @@ class ThreadScreenViewModel @Inject constructor(
     private fun checked(page: ThreadPage, added: Int): Check? =
         if (page.page >= page.lastPage) Check(clock(), added) else null
 
-    /** Shows only the thread author's posts, from their first page, or everyone's again. */
+    /** Shows only the thread author's posts, from their first page, or everyone's again while one author's show. */
     fun toggleAuthorOnly() {
         val state = _state.value
         if (state.tid.isEmpty()) return
@@ -572,10 +596,50 @@ class ThreadScreenViewModel @Inject constructor(
         } else {
             load(ScrollTarget.Top) {
                 val author = repository.authorId(state.tid)
-                _state.update { it.copy(authorOnly = author) }
+                _state.update { it.copy(authorOnly = author, authorOnlyName = null) }
                 repository.page(state.tid, 1, author)
             }
         }
+    }
+
+    /**
+     * Shows only the posts of the author with [uid] and [name], from their first page, as 只看楼主 does for the
+     * thread's author: one request, as the post tells their uid.
+     */
+    fun showOnly(uid: String, name: String) {
+        val state = _state.value
+        if (state.tid.isEmpty() || uid.isEmpty() || state.authorOnly == uid) return
+        load(ScrollTarget.Top) {
+            _state.update { it.copy(authorOnly = uid, authorOnlyName = name) }
+            repository.page(state.tid, 1, uid)
+        }
+    }
+
+    /** Puts [username] on the blacklist, one request, and tells the reader, who can take it back with [unblock]. */
+    fun block(username: String) = changeBlacklist(username, add = true)
+
+    /** Takes [username] off the blacklist, one request. */
+    fun unblock(username: String) = changeBlacklist(username, add = false)
+
+    private fun changeBlacklist(username: String, add: Boolean) {
+        viewModelScope.launch {
+            val notice = try {
+                if (add) blacklist.add(username) else blacklist.remove(username)
+                if (add) Notice.Blocked(username) else null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Notice.Message(errors.format(e))
+            }
+            readBlacklist()
+            notice?.let { _notices.send(it) }
+        }
+    }
+
+    /** Reads the blacklist from the device; this asks the forum nothing. */
+    private fun readBlacklist() {
+        val usernames = blacklist.usernames()
+        if (usernames != _state.value.blocked) _state.update { it.copy(blocked = usernames) }
     }
 
     /** Reads the warnings user [uid] got in this thread, to show them; a failure is a message. */
