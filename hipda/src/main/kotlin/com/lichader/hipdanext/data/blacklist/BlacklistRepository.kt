@@ -24,6 +24,9 @@ interface BlacklistRepository {
     /** The usernames on the device's copy of the blacklist. */
     fun usernames(): Set<String>
 
+    /** Whether a thread folds a blacklisted user's posts to one row that opens, or hides them; kept on the device. */
+    var foldPosts: Boolean
+
     /** Fetches the forum's blacklist, stores it on the device and returns it. */
     suspend fun sync(): List<String>
 
@@ -42,6 +45,12 @@ class DefaultBlacklistRepository @Inject constructor(
     override fun isBlacklisted(username: String): Boolean = settings.isInBlacklist(username)
 
     override fun usernames(): Set<String> = settings.blacklists.toSet()
+
+    override var foldPosts: Boolean
+        get() = settings.isFoldBlockedPosts
+        set(fold) {
+            settings.isFoldBlockedPosts = fold
+        }
 
     override suspend fun sync(): List<String> {
         val generation = account.generation.value

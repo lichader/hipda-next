@@ -103,13 +103,19 @@ internal fun PostBody(
     style: TextStyle,
     markedQuote: String? = null,
     quoteColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    /** What a folded quote says, as for a blacklisted user's post; null for a quote that shows. */
+    foldQuote: (Part.Quote) -> String? = { null },
     onTap: (PostTap) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (block in blocks(parts)) {
             when (block) {
                 is Block.Paragraph -> Paragraph(block.parts, style, onTap)
-                is Block.Single -> SingleBlock(block.part, style, markedQuote, quoteColor, onTap)
+                is Block.Single -> {
+                    val folded = (block.part as? Part.Quote)?.let(foldQuote)
+                    if (folded != null) FoldedQuote(folded, quoteColor) { SingleBlock(block.part, style, markedQuote, quoteColor, onTap) }
+                    else SingleBlock(block.part, style, markedQuote, quoteColor, onTap)
+                }
             }
         }
     }
@@ -309,6 +315,37 @@ private fun Quote(quote: Part.Quote, marked: Boolean, color: Color, onTap: (Post
                     modifier = Modifier.semantics { contentDescription = if (expanded) "收起引用" else "展开引用" },
                 ) { Text(if (expanded) "收起" else "展开") }
             }
+        }
+    }
+}
+
+/** A quote folded to what [label] says, in [color], until a tap shows it as [quote] draws it. */
+@Composable
+internal fun FoldedQuote(label: String, color: Color, quote: @Composable () -> Unit) {
+    var open by rememberSaveable(label) { mutableStateOf(false) }
+    if (open) {
+        quote()
+        return
+    }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = color,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "查看引用") { open = true },
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_block), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+            Text("内容已折叠，点一下查看", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
 }

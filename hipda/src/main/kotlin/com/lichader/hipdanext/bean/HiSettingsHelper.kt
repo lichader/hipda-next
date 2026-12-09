@@ -515,6 +515,11 @@ class HiSettingsHelper {
         return mBlacklists
     }
 
+    /** Whether a blacklisted user's posts fold to one row that opens, or are hidden as before. */
+    var isFoldBlockedPosts: Boolean
+        get() = getBooleanValue(PERF_FOLD_BLOCKED_POSTS, true)
+        set(fold) = setBooleanValue(PERF_FOLD_BLOCKED_POSTS, fold)
+
     fun isInBlacklist(username: String?): Boolean {
         return mBlacklists.contains(username)
     }
@@ -753,6 +758,7 @@ class HiSettingsHelper {
         const val PERF_MAX_UPLOAD_FILE_SIZE = "PERF_MAX_UPLOAD_FILE_SIZE"
         const val PERF_BLACKLIST = "PERF_BLACKLIST"
         const val PERF_BLACKLIST_SYNC_TIME = "PERF_BLACKLIST_SYNC_TIME"
+        const val PERF_FOLD_BLOCKED_POSTS = "PERF_FOLD_BLOCKED_POSTS"
 
         const val THEME_MODE_AUTO = "auto"
         const val THEME_MODE_LIGHT = "light"
