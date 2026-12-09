@@ -182,7 +182,7 @@ private fun Page(
 ) {
     when (page) {
         SettingsPage.Forum -> ForumPage(state, onBack, onAction)
-        SettingsPage.Appearance -> AppearancePage(state.appearance, fonts.chosenName, onBack, onOpen, onAction)
+        SettingsPage.Appearance -> AppearancePage(state.appearance, fonts, onBack, onOpen, onAction)
         SettingsPage.Notifications -> NotificationsPage(state, onBack, onAction)
         SettingsPage.Cache -> CachePage(state, onBack, onAction)
         SettingsPage.Other -> OtherPage(state, onBack, onAction)

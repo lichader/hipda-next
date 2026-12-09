@@ -5,6 +5,7 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.service.NotiHelper
+import com.lichader.hipdanext.ui.theme.AppFont
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.HiUtils
 import org.junit.Assert.assertEquals
@@ -434,5 +435,13 @@ class SettingsRoundTripTest {
         settings.setBlacklistSyncTime()
         settings.setNotiJobLastRunTime()
         settings.lastCheckSmsTime = System.currentTimeMillis()
+    }
+
+    @Test
+    fun theFontsChosenBeforeAreKeptMostRecentFirst() {
+        val settings = settings()
+        for (font in listOf("a.ttf", "b.ttf", "", "c.ttf", "a.ttf", "d.ttf")) settings.font = font
+        // The system's font is not one of them, nor the one chosen now; three at most.
+        assertEquals(listOf("a.ttf", "c.ttf", "b.ttf"), AppFont.recent(prefs))
     }
 }
