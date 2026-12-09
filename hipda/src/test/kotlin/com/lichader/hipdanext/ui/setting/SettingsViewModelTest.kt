@@ -54,7 +54,7 @@ class SettingsViewModelTest {
             store,
             viewModelFactory {
                 initializer {
-                    SettingsViewModel(context, settings, UpdateSettings(context), entry.okHttpHelper(), server, ForumErrorFormatter { true })
+                    SettingsViewModel(context, settings, UpdateSettings(context), server, ForumErrorFormatter { true })
                 }
             },
         )[SettingsViewModel::class]

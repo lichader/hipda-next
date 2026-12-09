@@ -21,7 +21,9 @@ import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.report.DefaultReportRepository
 import com.lichader.hipdanext.data.report.ReportRepository
 import com.lichader.hipdanext.data.site.DefaultForumServerRepository
+import com.lichader.hipdanext.data.site.DefaultNetworkCache
 import com.lichader.hipdanext.data.site.ForumServerRepository
+import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.thread.DefaultThreadRepository
 import com.lichader.hipdanext.data.thread.HistoryReadingPositions
 import com.lichader.hipdanext.data.thread.ReadingPositions
@@ -54,6 +56,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindForumServerRepository(impl: DefaultForumServerRepository): ForumServerRepository
+
+    @Binds
+    abstract fun bindNetworkCache(impl: DefaultNetworkCache): NetworkCache
 
     @Binds
     abstract fun bindHistoryRepository(impl: DefaultHistoryRepository): HistoryRepository

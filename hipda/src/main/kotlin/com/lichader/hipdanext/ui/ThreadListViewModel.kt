@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.threads.ThreadListCache
 import com.lichader.hipdanext.data.threads.ThreadListRepository
 import com.lichader.hipdanext.forum.ForumException
@@ -26,6 +27,7 @@ class ThreadListViewModel @Inject constructor(
     private val repository: ThreadListRepository,
     private val errors: ForumErrorFormatter,
     private val saved: ThreadListCache,
+    private val networkCache: NetworkCache,
 ) : ViewModel() {
 
     data class UiState(
@@ -35,6 +37,11 @@ class ThreadListViewModel @Inject constructor(
         val types: List<ThreadType> = emptyList(),
         /** The threads are the ones saved when the list was last shown, while the first page loads again. */
         val refreshingSaved: Boolean = false,
+        /**
+         * Why the forum can't be opened, when that is why the first page failed: the page says so in place of the list
+         * until the user asks again.
+         */
+        val down: String? = null,
     )
 
     sealed interface Event {
@@ -78,9 +85,9 @@ class ThreadListViewModel @Inject constructor(
         this.typeId = typeId
     }
 
-    /** Loads the first page unless the list has threads or is loading. */
+    /** Loads the first page unless the list has threads, is loading, or says why the forum can't be opened. */
     fun start() {
-        if (_state.value.threads.isEmpty() && !isLoading) load(1)
+        if (_state.value.threads.isEmpty() && !isLoading && _state.value.down == null) load(1)
     }
 
     fun refresh() {
@@ -89,7 +96,27 @@ class ThreadListViewModel @Inject constructor(
     }
 
     fun loadMore() {
-        if (!isLoading) load(page + 1)
+        if (!isLoading && _state.value.down == null) load(page + 1)
+    }
+
+    /**
+     * 清除网络缓存后重试: clears the forum's cookies and the HTTP cache, then loads the first page, with one request.
+     * Clearing the cookies ends the login session.
+     */
+    fun clearCacheAndRetry() {
+        if (isLoading) return
+        loadJob?.cancel()
+        _state.update { it.copy(loading = true, down = null) }
+        loadJob = viewModelScope.launch {
+            try {
+                networkCache.clear()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // What it cleared stays cleared; the request goes anyway.
+            }
+            fetch(1)
+        }
     }
 
     /** Shows a thread's new title and reply count, after it was read or replied to. */
@@ -107,7 +134,7 @@ class ThreadListViewModel @Inject constructor(
     /** Loads page [page]. An empty list first shows the first page as it was last shown, if it was. */
     private fun load(page: Int) {
         val showSaved = page == 1 && _state.value.threads.isEmpty()
-        _state.update { it.copy(loading = true) }
+        _state.update { it.copy(loading = true, down = null) }
         loadJob = viewModelScope.launch {
             if (showSaved) {
                 saved.read(forumId, typeId)?.takeIf { it.isNotEmpty() }?.let { threads ->
@@ -145,6 +172,12 @@ class ThreadListViewModel @Inject constructor(
             _state.value = UiState()
             _events.send(Event.NotLoggedIn)
         } catch (e: Exception) {
+            // The first page failing because the forum can't be opened says so in place of the list.
+            val down = if (page == 1) errors.forumDown(e) else null
+            if (down != null) {
+                _state.value = UiState(types = _state.value.types, down = down)
+                return
+            }
             _state.update { it.copy(loading = false, refreshingSaved = false) }
             _events.send(Event.Failed(if (e is ForumException.Parse) "页面加载失败" else errors.format(e)))
         }

@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.ui
 
+import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.threads.ThreadListCache
 import com.lichader.hipdanext.data.threads.ThreadListRepository
 import com.lichader.hipdanext.data.threads.ThreadListResult
@@ -34,6 +35,7 @@ class ThreadListViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeThreadListRepository()
     private val saved = FakeThreadListCache()
+    private val networkCache = FakeNetworkCache()
     private val events = mutableListOf<Event>()
 
     @Before
@@ -43,7 +45,7 @@ class ThreadListViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.createViewModel(): ThreadListViewModel {
-        val viewModel = ThreadListViewModel(repository, ForumErrorFormatter { true }, saved)
+        val viewModel = ThreadListViewModel(repository, ForumErrorFormatter { true }, saved, networkCache)
         viewModel.setForum(2)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
         return viewModel
@@ -228,6 +230,88 @@ class ThreadListViewModelTest {
 
         assertEquals("read once, when the list was empty", 1, saved.reads)
         assertEquals(listOf(1, 1), saved.saves)
+    }
+
+    @Test
+    fun aForumThatCantBeOpenedSaysWhyInPlaceOfTheListAndAsksNothingByItself() = runTest(dispatcher) {
+        saved.lists[2 to null] = listOf(summary("1"))
+        repository.error = ForumException.Http(502, "Bad Gateway")
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        advanceUntilIdle()
+        assertEquals("论坛服务器返回 502，通常过一会儿就好。", viewModel.state.value.down)
+        assertEquals("the page, not the saved rows", emptyList<String>(), viewModel.tids())
+        assertFalse(viewModel.isLoading)
+        assertEquals("no message besides the page", emptyList<Event>(), events)
+
+        // Recreated, or scrolled: nothing is asked for until the user does.
+        viewModel.start()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf(1), repository.requested)
+    }
+
+    @Test
+    fun retryingIsOneRequest() = runTest(dispatcher) {
+        repository.error = ForumException.Timeout(java.net.SocketTimeoutException())
+        val viewModel = createViewModel()
+        viewModel.start()
+        advanceUntilIdle()
+        assertEquals("论坛服务器没有及时回应，通常过一会儿就好。", viewModel.state.value.down)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals("failing again, it asks no more", listOf(1, 1), repository.requested)
+
+        repository.error = null
+        repository.pages[1] = (1..10).map(Int::toString)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf(1, 1, 1), repository.requested)
+        assertEquals(null, viewModel.state.value.down)
+        assertEquals(10, viewModel.tids().size)
+    }
+
+    @Test
+    fun clearingTheNetworkCacheThenRetryingIsOneRequest() = runTest(dispatcher) {
+        repository.error = ForumException.Http(502, "Bad Gateway")
+        val viewModel = createViewModel()
+        viewModel.start()
+        advanceUntilIdle()
+
+        repository.error = null
+        repository.pages[1] = (1..10).map(Int::toString)
+        viewModel.clearCacheAndRetry()
+        viewModel.clearCacheAndRetry() // A second tap while the first is on its way.
+        advanceUntilIdle()
+        assertEquals(1, networkCache.clears)
+        assertEquals(listOf(1, 1), repository.requested)
+        assertEquals(null, viewModel.state.value.down)
+        assertEquals(10, viewModel.tids().size)
+    }
+
+    @Test
+    fun aLaterPageFailingKeepsTheListWithAMessage() = runTest(dispatcher) {
+        repository.pages[1] = (1..10).map(Int::toString)
+        val viewModel = createViewModel()
+        viewModel.start()
+        advanceUntilIdle()
+
+        repository.error = ForumException.Http(502, "Bad Gateway")
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(null, viewModel.state.value.down)
+        assertEquals(10, viewModel.tids().size)
+        assertEquals(Event.Failed("错误代码 (502)"), events.last())
+    }
+
+    private class FakeNetworkCache : NetworkCache {
+        var clears = 0
+
+        override suspend fun clear() {
+            clears++
+        }
     }
 
     private class FakeThreadListCache : ThreadListCache {

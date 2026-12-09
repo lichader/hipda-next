@@ -133,6 +133,9 @@ import com.lichader.hipdanext.ui.main.AppearanceSheet
 import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.theme.TextScale
+import com.lichader.hipdanext.ui.widget.ForumDownMessage
+import com.lichader.hipdanext.ui.widget.PageAction
+import com.lichader.hipdanext.ui.widget.PageMessage
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import com.lichader.hipdanext.utils.Utils
@@ -177,6 +180,8 @@ sealed interface ThreadAction {
     /** The thread's last post. */
     data object Latest : ThreadAction
     data object Retry : ThreadAction
+    /** 清除网络缓存后重试, after the forum couldn't be opened. */
+    data object ClearCacheAndRetry : ThreadAction
     data object Login : ThreadAction
     data class Tap(val tap: PostTap) : ThreadAction
     /**
@@ -369,8 +374,15 @@ fun ThreadScreen(
                     .then(if (replyBar != null) Modifier.onTap { action(ThreadAction.CloseReply) } else Modifier),
             ) {
                 when {
-                    state.loggedOut -> Message("未登录", "登录后查看帖子", "登录") { onAction(ThreadAction.Login) }
-                    state.posts.isEmpty() && state.error != null -> Message("加载失败", state.error, "重试") { onAction(ThreadAction.Retry) }
+                    state.loggedOut -> PageMessage("未登录", "登录后查看帖子", PageAction("登录") { onAction(ThreadAction.Login) }, Modifier.fillMaxSize())
+                    state.posts.isEmpty() && state.down != null -> ForumDownMessage(
+                        state.down,
+                        onRetry = { onAction(ThreadAction.Retry) },
+                        onClearAndRetry = { onAction(ThreadAction.ClearCacheAndRetry) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    state.posts.isEmpty() && state.error != null ->
+                        PageMessage("加载失败", state.error, PageAction("重试") { onAction(ThreadAction.Retry) }, Modifier.fillMaxSize())
                     state.posts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
                     else -> Posts(state, rows, extras, listState, atTop, pastEnd, onAction)
                 }
@@ -1490,25 +1502,5 @@ private fun FloorField(onGo: (Int) -> Unit) {
             modifier = Modifier.weight(1f),
         )
         FilledTonalButton(onClick = { floor?.let(onGo) }, enabled = floor != null) { Text("跳到楼层") }
-    }
-}
-
-@Composable
-private fun Message(title: String, text: String, button: String, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
-        )
-        Button(onClick = onClick) { Text(button) }
     }
 }

@@ -89,7 +89,6 @@ sealed interface SettingsAction {
     // 图片与缓存
     data class CacheSize(val megabytes: String) : SettingsAction
     data object ClearImageCache : SettingsAction
-    data object ClearNetworkCache : SettingsAction
 
     // 其它
     data object UpdateForumServer : SettingsAction
