@@ -442,11 +442,13 @@ class MainScreenTest {
     }
 
     @Test
-    fun theAccountMenuOpensTheUsersOwnThreads() {
+    fun theAccountMenuOnlyHasTheAccounts() {
         show(state())
         compose.onNodeWithContentDescription("我的账号").performClick()
-        compose.onNodeWithText("我的回复").performClick()
-        assertEquals(listOf(MainAction.MyReplies), taps)
+        inMenu("添加账号").assertIsDisplayed()
+        inMenu("退出登录").assertIsDisplayed()
+        inMenu("我的帖子").assertDoesNotExist()
+        inMenu("我的回复").assertDoesNotExist()
     }
 
     @Test
@@ -460,7 +462,7 @@ class MainScreenTest {
 
     private val saved = listOf(AccountEntry("lichader", "123456"), AccountEntry("second", "654321"))
 
-    /** [text] in the open menu, apart from the drawer's header, which shows the account too. */
+    /** [text] in the open menu, apart from the drawer, which is there while closed too. */
     private fun inMenu(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(isPopup()))
 
     @Test
@@ -486,7 +488,7 @@ class MainScreenTest {
         compose.onNodeWithText("second").performClick()
 
         assertEquals(listOf(MainAction.SwitchAccount("second")), taps)
-        compose.onNodeWithText("我的帖子").assertDoesNotExist()
+        inMenu("添加账号").assertDoesNotExist()
     }
 
     @Test
@@ -528,13 +530,13 @@ class MainScreenTest {
     }
 
     @Test
-    fun theDrawersHeaderOpensTheAccountMenu() {
+    fun theDrawerHasNoAccountHeader() {
+        // The avatar beside the search bar opens the account menu; the drawer doesn't repeat it.
         show(state().copy(savedAccounts = saved))
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("UID 123456").performClick()
-        compose.onNodeWithText("second").performClick()
-
-        assertEquals(listOf(MainAction.SwitchAccount("second")), taps)
+        compose.onNodeWithText("Buy & Sell").assertIsDisplayed()
+        compose.onNodeWithText("UID 123456").assertDoesNotExist()
+        compose.onNodeWithText("lichader").assertDoesNotExist()
     }
 
     @Test
@@ -633,7 +635,7 @@ class MainScreenTest {
         var current by mutableStateOf(state())
         compose.setContent { HiPdaTheme { MainScreen(current, SnackbarHostState()) { actions += it } } }
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("打开站内地址").performClick()
+        compose.onNodeWithText("打开站内地址").performScrollTo().performClick()
         assertEquals(listOf(MainAction.AskForUrl), taps)
 
         actions.clear()
@@ -1255,7 +1257,8 @@ class MainScreenTest {
     @Config(qualifiers = "w411dp-h891dp")
     fun myPostsIsAPageWithNoBarItemSelectedThatFiltersAndOpensRows() {
         show(myPostsState())
-        compose.onNode(hasText("我的帖子") and isToggleable().not()).assertIsDisplayed()
+        // The heading, not the tab or the drawer's item.
+        compose.onNode(hasText("我的帖子") and isToggleable().not() and hasClickAction().not()).assertIsDisplayed()
         compose.onNodeWithText("在我的帖子中搜索").assertIsDisplayed()
         compose.onNode(hasText("我的帖子") and isToggleable()).assertIsOn()
         listOf("论坛", "新帖", "收藏", "消息", "历史").forEach { tab(it).assertIsNotSelected() }
@@ -1295,11 +1298,27 @@ class MainScreenTest {
     }
 
     @Test
-    fun theAccountMenuOpensMyPostsOnItsTab() {
+    fun theDrawerOpensMyPostsOnEachTabBelowTheForumsAndAboveTheBlacklist() {
         show(state())
-        compose.onNodeWithContentDescription("我的账号").performClick()
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        val forum = compose.onNodeWithText("Buy & Sell").getBoundsInRoot()
+        val threads = compose.onNodeWithText("我的帖子").assertIsDisplayed().getBoundsInRoot()
+        val replies = compose.onNodeWithText("我的回复").assertIsDisplayed().getBoundsInRoot()
+        val blacklist = compose.onNodeWithText("黑名单").getBoundsInRoot()
+        assertTrue("in order", forum.bottom <= threads.top && threads.bottom <= replies.top && replies.bottom <= blacklist.top)
         compose.onNodeWithText("我的帖子").performClick()
-        assertEquals(listOf(MainAction.MyThreads), taps)
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("我的回复").performClick()
+        assertEquals(listOf(MainAction.MyThreads, MainAction.MyReplies), taps)
+    }
+
+    @Test
+    fun loggedOutTheDrawerHasNoMyPosts() {
+        show(state(threads = emptyList(), loggedOut = true).copy(account = null, savedAccounts = saved))
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("黑名单").assertIsDisplayed()
+        compose.onNodeWithText("我的帖子").assertDoesNotExist()
+        compose.onNodeWithText("我的回复").assertDoesNotExist()
     }
 
     @Test
