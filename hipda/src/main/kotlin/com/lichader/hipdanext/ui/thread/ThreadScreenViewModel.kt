@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.thread
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.thread.ReadingPositions
 import com.lichader.hipdanext.data.thread.ThreadDrafts
 import com.lichader.hipdanext.data.thread.ThreadRepository
@@ -37,6 +38,7 @@ class ThreadScreenViewModel @Inject constructor(
     private val threadUpdates: ThreadUpdates,
     private val positions: ReadingPositions,
     private val drafts: ThreadDrafts,
+    private val networkCache: NetworkCache,
 ) : ViewModel() {
 
     data class UiState(
@@ -53,6 +55,8 @@ class ThreadScreenViewModel @Inject constructor(
         val loading: Boolean = false,
         /** Why the last load failed, until the next one. */
         val error: String? = null,
+        /** Why the forum can't be opened, when that is why the last load failed; until the next one. */
+        val down: String? = null,
         val loggedOut: Boolean = false,
         /** Only the thread author's posts, whose uid this is; null for everyone's. */
         val authorOnly: String? = null,
@@ -161,6 +165,12 @@ class ThreadScreenViewModel @Inject constructor(
 
     /** Loads a loaded page again, in place. */
     private var reloadJob: Job? = null
+
+    /** Clears the network cache before loading again. */
+    private var clearJob: Job? = null
+
+    /** Asks again for the pages [loadAt] last asked for. */
+    private var retry: (() -> Unit)? = null
     private var previousJob: Job? = null
     private var nextJob: Job? = null
 
@@ -453,13 +463,39 @@ class ThreadScreenViewModel @Inject constructor(
         load(ScrollTarget.LastPost) { repository.lastPage(state.tid) }
     }
 
-    /** Loads the last loaded page again in place, so new replies show at the end; with none loaded, loads again. */
+    /**
+     * Loads the last loaded page again in place, so new replies show at the end; with none loaded, asks again for what
+     * failed to load.
+     */
     fun refresh() {
         val state = _state.value
-        if (state.tid.isEmpty()) return
         val last = state.pages.lastOrNull()
-        if (last == null) load(ScrollTarget.Top) { repository.page(state.tid, state.page.coerceAtLeast(1), state.authorOnly) }
-        else reload(last.page)
+        val again = retry
+        when {
+            last == null && again != null && loadJob?.isActive != true -> again()
+            state.tid.isEmpty() -> Unit
+            last == null -> load(ScrollTarget.Top) { repository.page(state.tid, state.page.coerceAtLeast(1), state.authorOnly) }
+            else -> reload(last.page)
+        }
+    }
+
+    /**
+     * 清除网络缓存后重试: clears the forum's cookies and the HTTP cache, then loads as [refresh] does, with one request.
+     * Clearing the cookies ends the login session.
+     */
+    fun clearCacheAndRetry() {
+        if (clearJob?.isActive == true || loadJob?.isActive == true) return
+        _state.update { it.copy(loading = true, error = null, down = null) }
+        clearJob = viewModelScope.launch {
+            try {
+                networkCache.clear()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // What it cleared stays cleared; the request goes anyway.
+            }
+            refresh()
+        }
     }
 
     /**
@@ -490,7 +526,7 @@ class ThreadScreenViewModel @Inject constructor(
         }
         // One at a time, and not for pages on their way out.
         if (reloadJob?.isActive == true || loadJob?.isActive == true) return
-        _state.update { if (check) it.copy(checking = true, error = null) else it.copy(loading = true, error = null) }
+        _state.update { if (check) it.copy(checking = true, error = null, down = null) else it.copy(loading = true, error = null, down = null) }
         reloadJob = viewModelScope.launch {
             val loaded = try {
                 repository.page(state.tid, page, state.authorOnly)
@@ -639,7 +675,8 @@ class ThreadScreenViewModel @Inject constructor(
         nextJob?.cancel()
         jumping = jump
         jumpTo = null
-        _state.update { it.copy(loading = true, error = null, previous = PageLoad.Idle, next = PageLoad.Idle) }
+        retry = { loadAt(jump, fetch) }
+        _state.update { it.copy(loading = true, error = null, down = null, previous = PageLoad.Idle, next = PageLoad.Idle) }
         loadJob = viewModelScope.launch {
             try {
                 val (target, page) = fetch()
@@ -670,7 +707,7 @@ class ThreadScreenViewModel @Inject constructor(
 
     private fun failed(e: Exception) {
         if (e is ForumException.NotLoggedIn) _state.update { it.copy(loading = false, loggedOut = true) }
-        else _state.update { it.copy(loading = false, error = message(e)) }
+        else _state.update { it.copy(loading = false, error = message(e), down = errors.forumDown(e)) }
     }
 
     private fun message(e: Exception) = if (e is ForumException.Parse) "页面加载失败" else errors.format(e)

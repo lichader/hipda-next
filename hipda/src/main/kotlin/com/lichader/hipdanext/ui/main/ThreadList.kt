@@ -5,7 +5,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -80,6 +84,9 @@ import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.glide.AvatarModel
 import com.lichader.hipdanext.ui.SizedImage
 import com.lichader.hipdanext.ui.theme.avatarColors
+import com.lichader.hipdanext.ui.widget.ForumDownMessage
+import com.lichader.hipdanext.ui.widget.PageAction
+import com.lichader.hipdanext.ui.widget.PageMessage
 import com.lichader.hipdanext.utils.Utils
 
 /**
@@ -108,7 +115,12 @@ internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, o
             ),
     ) {
         val bar = contentPadding.calculateBottomPadding()
-        if (state.loggedOut) LoggedOut(bar, onAction) else Threads(state, bar, onAction)
+        val down = state.down
+        when {
+            state.loggedOut -> LoggedOut(bar, onAction)
+            down != null -> ForumDown(state.forum.name, down, bar, onAction)
+            else -> Threads(state, bar, onAction)
+        }
     }
 }
 
@@ -125,13 +137,7 @@ private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> U
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bar + 96.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        item(key = "forum") {
-            Text(
-                state.forum.name,
-                style = MaterialTheme.typography.displaySmallEmphasized,
-                modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
-            )
-        }
+        item(key = "forum") { ForumTitle(state.forum.name) }
         if (state.types.isNotEmpty()) {
             item(key = "types") { TypeButtons(state.types, state.typeId) { onAction(MainAction.SelectType(it)) } }
         }
@@ -551,23 +557,52 @@ internal fun initial(name: String): String =
 
 private fun parseColor(css: String): Color? = runCatching { Color(css.trim().toColorInt()) }.getOrNull()
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ForumTitle(name: String, modifier: Modifier = Modifier) {
+    Text(
+        name,
+        style = MaterialTheme.typography.displaySmallEmphasized,
+        modifier = modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
+    )
+}
+
+/**
+ * The forum can't be opened, for [reason]: under the forum's name, in the middle of the room above the navigation
+ * bar, with 重试 and 清除网络缓存后重试. Pulling asks again too.
+ */
+@Composable
+private fun ForumDown(forum: String, reason: String, bar: Dp, onAction: (MainAction) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        var title by remember { mutableIntStateOf(0) }
+        val room = maxHeight - bar - with(LocalDensity.current) { title.toDp() }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, bottom = bar),
+        ) {
+            ForumTitle(forum, Modifier.onSizeChanged { title = it.height })
+            ForumDownMessage(
+                reason,
+                onRetry = { onAction(MainAction.Refresh) },
+                onClearAndRetry = { onAction(MainAction.ClearCacheAndRetry) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = room),
+            )
+        }
+    }
+}
+
 @Composable
 private fun LoggedOut(bar: Dp, onAction: (MainAction) -> Unit) {
-    Column(
+    PageMessage(
+        "未登录",
+        "登录后查看论坛",
+        PageAction("登录") { onAction(MainAction.Login) },
         Modifier
             .fillMaxSize()
-            .padding(bottom = bar)
-            .padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("未登录", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "登录后查看论坛",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
-        )
-        Button(onClick = { onAction(MainAction.Login) }) { Text("登录") }
-    }
+            .padding(bottom = bar),
+    )
 }

@@ -24,4 +24,20 @@ class ForumErrorFormatter(private val isConnected: () -> Boolean) {
             else -> error.javaClass.simpleName
         }
     }
+
+    /**
+     * Why the forum can't be opened, when [error] is that it can't be reached or that its server failed (5xx), which a
+     * page shows in place of its content; null for any other error.
+     */
+    fun forumDown(error: Throwable): String? {
+        val down = error is ForumException.Network || error is ForumException.Timeout || (error is ForumException.Http && error.code >= 500)
+        return when {
+            !down -> null
+            !isConnected() -> "手机没有连上网络，请检查网络连接。"
+            error is ForumException.Http -> "论坛服务器返回 ${error.code}，通常过一会儿就好。"
+            error is ForumException.Timeout -> "论坛服务器没有及时回应，通常过一会儿就好。"
+            error.cause is UnknownHostException -> "找不到论坛服务器，请检查网络连接。"
+            else -> "连不上论坛服务器，请检查网络连接。"
+        }
+    }
 }

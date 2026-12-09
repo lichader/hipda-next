@@ -347,6 +347,7 @@ private class ThreadActions(
             ThreadAction.Latest -> viewModel.goToLatest()
             ThreadAction.Retry, ThreadAction.Refresh -> viewModel.refresh()
             ThreadAction.CheckNew -> viewModel.checkNew()
+            ThreadAction.ClearCacheAndRetry -> viewModel.clearCacheAndRetry()
             ThreadAction.LoadPrevious -> viewModel.loadPrevious()
             ThreadAction.RetryPrevious -> viewModel.retryPrevious()
             ThreadAction.RetryNext -> viewModel.retryNext()

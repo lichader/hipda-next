@@ -177,10 +177,6 @@ class SettingActivity : AppCompatActivity() {
                 cacheProgress = HiProgressDialog.show(this, "正在处理...")
                 viewModel.clearImageCache()
             }
-            SettingsAction.ClearNetworkCache -> {
-                cacheProgress = HiProgressDialog.show(this, "正在处理...")
-                viewModel.clearNetworkCache()
-            }
             SettingsAction.UpdateForumServer -> {
                 serverProgress = HiProgressDialog.show(this, "正在更新...")
                 viewModel.updateForumServer()
