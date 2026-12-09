@@ -16,8 +16,6 @@ import com.lichader.hipdanext.data.lists.DefaultSimpleListRepository
 import com.lichader.hipdanext.data.lists.SimpleListRepository
 import com.lichader.hipdanext.data.messages.DefaultMessageRepository
 import com.lichader.hipdanext.data.messages.MessageRepository
-import com.lichader.hipdanext.data.network.DefaultNetworkCache
-import com.lichader.hipdanext.data.network.NetworkCache
 import com.lichader.hipdanext.data.post.DefaultPostRepository
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.report.DefaultReportRepository

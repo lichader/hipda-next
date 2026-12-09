@@ -312,6 +312,8 @@ class ThreadListViewModelTest {
         override suspend fun clear() {
             clears++
         }
+
+        override suspend fun clearKeepingLogin() = error("not cleared here")
     }
 
     private class FakeThreadListCache : ThreadListCache {

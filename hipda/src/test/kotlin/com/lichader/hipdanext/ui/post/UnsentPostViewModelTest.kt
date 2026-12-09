@@ -3,9 +3,9 @@ package com.lichader.hipdanext.ui.post
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.PostHelper
-import com.lichader.hipdanext.data.network.NetworkCache
 import com.lichader.hipdanext.data.post.OutboxRepository
 import com.lichader.hipdanext.data.post.PostRepository
+import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.db.ContentDBHelper
 import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.db.Draft
@@ -181,6 +181,8 @@ class UnsentPostViewModelTest {
     }
 
     private class FakeNetworkCache(private val forum: FakeForum) : NetworkCache {
+        override suspend fun clear() = error("the login stays")
+
         override suspend fun clearKeepingLogin() {
             forum.calls += "clear"
         }
