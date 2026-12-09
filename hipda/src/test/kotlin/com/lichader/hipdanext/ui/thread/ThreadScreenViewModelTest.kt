@@ -21,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -28,6 +29,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -646,6 +648,115 @@ class ThreadScreenViewModelTest {
         assertNull(vm.state.value.scrollTo)
     }
 
+    /** The thread opened at its last page, 3, which holds floor 5 alone, as at [time]. */
+    private suspend fun TestScope.openedAtTheEnd(time: Long = 1_000): ThreadScreenViewModel {
+        repository.pages[3] = listOf("3-1" to 5)
+        val vm = viewModel()
+        vm.clock = { time }
+        vm.open("100", "标题", page = 0, atLastPost = true)
+        advanceUntilIdle()
+        vm.scrolled()
+        vm.reading(5)
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun atTheEndNothingIsAskedOfTheForumWithoutATap() = runTest(dispatcher) {
+        val vm = openedAtTheEnd()
+        assertTrue(vm.state.value.atEnd)
+        assertEquals(ThreadScreenViewModel.Check(1_000, 0), vm.state.value.checked)
+
+        vm.showing(false)
+        vm.showing(true)
+        vm.reading(5)
+        advanceTimeBy(60 * 60 * 1000L)
+        advanceUntilIdle()
+        assertEquals("no polling and no check by itself", listOf("last 100"), repository.calls)
+    }
+
+    @Test
+    fun checkingForNewRepliesLoadsTheLastPageOnceAndAddsWhatIsNew() = runTest(dispatcher) {
+        val vm = openedAtTheEnd()
+        repository.pages[3] = listOf("3-1" to 5, "3-2" to 6)
+        vm.clock = { 2_000 }
+
+        vm.checkNew()
+        assertTrue(vm.state.value.checking)
+        vm.checkNew() // A second tap while the first is on its way.
+        advanceUntilIdle()
+        assertEquals("one request for one check", listOf("last 100", page(3)), repository.calls)
+        assertEquals(listOf("3-1", "3-2"), vm.pids)
+        assertEquals(ThreadScreenViewModel.Check(2_000, 1), vm.state.value.checked)
+        assertFalse(vm.state.value.checking)
+        assertFalse("the reader isn't moved", vm.state.value.loading)
+        assertNull(vm.state.value.scrollTo)
+
+        vm.clock = { 3_000 }
+        vm.checkNew()
+        advanceUntilIdle()
+        // Page 3 is full now, so the next check asks for the page after it; the forum has none yet.
+        assertEquals(listOf("last 100", page(3), page(4)), repository.calls)
+        assertEquals(listOf(3), vm.pages)
+        assertEquals("nothing new", ThreadScreenViewModel.Check(3_000, 0), vm.state.value.checked)
+    }
+
+    @Test
+    fun aFullLastPageIsCheckedByThePageAfterIt() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.clock = { 1_000 }
+        vm.open("100", "标题", page = 0, atLastPost = true)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        // Floors 5 and 6 fill page 3: no new page yet, and the forum answers with page 3.
+        vm.checkNew()
+        advanceUntilIdle()
+        assertEquals(listOf("last 100", page(4)), repository.calls)
+        assertEquals(listOf(3), vm.pages)
+        assertTrue(vm.state.value.atEnd)
+        assertEquals(ThreadScreenViewModel.Check(1_000, 0), vm.state.value.checked)
+
+        repository.lastPage = 4
+        vm.checkNew()
+        advanceUntilIdle()
+        assertEquals(listOf("last 100", page(4), page(4)), repository.calls)
+        assertEquals(listOf(3, 4), vm.pages)
+        assertEquals(listOf("3-1", "3-2", "4-1", "4-2"), vm.pids)
+        assertEquals(ThreadScreenViewModel.Check(1_000, 2), vm.state.value.checked)
+    }
+
+    @Test
+    fun beforeTheEndThereIsNothingToCheck() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.atEnd)
+        vm.checkNew()
+        advanceUntilIdle()
+        assertEquals(listOf(page(1)), repository.calls)
+    }
+
+    @Test
+    fun aFailedCheckSaysWhyAndWaitsForTheNextTap() = runTest(dispatcher) {
+        val vm = openedAtTheEnd()
+        repository.error = ForumException.Http(502, "Bad Gateway")
+        vm.checkNew()
+        advanceUntilIdle()
+        assertEquals(listOf("last 100", page(3)), repository.calls)
+        assertFalse(vm.state.value.checking)
+        assertTrue(vm.state.value.error != null)
+        assertEquals("the posts stay", listOf("3-1"), vm.pids)
+        advanceTimeBy(60 * 60 * 1000L)
+        advanceUntilIdle()
+        assertEquals("no retry by itself", 2, repository.calls.size)
+
+        repository.error = null
+        vm.checkNew()
+        advanceUntilIdle()
+        assertEquals(3, repository.calls.size)
+    }
+
     @Test
     fun aVoteOrAnEditLoadsItsPageAgainInPlace() = runTest(dispatcher) {
         val vm = viewModel()
@@ -848,6 +959,7 @@ class ThreadScreenViewModelTest {
         val calls = mutableListOf<String>()
         var error: Exception? = null
         var perPage = 2
+        var lastPage = 3
 
         /** Pages whose posts (pid to floor) aren't the usual ones. */
         val pages = mutableMapOf<Int, List<Pair<String, Int>>>()
@@ -859,7 +971,7 @@ class ThreadScreenViewModelTest {
         var gate: CompletableDeferred<Unit>? = null
 
         private fun page(n: Int) = ThreadPage(
-            tid = "100", fid = 2, title = "主题 100", page = n, lastPage = 3,
+            tid = "100", fid = 2, title = "主题 100", page = n, lastPage = lastPage,
             posts = (pages[n] ?: (1..perPage).map { i -> "$n-$i" to (n - 1) * perPage + i }).map { (pid, floor) -> post(pid, floor) },
             postsPerPage = perPage, header = PageHeader(null, null, 0),
         )
@@ -874,13 +986,14 @@ class ThreadScreenViewModelTest {
             gate?.await()
             error?.let { throw it }
             if (page in failing) throw ForumException.Parse("bad page")
-            return page(page)
+            // Past its last page, the forum gives the last one.
+            return page(minOf(page, lastPage))
         }
 
         override suspend fun lastPage(tid: String): ThreadPage {
             calls += "last $tid"
             error?.let { throw it }
-            return page(3)
+            return page(lastPage)
         }
 
         override suspend fun pageOfPost(pid: String, tid: String?): ThreadPage {
