@@ -55,7 +55,6 @@ class UserInfoActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.messages.collect(UIUtils::toast) }
-                launch { threadsViewModel.events.collect(::onThreadsEvent) }
             }
         }
     }
@@ -64,11 +63,11 @@ class UserInfoActivity : AppCompatActivity() {
         when (action) {
             UserInfoAction.Close -> finish()
             UserInfoAction.SendMessage -> FragmentUtils.showSmsActivity(this, false, viewModel.uid, viewModel.state.value.username)
-            // Again after a failure, but not while a page is on its way.
-            is UserInfoAction.ShowThreads ->
-                if (action.show && threadsViewModel.state.value.items.isEmpty() && !threadsViewModel.isLoading) loadThreads()
-            // Only the first time: folding, unfolding or rotating keeps what the view model has.
+            // Only the first time: showing them again, folding, unfolding or rotating keeps what the view model has,
+            // and a failure waits for 重试.
+            is UserInfoAction.ShowThreads -> if (action.show && threadsViewModel.search == null) loadThreads()
             UserInfoAction.ThreadsPaneShown -> if (threadsViewModel.search == null) loadThreads()
+            UserInfoAction.RetryThreads -> retryThreads()
             is UserInfoAction.OpenThread -> openThread(action)
             UserInfoAction.LoadMoreThreads -> if (!threadsViewModel.isLoading) threadsViewModel.loadMore()
             UserInfoAction.RefreshAvatar -> refreshAvatar()
@@ -81,9 +80,10 @@ class UserInfoActivity : AppCompatActivity() {
         threadsViewModel.refresh()
     }
 
-    private fun onThreadsEvent(event: SimpleListViewModel.Event) {
-        // As before, a failure or a page without threads shows one message.
-        if (event !is SimpleListViewModel.Event.Loaded || event.empty) UIUtils.toast("帖子加载失败")
+    /** 重试: the page that failed, once; the first page again if none loaded. */
+    private fun retryThreads() {
+        if (threadsViewModel.isLoading) return
+        if (threadsViewModel.state.value.items.isEmpty()) loadThreads() else threadsViewModel.loadMore()
     }
 
     private fun openThread(action: UserInfoAction.OpenThread) {
