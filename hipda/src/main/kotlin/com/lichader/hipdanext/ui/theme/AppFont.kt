@@ -29,6 +29,10 @@ object AppFont {
     /** The setting in [prefs]: the chosen font's file name in the fonts directory, or empty for the system's font. */
     internal fun chosen(prefs: SharedPreferences): String = prefs.getString(HiSettingsHelper.PERF_FONT, "").orEmpty()
 
+    /** The fonts chosen before the one now, most recent first: file names in the fonts directory. */
+    internal fun recent(prefs: SharedPreferences): List<String> =
+        prefs.getString(HiSettingsHelper.PERF_RECENT_FONTS, "").orEmpty().split('\n').filter { it.isNotEmpty() }
+
     /** The chosen font, or null for the system's. */
     @JvmStatic
     fun typeface(context: Context): Typeface? = loaded(context)?.typeface

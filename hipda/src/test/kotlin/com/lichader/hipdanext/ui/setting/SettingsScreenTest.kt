@@ -90,7 +90,10 @@ class SettingsScreenTest {
             shows("更新", "检查更新", "更新渠道", "自动检查更新", "意见反馈", "关于 HiPDA Next")
             val pages = linkedMapOf(
                 "论坛选项" to listOf("版面选择", "小尾巴", "发帖添加小尾巴", "尾巴文字", "尾巴链接"),
-                "外观与字号" to listOf("帖子文字预览。\n调整下面的字体大小，这里会跟着变化。", "浅色", "深色主题", "黑色", "字号", "字体大小", "自定义", "自定义字体"),
+                "外观与字号" to listOf(
+                    "预览", "帖子文字预览。\n调整下面的字体大小，这里会跟着变化。", "字体大小", "自定义", "字体", "系统默认", "更多字体…",
+                    "浅色", "深色主题", "黑色", "字体库", "下载或导入字体，管理已有的字体",
+                ),
                 "消息通知" to listOf("接收通知", "需要允许应用自启动", "通知声音", "免打扰", "免打扰时段", "开始", "结束"),
                 "图片与缓存" to listOf("图片缓存大小", "清除缓存", "清除图片缓存", "清除网络缓存"),
                 "其它" to listOf("调试功能", "论坛服务器", "排错调试模式", "应用错误日志", "使用UTF8编码"),
@@ -214,13 +217,24 @@ class SettingsScreenTest {
     fun theAppearancePageOpensTheFontsPage() {
         launch().use { scenario ->
             open("外观与字号")
-            row("自定义字体").performClick()
-            compose.onNodeWithText("字体库").assertIsDisplayed()
+            row("字体库").performClick()
+            compose.onNodeWithText("导入字体").performScrollTo().assertIsDisplayed()
             // Back goes to 外观与字号, then to the list.
             back(scenario)
             shows("字体大小")
+            // 更多字体… opens it too.
+            compose.onNodeWithText("更多字体…").performScrollTo().performClick()
+            compose.onNodeWithText("导入字体").performScrollTo().assertIsDisplayed()
+            back(scenario)
             back(scenario)
             row("检查更新").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun theAppearanceSheetOpensTheFontsPage() {
+        ActivityScenario.launch<SettingActivity>(SettingActivity.fontsIntent(context)).use {
+            compose.onNodeWithText("导入字体").performScrollTo().assertIsDisplayed()
         }
     }
 

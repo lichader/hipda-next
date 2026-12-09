@@ -1,9 +1,9 @@
 package com.lichader.hipdanext.ui.setting
 
 import android.content.res.Configuration
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,7 +42,9 @@ import com.lichader.hipdanext.BuildConfig
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.Avatar
-import com.lichader.hipdanext.ui.main.FontSize
+import com.lichader.hipdanext.ui.main.AppearanceControls
+import com.lichader.hipdanext.ui.main.FontOption
+import com.lichader.hipdanext.ui.main.fontChips
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.font
 import com.lichader.hipdanext.utils.HiUtils
@@ -66,41 +68,35 @@ internal fun ForumPage(state: SettingsState, onBack: (() -> Unit)?, onAction: (S
 }
 
 /**
- * 外观与字号: a post drawn as the settings make it, then the theme and 字体大小, as the main screen's sheet offers
- * them, and 自定义字体, which opens its page. Each change applies at once; the post follows the 字体大小 slider while
- * it is dragged. [font] is the chosen 自定义字体.
+ * 外观与字号: a post drawn as the settings make it, then the controls the sheet of the same name offers, and 字体库,
+ * which opens 自定义字体's page, as do 更多字体… and 全部字体. Each change applies at once; the post follows the 字体大小
+ * slider while it is dragged. [fonts] is 自定义字体's page.
  */
 @Composable
 internal fun AppearancePage(
     appearance: Appearance,
-    font: String,
+    fonts: FontsState,
     onBack: (() -> Unit)?,
     onOpen: (SettingsPage) -> Unit,
     onAction: (SettingsAction) -> Unit,
 ) {
-    val change = { new: Appearance -> onAction(SettingsAction.ChangeAppearance(new)) }
     var sliding by remember { mutableStateOf<Int?>(null) }
+    val chips = remember(fonts) { fontChips(fonts.installed.map { FontOption(it.file, it.name) }, fonts.chosen, fonts.recent) }
     PageScaffold(SettingsPage.Appearance.title, onBack) {
-        PreviewPost(sliding ?: appearance.fontScale)
-        SettingsGroup("主题") {
-            SegmentedChoice("主题", ThemeModes, appearance.themeMode) { change(appearance.copy(themeMode = it)) }
-            SegmentedChoice("深色主题", listOf(false to "深色", true to "黑色"), appearance.black) {
-                change(appearance.copy(black = it))
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SwitchRow("使用壁纸颜色", appearance.wallpaperColors, "界面颜色取自壁纸，而不是 HiPDA 蓝") {
-                    change(appearance.copy(wallpaperColors = it))
-                }
-            }
+        SettingsGroup("预览") { PreviewPost(sliding ?: appearance.fontScale) }
+        Box(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+            AppearanceControls(
+                appearance,
+                fonts.chosen,
+                chips,
+                onChange = { onAction(SettingsAction.ChangeAppearance(it)) },
+                onFont = { onAction(SettingsAction.ChooseFont(it)) },
+                onMoreFonts = { onOpen(SettingsPage.Fonts) },
+                onSliding = { sliding = it },
+            )
         }
-        SettingsGroup("字号") {
-            Surface(shape = RowShape, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("字体大小", style = MaterialTheme.typography.bodyLarge)
-                    FontSize(appearance.fontScale, onSliding = { sliding = it }) { change(appearance.copy(fontScale = it)) }
-                }
-            }
-            LinkRow(SettingsPage.Fonts.title, font) { onOpen(SettingsPage.Fonts) }
+        SettingsGroup {
+            LinkRow("字体库", "下载或导入字体，管理已有的字体") { onOpen(SettingsPage.Fonts) }
         }
     }
 }
