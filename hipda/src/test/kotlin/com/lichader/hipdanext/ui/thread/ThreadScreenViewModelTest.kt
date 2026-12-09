@@ -375,6 +375,15 @@ class ThreadScreenViewModelTest {
     }
 
     @Test
+    fun aThreadOpensWithTheBlacklist() = runTest(dispatcher) {
+        blacklist.usernames += "user_1"
+        val vm = viewModel() // Shows before the thread opens, as the screen does.
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertEquals(setOf("user_1"), vm.state.value.blocked)
+    }
+
+    @Test
     fun theBlacklistIsReadAgainWhenTheScreenShows() = runTest(dispatcher) {
         val vm = viewModel()
         blacklist.usernames += "user_1" // Changed on another screen.

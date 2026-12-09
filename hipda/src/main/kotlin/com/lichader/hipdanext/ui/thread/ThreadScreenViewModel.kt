@@ -212,6 +212,7 @@ class ThreadScreenViewModel @Inject constructor(
         peekJob?.cancel()
         peekPages.clear()
         _state.value = UiState(tid = tid, title = title)
+        readBlacklist()
         loadSeenFloor(tid)
         loadDraft()
         when {
