@@ -1,9 +1,11 @@
 package com.lichader.hipdanext.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -18,8 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -27,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,14 +86,17 @@ sealed interface UserInfoAction {
 /** How wide the content gets on a wide window, so lines stay readable and the cards don't stretch. */
 private val ContentWidth = 600.dp
 
+/** Narrower than a button's usual padding, so the three actions fit on one line on most phones. */
+private val ActionPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+
 private val Outer = 24.dp
 private val Inner = 6.dp
 
 /**
- * 用户信息: a large avatar, the name and the user ID, the two main actions, then the stat cards, the signature and the
- * other profile lines, or the user's threads. The blacklist is in the top bar's menu. The content is one column, at
- * most [ContentWidth] wide and centred on a wide window: a short profile in two columns would leave one half empty,
- * and the user's threads are a long list that wants a single column.
+ * 用户信息: a large avatar, the name and the user ID, the three actions, then the stat cards, the signature and the
+ * other profile lines, or the user's threads. The content is one column, at most [ContentWidth] wide and centred on a
+ * wide window: a short profile in two columns would leave one half empty, and the user's threads are a long list that
+ * wants a single column.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -117,7 +123,6 @@ fun UserInfoScreen(
                         Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "返回")
                     }
                 },
-                actions = { if (state.loaded) BlacklistMenu(state.blacklisted) { confirm = it } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceContainer),
             )
         },
@@ -163,14 +168,19 @@ fun UserInfoScreen(
                     }
                 }
                 item(key = "actions") {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Sized to their labels and centred; on a narrow phone the last one wraps to a second line.
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Button(
                             onClick = { onAction(UserInfoAction.SendMessage) },
                             enabled = state.loaded,
-                            modifier = Modifier.weight(1f),
+                            contentPadding = ActionPadding,
                         ) {
-                            Icon(painterResource(R.drawable.ic_mail), contentDescription = null)
-                            Text("发短消息", modifier = Modifier.padding(start = 8.dp))
+                            Icon(painterResource(R.drawable.ic_mail), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                            Text("发短消息", modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
                         }
                         FilledTonalButton(
                             onClick = {
@@ -178,8 +188,19 @@ fun UserInfoScreen(
                                 onAction(UserInfoAction.ShowThreads(threadsShown))
                             },
                             enabled = state.loaded,
-                            modifier = Modifier.weight(1f),
+                            contentPadding = ActionPadding,
                         ) { Text(if (threadsShown) "显示信息" else "看他的帖子") }
+                        // Outlined in the error colour, apart from the other two.
+                        OutlinedButton(
+                            onClick = { confirm = !state.blacklisted },
+                            enabled = state.loaded,
+                            contentPadding = ActionPadding,
+                            border = BorderStroke(1.dp, if (state.loaded) colors.error else colors.onSurface.copy(alpha = 0.12f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_block), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                            Text(if (state.blacklisted) "移出黑名单" else "加入黑名单", modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
+                        }
                     }
                 }
                 if (threadsShown) {
@@ -208,26 +229,6 @@ fun UserInfoScreen(
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("取消") } },
         )
-    }
-}
-
-/** The top bar's overflow menu: 加入黑名单 or, for a user on it, 移出黑名单. [onAsk] gets what the user chose, to confirm. */
-@Composable
-private fun BlacklistMenu(blacklisted: Boolean, onAsk: (add: Boolean) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "更多选项")
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(if (blacklisted) "移出黑名单" else "加入黑名单") },
-                onClick = {
-                    open = false
-                    onAsk(!blacklisted)
-                },
-            )
-        }
     }
 }
 
