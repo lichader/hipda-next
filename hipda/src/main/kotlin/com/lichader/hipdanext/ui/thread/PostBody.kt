@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.ui.thread
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,8 +83,10 @@ import com.lichader.hipdanext.ui.smiley.Smileys
 /** What a tap in a post asks for. */
 sealed interface PostTap {
     data class Link(val url: String) : PostTap
-    /** A floor link or a quote: the post it points at. */
+    /** A floor link: the post it points at. */
     data class Post(val pid: String, val tid: String) : PostTap
+    /** A quote: the post it quotes, to show over the thread. */
+    data class Quote(val pid: String, val tid: String) : PostTap
     /** A picture, by its full-size address: the page's pictures open at it in the viewer. */
     data class Image(val url: String) : PostTap
     data class Attachment(val url: String, val title: String) : PostTap
@@ -91,15 +94,22 @@ sealed interface PostTap {
 
 /**
  * A post's content, drawn from its parts: runs of text, links and floor links make paragraphs; quotes, images,
- * attachments and the rest are blocks between them.
+ * attachments and the rest are blocks between them. Quotes are drawn in [quoteColor], and a quote of post
+ * [markedQuote] is outlined, as while it shows over the thread.
  */
 @Composable
-internal fun PostBody(parts: List<Part>, style: TextStyle, onTap: (PostTap) -> Unit) {
+internal fun PostBody(
+    parts: List<Part>,
+    style: TextStyle,
+    markedQuote: String? = null,
+    quoteColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    onTap: (PostTap) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (block in blocks(parts)) {
             when (block) {
                 is Block.Paragraph -> Paragraph(block.parts, style, onTap)
-                is Block.Single -> SingleBlock(block.part, style, onTap)
+                is Block.Single -> SingleBlock(block.part, style, markedQuote, quoteColor, onTap)
             }
         }
     }
@@ -233,10 +243,10 @@ private fun RunStyle.toSpanStyle() = SpanStyle(
 )
 
 @Composable
-private fun SingleBlock(part: Part, style: TextStyle, onTap: (PostTap) -> Unit) {
+private fun SingleBlock(part: Part, style: TextStyle, markedQuote: String?, quoteColor: Color, onTap: (PostTap) -> Unit) {
     val colors = MaterialTheme.colorScheme
     when (part) {
-        is Part.Quote -> Quote(part, onTap)
+        is Part.Quote -> Quote(part, marked = part.pid.isNotEmpty() && part.pid == markedQuote, quoteColor, onTap)
         is Part.Video -> Paragraph(listOf(Part.Link("视频：" + part.url, part.url, false)), style, onTap)
         is Part.Locked -> Notice(part.text)
         Part.Missing -> Notice("帖子内容已缺失")
@@ -251,22 +261,24 @@ private fun SingleBlock(part: Part, style: TextStyle, onTap: (PostTap) -> Unit) 
 }
 
 /**
- * A quoted post as a card: who wrote it and when, then their words. Tapping it opens the quoted post. Long words
- * show [QUOTE_LINES] lines, with a button that shows the rest, so a quote doesn't push the reply away.
+ * A quoted post as a card: who wrote it and when, then their words. Tapping it shows the quoted post over the
+ * thread; while it shows, the card is [marked]. Long words show [QUOTE_LINES] lines, with a button that shows the
+ * rest, so a quote doesn't push the reply away.
  */
 @Composable
-private fun Quote(quote: Part.Quote, onTap: (PostTap) -> Unit) {
+private fun Quote(quote: Part.Quote, marked: Boolean, color: Color, onTap: (PostTap) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(quote.html) { mutableStateOf(false) }
     // Whether the words are longer than the folded quote shows; known once they are laid out.
     var long by remember(quote.html) { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceContainerLow,
+        color = color,
+        border = if (marked) BorderStroke(2.dp, colors.primary) else null,
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (quote.pid.isNotEmpty()) Modifier.clickable(onClickLabel = "打开引用的帖子") { onTap(PostTap.Post(quote.pid, quote.tid)) }
+                if (quote.pid.isNotEmpty()) Modifier.clickable(onClickLabel = "查看原楼") { onTap(PostTap.Quote(quote.pid, quote.tid)) }
                 else Modifier,
             ),
     ) {

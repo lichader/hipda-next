@@ -172,6 +172,16 @@ sealed interface ThreadAction {
     data object Retry : ThreadAction
     data object Login : ThreadAction
     data class Tap(val tap: PostTap) : ThreadAction
+    /**
+     * Shows the quoted post [pid] of thread [tid] over the thread; [from] is the post whose quote was tapped, or null
+     * for a quote in the quoted post shown.
+     */
+    data class PeekQuote(val pid: String, val tid: String, val from: String?) : ThreadAction
+    /** Closes the quoted post; the reader stays where they were. */
+    data object ClosePeek : ThreadAction
+    data object RetryPeek : ThreadAction
+    /** Closes the quoted post and shows it in the thread. */
+    data object JumpToPeek : ThreadAction
     /** Votes in the thread's poll for the options with these IDs. */
     data class Vote(val answers: List<String>) : ThreadAction
     data class ReplyTo(val post: Post) : ThreadAction
@@ -407,6 +417,7 @@ fun ThreadScreen(
             onDismiss = { appearanceSheet = false },
         )
     }
+    state.peek?.let { peek -> QuotePeekSheet(peek, canReply = peek.tid == state.tid, extras, onAction) }
     if (jumpSheet) {
         JumpSheet((position ?: Position(state.page, null)).page, state.lastPage, onDismiss = { jumpSheet = false }, onAction)
     }
@@ -608,6 +619,7 @@ private fun Posts(
                                 starter = post.uid == extras.starterUid ||
                                     (state.authorOnlyName == null && row.page == 1 && row.first && post.floor == 1),
                                 draft = post.pid == state.draftPid,
+                                markedQuote = state.peek?.takeIf { it.from == post.pid }?.fromQuote,
                                 extras,
                                 shape,
                                 onAction,
@@ -739,6 +751,8 @@ private fun PostCard(
     starter: Boolean,
     /** The user's unsent reply is to this post: it is tagged 草稿. */
     draft: Boolean,
+    /** The post whose quote in this post shows over the thread, so the quote is marked; null if none. */
+    markedQuote: String?,
     extras: ThreadScreenExtras,
     shape: androidx.compose.ui.graphics.Shape,
     onAction: (ThreadAction) -> Unit,
@@ -826,7 +840,9 @@ private fun PostCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
-            PostBody(post.parts, extras.postStyle) { onAction(ThreadAction.Tap(it)) }
+            PostBody(post.parts, extras.postStyle, markedQuote) { tap ->
+                onAction(if (tap is PostTap.Quote) ThreadAction.PeekQuote(tap.pid, tap.tid, from = post.pid) else ThreadAction.Tap(tap))
+            }
             post.poll?.let { poll -> PollView(poll) { onAction(ThreadAction.Vote(it)) } }
             post.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
         }

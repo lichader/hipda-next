@@ -366,10 +366,15 @@ private class ThreadActions(
             ThreadAction.RetryNext -> viewModel.retryNext()
             is ThreadAction.Tap -> when (val tap = action.tap) {
                 is PostTap.Post -> viewModel.openPost(tap.pid, tap.tid.ifEmpty { state.tid })
+                is PostTap.Quote -> viewModel.peek(tap.pid, tap.tid.ifEmpty { state.tid })
                 is PostTap.Link -> openLink(tap.url, state.tid)
                 is PostTap.Image -> openPictures(state, tap.url)
                 is PostTap.Attachment -> download(tap.url, tap.title)
             }
+            is ThreadAction.PeekQuote -> viewModel.peek(action.pid, action.tid.ifEmpty { state.tid }, action.from)
+            ThreadAction.ClosePeek -> viewModel.closePeek()
+            ThreadAction.RetryPeek -> viewModel.retryPeek()
+            ThreadAction.JumpToPeek -> viewModel.jumpToPeek()
             is ThreadAction.Vote -> vote(state, action.answers)
             is ThreadAction.ReplyTo -> writeAbout(PostHelper.MODE_REPLY_POST, state, action.post)
             is ThreadAction.Quote -> writeAbout(PostHelper.MODE_QUOTE_POST, state, action.post)
@@ -540,6 +545,11 @@ private class ThreadActions(
                 picture.indexInPage = pictures.size
                 pictures += picture
             }
+        }
+        // A picture of a quoted post that isn't loaded shows alone.
+        if (pictures.none { it.content == url }) {
+            pictures.clear()
+            pictures += ContentImg(url, 0, "")
         }
         val index = pictures.indexOfFirst { it.content == url }.coerceAtLeast(0)
         activity.startActivity(
