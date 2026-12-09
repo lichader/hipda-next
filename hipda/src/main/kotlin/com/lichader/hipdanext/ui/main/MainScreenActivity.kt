@@ -914,7 +914,12 @@ class MainScreenActivity : AppCompatActivity() {
                 if (post != null) FragmentUtils.showThreadActivity(this, true, post.tid, post.subject, -1, -1, null)
                 threadList.refresh()
             }
-            else -> showMessage(event.mMessage)
+            else -> {
+                // The session had expired: the new thread goes on in the editor, with the login sheet over it.
+                val draft = event.mDraft
+                if (event.mSessionExpired && draft != null) FragmentUtils.showNewPostActivity(this, draft.fid, sessionId, sessionExpired = true)
+                else showMessage(event.mMessage)
+            }
         }
     }
 

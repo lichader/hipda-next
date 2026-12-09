@@ -91,6 +91,18 @@ class PostActivity : AppCompatActivity() {
         /** The quick-reply bar handed its post over: the editor goes on from the bar's draft without saying so. */
         const val ARG_CONTINUED_KEY = "continued"
 
+        /** The forum didn't take the post because the session had expired: the editor asks the user to log in again. */
+        const val ARG_SESSION_EXPIRED = "session_expired"
+
+        /**
+         * [args] that go on with a post the forum didn't take because the session had expired: the login sheet opens
+         * over the editor, which restores the post's draft without saying so.
+         */
+        fun afterSessionExpired(args: Bundle): Bundle = args.apply {
+            putBoolean(ARG_SESSION_EXPIRED, true)
+            putBoolean(ARG_CONTINUED_KEY, true)
+        }
+
         /**
          * The editor's arguments: a post in [mode] (`PostHelper.MODE_*`) for the screen of [parentSessionId], about
          * thread [tid] of forum [fid] on [page], post [pid] on [floor] by [author], starting from [text]; [quoteText]

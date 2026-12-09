@@ -345,6 +345,7 @@ internal fun EditorScreen(
         )
     }
     UnusedImagesDialog(state, viewModel)
+    SessionExpiredSheet(state, viewModel, settings)
     if (choosingType) {
         TypesDialog(state, onChoose = {
             choosingType = false

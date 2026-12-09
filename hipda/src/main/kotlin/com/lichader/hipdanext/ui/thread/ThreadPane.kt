@@ -464,14 +464,20 @@ private class ThreadActions(
         )
     }
 
-    /** Goes on with [draft], of this thread: a reply in the quick-reply bar or the editor, an edit in the editor. */
-    fun continueDraft(draft: Draft) {
-        if (draft.mode != PostHelper.MODE_EDIT_POST) return reply(draftArgs(draft))
+    /**
+     * Goes on with [draft], of this thread: a reply in the quick-reply bar or the editor, an edit in the editor. With
+     * [sessionExpired], the forum didn't take it because the session had expired: the login sheet opens over it.
+     */
+    fun continueDraft(draft: Draft, sessionExpired: Boolean = false) {
+        val after = { args: Bundle -> if (sessionExpired) PostActivity.afterSessionExpired(args) else args }
+        if (draft.mode != PostHelper.MODE_EDIT_POST) return reply(after(draftArgs(draft)))
         val state = viewModel.state.value
         write(
-            PostActivity.args(
-                PostHelper.MODE_EDIT_POST, sessionId, state.fid.takeIf { it > 0 } ?: draft.fid, state.tid, draft.page, draft.pid,
-                draft.floor, null, null, null, state.title,
+            after(
+                PostActivity.args(
+                    PostHelper.MODE_EDIT_POST, sessionId, state.fid.takeIf { it > 0 } ?: draft.fid, state.tid, draft.page, draft.pid,
+                    draft.floor, null, null, null, state.title,
+                ),
             ),
         )
     }
@@ -581,7 +587,10 @@ private class ThreadActions(
         activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "分享"))
     }
 
-    /** A post sent from this thread: when it is posted, the page that shows it opens; deleting the thread leaves it. */
+    /**
+     * A post sent from this thread: when it is posted, the page that shows it opens; deleting the thread leaves it. One
+     * the forum didn't take because the session had expired goes on in the editor, with the login sheet over it.
+     */
     fun onPostEvent(event: PostEvent, onClose: () -> Unit) {
         if (event.mSessionId != sessionId) return
         services.postSender.events.take(event)
@@ -601,7 +610,10 @@ private class ThreadActions(
                     else -> viewModel.openLatest()
                 }
             }
-            else -> showMessage(event.mMessage)
+            else -> {
+                val draft = event.mDraft
+                if (event.mSessionExpired && draft != null) continueDraft(draft, sessionExpired = true) else showMessage(event.mMessage)
+            }
         }
     }
 

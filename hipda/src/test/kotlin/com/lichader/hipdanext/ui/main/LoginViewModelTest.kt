@@ -12,6 +12,9 @@ import com.lichader.hipdanext.ui.ForumErrorFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -118,6 +121,31 @@ class LoginViewModelTest {
         assertEquals(listOf(true), account.manual)
         assertEquals(listOf("user_1/secret/2/答案"), account.seen)
         assertNull("success closes the sheet", viewModel.form.value)
+    }
+
+    @Test
+    fun onlyASuccessfulLoginTellsTheEditorItCanGoOn() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        val loggedIn = mutableListOf<Unit>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.loggedIn.toList(loggedIn) }
+        viewModel.open("user_1", "0")
+        viewModel.type()
+
+        account.outcome = LoginOutcome.Refused(LoginResult.Rejected(null))
+        viewModel.submit()
+        advanceUntilIdle()
+        assertEquals("not a refusal", 0, loggedIn.size)
+
+        account.outcome = LoginOutcome.Success
+        viewModel.submit()
+        advanceUntilIdle()
+        assertEquals(1, loggedIn.size)
+
+        // Closing the sheet is not a login.
+        viewModel.open("user_1", "0")
+        viewModel.close()
+        advanceUntilIdle()
+        assertEquals(1, loggedIn.size)
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Bundle
 import android.text.style.ImageSpan
 import android.view.View
 import android.view.ViewGroup
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -176,6 +178,19 @@ class EditorScreenTest {
     /** A reply to thread [tid], the thread [intent] replies to unless another is given. */
     private fun reply(content: String, tid: String = "3000001", images: List<DraftImage> = emptyList()) =
         Draft(PostHelper.MODE_REPLY_THREAD, 2, tid, null, 0, 0, null, null, "", content, null, images)
+
+    @Test
+    fun anEditorReopenedAfterTheSessionExpiredShowsTheLoginSheetOverThePost() {
+        saveDraft(reply("写到一半登录过期了"))
+        val intent = intent(PostHelper.MODE_REPLY_THREAD).putExtras(PostActivity.afterSessionExpired(Bundle()))
+        ActivityScenario.launch<PostActivity>(intent).use { scenario ->
+            compose.waitUntil(5000) { compose.onAllNodesWithText("登录已过期").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("重新登录后回到刚才的回复。写的内容已经存成草稿，不会丢。").assertIsDisplayed()
+            compose.onNodeWithText("登录并继续").assertIsNotEnabled()
+            waitForText(scenario, "写到一半登录过期了")
+            assertEquals("nothing is asked of the forum before the login", 0, server.requestCount)
+        }
+    }
 
     @Test
     fun theForumsWaitHoldsSend() {

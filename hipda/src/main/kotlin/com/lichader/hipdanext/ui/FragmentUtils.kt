@@ -215,12 +215,14 @@ object FragmentUtils {
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, skipEnterAnim))
     }
 
+    /** Opens the editor for a new thread in forum `fid`; `sessionExpired` goes on with one the forum didn't take. */
     @JvmStatic
-    fun showNewPostActivity(activity: Activity, fid: Int, parentSessionId: String?) {
+    fun showNewPostActivity(activity: Activity, fid: Int, parentSessionId: String?, sessionExpired: Boolean = false) {
         val intent = Intent(activity, PostActivity::class.java)
         intent.putExtra(PostActivity.ARG_MODE_KEY, PostHelper.MODE_NEW_THREAD)
         intent.putExtra(PostActivity.ARG_FID_KEY, fid)
         intent.putExtra(PostActivity.ARG_PARENT_ID, parentSessionId)
+        if (sessionExpired) intent.putExtras(PostActivity.afterSessionExpired(Bundle()))
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true))
     }
 

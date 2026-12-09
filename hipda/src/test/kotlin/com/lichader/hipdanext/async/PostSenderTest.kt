@@ -313,6 +313,25 @@ class PostSenderTest {
     }
 
     @Test
+    fun aPostTheForumAnswersLoggedOutTellsTheScreenTheSessionExpiredWithItsDraftAndIsNotSentAgain() {
+        posts.answer = PostResult.LoggedOut
+
+        val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
+
+        assertEquals(listOf(Constants.STATUS_FAIL, true), listOf(event.mStatus, event.mSessionExpired))
+        assertEquals("the editor goes on from it", reply, event.mDraft)
+        assertEquals(1, posts.sent.size)
+        val entry = outbox.entries.value.single()
+        assertEquals(listOf(OutboxState.FAILED, "登录已过期"), listOf(entry.state, entry.reason))
+    }
+
+    @Test
+    fun otherFailuresAreNotAnExpiredSession() {
+        posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
+        assertFalse(send(PostHelper.MODE_REPLY_THREAD, draft = reply).mSessionExpired)
+    }
+
+    @Test
     fun quickDeletesAndVotesDontGoInTheOutbox() {
         posts.answer = PostResult.Refused("没有权限")
         send(PostHelper.MODE_QUICK_DELETE, info = null)

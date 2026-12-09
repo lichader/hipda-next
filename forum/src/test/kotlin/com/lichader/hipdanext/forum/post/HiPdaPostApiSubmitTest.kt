@@ -186,6 +186,14 @@ class HiPdaPostApiSubmitTest {
     }
 
     @Test
+    fun aLoggedOutAnswerIsNotAPostAndIsNotRetried() {
+        server.enqueue(html(fixture("post/submit-logged-out-synthetic.html")))
+
+        assertEquals(PostResult.LoggedOut, send(PostTarget.Reply("3000001"), PostForm("f", "m")).second)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun aFailedRequestIsNotRetried() {
         server.enqueue(MockResponse().setResponseCode(500))
 

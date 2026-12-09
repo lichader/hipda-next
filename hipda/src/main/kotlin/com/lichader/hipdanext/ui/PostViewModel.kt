@@ -79,6 +79,8 @@ data class EditorState(
     val poll: PollInput? = null,
     /** What the forum's poll form asks for, once it is loaded. */
     val pollFields: PollFields? = null,
+    /** The session had expired: the login sheet shows over the editor until the user logs in again or closes it. */
+    val sessionExpired: Boolean = false,
 )
 
 /**
@@ -178,6 +180,7 @@ class PostViewModel @Inject constructor(
             subject = savedState[STATE_SUBJECT] ?: "",
             typeId = savedState[STATE_TYPE] ?: "0",
             poll = savedState.get<String>(STATE_POLL)?.let { PollJson.input(JSONObject(it)) },
+            sessionExpired = savedState[PostActivity.ARG_SESSION_EXPIRED] ?: false,
         ),
     )
     val state: StateFlow<EditorState> = _state.asStateFlow()
@@ -187,7 +190,8 @@ class PostViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { drafts.draft(draftKey)?.let(::restore) }
-        if (!quick) load()
+        // With the session expired, the forum's editor loads once the user has logged in again.
+        if (!quick && !_state.value.sessionExpired) load()
         // The forum takes one post every 30 seconds; an edit is not a new post.
         if (mode != PostHelper.MODE_EDIT_POST) {
             viewModelScope.launch {
@@ -215,6 +219,8 @@ class PostViewModel @Inject constructor(
                 if (loads > 1) _events.send(Event.Message("收集信息成功"))
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ForumException.NotLoggedIn) {
+                sessionExpired()
             } catch (e: ForumException.Server) {
                 if (_state.value.poll != null && e.message == POLL_NOT_ALLOWED) {
                     // This forum takes no polls: the poll goes, and the editor loads again without it.
@@ -242,6 +248,29 @@ class PostViewModel @Inject constructor(
                 if (sending) send()
             }
         }
+    }
+
+    /** The session had expired: the login sheet opens over the editor, the post kept as a draft. */
+    private fun sessionExpired() {
+        setSessionExpired(true)
+        saveDraft()
+    }
+
+    /**
+     * The user logged in again from the sheet: the forum's editor loads for the new session, and the post waits for the
+     * user to send it again. The quick-reply bar's loads when it is sent, as before.
+     */
+    fun loggedIn() {
+        setSessionExpired(false)
+        if (!quick) load()
+    }
+
+    /** The user closed the login sheet: the editor stays as it is. */
+    fun closeLogin() = setSessionExpired(false)
+
+    private fun setSessionExpired(value: Boolean) {
+        savedState[PostActivity.ARG_SESSION_EXPIRED] = value
+        _state.update { it.copy(sessionExpired = value) }
     }
 
     /**
