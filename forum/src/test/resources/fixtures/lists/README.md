@@ -15,6 +15,7 @@ Captured on 2026-11-28 (the searches in W6b) with the debug response recorder (`
 | `search-title-p1-real.html`, `search-title-p2-real.html` | a title search for "Android" in Buy & Sell, pages 1 and 2 | 50 and 49, 4 pages |
 | `search-fulltext-real.html` | a full-text search for "Android" in Buy & Sell | 50 posts, 20 pages |
 | `user-threads-real.html` | a user's threads (`srchuid`, redirected to a `searchid`) | 40 threads, 1 page |
+| `user-threads-empty-real.html` | the threads of a user who never posted (captured 2026-12-10) | none: the results table's one row says 对不起，没有找到匹配结果。 |
 
 Scrubbing:
 - The viewing account: `test_user`, uid `100001`, formhash `a1b2c3d4`.
