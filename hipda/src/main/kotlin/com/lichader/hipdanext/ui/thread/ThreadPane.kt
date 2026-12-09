@@ -52,6 +52,7 @@ import com.lichader.hipdanext.bean.ContentImg
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
+import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.db.HistoryDao
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.forum.lists.SavedThreads
@@ -173,8 +174,14 @@ fun ThreadPane(
     // Pages load beside the loaded ones only while the thread is in front of the reader.
     LifecycleResumeEffect(viewModel) {
         viewModel.showing(true)
+        // A reply may have been written, or sent, in the editor's own screen.
+        viewModel.loadDraft()
         onPauseOrDispose { viewModel.showing(false) }
     }
+    // The reply button goes on with the reply the user left unsent: read again once the thread is known, and each time
+    // the quick-reply bar or the editor beside the thread closes, which saved it.
+    val writing = quickReply != null || editor != null
+    LaunchedEffect(state.tid, writing) { if (!writing) viewModel.loadDraft() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -320,6 +327,7 @@ private class ThreadActions(
             ThreadAction.AuthorOnly -> viewModel.toggleAuthorOnly()
             ThreadAction.Share -> share(state)
             ThreadAction.Reply -> reply(threadReplyArgs())
+            ThreadAction.ContinueDraft -> reply(state.draft?.let(::draftArgs) ?: threadReplyArgs())
             is ThreadAction.GoTo -> viewModel.goTo(action.page)
             is ThreadAction.GoToFloor -> viewModel.goToFloor(action.floor)
             ThreadAction.Latest -> viewModel.goToLatest()
@@ -339,7 +347,7 @@ private class ThreadActions(
             is ThreadAction.Edit -> write(
                 PostActivity.args(
                     PostHelper.MODE_EDIT_POST, sessionId, state.fid, state.tid, state.pageOf(action.post.pid) ?: state.page,
-                    action.post.pid, action.post.floor, null, null, null,
+                    action.post.pid, action.post.floor, null, null, null, state.title,
                 ),
             )
             is ThreadAction.Delete -> delete(state, action.post)
@@ -415,12 +423,27 @@ private class ThreadActions(
     /** The arguments of a reply to the thread. */
     fun threadReplyArgs(): Bundle {
         val state = viewModel.state.value
-        return PostActivity.args(PostHelper.MODE_REPLY_THREAD, sessionId, state.fid, state.tid, state.page, null, -1, null, null, null)
+        return PostActivity.args(
+            PostHelper.MODE_REPLY_THREAD, sessionId, state.fid, state.tid, state.page, null, -1, null, null, null, state.title,
+        )
+    }
+
+    /**
+     * The arguments that go on with [draft], an unsent reply in this thread: to the floor it replied to or quoted, as
+     * it was, or to the thread. The editor restores its text and images.
+     */
+    private fun draftArgs(draft: Draft): Bundle {
+        if (draft.mode != PostHelper.MODE_REPLY_POST && draft.mode != PostHelper.MODE_QUOTE_POST) return threadReplyArgs()
+        val state = viewModel.state.value
+        return PostActivity.args(
+            draft.mode, sessionId, state.fid.takeIf { it > 0 } ?: draft.fid, state.tid, draft.page, draft.pid, draft.floor,
+            draft.floorAuthor, null, draft.quote, state.title,
+        )
     }
 
     /** Replies to or quotes [post]: the editor gets its author and words. */
     private fun writeAbout(mode: Int, state: ThreadScreenViewModel.UiState, post: Post) {
-        reply(PostActivity.args(mode, sessionId, state.fid, state.tid, -1, post.pid, post.floor, post.author, null, postText(post.parts)))
+        reply(PostActivity.args(mode, sessionId, state.fid, state.tid, -1, post.pid, post.floor, post.author, null, postText(post.parts), state.title))
     }
 
     /** Deletes a post: the forum deletes it if it can, or else the post is emptied. */
@@ -513,6 +536,8 @@ private class ThreadActions(
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
                 showMessage(event.mMessage)
+                // The forum took the post, whose draft is gone now.
+                viewModel.loadDraft()
                 // A vote shows its result on the first page, an edit or deletion on its page; a reply is on the last.
                 val post = event.mPostResult
                 when (event.mMode) {

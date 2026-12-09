@@ -2,9 +2,12 @@ package com.lichader.hipdanext.ui.thread
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.data.thread.ReadingPositions
+import com.lichader.hipdanext.data.thread.ThreadDrafts
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
+import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.ThreadPage
@@ -33,6 +36,7 @@ class ThreadScreenViewModel @Inject constructor(
     private val errors: ForumErrorFormatter,
     private val threadUpdates: ThreadUpdates,
     private val positions: ReadingPositions,
+    private val drafts: ThreadDrafts,
 ) : ViewModel() {
 
     data class UiState(
@@ -65,9 +69,14 @@ class ThreadScreenViewModel @Inject constructor(
         val previous: PageLoad = PageLoad.Idle,
         /** Loading the page after the loaded ones. */
         val next: PageLoad = PageLoad.Idle,
+        /** The newest reply the user left unsent in the thread, which the reply button goes on with; null if none. */
+        val draft: Draft? = null,
     ) {
         /** The loaded posts, in order. */
         val posts: List<Post> = pages.flatMap { it.posts }
+
+        /** The post the [draft] replies to or quotes; null for a reply to the thread, or none. */
+        val draftPid: String? get() = draft?.takeIf { it.mode != PostHelper.MODE_REPLY_THREAD }?.pid
 
         /** The loaded page that holds post [pid], or null. */
         fun pageOf(pid: String): Int? = pages.firstOrNull { page -> page.posts.any { it.pid == pid } }?.page
@@ -152,6 +161,7 @@ class ThreadScreenViewModel @Inject constructor(
         seenFloorOf = null
         _state.value = UiState(tid = tid, title = title)
         loadSeenFloor(tid)
+        loadDraft()
         when {
             pid != null -> load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
             atLastPost || page < 1 -> load(if (atLastPost) ScrollTarget.LastPost else ScrollTarget.Top) {
@@ -205,6 +215,19 @@ class ThreadScreenViewModel @Inject constructor(
         viewModelScope.launch {
             val seen = positions.furthestSeen(tid)
             _state.update { if (it.tid == tid || it.tid.isEmpty()) it.copy(seenFloor = seen) else it }
+        }
+    }
+
+    /**
+     * Reads again the newest reply the user left unsent in the thread, as when it opens and after the user wrote or
+     * sent one; it is on the device, so this asks the forum nothing.
+     */
+    fun loadDraft() {
+        val tid = _state.value.tid
+        if (tid.isEmpty()) return
+        viewModelScope.launch {
+            val draft = drafts.latestReply(tid)
+            _state.update { if (it.tid == tid) it.copy(draft = draft) else it }
         }
     }
 

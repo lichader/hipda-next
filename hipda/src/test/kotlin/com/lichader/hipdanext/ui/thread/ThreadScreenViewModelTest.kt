@@ -1,9 +1,12 @@
 package com.lichader.hipdanext.ui.thread
 
+import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.data.thread.ReadingPosition
 import com.lichader.hipdanext.data.thread.ReadingPositions
+import com.lichader.hipdanext.data.thread.ThreadDrafts
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
+import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.thread.Post
@@ -37,6 +40,7 @@ class ThreadScreenViewModelTest {
     private val repository = FakeThreadRepository()
     private val updates = ThreadUpdates()
     private val positions = FakeReadingPositions()
+    private val drafts = FakeThreadDrafts()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -46,7 +50,7 @@ class ThreadScreenViewModelTest {
 
     /** A view model whose screen is in front of the reader, unless [showing] says otherwise. */
     private fun viewModel(showing: Boolean = true) =
-        ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions).also { it.showing(showing) }
+        ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions, drafts).also { it.showing(showing) }
 
     private val ThreadScreenViewModel.pages get() = state.value.pages.map { it.page }
     private val ThreadScreenViewModel.pids get() = state.value.posts.map { it.pid }
@@ -753,6 +757,67 @@ class ThreadScreenViewModelTest {
     }
 
     /** Saved floors, on pages of two posts as in [FakeThreadRepository]. */
+    /** The newest unsent reply of each thread. */
+    private class FakeThreadDrafts : ThreadDrafts {
+        val latest = mutableMapOf<String, Draft>()
+
+        override suspend fun latestReply(tid: String) = latest[tid]
+    }
+
+    private fun draft(mode: Int, pid: String? = null, floor: Int = 0) =
+        Draft(mode, 2, "100", pid, 1, floor, "user_$floor".takeIf { pid != null }, null, "", "没写完", null, emptyList())
+
+    @Test
+    fun anUnsentReplyToAFloorIsShownWithTheThreadAndMarksThatFloor() = runTest(dispatcher) {
+        drafts.latest["100"] = draft(PostHelper.MODE_REPLY_POST, pid = "1-2", floor = 2)
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        assertEquals("没写完", vm.state.value.draft?.content)
+        assertEquals("1-2", vm.state.value.draftPid)
+        assertEquals("only the page is asked of the forum", listOf("page 100 1 null"), repository.calls)
+    }
+
+    @Test
+    fun anUnsentReplyToTheThreadMarksNoFloor() = runTest(dispatcher) {
+        drafts.latest["100"] = draft(PostHelper.MODE_REPLY_THREAD)
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        assertEquals(PostHelper.MODE_REPLY_THREAD, vm.state.value.draft?.mode)
+        assertNull(vm.state.value.draftPid)
+    }
+
+    @Test
+    fun theUnsentReplyIsReadAgainWhenAsked() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertNull(vm.state.value.draft)
+
+        drafts.latest["100"] = draft(PostHelper.MODE_QUOTE_POST, pid = "1-1", floor = 1)
+        vm.loadDraft()
+        advanceUntilIdle()
+        assertEquals("1-1", vm.state.value.draftPid)
+
+        // Sent: the forum took it, and its draft went.
+        drafts.latest.clear()
+        vm.loadDraft()
+        advanceUntilIdle()
+        assertNull(vm.state.value.draft)
+    }
+
+    @Test
+    fun anotherThreadsUnsentReplyIsNotShown() = runTest(dispatcher) {
+        drafts.latest["100"] = draft(PostHelper.MODE_REPLY_THREAD)
+        val vm = viewModel()
+        vm.open("200", "另一帖", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertNull(vm.state.value.draft)
+    }
+
     private class FakeReadingPositions : ReadingPositions {
         val floors = mutableMapOf<String, Int>()
         val saved = mutableListOf<String>()

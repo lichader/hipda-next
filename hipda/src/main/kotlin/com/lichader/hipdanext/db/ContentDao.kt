@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import androidx.core.database.sqlite.transaction
+import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.utils.Logger
 import org.json.JSONObject
@@ -49,6 +50,12 @@ class ContentDao @Inject constructor(
     suspend fun draft(key: String): Draft? = withContext(mDispatcher) { readDraft(key) }
 
     /**
+     * The current account's newest draft of a reply in thread [tid], to the thread or to one of its posts, quoting it
+     * or not; null if there is none. Edits are not replies.
+     */
+    suspend fun latestReply(tid: String): Draft? = withContext(mDispatcher) { readLatestReply(tid) }
+
+    /**
      * Reads the saved drafts in the background, then gives them to [onMain] on the main thread: null if they could not
      * be read.
      */
@@ -81,6 +88,8 @@ class ContentDao @Inject constructor(
                     put("quote", draft.quote)
                     put("type_id", draft.typeId)
                     put("poll", draft.poll?.let { PollJson.input(it).toString() })
+                    put("thread_title", draft.threadTitle)
+                    put("forum_name", draft.forumName)
                 }
                 replace(ContentDBHelper.TABLE_NAME, null, values)
                 delete(ContentDBHelper.IMAGES_TABLE_NAME, "session_id=?", arrayOf(draft.key))
@@ -142,12 +151,37 @@ class ContentDao @Inject constructor(
                     images = readImages(db, key),
                     poll = text("poll")?.let { PollJson.input(JSONObject(it)) },
                     time = cursor.getLong(cursor.getColumnIndexOrThrow("time")),
+                    threadTitle = text("thread_title"),
+                    forumName = text("forum_name"),
                 )
             }
         } catch (e: Exception) {
             Logger.e(e)
             return null
         }
+    }
+
+    @Synchronized
+    internal fun readLatestReply(tid: String): Draft? {
+        val key = try {
+            mDbHelper.readableDatabase.query(
+                ContentDBHelper.TABLE_NAME,
+                arrayOf("session_id"),
+                "tid=? and mode in (?,?,?) and ifnull(username,'')=? and time>=?",
+                arrayOf(
+                    tid, PostHelper.MODE_REPLY_THREAD.toString(), PostHelper.MODE_REPLY_POST.toString(),
+                    PostHelper.MODE_QUOTE_POST.toString(), mSettings.username, (System.currentTimeMillis() - MAX_AGE_MS).toString(),
+                ),
+                null,
+                null,
+                "time desc",
+                "1",
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        } catch (e: Exception) {
+            Logger.e(e)
+            null
+        }
+        return key?.let(::readDraft)
     }
 
     private fun readImages(db: SQLiteDatabase, key: String): List<DraftImage> =

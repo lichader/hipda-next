@@ -136,6 +136,13 @@ class PostViewModel @Inject constructor(
     private var sendWhenLoaded = false
     private var uploadWhenLoaded: List<Uri>? = null
 
+    /**
+     * Where the post goes, as its draft says: the thread's title from the opener, or else from the draft restored;
+     * the forum's name from its ID.
+     */
+    private var threadTitle: String? = savedState[PostActivity.ARG_THREAD_TITLE_KEY]
+    private val forumName: String? = HiUtils.getForumByFid(fid)?.name
+
     /** The draft of this post is kept under this key: one for each new thread's forum, thread replied to, or post. */
     val draftKey: String = Draft.key(mode, fid, tid, pid)
 
@@ -358,6 +365,10 @@ class PostViewModel @Inject constructor(
      */
     private fun restore(draft: Draft) {
         val images = draft.images.map { EditorImage(it.id, it.thumb, it.data) }
+        if (threadTitle == null) {
+            threadTitle = draft.threadTitle
+            savedState[PostActivity.ARG_THREAD_TITLE_KEY] = draft.threadTitle
+        }
         if (returning) {
             if (_state.value.images.isEmpty()) addImages(images)
             return
@@ -404,6 +415,8 @@ class PostViewModel @Inject constructor(
             mode, fid, tid, pid, page, floor, state.floorAuthor, state.quote, state.subject, text, savedState[STATE_TYPE],
             state.images.map { DraftImage(it.id, it.data) },
             state.poll,
+            threadTitle = threadTitle,
+            forumName = forumName,
         )
     }
 

@@ -23,6 +23,8 @@ import com.lichader.hipdanext.data.site.ForumServerRepository
 import com.lichader.hipdanext.data.thread.DefaultThreadRepository
 import com.lichader.hipdanext.data.thread.HistoryReadingPositions
 import com.lichader.hipdanext.data.thread.ReadingPositions
+import com.lichader.hipdanext.data.thread.SavedThreadDrafts
+import com.lichader.hipdanext.data.thread.ThreadDrafts
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.threads.DefaultThreadListRepository
 import com.lichader.hipdanext.data.threads.FileThreadListCache
@@ -74,6 +76,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindReadingPositions(impl: HistoryReadingPositions): ReadingPositions
+
+    @Binds
+    abstract fun bindThreadDrafts(impl: SavedThreadDrafts): ThreadDrafts
 
     @Binds
     abstract fun bindThreadListRepository(impl: DefaultThreadListRepository): ThreadListRepository

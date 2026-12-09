@@ -314,4 +314,42 @@ class DatabaseTest {
             for (table in listOf("Contents", "DraftImages", "Outbox")) assertEquals(table, columns(fresh, table), columns(helper.readableDatabase, table))
         }
     }
+
+    @Test
+    fun aVersion5DraftsDatabaseKeepsItsDraftsAndGainsTheirThreadAndForum() {
+        // The drafts as version 5, with polls but without the thread's title and the forum's name, left them.
+        val file = context.getDatabasePath("content.db").apply { parentFile!!.mkdirs(); delete() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL(
+                "CREATE TABLE Contents (session_id TEXT PRIMARY KEY, username TEXT,time NUMERIC, content TEXT, subject TEXT, " +
+                    "mode INTEGER, fid INTEGER, tid TEXT, pid TEXT, page INTEGER, floor INTEGER, floor_author TEXT, quote TEXT, type_id TEXT, poll TEXT);",
+            )
+            db.execSQL("CREATE TABLE DraftImages (session_id TEXT NOT NULL, position INTEGER NOT NULL, image_id TEXT NOT NULL, thumbnail BLOB, PRIMARY KEY (session_id, image_id));")
+            db.execSQL(
+                "CREATE TABLE Outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, username TEXT, time INTEGER NOT NULL, " +
+                    "state TEXT NOT NULL, reason TEXT, draft TEXT NOT NULL, request TEXT NOT NULL);",
+            )
+            db.execSQL(
+                "INSERT INTO Contents VALUES ('reply-post:4000001', '', ${System.currentTimeMillis()}, '草稿', '', ${PostHelper.MODE_REPLY_POST}, 2, " +
+                    "'3000001', '4000001', 1, 5, 'user_5', '内容 5', NULL, NULL)",
+            )
+            db.execSQL("INSERT INTO DraftImages VALUES ('reply-post:4000001', 0, '9000001', NULL)")
+            db.version = 5
+        }
+
+        val helper = ContentDBHelper(context)
+        val upgraded = ContentDao(helper, SingletonEntryPoint.get().settings())
+
+        // The old draft is kept, without a title or forum, and is still the thread's unsent reply.
+        val old = runBlocking { upgraded.draft("reply-post:4000001") }!!
+        assertEquals(listOf<Any?>("草稿", 5, "9000001", null, null), listOf(old.content, old.floor, old.images.single().id, old.threadTitle, old.forumName))
+        assertEquals("reply-post:4000001", runBlocking { upgraded.latestReply("3000001") }!!.key)
+        val titled = reply("3000002", "新草稿").copy(threadTitle = "主题 2", forumName = "Discovery")
+        upgraded.saveDraftInBackground(titled).get(5, TimeUnit.SECONDS)
+        assertEquals(listOf("主题 2", "Discovery"), runBlocking { upgraded.draft(titled.key) }!!.let { listOf(it.threadTitle, it.forumName) })
+        SQLiteDatabase.create(null).use { fresh ->
+            helper.onCreate(fresh)
+            for (table in listOf("Contents", "DraftImages", "Outbox")) assertEquals(table, columns(fresh, table), columns(helper.readableDatabase, table))
+        }
+    }
 }

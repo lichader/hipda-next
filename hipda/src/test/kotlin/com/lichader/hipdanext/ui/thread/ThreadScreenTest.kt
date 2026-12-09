@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.forum.thread.Poll
 import com.lichader.hipdanext.forum.thread.PollOption
@@ -82,9 +84,11 @@ class ThreadScreenTest {
         page: Int = 1,
         lastPage: Int = 3,
         warnings: ThreadScreenViewModel.WarningsText? = null,
+        draft: Draft? = null,
     ) {
         val state = ThreadScreenViewModel.UiState(
             tid = "100", title = "周末去哪里骑车？", fid = 2, page = page, lastPage = lastPage, pages = listOf(LoadedPage(page, posts)), warnings = warnings,
+            draft = draft,
         )
         compose.setContent {
             HiPdaTheme {
@@ -156,6 +160,52 @@ class ThreadScreenTest {
         compose.onNodeWithContentDescription("只看楼主").performClick()
         assertEquals(listOf(ThreadAction.Latest, ThreadAction.Reply, ThreadAction.AuthorOnly), actions)
         compose.onNodeWithContentDescription("下一页").assertDoesNotExist()
+    }
+
+    private fun draft(mode: Int, pid: String? = null, floor: Int = 0) =
+        Draft(mode, 2, "100", pid, 1, floor, null, null, "", "没写完", null, emptyList())
+
+    private val twoPosts = listOf(
+        post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle())),
+        post("11", 2, "2", "lichader", Part.Text("二", RunStyle())),
+    )
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun anUnsentReplyToAFloorTurnsTheReplyButtonIntoContinuingItAndTagsThatFloor() {
+        show(twoPosts, draft = draft(PostHelper.MODE_REPLY_POST, pid = "11", floor = 2))
+        compose.onNodeWithContentDescription("回复").assertDoesNotExist()
+        val button = compose.onNodeWithContentDescription("继续写草稿：回复 #2").assertIsDisplayed()
+        compose.onNodeWithText("继续写草稿", useUnmergedTree = true).assertIsDisplayed()
+        assertTrue("inside the screen", button.getUnclippedBoundsInRoot().right <= 360.dp)
+        // One tag, on floor 2's row, just before its floor.
+        compose.onAllNodesWithText("草稿").assertCountEquals(1)
+        val tag = compose.onNodeWithText("草稿").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val floor = compose.onNodeWithText("#2").getUnclippedBoundsInRoot()
+        assertTrue("$tag on the row of $floor", tag.top < floor.bottom && floor.top < tag.bottom)
+        assertTrue("$tag before $floor", tag.right <= floor.left)
+        button.performClick()
+        assertEquals(listOf(ThreadAction.ContinueDraft), actions)
+    }
+
+    @Test
+    fun anUnsentQuoteSaysSo() {
+        show(twoPosts, draft = draft(PostHelper.MODE_QUOTE_POST, pid = "10", floor = 1))
+        compose.onNodeWithContentDescription("继续写草稿：引用 #1").assertExists()
+    }
+
+    @Test
+    fun anUnsentReplyToTheThreadTagsNoFloor() {
+        show(twoPosts, draft = draft(PostHelper.MODE_REPLY_THREAD))
+        compose.onNodeWithContentDescription("继续写草稿：回复楼主").assertExists()
+        compose.onNodeWithText("草稿").assertDoesNotExist()
+    }
+
+    @Test
+    fun anUnsentReplyToAFloorNotLoadedTagsNoFloor() {
+        show(twoPosts, draft = draft(PostHelper.MODE_REPLY_POST, pid = "99", floor = 52))
+        compose.onNodeWithContentDescription("继续写草稿：回复 #52").assertExists()
+        compose.onNodeWithText("草稿").assertDoesNotExist()
     }
 
     /** The four controls are all inside the screen, apart, and the reply button has its size */
