@@ -35,10 +35,15 @@ class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) 
             // A new thread's draft keeps its poll (发起投票) as JSON.
             db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN poll TEXT")
         }
+        if (oldVersion < 6) {
+            // A draft keeps its thread's title and its forum's name, for the drafts' list; older drafts have neither.
+            db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN thread_title TEXT")
+            db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN forum_name TEXT")
+        }
     }
 
     companion object {
-        private const val DATABASE_VERSION = 5
+        private const val DATABASE_VERSION = 6
         private const val DATABASE_NAME = "content.db"
         const val TABLE_NAME = "Contents"
 
@@ -61,7 +66,9 @@ class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) 
                 "time NUMERIC, " +
                 "content TEXT, " +
                 DRAFT_COLUMNS.joinToString() + ", " +
-                "poll TEXT);"
+                "poll TEXT, " +
+                "thread_title TEXT, " +
+                "forum_name TEXT);"
 
         private const val IMAGES_TABLE_CREATE =
             "CREATE TABLE " + IMAGES_TABLE_NAME + " (" +

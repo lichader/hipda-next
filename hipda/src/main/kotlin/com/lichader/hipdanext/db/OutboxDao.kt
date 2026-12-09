@@ -183,6 +183,8 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
             put("typeId", draft.typeId)
             put("images", JSONArray(draft.images.map { it.id }))
             draft.poll?.let { put("poll", PollJson.input(it)) }
+            put("threadTitle", draft.threadTitle)
+            put("forumName", draft.forumName)
         }
 
         private fun draft(json: JSONObject) = Draft(
@@ -199,6 +201,8 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
             typeId = json.text("typeId"),
             images = json.strings("images").map { DraftImage(it, null) },
             poll = json.optJSONObject("poll")?.let(PollJson::input),
+            threadTitle = json.text("threadTitle"),
+            forumName = json.text("forumName"),
         )
 
         private fun requestJson(target: PostTarget, form: PostForm) = JSONObject().apply {

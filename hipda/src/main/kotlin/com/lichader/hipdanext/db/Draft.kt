@@ -9,7 +9,8 @@ import java.io.ByteArrayOutputStream
  * A post being written, as its editor left it (TD-23): what it is about and everything written and chosen for it.
  * [mode] (`PostHelper.MODE_*`), [fid], [tid], [pid], [page], [floor], [floorAuthor] and [quote] are the editor's
  * arguments (`PostActivity.args`); [typeId] is the thread type the user chose, null if they chose none. There is one
- * draft for each [key].
+ * draft for each [key]. [threadTitle] and [forumName] say where it goes, for the drafts' list; drafts saved before
+ * they were kept have neither.
  */
 data class Draft(
     val mode: Int,
@@ -28,6 +29,10 @@ data class Draft(
     val poll: PollInput? = null,
     /** When it was saved, in milliseconds; 0 for one not saved yet. */
     val time: Long = 0,
+    /** The title of the thread it replies to or edits in; null for a new thread, or if it isn't known. */
+    val threadTitle: String? = null,
+    /** The name of the forum it goes to; null if it isn't known. */
+    val forumName: String? = null,
 ) {
     val key: String get() = key(mode, fid, tid, pid)
 

@@ -40,6 +40,7 @@ import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_TID_KEY
 import com.lichader.hipdanext.ui.PostViewModel.Event
 import com.lichader.hipdanext.testing.NoForumPages
 import com.lichader.hipdanext.ui.smiley.SmileySpans
+import com.lichader.hipdanext.utils.HiUtils
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
@@ -186,6 +187,24 @@ class PostDraftsTest {
             ),
             kept.map { listOf(it.mode, it.fid, it.tid, it.pid, it.page, it.floor, it.floorAuthor, it.quote, it.subject, it.typeId) },
         )
+    }
+
+    @Test
+    fun aDraftKeepsItsThreadsTitleAndForumEvenWhenReopenedWithoutThem() = runTest(dispatcher) {
+        // From the thread, which gives its title; the forum's name comes from its ID.
+        val fromThread = editor(replyToPost + arrayOf<Pair<String, Any?>>(PostActivity.ARG_THREAD_TITLE_KEY to "周末去哪里骑车？"))
+        settle()
+        fromThread.setContent("说得对")
+        fromThread.saveDraft()
+        val kept = stored(fromThread.draftKey)!!
+        assertEquals(listOf("周末去哪里骑车？", HiUtils.getForumByFid(2)!!.name), listOf(kept.threadTitle, kept.forumName))
+
+        // Opened again without the title, as from the outbox: the draft's stays.
+        val again = editor(replyToPost)
+        settle()
+        again.setContent("说得对，再补一句")
+        again.saveDraft()
+        assertEquals("周末去哪里骑车？", stored(again.draftKey)!!.threadTitle)
     }
 
     @Test

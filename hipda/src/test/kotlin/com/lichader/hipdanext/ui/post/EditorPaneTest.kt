@@ -7,6 +7,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -160,7 +161,9 @@ class EditorPaneTest {
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("回复帖子").assertDoesNotExist()
 
-            compose.onNodeWithContentDescription("回复").performClick()
+            // The reply button goes on with it.
+            compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("继续写草稿：回复楼主").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("继续写草稿：回复楼主").performClick()
             compose.waitUntil(5000) {
                 compose.waitForIdle()
                 var text: String? = null

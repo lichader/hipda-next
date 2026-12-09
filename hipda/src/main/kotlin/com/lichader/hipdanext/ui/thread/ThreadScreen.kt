@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +46,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -118,6 +120,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.AppearanceSheet
@@ -158,6 +162,8 @@ sealed interface ThreadAction {
     data object AuthorOnly : ThreadAction
     data object Share : ThreadAction
     data object Reply : ThreadAction
+    /** Goes on with the reply the user left unsent in the thread ([ThreadScreenViewModel.UiState.draft]). */
+    data object ContinueDraft : ThreadAction
     /** Closes the quick-reply bar; its draft stays. */
     data object CloseReply : ThreadAction
     data class GoTo(val page: Int) : ThreadAction
@@ -346,8 +352,22 @@ fun ThreadScreen(
                             )
                         },
                         reply = {
-                            FloatingActionButton(onClick = { onAction(ThreadAction.Reply) }) {
-                                Icon(painterResource(R.drawable.ic_reply), contentDescription = "回复")
+                            val draft = state.draft
+                            if (draft != null) {
+                                // An unsent reply: the button goes on with it, to the floor it was for.
+                                val description = "继续写草稿：" + draftTarget(draft)
+                                ExtendedFloatingActionButton(
+                                    onClick = { onAction(ThreadAction.ContinueDraft) },
+                                    icon = { Icon(painterResource(R.drawable.ic_edit_note), contentDescription = null) },
+                                    text = { Text("继续写草稿") },
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.semantics { contentDescription = description },
+                                )
+                            } else {
+                                FloatingActionButton(onClick = { onAction(ThreadAction.Reply) }) {
+                                    Icon(painterResource(R.drawable.ic_reply), contentDescription = "回复")
+                                }
                             }
                         },
                         modifier = Modifier
@@ -387,6 +407,13 @@ fun ThreadScreen(
     if (jumpSheet) {
         JumpSheet((position ?: Position(state.page, null)).page, state.lastPage, onDismiss = { jumpSheet = false }, onAction)
     }
+}
+
+/** What an unsent reply was for: 回复楼主, or the floor it replies to or quotes, as 回复 #52. */
+private fun draftTarget(draft: Draft): String = when (draft.mode) {
+    PostHelper.MODE_REPLY_POST -> "回复 #${draft.floor}"
+    PostHelper.MODE_QUOTE_POST -> "引用 #${draft.floor}"
+    else -> "回复楼主"
 }
 
 /**
@@ -575,6 +602,7 @@ private fun Posts(
                             PostCard(
                                 post,
                                 starter = post.uid == extras.starterUid || (row.page == 1 && row.first && post.floor == 1),
+                                draft = post.pid == state.draftPid,
                                 extras,
                                 shape,
                                 onAction,
@@ -703,6 +731,8 @@ private fun HiddenPost(floor: Int, shape: androidx.compose.ui.graphics.Shape, mo
 private fun PostCard(
     post: Post,
     starter: Boolean,
+    /** The user's unsent reply is to this post: it is tagged 草稿. */
+    draft: Boolean,
     extras: ThreadScreenExtras,
     shape: androidx.compose.ui.graphics.Shape,
     onAction: (ThreadAction) -> Unit,
@@ -758,6 +788,19 @@ private fun PostCard(
                         }
                     }
                     Text(postTime(post.time), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                if (draft) {
+                    Text(
+                        "草稿",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight(650),
+                        color = colors.onTertiaryContainer,
+                        modifier = Modifier
+                            // Closer to the floor than the row's spacing, as one group with it.
+                            .offset(x = 6.dp)
+                            .background(colors.tertiaryContainer, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
                 }
                 // A warned post's floor shows in the error colours, and opens the warnings.
                 Text(

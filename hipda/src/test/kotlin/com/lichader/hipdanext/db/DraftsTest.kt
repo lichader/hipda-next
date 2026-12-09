@@ -207,4 +207,39 @@ class DraftsTest {
 
         assertTrue(!empty.copy(poll = PollInput(listOf("面", ""))).isEmpty)
     }
+
+    @Test
+    fun aDraftKeepsItsThreadsTitleAndForum() {
+        assertRoundTrip(draft(PostHelper.MODE_REPLY_THREAD).copy(threadTitle = "周末去哪里骑车？", forumName = "Discovery"))
+    }
+
+    @Test
+    fun aThreadsUnsentReplyIsItsNewestReplyDraftButNotAnEdit() {
+        assertNull(runBlocking { drafts.latestReply("3000001") })
+        save(draft(PostHelper.MODE_REPLY_POST, pid = "4000001", floor = 5, content = "回复 5 楼"))
+        save(draft(PostHelper.MODE_REPLY_THREAD, content = "回复楼主"))
+        save(draft(PostHelper.MODE_EDIT_POST, pid = "4000002", content = "改了一半"))
+        save(draft(PostHelper.MODE_REPLY_THREAD, tid = "3000002", content = "另一帖的"))
+        save(draft(PostHelper.MODE_NEW_THREAD, tid = null, content = "新帖"))
+        val day = 24L * 60 * 60 * 1000
+        val db = helper.writableDatabase
+        fun savedAt(key: String, time: Long) = db.execSQL("UPDATE Contents SET time=? WHERE session_id=?", arrayOf<Any>(time, key))
+        val now = System.currentTimeMillis()
+        savedAt("reply-post:4000001", now - 3000)
+        savedAt("reply:3000001", now - 2000)
+        savedAt("edit:4000002", now - 1000)
+
+        assertEquals("the newest reply, the edit aside", "回复楼主", runBlocking { drafts.latestReply("3000001") }!!.content)
+        savedAt("reply-post:4000001", now)
+        assertEquals("回复 5 楼", runBlocking { drafts.latestReply("3000001") }!!.content)
+        assertEquals("另一帖的", runBlocking { drafts.latestReply("3000002") }!!.content)
+
+        // Another account's, and one older than 30 days, are not the thread's.
+        settings.username = "另一个账号"
+        assertNull(runBlocking { drafts.latestReply("3000001") })
+        settings.username = username
+        savedAt("reply-post:4000001", now - 31 * day)
+        savedAt("reply:3000001", now - 31 * day)
+        assertNull(runBlocking { drafts.latestReply("3000001") })
+    }
 }

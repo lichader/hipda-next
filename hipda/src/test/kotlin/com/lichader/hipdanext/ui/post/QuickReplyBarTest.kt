@@ -3,7 +3,10 @@ package com.lichader.hipdanext.ui.post
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Looper
+import android.text.style.ImageSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -32,6 +35,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.db.ContentDBHelper
+import com.lichader.hipdanext.db.ContentDao
+import com.lichader.hipdanext.db.Draft
+import com.lichader.hipdanext.db.DraftImage
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
@@ -43,6 +50,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import kotlinx.coroutines.runBlocking
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -240,10 +248,11 @@ class QuickReplyBarTest {
             compose.onNodeWithText("回复 #2 · user_2").assertDoesNotExist()
             assertEquals("本来想回复二楼的话", text(scenario))
 
-            // It is the thread's draft now, and no longer the floor's.
+            // It is the thread's draft now, and no longer the floor's: the reply button goes on with it.
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.waitForIdle()
-            replyToThread()
+            compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("继续写草稿：回复楼主").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("继续写草稿：回复楼主").performClick()
+            waitForBar()
             compose.waitUntil(5000) { text(scenario) == "本来想回复二楼的话" }
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.waitForIdle()
@@ -411,6 +420,58 @@ class QuickReplyBarTest {
             noScreenStarted(scenario)
             onFloor(2, "回复")
             compose.waitUntil(5000) { text(scenario) == "还没写完的回复" }
+        }
+        assertTrue("nothing is sent", posts.isEmpty())
+    }
+
+    @Test
+    fun aThreadWithAnUnsentReplyToAFloorOpensWithItAndTheButtonGoesOnWithIt() {
+        // Left last time: a reply to floor 2 with a picture.
+        val thumb = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val text = "还没写完\n[attachimg]9000001[/attachimg]\n"
+        ContentDao(ContentDBHelper(context), settings).saveDraftInBackground(
+            Draft(
+                PostHelper.MODE_REPLY_POST, 2, TID, "74973481", 1, 2, "user_2", "内容 2", "", text, null,
+                listOf(DraftImage("9000001", DraftImage.encode(thumb))),
+            ),
+        ).get()
+        openThread { scenario ->
+            val before = requests.size
+            compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("继续写草稿：回复 #2").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("回复").assertDoesNotExist()
+            compose.onNodeWithText("草稿").assertIsDisplayed()
+
+            compose.onNodeWithContentDescription("继续写草稿：回复 #2").performClick()
+            waitForBar()
+            compose.onNodeWithText("回复 #2 · user_2").assertIsDisplayed()
+            compose.waitUntil(5000) { text(scenario) == text }
+            scenario.onActivity {
+                val shown = box(it)!!.text!!
+                assertEquals("the picture is back in the text", 1, shown.getSpans(0, shown.length, ImageSpan::class.java).size)
+            }
+            noScreenStarted(scenario)
+            assertEquals("the draft is on the phone: nothing is asked of the forum", emptyList<String>(), requestsSince(before))
+        }
+        assertTrue("nothing is sent", posts.isEmpty())
+    }
+
+    @Test
+    fun anUnsentReplyToTheThreadKeepsItsTitleAndForumAndTheButtonGoesOnWithIt() {
+        openThread { scenario ->
+            replyToThread()
+            type(scenario, "写给楼主的")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("继续写草稿：回复楼主").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("草稿").assertDoesNotExist()
+
+            val draft = runBlocking { ContentDao(ContentDBHelper(context), settings).latestReply(TID) }!!
+            assertEquals(listOf("写给楼主的", "主题 1"), listOf(draft.content, draft.threadTitle))
+            assertEquals(HiUtils.getForumByFid(draft.fid)?.name, draft.forumName)
+
+            compose.onNodeWithContentDescription("继续写草稿：回复楼主").performClick()
+            waitForBar()
+            compose.onNodeWithText("回复楼主").assertIsDisplayed()
+            compose.waitUntil(5000) { text(scenario) == "写给楼主的" }
         }
         assertTrue("nothing is sent", posts.isEmpty())
     }
