@@ -82,11 +82,11 @@ class UserInfoScreenTest {
     }
 
     @Test
-    fun whileLoadingTheButtonsAndTheMenuWait() {
+    fun whileLoadingTheButtonsWait() {
         show(UserInfoViewModel.UiState(username = "user_1"))
         compose.onNodeWithText("发短消息").assertIsNotEnabled()
         compose.onNodeWithText("看他的帖子").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("更多选项").assertDoesNotExist()
+        compose.onNodeWithText("加入黑名单").assertIsNotEnabled()
     }
 
     @Test
@@ -123,9 +123,10 @@ class UserInfoScreenTest {
     }
 
     @Test
-    fun theBlacklistIsInTheMenuAndAsksForConfirmation() {
+    fun theBlacklistIsAButtonAndAsksForConfirmation() {
         show(loaded)
-        compose.onNodeWithContentDescription("更多选项").performClick()
+        // There is no menu in the top bar any more.
+        compose.onNodeWithContentDescription("更多选项").assertDoesNotExist()
         compose.onNodeWithText("加入黑名单").performClick()
         assertTrue("nothing happens before the user confirms", actions.isEmpty())
         compose.onNodeWithText("确定要将 user_1 加入黑名单吗？").assertIsDisplayed()
@@ -136,7 +137,6 @@ class UserInfoScreenTest {
     @Test
     fun cancellingTheConfirmationChangesNothing() {
         show(loaded)
-        compose.onNodeWithContentDescription("更多选项").performClick()
         compose.onNodeWithText("加入黑名单").performClick()
         compose.onNodeWithText("取消").performClick()
         compose.onNodeWithText("确定要将 user_1 加入黑名单吗？").assertDoesNotExist()
@@ -146,7 +146,6 @@ class UserInfoScreenTest {
     @Test
     fun aUserOnTheBlacklistCanBeTakenOff() {
         show(loaded.copy(blacklisted = true))
-        compose.onNodeWithContentDescription("更多选项").performClick()
         compose.onNodeWithText("加入黑名单").assertDoesNotExist()
         compose.onNodeWithText("移出黑名单").performClick()
         compose.onNodeWithText("确定").performClick()
@@ -165,7 +164,9 @@ class UserInfoScreenTest {
     fun onAPhoneTheContentFillsTheWidth() {
         show(loaded)
         val send = compose.onNodeWithText("发短消息").getBoundsInRoot()
-        assertTrue("the button is wide, $send", send.width > 100.dp)
+        val blacklist = compose.onNodeWithText("加入黑名单").getBoundsInRoot()
+        assertEquals("the three buttons share a line", send.top, blacklist.top)
+        assertTrue("they are centred, $send $blacklist", abs((send.left + blacklist.right).value / 2 - 411 / 2f) < 2f)
         assertTrue(compose.onNodeWithText("1000").getBoundsInRoot().right <= 411.dp)
     }
 
@@ -176,12 +177,10 @@ class UserInfoScreenTest {
         val window = compose.onRoot().getBoundsInRoot()
         val header = compose.onNodeWithText("UID: 100002").getBoundsInRoot()
         val send = compose.onNodeWithText("发短消息").getBoundsInRoot()
-        val threads = compose.onNodeWithText("看他的帖子").getBoundsInRoot()
-        // The buttons run from one edge of the content to the other.
-        val width = threads.right - send.left
-        assertTrue("the content is at most 600 dp wide, $width", width <= 600.dp)
-        assertTrue("and uses it, $width", width >= 500.dp)
-        assertTrue("it is centred", abs((send.left + threads.right).value / 2 - window.width.value / 2) < 2f)
+        val blacklist = compose.onNodeWithText("加入黑名单").getBoundsInRoot()
+        val stats = compose.onNodeWithText("1000").getBoundsInRoot()
+        assertTrue("the content is at most 600 dp wide, $stats", stats.right.value <= (window.width.value + 600) / 2)
+        assertTrue("the buttons are centred", abs((send.left + blacklist.right).value / 2 - window.width.value / 2) < 2f)
         assertTrue("so is the header", abs((header.left + header.right).value / 2 - window.width.value / 2) < 2f)
     }
 }
