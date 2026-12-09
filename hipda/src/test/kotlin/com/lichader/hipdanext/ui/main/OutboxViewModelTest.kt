@@ -15,8 +15,8 @@ import com.lichader.hipdanext.forum.post.EditorKind
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
+import com.lichader.hipdanext.testing.FakeDrafts
 import com.lichader.hipdanext.testing.NoForumPages
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -76,7 +76,7 @@ class OutboxViewModelTest {
         inOutbox("3000001", OutboxState.FAILED)
         inOutbox("3000002", OutboxState.UNKNOWN)
         inOutbox("3000003", OutboxState.UNKNOWN)
-        val viewModel = OutboxViewModel(outbox, ForumErrorFormatter { true })
+        val viewModel = OutboxViewModel(outbox, FakeDrafts())
         val notices = mutableListOf<String>()
         val listening = launch { viewModel.notices.collect { notices += it } }
 
@@ -88,7 +88,7 @@ class OutboxViewModelTest {
         inOutbox("3000004", OutboxState.FAILED)
         viewModel.refresh()
         // A post sent again that failed again: heard of already.
-        viewModel.resend(dao.entries("user_3").first { it.draft.tid == "3000002" }.id)
+        outbox.resend(dao.entries("user_3").first { it.draft.tid == "3000002" }.id)
 
         assertEquals(listOf("有 1 条帖子没有发出，2 条不确定是否发出", "有 2 条帖子没有发出，2 条不确定是否发出"), notices)
         assertEquals("only the tap sent anything", 1, submitted.size)
@@ -98,7 +98,7 @@ class OutboxViewModelTest {
     @Test
     fun aPostOnItsWayIsNoNotice() = runTest(dispatcher) {
         inOutbox("3000001", OutboxState.SENDING)
-        val viewModel = OutboxViewModel(outbox, ForumErrorFormatter { true })
+        val viewModel = OutboxViewModel(outbox, FakeDrafts())
         val notices = mutableListOf<String>()
         val listening = launch { viewModel.notices.collect { notices += it } }
 
@@ -107,6 +107,18 @@ class OutboxViewModelTest {
         assertEquals(emptyList<String>(), notices)
         assertEquals(1, viewModel.entries.value.size)
         listening.cancel()
+    }
+
+    @Test
+    fun theDrawerCountsThePostsNotSentAndTheDrafts() = runTest(dispatcher) {
+        inOutbox("3000001", OutboxState.FAILED)
+        inOutbox("3000002", OutboxState.UNKNOWN)
+        inOutbox("3000003", OutboxState.SENDING)
+        val viewModel = OutboxViewModel(outbox, FakeDrafts(reply("3000004")))
+
+        viewModel.refresh()
+
+        assertEquals("a post on its way is not counted as not sent", DraftCounts(unsent = 2, drafts = 1), viewModel.counts.value)
     }
 
     @Test

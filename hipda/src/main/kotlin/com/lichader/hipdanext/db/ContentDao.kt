@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.db
 
 import android.content.ContentValues
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.BitmapFactory
 import android.os.Handler
@@ -56,6 +57,15 @@ class ContentDao @Inject constructor(
     suspend fun latestReply(tid: String): Draft? = withContext(mDispatcher) { readLatestReply(tid) }
 
     /**
+     * The current account's drafts of posts, the newest first, as [draft] reads them but with only their images' IDs,
+     * not their thumbnails.
+     */
+    suspend fun drafts(): List<Draft> = withContext(mDispatcher) { readDrafts() }
+
+    /** Saves [draft] again as it was, with its own [Draft.time], as when a deleted draft is brought back. */
+    suspend fun restore(draft: Draft) = withContext(mDispatcher) { saveDraft(draft, draft.time) }
+
+    /**
      * Reads the saved drafts in the background, then gives them to [onMain] on the main thread: null if they could not
      * be read.
      */
@@ -68,14 +78,14 @@ class ContentDao @Inject constructor(
 
     // The helper keeps one connection for the app; it is not closed after each call (TD-19).
     @Synchronized
-    internal fun saveDraft(draft: Draft) {
+    internal fun saveDraft(draft: Draft, time: Long = System.currentTimeMillis()) {
         if (draft.isEmpty) return deleteDraft(draft.key)
         try {
             mDbHelper.writableDatabase.transaction {
                 val values = ContentValues().apply {
                     put("session_id", draft.key)
                     put("username", mSettings.username)
-                    put("time", System.currentTimeMillis())
+                    put("time", time)
                     put("content", draft.content)
                     put("subject", draft.subject)
                     put("mode", draft.mode)
@@ -132,33 +142,69 @@ class ContentDao @Inject constructor(
                 null,
                 null,
                 null,
-            ).use { cursor ->
-                if (!cursor.moveToFirst()) return null
-                fun text(column: String): String? = cursor.getString(cursor.getColumnIndexOrThrow(column))
-                fun number(column: String): Int = cursor.getInt(cursor.getColumnIndexOrThrow(column))
-                Draft(
-                    mode = number("mode"),
-                    fid = number("fid"),
-                    tid = text("tid"),
-                    pid = text("pid"),
-                    page = number("page"),
-                    floor = number("floor"),
-                    floorAuthor = text("floor_author"),
-                    quote = text("quote"),
-                    subject = text("subject").orEmpty(),
-                    content = text("content").orEmpty(),
-                    typeId = text("type_id"),
-                    images = readImages(db, key),
-                    poll = text("poll")?.let { PollJson.input(JSONObject(it)) },
-                    time = cursor.getLong(cursor.getColumnIndexOrThrow("time")),
-                    threadTitle = text("thread_title"),
-                    forumName = text("forum_name"),
-                )
-            }
+            ).use { cursor -> if (cursor.moveToFirst()) draftAt(cursor, readImages(db, key)) else null }
         } catch (e: Exception) {
             Logger.e(e)
             return null
         }
+    }
+
+    /** The drafts' list: the drafts saved since they say what post they are for, which the oldest drafts don't. */
+    @Synchronized
+    internal fun readDrafts(): List<Draft> {
+        try {
+            val db = mDbHelper.readableDatabase
+            val images = db.query(ContentDBHelper.IMAGES_TABLE_NAME, arrayOf("session_id", "image_id"), null, null, null, null, "position")
+                .use { cursor ->
+                    buildMap<String, MutableList<DraftImage>> {
+                        while (cursor.moveToNext()) getOrPut(cursor.getString(0)) { mutableListOf() } += DraftImage(cursor.getString(1), null)
+                    }
+                }
+            return db.query(
+                ContentDBHelper.TABLE_NAME,
+                null,
+                "mode is not null and ifnull(username,'')=? and time>=?",
+                arrayOf(mSettings.username, (System.currentTimeMillis() - MAX_AGE_MS).toString()),
+                null,
+                null,
+                "time desc",
+                MAX_SIZE.toString(),
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        val key = cursor.getString(cursor.getColumnIndexOrThrow("session_id"))
+                        add(draftAt(cursor, images[key].orEmpty()))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Logger.e(e)
+            return emptyList()
+        }
+    }
+
+    /** The draft in [cursor]'s row, with [images]. */
+    private fun draftAt(cursor: Cursor, images: List<DraftImage>): Draft {
+        fun text(column: String): String? = cursor.getString(cursor.getColumnIndexOrThrow(column))
+        fun number(column: String): Int = cursor.getInt(cursor.getColumnIndexOrThrow(column))
+        return Draft(
+            mode = number("mode"),
+            fid = number("fid"),
+            tid = text("tid"),
+            pid = text("pid"),
+            page = number("page"),
+            floor = number("floor"),
+            floorAuthor = text("floor_author"),
+            quote = text("quote"),
+            subject = text("subject").orEmpty(),
+            content = text("content").orEmpty(),
+            typeId = text("type_id"),
+            images = images,
+            poll = text("poll")?.let { PollJson.input(JSONObject(it)) },
+            time = cursor.getLong(cursor.getColumnIndexOrThrow("time")),
+            threadTitle = text("thread_title"),
+            forumName = text("forum_name"),
+        )
     }
 
     @Synchronized

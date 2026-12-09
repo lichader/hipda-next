@@ -112,6 +112,9 @@ fun interface AvatarSource {
 /** 打开站内地址: the address typed so far, and whether the app can open it. */
 data class UrlDialog(val text: String, val valid: Boolean)
 
+/** The drawer's 草稿 counts: the posts that did not go out or may not have, and the drafts. */
+data class DraftCounts(val unsent: Int = 0, val drafts: Int = 0)
+
 /** The navigation bar's destinations: pages of this screen, which show in the list's place. */
 enum class Destination(val label: String, @param:DrawableRes val icon: Int) {
     Forums("论坛", R.drawable.ic_forum),
@@ -182,6 +185,8 @@ data class MainScreenState(
     /** The user's threads, and their replies. */
     val myThreads: PostsList = PostsList(),
     val myReplies: PostsList = PostsList(),
+    /** The drawer's 草稿 counts. */
+    val drafts: DraftCounts = DraftCounts(),
 )
 
 /**
@@ -280,6 +285,8 @@ sealed interface MainAction {
     data class Open(val destination: Destination) : MainAction
     data object MyThreads : MainAction
     data object MyReplies : MainAction
+    /** 草稿: the drafts' page, with the posts that did not go out. */
+    data object Drafts : MainAction
     data object Blacklist : MainAction
     data object Settings : MainAction
     /** Open the login sheet. */
@@ -903,6 +910,7 @@ private fun ForumsDrawer(state: MainScreenState, onAppearance: () -> Unit, onAct
             if (state.account != null) {
                 DrawerLink("我的帖子", R.drawable.ic_description) { onAction(MainAction.MyThreads) }
                 DrawerLink("我的回复", R.drawable.ic_comment) { onAction(MainAction.MyReplies) }
+                DraftsLink(state.drafts) { onAction(MainAction.Drafts) }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
             DrawerLink("黑名单", R.drawable.ic_block) { onAction(MainAction.Blacklist) }
@@ -911,6 +919,34 @@ private fun ForumsDrawer(state: MainScreenState, onAppearance: () -> Unit, onAct
             DrawerLink("设置", R.drawable.ic_settings) { onAction(MainAction.Settings) }
         }
     }
+}
+
+/** 草稿, with the posts that did not go out in a red badge and the drafts in grey after it; a count of 0 is left out. */
+@Composable
+private fun DraftsLink(counts: DraftCounts, onClick: () -> Unit) {
+    NavigationDrawerItem(
+        label = { Text("草稿") },
+        selected = false,
+        icon = { Icon(painterResource(R.drawable.ic_edit_note), contentDescription = null) },
+        badge = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (counts.unsent > 0) {
+                    Badge(Modifier.semantics { contentDescription = "${counts.unsent} 条没有发出" }) { Text("${counts.unsent}") }
+                }
+                if (counts.drafts > 0) {
+                    Text(
+                        "${counts.drafts}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .semantics { contentDescription = "${counts.drafts} 条草稿" },
+                    )
+                }
+            }
+        },
+        onClick = onClick,
+    )
 }
 
 @Composable

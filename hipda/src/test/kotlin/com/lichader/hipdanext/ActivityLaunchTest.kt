@@ -17,6 +17,7 @@ import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SmsActivity
 import com.lichader.hipdanext.ui.UserInfoActivity
 import com.lichader.hipdanext.ui.main.MainScreenActivity
+import com.lichader.hipdanext.ui.drafts.DraftsActivity
 import com.lichader.hipdanext.ui.setting.BlacklistActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
 import com.lichader.hipdanext.utils.Constants
@@ -91,6 +92,11 @@ class ActivityLaunchTest {
     @Test
     fun settingsBlacklist() {
         assertLaunches<BlacklistActivity>(Intent(context(), BlacklistActivity::class.java))
+    }
+
+    @Test
+    fun drafts() {
+        assertLaunches<DraftsActivity>(Intent(context(), DraftsActivity::class.java))
     }
 
     @Test

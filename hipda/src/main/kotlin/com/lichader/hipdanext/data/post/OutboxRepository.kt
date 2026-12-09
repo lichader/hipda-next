@@ -277,7 +277,8 @@ class OutboxRepository internal constructor(
                 .replace(Regex("""\[quote].*?\[/quote]""", RegexOption.DOT_MATCHES_ALL), "")
                 .replace(Regex("""\[(attachimg|attach|img)].*?\[/\1]""", RegexOption.DOT_MATCHES_ALL), "")
                 .replace(Regex("""\[/?[a-zA-Z]+(=[^\]]*)?]"""), "")
-                .replace(Regex("""\{:[^}]*:}|:[a-zA-Z_]+:"""), ""),
+                // Android's regular expressions want a closing brace escaped.
+                .replace(Regex("""\{:[^}]*:\}|:[a-zA-Z_]+:"""), ""),
         ).take(SNIPPET_LENGTH)
 
         /** The words of [post], without the posts it quotes. */
