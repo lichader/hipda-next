@@ -51,6 +51,12 @@ class UserInfoActivityTest {
     private val threads = File("../forum/src/test/resources/fixtures/lists/user-threads-real.html").readText()
         .replace(HiUtils.ImageHost, TestSetup.NOWHERE)
 
+    // The forum's answer for a user who never posted a thread.
+    private val noThreads = File("../forum/src/test/resources/fixtures/lists/user-threads-empty-real.html").readText()
+
+    /** What the forum answers for the user's threads; changed by a test. */
+    @Volatile private var threadsAnswer: String? = threads
+
     @Before
     fun setUp() {
         server.dispatcher = object : Dispatcher() {
@@ -58,7 +64,7 @@ class UserInfoActivityTest {
                 asked += request.path.orEmpty()
                 val body = when {
                     request.path.orEmpty().contains("space.php") -> page
-                    request.path.orEmpty().contains("search.php") -> threads
+                    request.path.orEmpty().contains("search.php") -> threadsAnswer ?: return MockResponse().setResponseCode(500)
                     else -> return MockResponse().setResponseCode(404)
                 }
                 return MockResponse().setHeader("Content-Type", "text/html; charset=gbk")
@@ -179,6 +185,87 @@ class UserInfoActivityTest {
             compose.onNodeWithText("看他的帖子").performClick()
             compose.onNodeWithText("主题 1").assertIsDisplayed()
             assertEquals(1, threadRequests())
+        }
+    }
+
+    private fun waitForText(text: String) = compose.waitUntil(10_000) {
+        compose.waitForIdle()
+        compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowAUserWithoutThreadsIsNotAFailure() {
+        threadsAnswer = noThreads
+        ActivityScenario.launch<UserInfoActivity>(intent()).use { scenario ->
+            waitForProfile()
+            waitForText("还没有发过帖子")
+            compose.onNodeWithText("加载失败").assertDoesNotExist()
+            compose.onNodeWithText("重试").assertDoesNotExist()
+            assertEquals(1, threadRequests())
+
+            scenario.recreate()
+            compose.waitForIdle()
+            compose.onNodeWithText("还没有发过帖子").assertIsDisplayed()
+            assertEquals("an empty answer is kept", 1, threadRequests())
+        }
+    }
+
+    @Test
+    fun onAPhoneAUserWithoutThreadsIsNotAFailure() {
+        threadsAnswer = noThreads
+        ActivityScenario.launch<UserInfoActivity>(intent()).use {
+            waitForProfile()
+            compose.onNodeWithText("看他的帖子").performClick()
+            waitForText("还没有发过帖子")
+            compose.onNodeWithText("加载失败").assertDoesNotExist()
+            compose.onNodeWithText("显示信息").performClick()
+            compose.onNodeWithText("看他的帖子").performClick()
+            compose.onNodeWithText("还没有发过帖子").assertIsDisplayed()
+            assertEquals("showing them again asks for nothing", 1, threadRequests())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowAFailureWaitsForRetryWhichAsksOnce() {
+        threadsAnswer = null
+        ActivityScenario.launch<UserInfoActivity>(intent()).use { scenario ->
+            waitForProfile()
+            waitForText("重试")
+            compose.onNodeWithText("加载失败").assertIsDisplayed()
+            compose.onNodeWithText("还没有发过帖子").assertDoesNotExist()
+            assertEquals(1, threadRequests())
+
+            scenario.recreate()
+            compose.waitForIdle()
+            compose.onNodeWithText("重试").assertIsDisplayed()
+            assertEquals("no request on its own", 1, threadRequests())
+
+            threadsAnswer = threads
+            compose.onNodeWithText("重试").performClick()
+            waitForThreads()
+            assertEquals("one tap, one request", 2, threadRequests())
+        }
+    }
+
+    @Test
+    fun onAPhoneAFailureWaitsForRetryWhichAsksOnce() {
+        threadsAnswer = null
+        ActivityScenario.launch<UserInfoActivity>(intent()).use {
+            waitForProfile()
+            compose.onNodeWithText("看他的帖子").performClick()
+            waitForText("重试")
+            compose.onNodeWithText("加载失败").assertIsDisplayed()
+            compose.onNodeWithText("显示信息").performClick()
+            compose.onNodeWithText("看他的帖子").performClick()
+            compose.onNodeWithText("重试").assertIsDisplayed()
+            assertEquals("showing them again doesn't retry by itself", 1, threadRequests())
+
+            threadsAnswer = threads
+            compose.onNodeWithText("重试").performClick()
+            waitForThreads()
+            assertEquals("one tap, one request", 2, threadRequests())
         }
     }
 }

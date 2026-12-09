@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.ui.main.Avatar
@@ -88,6 +90,9 @@ sealed interface UserInfoAction {
     data class OpenThread(val item: ListItem, val atLastPage: Boolean) : UserInfoAction
 
     object LoadMoreThreads : UserInfoAction
+
+    /** 重试 under the threads' failure: the page that failed, once. */
+    object RetryThreads : UserInfoAction
 
     /** The avatar was tapped: load it again, bypassing the cache. */
     object RefreshAvatar : UserInfoAction
@@ -360,7 +365,16 @@ private fun LazyListScope.profileRows(state: UserInfoViewModel.UiState) {
                         modifier = Modifier.weight(1f),
                     ) {
                         Column(Modifier.padding(horizontal = 8.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stat.value, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // A long count, such as a five-digit 页面访问量 in the wide layout's narrow column, gets smaller
+                            // until it fits instead of being cut short.
+                            val style = MaterialTheme.typography.titleLargeEmphasized
+                            Text(
+                                stat.value,
+                                style = style,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
+                            )
                             Text(stat.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
@@ -392,7 +406,8 @@ private fun LazyListScope.profileRows(state: UserInfoViewModel.UiState) {
 }
 
 /**
- * The user's threads, as the thread list's rows, under [label]; a long press opens a thread's last page, as before.
+ * The user's threads, as the thread list's rows, under [label]; a long press opens a thread's last page, as before. A
+ * user who never posted a thread is told apart from a failure, which shows why with 重试.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun LazyListScope.threadRows(
@@ -400,9 +415,21 @@ private fun LazyListScope.threadRows(
     onAction: (UserInfoAction) -> Unit,
     label: String?,
 ) {
-    if (threads.items.isEmpty() && threads.loading) {
-        item(key = "loading-threads") {
-            Box(Modifier.fillMaxWidth().padding(top = 32.dp), Alignment.Center) { LoadingIndicator() }
+    if (threads.items.isEmpty()) {
+        when {
+            threads.loading -> item(key = "loading-threads") {
+                Box(Modifier.fillMaxWidth().padding(top = 32.dp), Alignment.Center) { LoadingIndicator() }
+            }
+            threads.error != null -> item(key = "threads-failed") { ThreadsFailed(threads.error, onAction) }
+            threads.complete -> item(key = "no-threads") {
+                Text(
+                    "还没有发过帖子",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
+                )
+            }
         }
         return
     }
@@ -427,5 +454,21 @@ private fun LazyListScope.threadRows(
         item(key = "loading-more-threads") {
             Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() }
         }
+    } else if (threads.error != null) {
+        item(key = "threads-failed") { ThreadsFailed(threads.error, onAction) }
+    }
+}
+
+/** 加载失败, the reason and 重试, in place of the threads or after the ones loaded. */
+@Composable
+private fun ThreadsFailed(reason: String, onAction: (UserInfoAction) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 32.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterHorizontally,
+    ) {
+        Text("加载失败", style = MaterialTheme.typography.titleMedium)
+        Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        FilledTonalButton(onClick = { onAction(UserInfoAction.RetryThreads) }, modifier = Modifier.padding(top = 8.dp)) { Text("重试") }
     }
 }

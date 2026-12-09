@@ -105,6 +105,15 @@ class ListParsersTest {
     }
 
     @Test
+    fun aUserWithoutThreadsHasAnEmptyResultNotAnError() {
+        // The forum answers with its results table holding one row, 对不起，没有找到匹配结果。, which links no thread.
+        val parsed = ListParsers.search(page("user-threads-empty-real.html"))
+
+        assertEquals(0, parsed.items.size)
+        assertEquals(1, parsed.maxPage)
+    }
+
+    @Test
     fun fullTextSearchHasOneRowPerPost() {
         val parsed = ListParsers.fullTextSearch(page("search-fulltext-real.html"))
 

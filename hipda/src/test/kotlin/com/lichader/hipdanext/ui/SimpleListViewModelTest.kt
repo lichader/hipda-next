@@ -136,8 +136,37 @@ class SimpleListViewModelTest {
         viewModel.refresh()
         advanceUntilIdle()
 
-        assertEquals(SimpleListViewModel.UiState(), viewModel.state.value)
+        assertEquals(SimpleListViewModel.UiState(error = "请重新登录"), viewModel.state.value)
         assertEquals(Event.NotLoggedIn, events.last())
+    }
+
+    @Test
+    fun aFailureIsInTheStateUntilTheNextLoadStarts() = runTest(dispatcher) {
+        repository.error = ForumException.Network(UnknownHostException())
+        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH_USER_THREADS)
+        viewModel.setSearch(SearchBean().apply { uid = "100002" })
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(SimpleListViewModel.UiState(error = "请检查网络连接."), viewModel.state.value)
+
+        repository.error = null
+        repository.pages = mapOf(1 to listOf("1"))
+        viewModel.refresh()
+        assertEquals(SimpleListViewModel.UiState(loading = true), viewModel.state.value)
+        advanceUntilIdle()
+        assertEquals(listOf("1"), viewModel.tids())
+        assertEquals(null, viewModel.state.value.error)
+    }
+
+    @Test
+    fun aUserWithoutThreadsIsACompleteEmptyListNotAFailure() = runTest(dispatcher) {
+        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH_USER_THREADS)
+        viewModel.setSearch(SearchBean().apply { uid = "100002" })
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(SimpleListViewModel.UiState(complete = true), viewModel.state.value)
+        assertEquals(listOf(Event.Loaded(empty = true)), events)
     }
 
     @Test
