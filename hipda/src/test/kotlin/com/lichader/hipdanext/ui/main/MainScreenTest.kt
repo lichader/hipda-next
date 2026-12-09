@@ -597,12 +597,25 @@ class MainScreenTest {
         compose.onNodeWithText("外观与字号").performClick()
         compose.onNodeWithText("120%").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("字体大小").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
-        // The second 跟随系统 is 字体大小's; the first is the theme's.
-        compose.onAllNodesWithText("跟随系统")[1].performScrollTo().performClick()
+        // The first 跟随系统 is 字体大小's; the second is the theme's.
+        compose.onAllNodesWithText("跟随系统")[0].performScrollTo().performClick()
         assertEquals(
             listOf(appearance.copy(fontScale = 150), appearance.copy(fontScale = TextScale.FOLLOW_SYSTEM)).map { MainAction.ChangeAppearance(it) },
             taps,
         )
+    }
+
+    @Test
+    fun theAppearanceSheetChoosesTheFont() {
+        // A font no longer on the phone leaves the system's, which 系统默认 chooses again.
+        val appearance = Appearance(font = "gone.ttf")
+        show(state().copy(appearance = appearance))
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("外观与字号").performClick()
+        // With no fonts on the phone, the row offers to get some.
+        compose.onNodeWithText("更多字体…").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("系统默认").performScrollTo().performClick()
+        assertEquals(listOf(MainAction.ChangeAppearance(appearance.copy(font = ""))), taps)
     }
 
     @Test
