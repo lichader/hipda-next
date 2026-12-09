@@ -37,6 +37,8 @@ class SimpleListViewModel @Inject constructor(
         val loading: Boolean = false,
         /** Every page is loaded, so [items] is the whole list. */
         val complete: Boolean = false,
+        /** Why the last page failed to load, until the next load starts. */
+        val error: String? = null,
     )
 
     sealed interface Event {
@@ -147,7 +149,7 @@ class SimpleListViewModel @Inject constructor(
     }
 
     private fun load(page: Int) {
-        _state.update { it.copy(loading = true) }
+        _state.update { it.copy(loading = true, error = null) }
         loadJob = viewModelScope.launch { fetch(page) }
     }
 
@@ -169,10 +171,10 @@ class SimpleListViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: ForumException.NotLoggedIn) {
-            _state.value = UiState()
+            _state.value = UiState(error = errors.format(e))
             _events.send(Event.NotLoggedIn)
         } catch (e: Exception) {
-            _state.update { it.copy(loading = false) }
+            _state.update { it.copy(loading = false, error = errors.format(e)) }
             _events.send(Event.Failed(errors.format(e)))
         }
     }

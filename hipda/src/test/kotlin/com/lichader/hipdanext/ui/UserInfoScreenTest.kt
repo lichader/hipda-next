@@ -11,6 +11,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.width
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -25,6 +29,7 @@ import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.user.ProfileSection
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,6 +86,41 @@ class UserInfoScreenTest {
         // The counts are cards, not rows of the list.
         compose.onNodeWithText("帖子: 100 篇(占全部帖子的 %)").assertDoesNotExist()
     }
+
+    private fun SemanticsNodeInteraction.layout(): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+        return results.single()
+    }
+
+    private val longStats = UserInfoViewModel.UiState(
+        username = "user_1",
+        loaded = true,
+        sections = listOf(
+            ProfileSection(
+                "用户组: 高级会员",
+                listOf("帖子: 123456 篇(占全部帖子的 %)", "精华: 1 篇", "页面访问量: 98765432"),
+            ),
+            ProfileSection("积分: 1234567", emptyList()),
+        ),
+    )
+
+    private fun longNumbersFitWhole() {
+        show(longStats)
+        for (value in listOf("123456", "98765432", "1234567")) {
+            val layout = compose.onNodeWithText(value).layout()
+            assertFalse("$value is not cut short", layout.isLineEllipsized(0))
+            assertFalse("$value fits its card", layout.hasVisualOverflow)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun inTheNarrowWideColumnLongCountsShrinkToFit() = longNumbersFitWhole()
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp")
+    fun onANarrowPhoneLongCountsShrinkToFit() = longNumbersFitWhole()
 
     @Test
     fun withoutASignatureThereIsNoSignatureBlock() {
@@ -248,6 +288,54 @@ class UserInfoScreenTest {
         compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("他的主题 1"))).performScrollToIndex(threadItems.lastIndex)
         compose.waitForIdle()
         assertEquals(1, actions.count { it == UserInfoAction.LoadMoreThreads })
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowAFailureShowsWhyAndRetriesOncePerTap() {
+        show(loaded, SimpleListViewModel.UiState(error = "错误代码 (500)"))
+        compose.onNodeWithText("加载失败").assertIsDisplayed()
+        compose.onNodeWithText("错误代码 (500)").assertIsDisplayed()
+        compose.onNodeWithText("还没有发过帖子").assertDoesNotExist()
+        compose.onNodeWithText("重试").performClick()
+        assertEquals(listOf(UserInfoAction.ThreadsPaneShown, UserInfoAction.RetryThreads), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowAUserWithoutThreadsIsNotAFailure() {
+        show(loaded, SimpleListViewModel.UiState(complete = true))
+        compose.onNodeWithText("还没有发过帖子").assertIsDisplayed()
+        compose.onNodeWithText("加载失败").assertDoesNotExist()
+        compose.onNodeWithText("重试").assertDoesNotExist()
+    }
+
+    @Test
+    fun onAPhoneAFailureShowsWhyAndRetries() {
+        show(loaded, SimpleListViewModel.UiState(error = "请求超时"))
+        compose.onNodeWithText("看他的帖子").performClick()
+        compose.onNodeWithText("加载失败").assertIsDisplayed()
+        compose.onNodeWithText("请求超时").assertIsDisplayed()
+        compose.onNodeWithText("重试").performClick()
+        assertEquals(listOf(UserInfoAction.ShowThreads(true), UserInfoAction.RetryThreads), actions)
+    }
+
+    @Test
+    fun onAPhoneAUserWithoutThreadsIsNotAFailure() {
+        show(loaded, SimpleListViewModel.UiState(complete = true))
+        compose.onNodeWithText("看他的帖子").performClick()
+        compose.onNodeWithText("还没有发过帖子").assertIsDisplayed()
+        compose.onNodeWithText("加载失败").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun aFailedNextPageShowsWhyAfterTheLoadedThreads() {
+        show(loaded, SimpleListViewModel.UiState(items = threadItems.take(3), error = "请求超时"))
+        compose.onNodeWithText("他的主题 1").assertIsDisplayed()
+        compose.onNodeWithText("请求超时").assertIsDisplayed()
+        compose.onNodeWithText("重试").performClick()
+        assertEquals(1, actions.count { it == UserInfoAction.RetryThreads })
     }
 
     @Test
