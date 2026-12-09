@@ -103,6 +103,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -119,6 +120,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.sp
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.async.PostHelper
@@ -132,6 +134,9 @@ import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import com.lichader.hipdanext.utils.Utils
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -203,6 +208,8 @@ sealed interface ThreadAction {
     data object RetryPrevious : ThreadAction
     data object RetryNext : ThreadAction
     data object Refresh : ThreadAction
+    /** At the end of the thread, the reader asked whether it has new replies. */
+    data object CheckNew : ThreadAction
     data object ToggleFavorite : ThreadAction
     data object ToggleAttention : ThreadAction
     data object OpenInBrowser : ThreadAction
@@ -240,7 +247,7 @@ fun ThreadScreen(
     var expanded by rememberSaveable { mutableStateOf(true) }
     var jumpSheet by rememberSaveable { mutableStateOf(false) }
     var appearanceSheet by rememberSaveable { mutableStateOf(false) }
-    val rows = remember(state.pages, state.previous, state.next, state.seenFloor) { threadRows(state) }
+    val rows = remember(state.pages, state.previous, state.next, state.seenFloor, state.lastPage) { threadRows(state) }
     // The page and floor of the post at the top of the screen.
     val position by remember(rows) {
         derivedStateOf {
@@ -299,6 +306,10 @@ fun ThreadScreen(
             .distinctUntilChanged()
             .collect { (top, bottom) -> reading(top, bottom) }
     }
+    // At the end of the thread, with its last post in view, 最新 has nowhere to go.
+    val atLatest by remember(listState) {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == ThreadItem.End.key } }
+    }
     // Scrolling up as far as the title loads the page before the loaded ones; jumping there doesn't.
     val action by rememberUpdatedState(onAction)
     val atTop = remember(listState) {
@@ -306,6 +317,33 @@ fun ThreadScreen(
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (consumed.y + available.y > 0 && listState.firstVisibleItemIndex == 0) action(ThreadAction.LoadPrevious)
                 return Offset.Zero
+            }
+        }
+    }
+
+    // Pulling on past the end of the thread checks for new replies, once a pull.
+    val pullDistance = with(LocalDensity.current) { PULL_TO_CHECK.toPx() }
+    val atEnd by rememberUpdatedState(state.atEnd)
+    val pastEnd = remember(listState, pullDistance) {
+        object : NestedScrollConnection {
+            var pulled = 0f
+            var asked = false
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y < 0 && atEnd && !listState.canScrollForward) {
+                    pulled -= available.y
+                    if (!asked && pulled >= pullDistance) {
+                        asked = true
+                        action(ThreadAction.CheckNew)
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                pulled = 0f
+                asked = false
+                return Velocity.Zero
             }
         }
     }
@@ -330,7 +368,7 @@ fun ThreadScreen(
                     state.loggedOut -> Message("未登录", "登录后查看帖子", "登录") { onAction(ThreadAction.Login) }
                     state.posts.isEmpty() && state.error != null -> Message("加载失败", state.error, "重试") { onAction(ThreadAction.Retry) }
                     state.posts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-                    else -> Posts(state, rows, extras, listState, atTop, onAction)
+                    else -> Posts(state, rows, extras, listState, atTop, pastEnd, onAction)
                 }
                 if ((state.loading || state.previous == PageLoad.Loading) && state.posts.isNotEmpty()) {
                     LoadingIndicator(
@@ -362,7 +400,7 @@ fun ThreadScreen(
                             EndsGroup(
                                 iconOnly = iconOnly,
                                 onEarliest = { onAction(ThreadAction.GoTo(1)) },
-                                onLatest = { onAction(ThreadAction.Latest) },
+                                onLatest = if (atLatest) null else ({ onAction(ThreadAction.Latest) }),
                             )
                         },
                         reply = {
@@ -395,7 +433,7 @@ fun ThreadScreen(
             replyBar?.invoke()
             if (tabletop) {
                 ReadingControls(
-                    state, position ?: Position(state.page, null), extras.appearance, onJump = { jumpSheet = true }, onAction,
+                    state, position ?: Position(state.page, null), extras.appearance, atLatest, onJump = { jumpSheet = true }, onAction,
                     Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -485,6 +523,12 @@ private sealed interface ThreadItem {
         override val type get() = POST
     }
 
+    /** After the thread's last post: it is the latest, and the reader can check for new replies. */
+    data object End : ThreadItem {
+        override val key get() = "end"
+        override val type get() = "end"
+    }
+
     /** Loading the page [before] the loaded ones, or the one after them. */
     data class Edge(val before: Boolean, val load: PageLoad) : ThreadItem {
         override val key get() = if (before) "previous" else "next"
@@ -501,7 +545,8 @@ private val ANCHORS = setOf(PAGE_START, POST)
 /**
  * The title, then each loaded page's posts after a divider with its number; page 1 has the title instead. Before the
  * pages, why the page before them failed, and after them, the page after them loading or why it failed. The page
- * before them loading shows above the list, so the rows don't move. Between the posts, the unread divider goes before
+ * before them loading shows above the list, so the rows don't move. After the thread's last page, that it is the
+ * latest, with 检查新回复. Between the posts, the unread divider goes before
  * the first post after [ThreadScreenViewModel.UiState.seenFloor], once a post at or before that floor is loaded.
  */
 private fun threadRows(state: ThreadScreenViewModel.UiState): List<ThreadItem> = buildList {
@@ -518,6 +563,7 @@ private fun threadRows(state: ThreadScreenViewModel.UiState): List<ThreadItem> =
         }
     }
     if (state.next != PageLoad.Idle) add(ThreadItem.Edge(before = false, state.next))
+    if (state.atEnd) add(ThreadItem.End)
 }
 
 @Composable
@@ -566,6 +612,7 @@ private fun Posts(
     extras: ThreadScreenExtras,
     listState: androidx.compose.foundation.lazy.LazyListState,
     atTop: NestedScrollConnection,
+    pastEnd: NestedScrollConnection,
     onAction: (ThreadAction) -> Unit,
 ) {
     // The list keeps the post at the top of the screen where it is by its key, whatever the posts above it do. A
@@ -596,7 +643,8 @@ private fun Posts(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { listTop.y = it.positionInRoot().y }
-            .nestedScroll(atTop),
+            .nestedScroll(atTop)
+            .nestedScroll(pastEnd),
     ) {
         items(rows, key = { it.key }, contentType = { it.type }) { row ->
             when (row) {
@@ -604,6 +652,7 @@ private fun Posts(
                 is ThreadItem.PageStart -> PageDivider(row.page)
                 ThreadItem.Unread -> UnreadDivider()
                 is ThreadItem.Edge -> EdgeRow(row.load) { onAction(if (row.before) ThreadAction.RetryPrevious else ThreadAction.RetryNext) }
+                ThreadItem.End -> EndRow(state.checked, state.checking) { onAction(ThreadAction.CheckNew) }
                 is ThreadItem.PostItem -> {
                     val post = row.post
                     val top = if (row.first) 24.dp else 6.dp
@@ -701,6 +750,59 @@ private fun EdgeRow(load: PageLoad, onRetry: () -> Unit) {
         }
     }
 }
+
+/** The end of the thread: it is the latest, when the forum was last asked, and 检查新回复. */
+@Composable
+private fun EndRow(checked: ThreadScreenViewModel.Check?, checking: Boolean, onCheck: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 28.dp),
+    ) {
+        Text("已经是最新回复", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight(650)))
+        val said = when {
+            checking -> "正在检查新回复…"
+            checked == null -> null
+            checked.added > 0 -> checkedTime(checked.time) + " 检查过，新增 ${checked.added} 条回复"
+            else -> checkedTime(checked.time) + " 检查过，没有新回复"
+        }
+        said?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+        FilledTonalButton(
+            onClick = onCheck,
+            enabled = !checking,
+            contentPadding = PaddingValues(start = 16.dp, end = 20.dp),
+            modifier = Modifier.padding(top = 12.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_refresh),
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(20.dp),
+            )
+            Text("检查新回复")
+        }
+        Text(
+            "继续往上拉也可以检查",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+/** When the forum was last asked: its time today, as 11:32, or its date too on another day. */
+internal fun checkedTime(time: Long, now: Long = System.currentTimeMillis()): String {
+    val day = SimpleDateFormat("yyyyMMdd", Locale.US)
+    val today = day.format(Date(time)) == day.format(Date(now))
+    return SimpleDateFormat(if (today) "HH:mm" else "M-d HH:mm", Locale.US).format(Date(time))
+}
+
+/** How far the reader pulls on past the end of the thread to check for new replies. */
+private val PULL_TO_CHECK = 64.dp
 
 @Composable
 private fun Header(state: ThreadScreenViewModel.UiState, extras: ThreadScreenExtras) {
@@ -984,6 +1086,8 @@ private fun ReadingControls(
     state: ThreadScreenViewModel.UiState,
     position: Position,
     appearance: Appearance,
+    /** The thread's last post is in view, so there is no 最新. */
+    atLatest: Boolean,
     onJump: () -> Unit,
     onAction: (ThreadAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -1006,7 +1110,11 @@ private fun ReadingControls(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHighest) { PositionCapsule(position, onClick = onJump) }
                     Spacer(Modifier.weight(1f))
-                    EndsGroup(iconOnly = false, onEarliest = { onAction(ThreadAction.GoTo(1)) }, onLatest = { onAction(ThreadAction.Latest) })
+                    EndsGroup(
+                        iconOnly = false,
+                        onEarliest = { onAction(ThreadAction.GoTo(1)) },
+                        onLatest = if (atLatest) null else ({ onAction(ThreadAction.Latest) }),
+                    )
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1140,15 +1248,17 @@ private fun Visible(visible: Boolean, content: @Composable () -> Unit) {
 /** The shadow of the floating buttons. */
 private val FLOATING_ELEVATION = 6.dp
 
-/** 最早 | 最新: to floor #1 and to the thread's last post, as one white capsule. */
+/** 最早 | 最新: to floor #1 and to the thread's last post, as one white capsule; only 最早 without [onLatest]. */
 @Composable
-private fun EndsGroup(iconOnly: Boolean, onEarliest: () -> Unit, onLatest: () -> Unit) {
+private fun EndsGroup(iconOnly: Boolean, onEarliest: () -> Unit, onLatest: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = CircleShape, color = colors.surfaceContainerLowest, shadowElevation = FLOATING_ELEVATION) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             EndsButton("最早", R.drawable.ic_first_page, "跳到第一楼", iconOnly, onEarliest)
-            VerticalDivider(Modifier.height(20.dp), color = colors.outlineVariant)
-            EndsButton("最新", R.drawable.ic_last_page, "跳到最新回复", iconOnly, onLatest)
+            if (onLatest != null) {
+                VerticalDivider(Modifier.height(20.dp), color = colors.outlineVariant)
+                EndsButton("最新", R.drawable.ic_last_page, "跳到最新回复", iconOnly, onLatest)
+            }
         }
     }
 }

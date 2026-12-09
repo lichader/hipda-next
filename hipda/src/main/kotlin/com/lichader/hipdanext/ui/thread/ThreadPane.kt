@@ -369,6 +369,7 @@ private class ThreadActions(
             is ThreadAction.GoToFloor -> viewModel.goToFloor(action.floor)
             ThreadAction.Latest -> viewModel.goToLatest()
             ThreadAction.Retry, ThreadAction.Refresh -> viewModel.refresh()
+            ThreadAction.CheckNew -> viewModel.checkNew()
             ThreadAction.LoadPrevious -> viewModel.loadPrevious()
             ThreadAction.RetryPrevious -> viewModel.retryPrevious()
             ThreadAction.RetryNext -> viewModel.retryNext()
