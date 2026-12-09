@@ -71,6 +71,8 @@ class ThreadScreenViewModel @Inject constructor(
         val next: PageLoad = PageLoad.Idle,
         /** The newest reply the user left unsent in the thread, which the reply button goes on with; null if none. */
         val draft: Draft? = null,
+        /** The quoted floor shown over the thread, while it shows. */
+        val peek: Peek? = null,
     ) {
         /** The loaded posts, in order. */
         val posts: List<Post> = pages.flatMap { it.posts }
@@ -92,6 +94,28 @@ class ThreadScreenViewModel @Inject constructor(
 
         /** It failed, for this reason; it loads again only when the reader asks. */
         data class Failed(val message: String) : PageLoad
+    }
+
+    /**
+     * A quoted floor, post [pid] of thread [tid], shown over the thread without moving the reader. [from] is the post
+     * in the list whose quote the reader tapped first, and [fromQuote] the post that quote is of: it stays marked while
+     * the reader goes further up from quote to quote.
+     */
+    data class Peek(
+        val pid: String,
+        val tid: String,
+        val from: String?,
+        val fromQuote: String?,
+        /** The quoted post, once it is known. */
+        val post: Post? = null,
+        /** The page that holds it, among everyone's posts; 0 when that isn't known. */
+        val page: Int = 0,
+        /** Why it can't show. */
+        val error: String? = null,
+        /** Its page loaded but didn't hold it, as when it was deleted: asking again won't help. */
+        val missing: Boolean = false,
+    ) {
+        val loading: Boolean get() = post == null && error == null
     }
 
     /** Warnings as the thread screen shows them: the box's title, then its lines and notes. */
@@ -145,6 +169,12 @@ class ThreadScreenViewModel @Inject constructor(
     /** The thread whose furthest floor was read for this visit, so it is read once. */
     private var seenFloorOf: String? = null
 
+    /** Pages loaded only to show a quoted floor, the newest last: going back to one of their posts asks nothing. */
+    private val peekPages = ArrayDeque<ThreadPage>()
+
+    /** Loads the page of the quoted floor shown. */
+    private var peekJob: Job? = null
+
     /**
      * Opens thread [tid] at [page], at its last post if [atLastPost], or at post [pid] when one is given, as a link
      * or a notification can ask; [title] shows until the page tells it. Asked for its first page, the thread opens
@@ -159,6 +189,8 @@ class ThreadScreenViewModel @Inject constructor(
         saveReadingPosition() // Of the thread shown before, beside the thread list.
         furthest = 0
         seenFloorOf = null
+        peekJob?.cancel()
+        peekPages.clear()
         _state.value = UiState(tid = tid, title = title)
         loadSeenFloor(tid)
         loadDraft()
@@ -270,6 +302,82 @@ class ThreadScreenViewModel @Inject constructor(
             return
         }
         load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
+    }
+
+    /**
+     * Shows post [pid] of thread [tid] over the thread, as a tapped quote asks, without moving the reader; [from] is the
+     * post holding the quote, or null for a quote in the quoted floor itself. A post that is loaded, or on a page loaded
+     * for an earlier quote, shows at once; any other loads its page, one request and no more.
+     */
+    fun peek(pid: String, tid: String, from: String? = null) {
+        val shown = _state.value.peek
+        if (shown?.pid == pid && (shown.loading || shown.post != null)) return // Already showing, or on its way.
+        peekJob?.cancel()
+        val origin = if (from != null) from to pid else shown?.from to shown?.fromQuote
+        val state = _state.value
+        val loaded = state.pages.firstNotNullOfOrNull { page -> page.posts.firstOrNull { it.pid == pid }?.let { it to page.page } }
+        // In 只看楼主 the loaded pages are the author's, whose numbers aren't the thread's.
+        val found = loaded?.let { (post, page) -> post to if (state.authorOnly == null) page else 0 }
+            ?: peekPages.lastOrNull { page -> page.posts.any { it.pid == pid } }?.let { page -> page.posts.first { it.pid == pid } to page.page }
+        _state.update { it.copy(peek = Peek(pid, tid, origin.first, origin.second, found?.first, found?.second ?: 0)) }
+        if (found == null) loadPeek()
+    }
+
+    /** Loads the quoted floor's page again, after it failed. */
+    fun retryPeek() {
+        val peek = _state.value.peek ?: return
+        if (peek.error != null && !peek.missing) loadPeek()
+    }
+
+    /** Closes the quoted floor; the reader is where they were. */
+    fun closePeek() {
+        peekJob?.cancel()
+        _state.update { it.copy(peek = null) }
+    }
+
+    /**
+     * Closes the quoted floor and shows it in the thread: a loaded post only comes into view, a page loaded to show it
+     * takes the place of the loaded pages without asking again.
+     */
+    fun jumpToPeek() {
+        val peek = _state.value.peek ?: return
+        closePeek()
+        if (_state.value.posts.any { it.pid == peek.pid }) {
+            jumpTo = null
+            _state.update { it.copy(scrollTo = ScrollTarget.Post(peek.pid)) }
+            return
+        }
+        val page = peekPages.lastOrNull { page -> page.posts.any { it.pid == peek.pid } } ?: return openPost(peek.pid, peek.tid)
+        // The page is everyone's posts.
+        _state.update { it.copy(authorOnly = null) }
+        load(ScrollTarget.Post(peek.pid)) { page }
+    }
+
+    private fun loadPeek() {
+        val peek = _state.value.peek ?: return
+        _state.update { it.copy(peek = peek.copy(error = null)) }
+        peekJob = viewModelScope.launch {
+            val page = try {
+                repository.pageOfPost(peek.pid, peek.tid.ifEmpty { null })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { if (it.peek?.pid == peek.pid) it.copy(peek = it.peek.copy(error = message(e))) else it }
+                return@launch
+            }
+            peekPages.removeAll { it.tid == page.tid && it.page == page.page }
+            peekPages.addLast(page)
+            while (peekPages.size > PEEK_PAGES) peekPages.removeFirst()
+            val post = page.posts.firstOrNull { it.pid == peek.pid }
+            _state.update {
+                if (it.peek?.pid != peek.pid) it
+                else it.copy(
+                    peek = it.peek.copy(
+                        post = post, page = page.page, error = if (post == null) "找不到这一楼，可能已被删除" else null, missing = post == null,
+                    ),
+                )
+            }
+        }
     }
 
     /**
@@ -548,3 +656,6 @@ class ThreadScreenViewModel @Inject constructor(
  * screen shows a handful of posts, so past this the divider would be out of sight and the thread opens at it instead.
  */
 private const val DIVIDER_FAR = 10
+
+/** How many pages loaded for quoted floors are kept. */
+private const val PEEK_PAGES = 5
