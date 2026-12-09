@@ -53,6 +53,7 @@ class BlacklistActivity : AppCompatActivity() {
             BlacklistAction.Close -> finish()
             BlacklistAction.Refresh -> viewModel.refresh()
             is BlacklistAction.Remove -> viewModel.remove(action.username)
+            is BlacklistAction.FoldPosts -> viewModel.setFoldPosts(action.fold)
         }
     }
 }
