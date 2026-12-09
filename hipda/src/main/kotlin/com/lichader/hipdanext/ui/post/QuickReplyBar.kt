@@ -351,6 +351,7 @@ fun QuickReplyBar(
         }
     }
     UnusedImagesDialog(state, viewModel)
+    SessionExpiredSheet(state, viewModel, settings)
 }
 
 private fun Activity.hideKeyboard() {
