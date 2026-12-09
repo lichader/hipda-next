@@ -34,6 +34,8 @@ data class FontsState(
     /** The chosen font's file name, or empty for the system's font. */
     val chosen: String = "",
     val installed: List<InstalledFont> = emptyList(),
+    /** The fonts chosen before [chosen], most recent first: file names. */
+    val recent: List<String> = emptyList(),
     /** The library's fonts that are not on the phone. */
     val library: List<LibraryFont> = emptyList(),
     val download: FontDownload? = null,
@@ -73,6 +75,7 @@ class FontsViewModel @Inject constructor(
         _state.update { state ->
             state.copy(
                 chosen = AppFont.chosen(settings.sharedPref),
+                recent = AppFont.recent(settings.sharedPref),
                 installed = installed,
                 library = library.catalogue.filter { it.file !in names },
             )

@@ -108,7 +108,11 @@ class SettingActivity : AppCompatActivity() {
                     state,
                     checking,
                     fontsState,
-                    SettingsPage.Appearance.takeIf { intent.getBooleanExtra(EXTRA_APPEARANCE, false) },
+                    when {
+                        intent.getBooleanExtra(EXTRA_FONTS, false) -> SettingsPage.Fonts
+                        intent.getBooleanExtra(EXTRA_APPEARANCE, false) -> SettingsPage.Appearance
+                        else -> null
+                    },
                     ::onAction,
                 )
             }
@@ -313,6 +317,13 @@ class SettingActivity : AppCompatActivity() {
 
         /** An extra that opens the screen at 外观与字号. */
         const val EXTRA_APPEARANCE = "appearance"
+
+        /** An extra that opens the screen at 自定义字体. */
+        const val EXTRA_FONTS = "fonts"
+
+        /** Opens the settings at 自定义字体. */
+        fun fontsIntent(context: Context): Intent = Intent(context, SettingActivity::class.java).putExtra(EXTRA_FONTS, true)
+
         private const val MAX_UPDATE_NOTES_SHOWN = 20
     }
 }

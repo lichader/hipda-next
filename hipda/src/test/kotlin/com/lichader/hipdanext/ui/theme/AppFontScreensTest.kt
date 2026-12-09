@@ -112,7 +112,7 @@ class AppFontScreensTest {
     /** 自定义字体's page, from the 外观与字号 page. */
     private fun openFontsPage() {
         compose.onNode(hasText("外观与字号") and hasClickAction()).performScrollTo().performClick()
-        compose.onNode(hasText("自定义字体") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("字体库") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
     }
 

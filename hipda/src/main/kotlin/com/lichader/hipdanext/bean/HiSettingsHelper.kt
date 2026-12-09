@@ -12,6 +12,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.service.NotiHelper
+import com.lichader.hipdanext.ui.theme.AppFont
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.Connectivity
 import com.lichader.hipdanext.utils.HiUtils
@@ -405,8 +406,13 @@ class HiSettingsHelper {
     var font: String
         get() = mFont
         set(font) {
+            // The font chosen before becomes the most recent of the others.
+            val recent = (listOf(mFont) + AppFont.recent(mSharedPref)).filter { it.isNotEmpty() && it != font }.distinct().take(RECENT_FONTS)
             mFont = font
-            mSharedPref.edit { putString(PERF_FONT, font) }
+            mSharedPref.edit {
+                if (recent.isEmpty()) remove(PERF_RECENT_FONTS) else putString(PERF_RECENT_FONTS, recent.joinToString("\n"))
+                putString(PERF_FONT, font)
+            }
         }
 
     private fun getFontFromPref(): String {
@@ -722,6 +728,10 @@ class HiSettingsHelper {
         const val PERF_WALLPAPER_COLORS = "PERF_WALLPAPER_COLORS"
         const val PERF_DARK_THEME = "PERF_NIGHT_THEME"
         const val PERF_FONT = "PERF_FONT"
+
+        /** The fonts chosen before the one now, most recent first, a file name a line. */
+        const val PERF_RECENT_FONTS = "PERF_RECENT_FONTS"
+        private const val RECENT_FONTS = 3
         const val PERF_FORUMS = "PERF_FORUMS2"
         const val PERF_ENCODEUTF8 = "PERF_ENCODEUTF8"
         const val PERF_MAX_POSTS_IN_PAGE = "PERF_MAX_POSTS_IN_PAGE"
