@@ -459,17 +459,21 @@ internal fun CardRow(
 }
 
 @Composable
-internal fun Tag(text: String) {
+internal fun Tag(
+    text: String,
+    container: Color = MaterialTheme.colorScheme.secondaryContainer,
+    content: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+) {
     Box(
         Modifier
             .height(20.dp)
-            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp))
+            .background(container, RoundedCornerShape(10.dp))
             .padding(horizontal = 8.dp),
         Alignment.Center,
     ) {
         Text(
             text,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = content,
             fontSize = 11.sp,
             fontWeight = FontWeight(650),
             maxLines = 1,

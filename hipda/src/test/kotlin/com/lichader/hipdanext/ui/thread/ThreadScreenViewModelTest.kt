@@ -762,6 +762,8 @@ class ThreadScreenViewModelTest {
         val latest = mutableMapOf<String, Draft>()
 
         override suspend fun latestReply(tid: String) = latest[tid]
+
+        override suspend fun draft(key: String) = latest.values.firstOrNull { it.key == key }
     }
 
     private fun draft(mode: Int, pid: String? = null, floor: Int = 0) =

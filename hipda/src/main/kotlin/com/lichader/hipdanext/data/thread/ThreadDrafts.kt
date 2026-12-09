@@ -13,10 +13,15 @@ interface ThreadDrafts {
      * Main-safe.
      */
     suspend fun latestReply(tid: String): Draft?
+
+    /** The draft of [key] ([Draft.key]), as the drafts' page opens it in the thread; null if there is none. Main-safe. */
+    suspend fun draft(key: String): Draft?
 }
 
 @Singleton
 class SavedThreadDrafts @Inject constructor(private val drafts: ContentDao) : ThreadDrafts {
 
     override suspend fun latestReply(tid: String): Draft? = drafts.latestReply(tid)
+
+    override suspend fun draft(key: String): Draft? = drafts.draft(key)
 }

@@ -61,12 +61,12 @@ import com.lichader.hipdanext.ui.FragmentArgs
 import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.MainScreenStartup
-import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.SimpleListViewModel
 import com.lichader.hipdanext.ui.SmsOutcome
 import com.lichader.hipdanext.ui.ThreadListViewModel
+import com.lichader.hipdanext.ui.drafts.DraftsActivity
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.WindowLayout
@@ -164,8 +164,6 @@ class MainScreenActivity : AppCompatActivity() {
     private var searching by mutableStateOf(false)
     /** The last search sent: its words, and whether in the full text and all forums. */
     private var searchQuery by mutableStateOf(SearchResults())
-    /** The outbox's sheet is open. */
-    private var outboxOpen by mutableStateOf(false)
     /** Whether the window is wide enough for the thread beside the list, as last laid out. */
     private var twoPanes = false
 
@@ -204,7 +202,6 @@ class MainScreenActivity : AppCompatActivity() {
         myPosts?.let(::showMyPosts)
         smsDialog = savedInstanceState?.getString(STATE_SMS_TEXT)?.let { SmsDialog(savedInstanceState.getString(STATE_SMS_TO).orEmpty(), it) }
         searching = savedInstanceState?.getBoolean(STATE_SEARCHING) == true
-        outboxOpen = savedInstanceState?.getBoolean(STATE_OUTBOX) == true
         searchQuery = SearchResults(
             savedInstanceState?.getString(STATE_SEARCH_QUERY).orEmpty(),
             savedInstanceState?.getBoolean(STATE_SEARCH_FULLTEXT) == true,
@@ -236,6 +233,7 @@ class MainScreenActivity : AppCompatActivity() {
             val newPostItems by newPosts.state.collectAsStateWithLifecycle()
             val myThreadItems by myThreads.state.collectAsStateWithLifecycle()
             val myReplyItems by myReplies.state.collectAsStateWithLifecycle()
+            val draftCounts by outbox.counts.collectAsStateWithLifecycle()
             val forums = forums()
             val state = MainScreenState(
                 forums = forums,
@@ -281,6 +279,7 @@ class MainScreenActivity : AppCompatActivity() {
                 myPosts = myPosts,
                 myThreads = PostsList(myThreadItems.items, myThreadItems.loading, myThreadItems.complete),
                 myReplies = PostsList(myReplyItems.items, myReplyItems.loading, myReplyItems.complete),
+                drafts = draftCounts,
             )
             HiPdaTheme(black = appearance.black, wallpaperColors = appearance.wallpaperColors) {
                 val layout = currentWindowLayout()
@@ -304,11 +303,6 @@ class MainScreenActivity : AppCompatActivity() {
                         openThread = null
                     }
                     MainScreen(state, snackbar, onAction = ::onAction)
-                }
-                if (outboxOpen) {
-                    val entries by outbox.entries.collectAsStateWithLifecycle()
-                    val checking by outbox.checking.collectAsStateWithLifecycle()
-                    OutboxSheet(entries, checking, outbox, onDismiss = { outboxOpen = false })
                 }
             }
         }
@@ -338,7 +332,6 @@ class MainScreenActivity : AppCompatActivity() {
                 launch { postSender.events.events.collect(::onPostEvent) }
                 // Posts that did not go out, or may not have: a notice, and nothing sent until the user says so.
                 launch { outbox.notices.collect(::showOutboxNotice) }
-                launch { outbox.events.collect(::onOutboxEvent) }
                 launch {
                     threadUpdates.events.collect { event ->
                         val tid = event.mTid
@@ -448,7 +441,6 @@ class MainScreenActivity : AppCompatActivity() {
         outState.putString(STATE_SAVED, savedList.name)
         outState.putString(STATE_MESSAGES, messageList.name)
         outState.putBoolean(STATE_SEARCHING, searching)
-        outState.putBoolean(STATE_OUTBOX, outboxOpen)
         myPosts?.let { outState.putString(STATE_MY_POSTS, it.name) }
         outState.putString(STATE_SEARCH_QUERY, searchQuery.query)
         outState.putBoolean(STATE_SEARCH_FULLTEXT, searchQuery.fullText)
@@ -624,6 +616,7 @@ class MainScreenActivity : AppCompatActivity() {
             }
             MainAction.MyThreads -> showMyPosts(MyPosts.Threads)
             MainAction.MyReplies -> showMyPosts(MyPosts.Replies)
+            MainAction.Drafts -> startActivity(Intent(this, DraftsActivity::class.java))
             MainAction.Blacklist -> startActivity(Intent(this, BlacklistActivity::class.java))
             MainAction.Settings -> startActivity(Intent(this, SettingActivity::class.java))
             MainAction.Login -> showLogin()
@@ -925,25 +918,11 @@ class MainScreenActivity : AppCompatActivity() {
         }
     }
 
-    /** "有 1 条帖子没有发出", with 查看, which opens the outbox. */
+    /** "有 1 条帖子没有发出", with 查看, which opens the drafts' page, where they are. */
     private fun showOutboxNotice(text: String) {
         lifecycleScope.launch {
             if (snackbar.showSnackbar(text, actionLabel = "查看", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                outboxOpen = true
-            }
-        }
-    }
-
-    private fun onOutboxEvent(event: OutboxViewModel.Event) {
-        when (event) {
-            // The sheet covers the screen's snackbars.
-            is OutboxViewModel.Event.Message -> UIUtils.toast(event.text)
-            // The editor restores the post from its draft; how it goes shows here, as for a post written here.
-            is OutboxViewModel.Event.Edit -> event.draft.let {
-                FragmentUtils.showPostActivity(
-                    this,
-                    PostActivity.args(it.mode, sessionId, it.fid, it.tid, it.page, it.pid, it.floor, it.floorAuthor, null, it.quote),
-                )
+                startActivity(Intent(this@MainScreenActivity, DraftsActivity::class.java))
             }
         }
     }
@@ -1072,7 +1051,6 @@ class MainScreenActivity : AppCompatActivity() {
         const val STATE_SMS_TO = "sms_to"
         const val STATE_SMS_TEXT = "sms_text"
         const val STATE_SEARCHING = "searching"
-        const val STATE_OUTBOX = "outbox"
         const val STATE_MY_POSTS = "my_posts"
         const val STATE_SEARCH_QUERY = "search_query"
         const val STATE_SEARCH_FULLTEXT = "search_fulltext"

@@ -572,7 +572,7 @@ class MainScreenTest {
         val appearance = Appearance()
         show(state().copy(appearance = appearance))
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("外观与字号").performClick()
+        compose.onNodeWithText("外观与字号").performScrollTo().performClick()
         // 深色 is both a mode under 主题 and a style under 深色主题; the mode comes first.
         compose.onAllNodesWithText("深色")[0].performScrollTo().performClick()
         compose.onNodeWithText("黑色").performScrollTo().performClick()
@@ -596,7 +596,7 @@ class MainScreenTest {
         val appearance = Appearance(fontScale = 120)
         show(state().copy(appearance = appearance))
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("外观与字号").performClick()
+        compose.onNodeWithText("外观与字号").performScrollTo().performClick()
         compose.onNodeWithText("120%").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("字体大小").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
         // The first 跟随系统 is 字体大小's; the second is the theme's.
@@ -613,7 +613,7 @@ class MainScreenTest {
         val appearance = Appearance(font = "gone.ttf")
         show(state().copy(appearance = appearance))
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("外观与字号").performClick()
+        compose.onNodeWithText("外观与字号").performScrollTo().performClick()
         // With no fonts on the phone, the row offers to get some.
         compose.onNodeWithText("更多字体…").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("系统默认").performScrollTo().performClick()
@@ -625,7 +625,7 @@ class MainScreenTest {
     fun wallpaperColoursOnlyFromAndroid12() {
         show(state())
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("外观与字号").performClick()
+        compose.onNodeWithText("外观与字号").performScrollTo().performClick()
         compose.onNodeWithText("主题").assertIsDisplayed()
         compose.onNodeWithText("使用壁纸颜色").assertDoesNotExist()
     }
@@ -1310,6 +1310,32 @@ class MainScreenTest {
         compose.onNodeWithContentDescription("论坛列表").performClick()
         compose.onNodeWithText("我的回复").performClick()
         assertEquals(listOf(MainAction.MyThreads, MainAction.MyReplies), taps)
+    }
+
+    @Test
+    fun theDrawersDraftsComeAfterMyRepliesWithTheirCountsAndOpenTheDraftsPage() {
+        show(state().copy(drafts = DraftCounts(unsent = 2, drafts = 5)))
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        val replies = compose.onNodeWithText("我的回复").getBoundsInRoot()
+        val drafts = compose.onNodeWithText("草稿").assertIsDisplayed().getBoundsInRoot()
+        val blacklist = compose.onNodeWithText("黑名单").getBoundsInRoot()
+        assertTrue("in order", replies.bottom <= drafts.top && drafts.bottom <= blacklist.top)
+        compose.onNodeWithContentDescription("2 条没有发出").assertIsDisplayed()
+        compose.onNodeWithContentDescription("5 条草稿").assertIsDisplayed()
+        compose.onNodeWithText("草稿").performClick()
+        assertEquals(listOf(MainAction.Drafts), taps)
+    }
+
+    @Test
+    fun theDrawerLeavesOutACountOfNone() {
+        var counts by mutableStateOf(DraftCounts(unsent = 0, drafts = 3))
+        compose.setContent { HiPdaTheme { MainScreen(state().copy(drafts = counts), SnackbarHostState()) { actions += it } } }
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithContentDescription("3 条草稿").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("条没有发出", substring = true).assertCountEquals(0)
+        counts = DraftCounts(unsent = 1, drafts = 0)
+        compose.onNodeWithContentDescription("1 条没有发出").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("条草稿", substring = true).assertCountEquals(0)
     }
 
     @Test

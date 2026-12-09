@@ -6,6 +6,8 @@ import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.DefaultAccountRepository
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.blacklist.DefaultBlacklistRepository
+import com.lichader.hipdanext.data.drafts.DefaultDraftsRepository
+import com.lichader.hipdanext.data.drafts.DraftsRepository
 import com.lichader.hipdanext.data.favorites.DefaultFavoritesRepository
 import com.lichader.hipdanext.data.favorites.FavoritesRepository
 import com.lichader.hipdanext.data.history.DefaultHistoryRepository
@@ -76,6 +78,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindReadingPositions(impl: HistoryReadingPositions): ReadingPositions
+
+    @Binds
+    abstract fun bindDraftsRepository(impl: DefaultDraftsRepository): DraftsRepository
 
     @Binds
     abstract fun bindThreadDrafts(impl: SavedThreadDrafts): ThreadDrafts

@@ -86,10 +86,14 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** Which thread to show, and where in it: [page] (from 1; below 1 for the last), its last post, or post [pid]. */
+/**
+ * Which thread to show, and where in it: [page] (from 1; below 1 for the last), its last post, or post [pid]; and
+ * [draft], the key of a draft to go on with once the page is in, as the drafts' page asks.
+ */
 data class ThreadRequest(
     val tid: String,
     val title: String,
@@ -100,6 +104,7 @@ data class ThreadRequest(
     val page: Int = 1,
     val atLastPost: Boolean = false,
     val pid: String? = null,
+    val draft: String? = null,
 )
 
 /** The app-wide services a thread uses, injected into each activity that shows one. */
@@ -182,6 +187,15 @@ fun ThreadPane(
     // the quick-reply bar or the editor beside the thread closes, which saved it.
     val writing = quickReply != null || editor != null
     LaunchedEffect(state.tid, writing) { if (!writing) viewModel.loadDraft() }
+    // Opened from the drafts' page: once the page is in, the draft goes on as 继续写草稿 goes on with one, only once.
+    var draftOpened by rememberSaveable { mutableStateOf(request.draft == null) }
+    LaunchedEffect(draftOpened) {
+        val key = request.draft
+        if (draftOpened || key == null) return@LaunchedEffect
+        viewModel.state.first { it.posts.isNotEmpty() }
+        viewModel.draft(key)?.let(actions::continueDraft)
+        draftOpened = true
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -327,7 +341,7 @@ private class ThreadActions(
             ThreadAction.AuthorOnly -> viewModel.toggleAuthorOnly()
             ThreadAction.Share -> share(state)
             ThreadAction.Reply -> reply(threadReplyArgs())
-            ThreadAction.ContinueDraft -> reply(state.draft?.let(::draftArgs) ?: threadReplyArgs())
+            ThreadAction.ContinueDraft -> state.draft?.let(::continueDraft) ?: reply(threadReplyArgs())
             is ThreadAction.GoTo -> viewModel.goTo(action.page)
             is ThreadAction.GoToFloor -> viewModel.goToFloor(action.floor)
             ThreadAction.Latest -> viewModel.goToLatest()
@@ -425,6 +439,18 @@ private class ThreadActions(
         val state = viewModel.state.value
         return PostActivity.args(
             PostHelper.MODE_REPLY_THREAD, sessionId, state.fid, state.tid, state.page, null, -1, null, null, null, state.title,
+        )
+    }
+
+    /** Goes on with [draft], of this thread: a reply in the quick-reply bar or the editor, an edit in the editor. */
+    fun continueDraft(draft: Draft) {
+        if (draft.mode != PostHelper.MODE_EDIT_POST) return reply(draftArgs(draft))
+        val state = viewModel.state.value
+        write(
+            PostActivity.args(
+                PostHelper.MODE_EDIT_POST, sessionId, state.fid.takeIf { it > 0 } ?: draft.fid, state.tid, draft.page, draft.pid,
+                draft.floor, null, null, null, state.title,
+            ),
         )
     }
 

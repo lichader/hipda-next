@@ -231,6 +231,9 @@ class ThreadScreenViewModel @Inject constructor(
         }
     }
 
+    /** The draft of [key], which the drafts' page opened the thread to go on with; null if it is gone. */
+    suspend fun draft(key: String): Draft? = drafts.draft(key)
+
     override fun onCleared() = saveReadingPosition()
 
     /** The screen is in front of the reader, or no longer is; pages load beside the loaded ones only while it is. */

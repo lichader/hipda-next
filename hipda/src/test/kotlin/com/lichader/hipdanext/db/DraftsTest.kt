@@ -242,4 +242,49 @@ class DraftsTest {
         savedAt("reply:3000001", now - 31 * day)
         assertNull(runBlocking { drafts.latestReply("3000001") })
     }
+
+    @Test
+    fun theDraftsListIsTheAccountsDraftsTheLastChangedFirstWithTheirImagesIds() {
+        settings.username = "作者甲"
+        save(draft(PostHelper.MODE_REPLY_THREAD, tid = "3000001", content = "旧的", images = listOf(DraftImage("9000002", byteArrayOf(1)), DraftImage("9000001", null))))
+        save(draft(PostHelper.MODE_NEW_THREAD, tid = null, subject = "新帖", content = "新的"))
+        settings.username = "作者乙"
+        save(draft(PostHelper.MODE_REPLY_THREAD, tid = "3000002", content = "别人的"))
+        settings.username = "作者甲"
+        val day = 24L * 60 * 60 * 1000
+        val db = helper.writableDatabase
+        val now = System.currentTimeMillis()
+        db.execSQL("UPDATE Contents SET time=? WHERE session_id=?", arrayOf<Any>(now - day, "reply:3000001"))
+        save(draft(PostHelper.MODE_REPLY_THREAD, tid = "3000003", content = "过期的"))
+        db.execSQL("UPDATE Contents SET time=? WHERE session_id=?", arrayOf<Any>(now - 31 * day, "reply:3000003"))
+        // A draft from before drafts said what post they were for.
+        db.execSQL("INSERT INTO Contents (session_id, username, time, content) VALUES ('0f8b', '作者甲', ?, '很早的')", arrayOf<Any>(now))
+
+        val list = runBlocking { drafts.drafts() }
+
+        assertEquals(listOf("新的", "旧的"), list.map { it.content })
+        assertEquals(listOf("9000002", "9000001"), list[1].images.map { it.id })
+        assertNull("no thumbnails for the list", list[1].images[0].data)
+        assertEquals(now - day, list[1].time)
+    }
+
+    @Test
+    fun aDeletedDraftComesBackAsItWas() {
+        val red = DraftImage.encode(thumbnail(Color.RED))
+        val reply = draft(PostHelper.MODE_REPLY_POST, pid = "4000001", floor = 5, content = "说得对", images = listOf(DraftImage("9000001", red)))
+            .copy(threadTitle = "周末去哪里骑车？", forumName = "Discovery")
+        save(reply)
+        val earlier = System.currentTimeMillis() - 60 * 60 * 1000
+        helper.writableDatabase.execSQL("UPDATE Contents SET time=? WHERE session_id=?", arrayOf<Any>(earlier, reply.key))
+        val saved = read(reply.key)!!
+        drafts.deleteDraftInBackground(reply.key).get(5, TimeUnit.SECONDS)
+        assertNull(read(reply.key))
+
+        runBlocking { drafts.restore(saved) }
+
+        val back = read(reply.key)!!
+        assertEquals(saved.copy(images = emptyList()), back.copy(images = emptyList()))
+        assertEquals("its time too", earlier, back.time)
+        assertArrayEquals(red, back.images.single().data)
+    }
 }

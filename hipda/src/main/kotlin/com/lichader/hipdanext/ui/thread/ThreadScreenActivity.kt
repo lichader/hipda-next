@@ -40,6 +40,7 @@ class ThreadScreenActivity : AppCompatActivity() {
             page = intent.getIntExtra(EXTRA_PAGE, 1),
             atLastPost = intent.getBooleanExtra(EXTRA_LAST_POST, false),
             pid = intent.getStringExtra(EXTRA_PID),
+            draft = intent.getStringExtra(EXTRA_DRAFT),
         )
         appearance = readAppearance(services.settings)
         setContent {
@@ -73,6 +74,7 @@ class ThreadScreenActivity : AppCompatActivity() {
         private const val EXTRA_FID = "fid"
         private const val EXTRA_STARTER = "starter"
         private const val EXTRA_PID = "pid"
+        private const val EXTRA_DRAFT = "draft"
 
         /** Opens thread [tid] of forum [fid], started by [starterUid], at its first page or at its last post. */
         fun intent(context: Context, tid: String, title: String, fid: Int, starterUid: String, atLastPost: Boolean): Intent =
@@ -88,6 +90,7 @@ class ThreadScreenActivity : AppCompatActivity() {
                 .putExtra(EXTRA_PAGE, request.page)
                 .putExtra(EXTRA_LAST_POST, request.atLastPost)
                 .putExtra(EXTRA_PID, request.pid)
+                .putExtra(EXTRA_DRAFT, request.draft)
 
         /**
          * Opens thread [tid] as `FragmentUtils.showThreadActivity` asks: at [page] (from 1; -1 for the first,

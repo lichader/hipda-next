@@ -122,6 +122,10 @@
         <activity
             android:name=".ui.setting.BlacklistActivity"
             android:theme="@style/Theme.HiPda.Compose" />
+        <!-- 草稿, with the posts that did not go out, drawn in Compose. -->
+        <activity
+            android:name=".ui.drafts.DraftsActivity"
+            android:theme="@style/Theme.HiPda.Compose" />
         <!-- A private message conversation, drawn in Compose; its input sits on the keyboard. -->
         <activity
             android:name=".ui.SmsActivity"
