@@ -64,7 +64,11 @@ class UserInfoActivity : AppCompatActivity() {
         when (action) {
             UserInfoAction.Close -> finish()
             UserInfoAction.SendMessage -> FragmentUtils.showSmsActivity(this, false, viewModel.uid, viewModel.state.value.username)
-            is UserInfoAction.ShowThreads -> if (action.show && threadsViewModel.state.value.items.isEmpty()) loadThreads()
+            // Again after a failure, but not while a page is on its way.
+            is UserInfoAction.ShowThreads ->
+                if (action.show && threadsViewModel.state.value.items.isEmpty() && !threadsViewModel.isLoading) loadThreads()
+            // Only the first time: folding, unfolding or rotating keeps what the view model has.
+            UserInfoAction.ThreadsPaneShown -> if (threadsViewModel.search == null) loadThreads()
             is UserInfoAction.OpenThread -> openThread(action)
             UserInfoAction.LoadMoreThreads -> if (!threadsViewModel.isLoading) threadsViewModel.loadMore()
             UserInfoAction.RefreshAvatar -> refreshAvatar()

@@ -1,6 +1,13 @@
 package com.lichader.hipdanext.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.width
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -171,8 +178,8 @@ class UserInfoScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w1000dp-h800dp")
-    fun onAWideWindowTheContentIsCentredAtAReadingWidth() {
+    @Config(qualifiers = "w720dp-h1000dp")
+    fun onAWidePhoneTheContentIsCentredAtAReadingWidth() {
         show(loaded)
         val window = compose.onRoot().getBoundsInRoot()
         val header = compose.onNodeWithText("UID: 100002").getBoundsInRoot()
@@ -182,5 +189,73 @@ class UserInfoScreenTest {
         assertTrue("the content is at most 600 dp wide, $stats", stats.right.value <= (window.width.value + 600) / 2)
         assertTrue("the buttons are centred", abs((send.left + blacklist.right).value / 2 - window.width.value / 2) < 2f)
         assertTrue("so is the header", abs((header.left + header.right).value / 2 - window.width.value / 2) < 2f)
+        compose.onNodeWithText("看他的帖子").assertIsDisplayed()
+        assertTrue("a phone's layout loads no threads by itself", actions.isEmpty())
+    }
+
+    private val threadItems = (1..30).map { ListItem(tid = "$it", title = "他的主题 $it", forum = "Discovery", time = "2020-1-2 09:41") }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun unfoldedTheThreadsAreBesideTheProfile() = theThreadsAreBesideTheProfile(profileWidth = 344f)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun onATabletTheThreadsAreBesideTheProfile() = theThreadsAreBesideTheProfile(profileWidth = 400f)
+
+    private fun theThreadsAreBesideTheProfile(profileWidth: Float) {
+        show(loaded, SimpleListViewModel.UiState(items = threadItems.take(3), complete = true))
+        compose.onNodeWithText("他的帖子").assertIsDisplayed()
+        compose.onNodeWithText("高级会员").assertIsDisplayed()
+        compose.onNodeWithText("他的主题 1").assertIsDisplayed()
+        val profile = compose.onNodeWithText("高级会员").getBoundsInRoot()
+        val thread = compose.onNodeWithText("他的主题 1").getBoundsInRoot()
+        assertTrue("the profile is a column on the left, $profile", profile.right.value <= profileWidth)
+        assertTrue("the threads are on the right, $thread", thread.left.value > profileWidth)
+        // Two actions, one under the other; the threads need no button.
+        compose.onNodeWithText("看他的帖子").assertDoesNotExist()
+        compose.onNodeWithText("显示信息").assertDoesNotExist()
+        val send = compose.onNodeWithText("发短消息").getBoundsInRoot()
+        val blacklist = compose.onNodeWithText("加入黑名单").getBoundsInRoot()
+        assertTrue("$send above $blacklist", send.bottom <= blacklist.top)
+        assertEquals("the threads are asked for once", listOf(UserInfoAction.ThreadsPaneShown), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowTheThreadsAreAskedForOnceAndShowWhileLoading() {
+        var threads by mutableStateOf(SimpleListViewModel.UiState(loading = true))
+        var state by mutableStateOf(UserInfoViewModel.UiState(username = "user_1"))
+        compose.setContent { Screen(state, threads) }
+        compose.onNodeWithText("他的帖子").assertIsDisplayed()
+        state = loaded
+        threads = SimpleListViewModel.UiState(items = threadItems.take(3), complete = true)
+        compose.onNodeWithText("他的主题 1").assertIsDisplayed()
+        assertEquals("a new state asks for nothing", listOf(UserInfoAction.ThreadsPaneShown), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowTheThreadsOpenAndLoadTheNextPageAtTheEnd() {
+        show(loaded, SimpleListViewModel.UiState(items = threadItems))
+        compose.onNodeWithText("他的主题 1").performClick()
+        compose.onNodeWithText("他的主题 1").performTouchInput { longClick() }
+        assertEquals(
+            listOf(UserInfoAction.OpenThread(threadItems[0], false), UserInfoAction.OpenThread(threadItems[0], true)),
+            actions.filterIsInstance<UserInfoAction.OpenThread>(),
+        )
+        assertTrue("not before the user scrolls", UserInfoAction.LoadMoreThreads !in actions)
+        compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("他的主题 1"))).performScrollToIndex(threadItems.lastIndex)
+        compose.waitForIdle()
+        assertEquals(1, actions.count { it == UserInfoAction.LoadMoreThreads })
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowTheBlacklistStillAsksForConfirmation() {
+        show(loaded.copy(blacklisted = true))
+        compose.onNodeWithText("移出黑名单").performClick()
+        compose.onNodeWithText("确定").performClick()
+        assertEquals(listOf(UserInfoAction.ThreadsPaneShown, UserInfoAction.ChangeBlacklist(add = false)), actions)
     }
 }

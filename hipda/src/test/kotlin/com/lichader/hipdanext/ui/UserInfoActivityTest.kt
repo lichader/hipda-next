@@ -23,6 +23,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
@@ -46,17 +47,22 @@ class UserInfoActivityTest {
     private val page = File("../forum/src/test/resources/fixtures/user/profile-online-real.html").readText()
         .replace(HiUtils.ImageHost, TestSetup.NOWHERE)
 
+    // The user's threads: 40 on one page, the first titled 主题 1.
+    private val threads = File("../forum/src/test/resources/fixtures/lists/user-threads-real.html").readText()
+        .replace(HiUtils.ImageHost, TestSetup.NOWHERE)
+
     @Before
     fun setUp() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 asked += request.path.orEmpty()
-                return if (request.path.orEmpty().contains("space.php")) {
-                    MockResponse().setHeader("Content-Type", "text/html; charset=gbk")
-                        .setBody(Buffer().write(page.toByteArray(Charset.forName("GBK"))))
-                } else {
-                    MockResponse().setResponseCode(404)
+                val body = when {
+                    request.path.orEmpty().contains("space.php") -> page
+                    request.path.orEmpty().contains("search.php") -> threads
+                    else -> return MockResponse().setResponseCode(404)
                 }
+                return MockResponse().setHeader("Content-Type", "text/html; charset=gbk")
+                    .setBody(Buffer().write(body.toByteArray(Charset.forName("GBK"))))
             }
         }
         server.start()
@@ -105,6 +111,74 @@ class UserInfoActivityTest {
             assertEquals(SmsActivity::class.java.name, started.component?.className)
             assertEquals("100002", started.getStringExtra(SmsActivity.ARG_UID))
             assertEquals("user_1", started.getStringExtra(SmsActivity.ARG_AUTHOR))
+        }
+    }
+
+    private fun waitForThreads() = compose.waitUntil(10_000) {
+        compose.waitForIdle()
+        compose.onAllNodesWithText("主题 1").fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun threadRequests() = asked.count { it.contains("search.php") }
+
+    // As after every list, the app checks for new messages, unless it did in the last 30 seconds; not counted here.
+    private fun pages() = asked.filterNot { it.contains("pm.php?filter=newpm") }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowTheThreadsLoadOnceWithTheProfile() {
+        ActivityScenario.launch<UserInfoActivity>(intent()).use { scenario ->
+            waitForProfile()
+            waitForThreads()
+            compose.onNodeWithText("他的帖子").assertIsDisplayed()
+            compose.onNodeWithText("2000-1-1").assertIsDisplayed()
+            assertEquals("the profile and the threads' first page, $asked", 2, pages().size)
+            assertEquals(1, threadRequests())
+
+            scenario.recreate()
+            compose.waitForIdle()
+            compose.onNodeWithText("主题 1").assertIsDisplayed()
+            assertEquals("rotating loads nothing again", 2, pages().size)
+        }
+    }
+
+    @Test
+    fun foldingAndUnfoldingKeepsWhatIsLoaded() {
+        ActivityScenario.launch<UserInfoActivity>(intent()).use { scenario ->
+            waitForProfile()
+            assertEquals("a phone loads the threads only when asked", 0, threadRequests())
+
+            RuntimeEnvironment.setQualifiers("w1000dp-h800dp")
+            scenario.recreate()
+            waitForThreads()
+            assertEquals(1, threadRequests())
+
+            RuntimeEnvironment.setQualifiers("w411dp-h891dp")
+            scenario.recreate()
+            compose.waitForIdle()
+            compose.onNodeWithText("2000-1-1").assertIsDisplayed()
+            compose.onNodeWithText("看他的帖子").performClick()
+            compose.onNodeWithText("主题 1").assertIsDisplayed()
+
+            RuntimeEnvironment.setQualifiers("w1000dp-h800dp")
+            scenario.recreate()
+            compose.waitForIdle()
+            compose.onNodeWithText("主题 1").assertIsDisplayed()
+            assertEquals("the threads loaded once, the profile once", 1, threadRequests())
+            assertEquals(2, pages().size)
+        }
+    }
+
+    @Test
+    fun onAPhoneTheThreadsLoadOnceWhenAsked() {
+        ActivityScenario.launch<UserInfoActivity>(intent()).use {
+            waitForProfile()
+            compose.onNodeWithText("看他的帖子").performClick()
+            waitForThreads()
+            compose.onNodeWithText("显示信息").performClick()
+            compose.onNodeWithText("看他的帖子").performClick()
+            compose.onNodeWithText("主题 1").assertIsDisplayed()
+            assertEquals(1, threadRequests())
         }
     }
 }
