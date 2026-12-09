@@ -166,6 +166,7 @@ class UserInfoViewModelTest {
         var error: Exception? = null
 
         override fun isBlacklisted(username: String) = username in usernames
+        override fun usernames(): Set<String> = usernames
 
         override suspend fun sync(): List<String> = usernames.toList()
 

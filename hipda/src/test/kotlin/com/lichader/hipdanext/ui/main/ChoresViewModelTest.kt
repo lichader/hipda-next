@@ -169,6 +169,7 @@ class ChoresViewModelTest {
             return emptyList()
         }
         override fun isBlacklisted(username: String) = false
+        override fun usernames(): Set<String> = emptySet()
         override suspend fun add(username: String) {}
         override suspend fun remove(username: String) {}
     }

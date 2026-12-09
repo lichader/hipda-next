@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.ui.thread
 
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.thread.ReadingPosition
 import com.lichader.hipdanext.data.thread.ReadingPositions
 import com.lichader.hipdanext.data.thread.ThreadDrafts
@@ -43,6 +44,7 @@ class ThreadScreenViewModelTest {
     private val updates = ThreadUpdates()
     private val positions = FakeReadingPositions()
     private val drafts = FakeThreadDrafts()
+    private val blacklist = FakeBlacklist()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -52,7 +54,7 @@ class ThreadScreenViewModelTest {
 
     /** A view model whose screen is in front of the reader, unless [showing] says otherwise. */
     private fun viewModel(showing: Boolean = true) =
-        ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions, drafts).also { it.showing(showing) }
+        ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions, drafts, blacklist).also { it.showing(showing) }
 
     private val ThreadScreenViewModel.pages get() = state.value.pages.map { it.page }
     private val ThreadScreenViewModel.pids get() = state.value.posts.map { it.pid }
@@ -312,6 +314,86 @@ class ThreadScreenViewModelTest {
         advanceUntilIdle()
         assertNull(vm.state.value.authorOnly)
         assertEquals(listOf("page 100 2 null", "author 100", "page 100 1 200001", "page 100 1 null"), repository.calls)
+    }
+
+    @Test
+    fun onlyAnotherAuthorsPostsWithOneRequestThenEveryonesAgain() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 2, atLastPost = false)
+        advanceUntilIdle()
+        vm.showOnly("300", "mosquito")
+        advanceUntilIdle()
+        assertEquals("300", vm.state.value.authorOnly)
+        assertEquals("mosquito", vm.state.value.authorOnlyName)
+        assertEquals(1, vm.state.value.page)
+
+        vm.showOnly("300", "mosquito") // Already shown: nothing more is asked.
+        advanceUntilIdle()
+        // The same switch as 只看楼主 shows everyone's again.
+        vm.toggleAuthorOnly()
+        advanceUntilIdle()
+        assertNull(vm.state.value.authorOnly)
+        assertEquals(listOf("page 100 2 null", "page 100 1 300", "page 100 1 null"), repository.calls)
+
+        vm.toggleAuthorOnly()
+        advanceUntilIdle()
+        assertEquals("200001", vm.state.value.authorOnly)
+        assertNull("只看楼主 names no one", vm.state.value.authorOnlyName)
+    }
+
+    @Test
+    fun blockingAnAuthorPutsThemOnTheBlacklistAndCanBeTakenBack() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        val notices = mutableListOf<ThreadScreenViewModel.Notice>()
+        val collecting = launch { vm.notices.collect { notices += it } }
+
+        vm.block("user_1")
+        advanceUntilIdle()
+        assertEquals(setOf("user_1"), vm.state.value.blocked)
+        assertEquals(listOf(ThreadScreenViewModel.Notice.Blocked("user_1")), notices)
+
+        vm.unblock("user_1")
+        advanceUntilIdle()
+        assertEquals(emptySet<String>(), vm.state.value.blocked)
+        assertEquals("one request each, and no page loads again", listOf("add user_1", "remove user_1"), blacklist.calls)
+        assertEquals(listOf("page 100 1 null"), repository.calls)
+        assertEquals("taking it back says nothing more", 1, notices.size)
+        collecting.cancel()
+    }
+
+    @Test
+    fun aFailedBlockIsAMessageAndBlocksNoOne() = runTest(dispatcher) {
+        blacklist.error = ForumException.Server("不能屏蔽")
+        val vm = viewModel()
+        val notices = mutableListOf<ThreadScreenViewModel.Notice>()
+        val collecting = launch { vm.notices.collect { notices += it } }
+        vm.block("user_1")
+        advanceUntilIdle()
+        assertEquals(emptySet<String>(), vm.state.value.blocked)
+        assertTrue(notices.single() is ThreadScreenViewModel.Notice.Message)
+        collecting.cancel()
+    }
+
+    @Test
+    fun aThreadOpensWithTheBlacklist() = runTest(dispatcher) {
+        blacklist.usernames += "user_1"
+        val vm = viewModel() // Shows before the thread opens, as the screen does.
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertEquals(setOf("user_1"), vm.state.value.blocked)
+    }
+
+    @Test
+    fun theBlacklistIsReadAgainWhenTheScreenShows() = runTest(dispatcher) {
+        val vm = viewModel()
+        blacklist.usernames += "user_1" // Changed on another screen.
+        assertEquals(emptySet<String>(), vm.state.value.blocked)
+        vm.showing(false)
+        vm.showing(true)
+        assertEquals(setOf("user_1"), vm.state.value.blocked)
+        assertEquals(emptyList<String>(), blacklist.calls)
     }
 
     @Test
@@ -1068,6 +1150,30 @@ class ThreadScreenViewModelTest {
         vm.open("200", "另一帖", page = 1, atLastPost = false)
         advanceUntilIdle()
         assertNull(vm.state.value.draft)
+    }
+
+    private class FakeBlacklist : BlacklistRepository {
+        val usernames = mutableSetOf<String>()
+        val calls = mutableListOf<String>()
+        var error: Exception? = null
+
+        override fun isBlacklisted(username: String) = username in usernames
+
+        override fun usernames(): Set<String> = usernames.toSet()
+
+        override suspend fun sync(): List<String> = throw UnsupportedOperationException()
+
+        override suspend fun add(username: String) {
+            error?.let { throw it }
+            calls += "add $username"
+            usernames += username
+        }
+
+        override suspend fun remove(username: String) {
+            error?.let { throw it }
+            calls += "remove $username"
+            usernames -= username
+        }
     }
 
     private class FakeReadingPositions : ReadingPositions {

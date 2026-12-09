@@ -21,6 +21,9 @@ interface BlacklistRepository {
     /** Whether [username] is on the device's copy of the blacklist. */
     fun isBlacklisted(username: String): Boolean
 
+    /** The usernames on the device's copy of the blacklist. */
+    fun usernames(): Set<String>
+
     /** Fetches the forum's blacklist, stores it on the device and returns it. */
     suspend fun sync(): List<String>
 
@@ -37,6 +40,8 @@ class DefaultBlacklistRepository @Inject constructor(
 ) : BlacklistRepository {
 
     override fun isBlacklisted(username: String): Boolean = settings.isInBlacklist(username)
+
+    override fun usernames(): Set<String> = settings.blacklists.toSet()
 
     override suspend fun sync(): List<String> {
         val generation = account.generation.value
