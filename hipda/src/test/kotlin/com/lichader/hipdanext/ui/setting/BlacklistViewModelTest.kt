@@ -137,6 +137,7 @@ class BlacklistViewModelTest {
         val removed = mutableListOf<String>()
 
         override fun isBlacklisted(username: String) = username in usernames
+        override fun usernames(): Set<String> = usernames.toSet()
 
         override suspend fun sync(): List<String> {
             syncCalls++

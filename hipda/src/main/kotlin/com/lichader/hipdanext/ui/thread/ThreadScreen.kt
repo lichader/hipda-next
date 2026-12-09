@@ -94,6 +94,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -157,8 +158,6 @@ data class ThreadScreenExtras(
     val postStyle: TextStyle = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
     /** The 外观与字号 settings, which can be changed while reading. */
     val appearance: Appearance = Appearance(),
-    /** Whether an author is on the user's blacklist; their posts are hidden. */
-    val blacklisted: (String) -> Boolean = { false },
     /** False beside the thread list, where the thread has no back button. */
     val showBack: Boolean = true,
 )
@@ -195,6 +194,10 @@ sealed interface ThreadAction {
     data class Quote(val post: Post) : ThreadAction
     data class SharePost(val post: Post) : ThreadAction
     data class Copy(val post: Post) : ThreadAction
+    /** Shows only the posts of [post]'s author, as 只看楼主 does for the thread's. */
+    data class ShowOnly(val post: Post) : ThreadAction
+    /** Puts [post]'s author on the blacklist; the user can take it back. */
+    data class Block(val post: Post) : ThreadAction
     data class Edit(val post: Post) : ThreadAction
     /** Deletes [post], or empties it where the forum doesn't allow deleting; the user confirmed it. */
     data class Delete(val post: Post) : ThreadAction
@@ -456,7 +459,7 @@ fun ThreadScreen(
             onDismiss = { appearanceSheet = false },
         )
     }
-    state.peek?.let { peek -> QuotePeekSheet(peek, canReply = peek.tid == state.tid, extras, onAction) }
+    state.peek?.let { peek -> QuotePeekSheet(peek, canReply = peek.tid == state.tid, state.blocked, extras, onAction) }
     if (jumpSheet) {
         JumpSheet((position ?: Position(state.page, null)).page, state.lastPage, onDismiss = { jumpSheet = false }, onAction)
     }
@@ -659,13 +662,15 @@ private fun Posts(
                     val bottom = if (row.last) 24.dp else 6.dp
                     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
                     val modifier = Modifier.padding(bottom = if (row.last) 0.dp else 2.dp)
-                    if (extras.blacklisted(post.author)) {
+                    if (post.author in state.blocked) {
                         HiddenPost(post.floor, shape, modifier)
                     } else {
                         CompositionLocalProvider(LocalPictureAnchor provides pictures) {
                             PostCard(
                                 post,
-                                starter = post.uid == extras.starterUid || (row.page == 1 && row.first && post.floor == 1),
+                                // Among one other author's posts, the first is theirs, not the starter's.
+                                starter = post.uid == extras.starterUid ||
+                                    (state.authorOnlyName == null && row.page == 1 && row.first && post.floor == 1),
                                 draft = post.pid == state.draftPid,
                                 markedQuote = state.peek?.takeIf { it.from == post.pid }?.fromQuote,
                                 extras,
@@ -820,7 +825,8 @@ private fun Header(state: ThreadScreenViewModel.UiState, extras: ThreadScreenExt
         }
         Text(state.title, style = MaterialTheme.typography.headlineMediumEmphasized)
         if (state.authorOnly != null) {
-            Text("只看楼主", style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+            val name = state.authorOnlyName?.takeIf { state.authorOnly != extras.starterUid }
+            Text(if (name == null) "只看楼主" else "只看 $name", style = MaterialTheme.typography.bodyMedium, color = colors.primary)
         }
     }
 }
@@ -1024,8 +1030,8 @@ private fun ThreadMenu(saved: SavedState, onAppearance: () -> Unit, onAction: (T
 }
 
 /**
- * A post's actions: reply to it, quote, share or copy it; other users' posts can be reported, the user's own can be
- * edited and deleted ([onDelete] asks first).
+ * A post's actions: reply to it, quote, show only its author's posts, share or copy it; other users can be blocked and
+ * their posts reported, below a line, and the user's own posts can be edited and deleted ([onDelete] asks first).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1053,24 +1059,37 @@ private fun PostActions(
                 style = MaterialTheme.typography.titleMediumEmphasized,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
             )
-            val item = @Composable { label: String, then: () -> Unit ->
+            @Composable
+            fun item(icon: Int, label: String, note: String? = null, color: Color = Color.Unspecified, then: () -> Unit) {
                 ListItem(
                     headlineContent = { Text(label) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    supportingContent = note?.let { { Text(it) } },
+                    leadingContent = { Icon(painterResource(icon), contentDescription = null) },
+                    colors = ListItemDefaults.colors(
+                        containerColor = Color.Transparent,
+                        headlineColor = color.takeOrElse { MaterialTheme.colorScheme.onSurface },
+                        leadingIconColor = color.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
+                    ),
                     modifier = Modifier
                         .clickable { choose(then) }
                         .padding(horizontal = 8.dp),
                 )
             }
-            item("回复") { onAction(ThreadAction.ReplyTo(post)) }
-            item("引用") { onAction(ThreadAction.Quote(post)) }
-            item("分享") { onAction(ThreadAction.SharePost(post)) }
-            item("复制文字") { onAction(ThreadAction.Copy(post)) }
-            item("选择文字", onSelect)
-            if (!own) item("举报") { onAction(ThreadAction.Report(post)) }
+            item(R.drawable.ic_reply, "回复") { onAction(ThreadAction.ReplyTo(post)) }
+            item(R.drawable.ic_format_quote, "引用") { onAction(ThreadAction.Quote(post)) }
+            item(R.drawable.ic_person, "只看 ${post.author}", "只显示这位作者在这个帖子里的回复") { onAction(ThreadAction.ShowOnly(post)) }
+            item(R.drawable.ic_share, "分享") { onAction(ThreadAction.SharePost(post)) }
+            item(R.drawable.ic_content_copy, "复制文字") { onAction(ThreadAction.Copy(post)) }
+            item(R.drawable.ic_select_all, "选择文字", then = onSelect)
+            if (!own) {
+                HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                val error = MaterialTheme.colorScheme.error
+                item(R.drawable.ic_block, "屏蔽 ${post.author}", "加入黑名单，之后可以在黑名单里移出", error) { onAction(ThreadAction.Block(post)) }
+                item(R.drawable.ic_flag, "举报") { onAction(ThreadAction.Report(post)) }
+            }
             if (own) {
-                item("编辑") { onAction(ThreadAction.Edit(post)) }
-                item("快速删除", onDelete)
+                item(R.drawable.ic_edit, "编辑") { onAction(ThreadAction.Edit(post)) }
+                item(R.drawable.ic_delete, "快速删除", then = onDelete)
             }
         }
     }
