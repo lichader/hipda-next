@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -216,7 +217,8 @@ data class SavedState(val favorite: Boolean = false, val attention: Boolean = fa
  * The redesigned thread screen on a phone: the title, then the loaded pages' posts, each page a segmented list after
  * a 第 N 页 divider, and a floating toolbar for paging with reply as its button. The toolbar folds away to the button
  * while the reader scrolls down. While the quick-reply bar, [replyBar], is open, it is under the posts in the
- * toolbar's place, and a tap on the posts closes it.
+ * toolbar's place, and a tap on the posts closes it. A [card], such as that of a reply that may not have gone out,
+ * takes the toolbar's place while there is one.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -231,6 +233,7 @@ fun ThreadScreen(
     /** Told the floors of the posts at the top and at the bottom of the screen whenever they change. */
     onReading: (Int, Int) -> Unit = { _, _ -> },
     replyBar: (@Composable () -> Unit)? = null,
+    card: (@Composable BoxScope.() -> Unit)? = null,
     onAction: (ThreadAction) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -336,7 +339,8 @@ fun ThreadScreen(
                             .padding(top = 8.dp),
                     )
                 }
-                if (state.lastPage > 0 && !tabletop && replyBar == null) {
+                if (replyBar == null) card?.invoke(this)
+                if (state.lastPage > 0 && !tabletop && replyBar == null && card == null) {
                     // The page button and the 最早 | 最新 group fold away while the reader scrolls down; the reply button stays.
                     FloatingRow(
                         expanded = expanded,

@@ -386,6 +386,82 @@ class QuickReplyBarTest {
         }
     }
 
+    /** As user_3, whose post on the thread page says 内容 4. */
+    private fun asUser3(block: () -> Unit) {
+        val (username, uid) = settings.username to settings.uid
+        settings.username = "user_3"
+        settings.uid = "200003"
+        try {
+            block()
+        } finally {
+            settings.username = username
+            settings.uid = uid
+        }
+    }
+
+    /** Sends [text] from the bar, which the forum answers with a 502: the card shows, and nothing more is asked. */
+    private fun sendIntoA502(scenario: ActivityScenario<ThreadScreenActivity>, text: String) {
+        replyToThread()
+        type(scenario, text)
+        val before = requests.size
+        sendFromTheBar()
+        mainLooperUntil { posts.size == 1 }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("回复可能没有发出").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("论坛返回 502，回复可能已经发出，也可能没有。内容已经存到草稿，不会丢。").assertIsDisplayed()
+        compose.onNodeWithText("点“重发”会先看一眼帖子最后一页：已经发出就不再发，没发出才重发。").assertIsDisplayed()
+        compose.onNodeWithText("清除网络缓存后重发").assertIsDisplayed()
+        compose.waitForIdle()
+        Thread.sleep(300)
+        compose.waitForIdle()
+        assertEquals("the form and the post, and nothing by itself", listOf("GET post.php", "POST post.php"), requestsSince(before))
+    }
+
+    @Test
+    fun aReplyAnswered502ThatHadGoneOutIsFoundAndNotSentAgain() = asUser3 {
+        answer = { MockResponse().setResponseCode(502) }
+        openThread { scenario ->
+            sendIntoA502(scenario, "内容 4")
+            val before = requests.size
+
+            compose.onNodeWithText("重发").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("刚才的回复其实已经发出了，没有再发一次。草稿已经删除。").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("回复可能没有发出").assertDoesNotExist()
+            compose.waitUntil(10_000) { requests.size - before >= 2 }
+            compose.waitForIdle()
+            assertEquals(
+                "one look at the last page, then the thread shows it as after any post",
+                listOf("GET redirect.php", "GET redirect.php"),
+                requestsSince(before),
+            )
+            assertEquals("not sent again", 1, posts.size)
+        }
+    }
+
+    @Test
+    fun aReplyAnswered502ThatHadNotGoneOutIsLookedForOnceThenSentOnce() = asUser3 {
+        var answers = 0
+        answer = {
+            if (answers++ == 0) MockResponse().setResponseCode(502)
+            else MockResponse().setResponseCode(302).setHeader("Location", "/viewthread.php?tid=$TID&extra=&page=1")
+        }
+        openThread { scenario ->
+            sendIntoA502(scenario, "这条回复还没有发出")
+            val before = requests.size
+
+            compose.onNodeWithText("重发").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("发表成功!").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("回复可能没有发出").assertDoesNotExist()
+            compose.waitUntil(10_000) { requests.size - before >= 4 }
+            compose.waitForIdle()
+            assertEquals(
+                "one look, one post (which the forum answers with the thread), and the thread's last page",
+                listOf("GET redirect.php", "POST post.php", "GET viewthread.php", "GET redirect.php"),
+                requestsSince(before),
+            )
+            assertEquals(2, posts.size)
+        }
+    }
+
     @Test
     fun expandingCarriesTheFloorAndTextIntoTheEditor() {
         var started: Intent? = null

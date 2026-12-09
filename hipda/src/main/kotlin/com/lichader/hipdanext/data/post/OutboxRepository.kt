@@ -55,6 +55,18 @@ sealed interface CheckResult {
     data class Failed(val error: Exception) : CheckResult
 }
 
+/** What 重发 after a post that may have gone out did ([OutboxRepository.checkThenResend]). */
+sealed interface Retry {
+    /** 检查 found the post on the forum: nothing was sent, and it left the outbox with its draft. */
+    data object AlreadyPosted : Retry
+
+    /** The forum didn't show it, or it surely hadn't gone out: it was sent again, once, with this [outcome]. */
+    data class Resent(val outcome: Outcome) : Retry
+
+    /** The page to look on could not be read: nothing was sent, and the post stays as it was. */
+    data class CheckFailed(val error: Exception) : Retry
+}
+
 /**
  * The outbox (TD-23): each post sent from the editor is kept here, with all it takes to send it again, before its
  * request goes out. The forum taking it removes it, with its draft. A post that did not reach the forum, or that the
@@ -121,6 +133,26 @@ class OutboxRepository internal constructor(
         if (outcome == Outcome.Sent && (entry.target !is PostTarget.Edit || entry.form.delete)) PostHelper.markPosted()
         return outcome
     }
+
+    /**
+     * 重发 for post [id], which may have gone out: a post that may be on the forum is [check]ed first, one page, and
+     * sent again, once, only if the forum doesn't show it; one that surely didn't go out is sent again at once. Null if
+     * it isn't in the outbox, or is being sent or checked.
+     */
+    suspend fun checkThenResend(id: Long): Retry? {
+        val entry = io { dao.entry(id) } ?: return null
+        if (entry.state == OutboxState.UNKNOWN) {
+            when (val checked = check(id) ?: return null) {
+                CheckResult.Found -> return Retry.AlreadyPosted
+                is CheckResult.Failed -> return Retry.CheckFailed(checked.error)
+                CheckResult.NotFound -> Unit
+            }
+        }
+        return resend(id)?.let(Retry::Resent)
+    }
+
+    /** The post in the outbox sent from draft [key], as [entries] last read it; null if there is none. */
+    fun idOf(key: String): Long? = entries.value.firstOrNull { it.draft.key == key }?.id
 
     /**
      * 检查: whether [OutboxState.UNKNOWN] post [id] is on the forum, from one page: the thread's last page for a reply,

@@ -326,6 +326,44 @@ class PostSenderTest {
     }
 
     @Test
+    fun aPostThatMayHaveGoneOutTellsTheScreenItsOutboxEntryAndWhy() {
+        posts.error = ForumException.Http(502, "Bad Gateway")
+
+        val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
+
+        val entry = outbox.entries.value.single()
+        assertEquals(OutboxState.UNKNOWN, entry.state)
+        assertEquals(listOf(entry.id, "论坛返回 502"), listOf(event.mMaybeSentId, event.mMaybeSentCause))
+        assertEquals(Constants.STATUS_FAIL, event.mStatus)
+        assertEquals("sent once", 1, posts.sent.size)
+    }
+
+    @Test
+    fun aTimeoutAfterThePostWentOutMayHaveGoneOutToo() {
+        posts.error = ForumException.Timeout(java.net.SocketTimeoutException(), sent = true)
+
+        val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
+
+        assertEquals("等待论坛回答超时", event.mMaybeSentCause)
+        assertEquals(outbox.entries.value.single().id, event.mMaybeSentId)
+    }
+
+    @Test
+    fun aPostThatSurelyDidNotGoOutOrHadNoDraftIsNotOneThatMayHave() {
+        posts.error = ForumException.Network(UnknownHostException(), sent = false)
+        assertNull(send(PostHelper.MODE_REPLY_THREAD, draft = reply).mMaybeSentId)
+
+        posts.error = ForumException.Http(502, "Bad Gateway")
+        val vote = send(PostHelper.MODE_VOTE_POLL)
+        assertNull(vote.mMaybeSentId)
+        assertNull(vote.mMaybeSentCause)
+
+        posts.error = null
+        posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
+        assertNull(send(PostHelper.MODE_REPLY_THREAD, draft = reply).mMaybeSentCause)
+    }
+
+    @Test
     fun otherFailuresAreNotAnExpiredSession() {
         posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
         assertFalse(send(PostHelper.MODE_REPLY_THREAD, draft = reply).mSessionExpired)

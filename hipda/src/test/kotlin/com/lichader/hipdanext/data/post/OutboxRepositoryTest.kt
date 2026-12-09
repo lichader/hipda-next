@@ -314,6 +314,71 @@ class OutboxRepositoryTest {
         assertEquals(OutboxState.UNKNOWN, entries().single().state)
     }
 
+    /** Each request the forum got, as its method and page, such as `GET redirect.php`. */
+    private fun requests(): List<String> = (1..server.requestCount).map {
+        val request = server.takeRequest()
+        request.method + " " + request.path!!.substringBefore('?').substringAfterLast('/')
+    }
+
+    @Test
+    fun checkThenResendFindingThePostSendsNothingAndTheDraftGoes() {
+        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        val id = inOutbox(OutboxState.UNKNOWN)
+        server.enqueue(page("thread/thread-real.html"))
+
+        assertEquals(Retry.AlreadyPosted, runBlocking { outbox.checkThenResend(id) })
+
+        assertEquals("one look at the last page, and nothing sent", listOf("GET redirect.php"), requests())
+        assertEquals(emptyList<OutboxEntry>(), entries())
+        assertNull(savedDraft(reply.key))
+    }
+
+    @Test
+    fun checkThenResendNotFindingThePostLooksOnceAndSendsItOnce() {
+        val id = inOutbox(OutboxState.UNKNOWN, reply.copy(content = "内容 8"))
+        server.enqueue(page("thread/thread-real.html"))
+        taken()
+
+        assertEquals(Retry.Resent(Outcome.Sent), runBlocking { outbox.checkThenResend(id) })
+
+        assertEquals(
+            "one look, one post, and the forum's redirect to the thread after it",
+            listOf("GET redirect.php", "POST post.php", "GET viewthread.php"),
+            requests(),
+        )
+        assertEquals(emptyList<OutboxEntry>(), entries())
+    }
+
+    @Test
+    fun checkThenResendThatCannotLookSendsNothing() {
+        val id = inOutbox(OutboxState.UNKNOWN)
+        server.enqueue(MockResponse().setResponseCode(502))
+
+        assertTrue(runBlocking { outbox.checkThenResend(id) } is Retry.CheckFailed)
+
+        assertEquals(listOf("GET redirect.php"), requests())
+        assertEquals(OutboxState.UNKNOWN, entries().single().state)
+    }
+
+    @Test
+    fun checkThenResendOfAPostThatSurelyDidNotGoOutSendsItWithoutLooking() {
+        val id = inOutbox(OutboxState.FAILED)
+        taken()
+
+        assertEquals(Retry.Resent(Outcome.Sent), runBlocking { outbox.checkThenResend(id) })
+
+        assertEquals(listOf("POST post.php", "GET viewthread.php"), requests())
+    }
+
+    @Test
+    fun theOutboxTellsWhichPostADraftWent() {
+        val id = inOutbox(OutboxState.UNKNOWN)
+        runBlocking { outbox.refresh() }
+
+        assertEquals(id, outbox.idOf(reply.key))
+        assertNull(outbox.idOf("reply:other"))
+    }
+
     @Test
     fun resendSendsTheSameRequestOnce() {
         val id = inOutbox(OutboxState.FAILED)

@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -70,6 +74,9 @@ import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.post.EditorPane
 import com.lichader.hipdanext.ui.post.EditorPlacement
 import com.lichader.hipdanext.ui.post.QuickReplyBar
+import com.lichader.hipdanext.ui.post.UnsentPostCard
+import com.lichader.hipdanext.ui.post.UnsentPostViewModel
+import com.lichader.hipdanext.ui.post.alreadyPostedMessage
 import com.lichader.hipdanext.ui.post.editorPlacement
 import com.lichader.hipdanext.ui.post.editorWidth
 import com.lichader.hipdanext.ui.post.paneEditorArgs
@@ -151,8 +158,10 @@ fun ThreadPane(
     val reply by rememberUpdatedState { args: Bundle ->
         if (layout == WindowLayout.Compact) quickReply = quickReplyArgs(args) else write(args)
     }
+    // A post sent from this thread that may not have gone out: its card, this thread's own.
+    val unsent: UnsentPostViewModel = viewModel(key = "unsent:$sessionId")
     val actions = remember(viewModel) {
-        ThreadActions(activity, services, viewModel, favorites, sessionId, snackbar, scope, write = { write(it) }, reply = { reply(it) })
+        ThreadActions(activity, services, viewModel, favorites, unsent, sessionId, snackbar, scope, write = { write(it) }, reply = { reply(it) })
     }
     val editorShown = editor != null
     val shownChanged by rememberUpdatedState(onEditorShown)
@@ -199,9 +208,11 @@ fun ThreadPane(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            services.postSender.events.events.collect { actions.onPostEvent(it, close) }
+            launch { services.postSender.events.events.collect { actions.onPostEvent(it, close) } }
+            unsent.events.collect(actions::onUnsentEvent)
         }
     }
+    val unsentCard by unsent.card.collectAsStateWithLifecycle()
     LaunchedEffect(request.tid) { actions.saveHistory(request.tid) }
     // Where the reader is, kept when they leave the app or the thread.
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.saveReadingPosition() }
@@ -258,8 +269,19 @@ fun ThreadPane(
                     )
                 }
             }
+            val card: (@Composable BoxScope.() -> Unit)? = unsentCard?.let { unsentPost ->
+                {
+                    UnsentPostCard(
+                        unsentPost, unsent::retry,
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 24.dp),
+                    )
+                }
+            }
             ThreadScreen(
-                state, shown, snackbar, viewModel::scrolled, actions.saved, tabletop && args == null, viewModel::reading, replyBar,
+                state, shown, snackbar, viewModel::scrolled, actions.saved, tabletop && args == null, viewModel::reading, replyBar, card,
             ) { action ->
                 when (action) {
                     ThreadAction.Back, ThreadAction.Login -> close() // Logging in is on the main screen.
@@ -315,6 +337,7 @@ private class ThreadActions(
     private val services: ThreadServices,
     private val viewModel: ThreadScreenViewModel,
     private val favorites: FavoritesViewModel,
+    private val unsent: UnsentPostViewModel,
     private val sessionId: String,
     private val snackbar: SnackbarHostState,
     private val scope: CoroutineScope,
@@ -595,9 +618,30 @@ private class ThreadActions(
             }
             else -> {
                 val draft = event.mDraft
-                if (event.mSessionExpired && draft != null) continueDraft(draft, sessionExpired = true) else showMessage(event.mMessage)
+                val unsentId = event.mMaybeSentId
+                when {
+                    event.mSessionExpired && draft != null -> continueDraft(draft, sessionExpired = true)
+                    // It may have gone out: the card asks before anything is sent again.
+                    unsentId != null -> {
+                        // 正在发表... is over, and would cover the card's buttons.
+                        snackbar.currentSnackbarData?.dismiss()
+                        unsent.show(unsentId, event.mMode, event.mMaybeSentCause.orEmpty())
+                    }
+                    else -> showMessage(event.mMessage)
+                }
             }
         }
+    }
+
+    /** 重发 settled a post that may not have gone out: it says how, and the thread shows the post as after any post. */
+    fun onUnsentEvent(event: UnsentPostViewModel.Event) {
+        val mode = when (event) {
+            is UnsentPostViewModel.Event.AlreadyPosted -> event.mode.also { showMessage(alreadyPostedMessage(it)) }
+            is UnsentPostViewModel.Event.Sent -> event.mode.also { showMessage("发表成功!") }
+        }
+        // The draft went with it.
+        viewModel.loadDraft()
+        if (mode == PostHelper.MODE_EDIT_POST) viewModel.refresh() else viewModel.openLatest()
     }
 
     private fun showMessage(message: String?) {

@@ -17,4 +17,15 @@ class PostEvent : BaseEvent() {
     /** The draft the post was written from, if it came from the editor. */
     @JvmField
     var mDraft: Draft? = null
+
+    /**
+     * The post may have gone out without the forum saying so: it is this post in the outbox, which 重发 checks before
+     * sending it again. Null otherwise.
+     */
+    @JvmField
+    var mMaybeSentId: Long? = null
+
+    /** Why it may have gone out, such as 论坛返回 502. */
+    @JvmField
+    var mMaybeSentCause: String? = null
 }
