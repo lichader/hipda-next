@@ -9,7 +9,6 @@ import com.lichader.hipdanext.data.site.ForumServerRepository
 import com.lichader.hipdanext.data.update.UpdateChannel
 import com.lichader.hipdanext.data.update.UpdateSettings
 import com.lichader.hipdanext.glide.GlideHelper
-import com.lichader.hipdanext.okhttp.OkHttpHelper
 import com.lichader.hipdanext.service.NotiWorker
 import com.lichader.hipdanext.service.UpdateCheckWorker
 import com.lichader.hipdanext.ui.ForumErrorFormatter
@@ -86,7 +85,6 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: HiSettingsHelper,
     private val updateSettings: UpdateSettings,
-    private val okHttp: OkHttpHelper,
     private val server: ForumServerRepository,
     private val errors: ForumErrorFormatter,
 ) : ViewModel() {
@@ -242,12 +240,6 @@ class SettingsViewModel @Inject constructor(
     fun clearImageCache() = clearCache("图片和头像缓存已经清除") {
         GlideHelper.clearAvatarFiles()
         Utils.clearExternalCache()
-    }
-
-    /** 清除网络缓存: the cookies and the HTTP cache. */
-    fun clearNetworkCache() = clearCache("网络缓存已经清除") {
-        okHttp.clearCookies()
-        Utils.clearOkhttpCache(okHttp.client)
     }
 
     private fun clearCache(done: String, clear: () -> Unit) {

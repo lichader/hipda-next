@@ -252,6 +252,7 @@ class MainScreenActivity : AppCompatActivity() {
                 typeId = typeId,
                 reloading = reloading,
                 refreshingSaved = list.refreshingSaved,
+                down = list.down,
                 loggedOut = loggedOut,
                 account = account,
                 savedAccounts = savedAccounts,
@@ -365,7 +366,9 @@ class MainScreenActivity : AppCompatActivity() {
                 }
                 launch {
                     networkReady.events.collect {
-                        if (threadList.state.value.threads.isEmpty() && !threadList.isLoading) threadList.refresh()
+                        // Not when the list says the forum can't be opened: that waits for the user to ask again.
+                        val list = threadList.state.value
+                        if (list.threads.isEmpty() && !threadList.isLoading && list.down == null) threadList.refresh()
                     }
                 }
                 launch {
@@ -538,6 +541,7 @@ class MainScreenActivity : AppCompatActivity() {
             is MainAction.SelectForum -> selectForum(action.forum.fid)
             is MainAction.SelectType -> selectType(action.typeId)
             MainAction.Refresh -> threadList.refresh()
+            MainAction.ClearCacheAndRetry -> threadList.clearCacheAndRetry()
             MainAction.LoadMore -> threadList.loadMore()
             is MainAction.OpenThread -> openThread(action.thread, action.atLastPage)
             is MainAction.OpenHistory -> openThread(action.entry, action.atLastPage)

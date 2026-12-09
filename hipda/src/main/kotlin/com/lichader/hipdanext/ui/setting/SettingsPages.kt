@@ -187,7 +187,6 @@ internal fun CachePage(state: SettingsState, onBack: (() -> Unit)?, onAction: (S
         }
         SettingsGroup("清除缓存") {
             ActionRow("清除图片缓存", "清除下载的图片和头像缓存") { confirm = IMAGES }
-            ActionRow("清除网络缓存", "遇到发帖502错误时可以尝试使用") { confirm = NETWORK }
         }
     }
     when (confirm) {
@@ -197,17 +196,10 @@ internal fun CachePage(state: SettingsState, onBack: (() -> Unit)?, onAction: (S
             onConfirm = { onAction(SettingsAction.ClearImageCache) },
             onDismiss = { confirm = null },
         )
-        NETWORK -> ConfirmDialog(
-            "清除网络缓存？",
-            "继续操作将清除网络访问相关缓存。\n\n在频繁出现网络错误情况下，可以尝试本功能看是否可以解决问题。",
-            onConfirm = { onAction(SettingsAction.ClearNetworkCache) },
-            onDismiss = { confirm = null },
-        )
     }
 }
 
 private const val IMAGES = "images"
-private const val NETWORK = "network"
 
 /** 其它: the debugging options. */
 @Composable

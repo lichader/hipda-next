@@ -138,6 +138,8 @@ data class MainScreenState(
     val reloading: Boolean = false,
     /** The rows are the ones saved when the list was last shown, while its first page loads again. */
     val refreshingSaved: Boolean = false,
+    /** Why the forum can't be opened, which shows in place of the threads; null when it can. */
+    val down: String? = null,
     /** The forum said the session is gone. */
     val loggedOut: Boolean,
     val account: AccountEntry?,
@@ -229,6 +231,8 @@ sealed interface MainAction {
     data class SelectForum(val forum: ForumEntry) : MainAction
     data class SelectType(val typeId: String) : MainAction
     data object Refresh : MainAction
+    /** 清除网络缓存后重试, after the forum couldn't be opened. */
+    data object ClearCacheAndRetry : MainAction
     data object LoadMore : MainAction
     /** Opens [thread], at its last reply if [atLastPage]. */
     data class OpenThread(val thread: ThreadSummary, val atLastPage: Boolean = false) : MainAction

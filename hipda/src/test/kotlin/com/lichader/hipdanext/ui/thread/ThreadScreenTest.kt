@@ -457,6 +457,33 @@ class ThreadScreenTest {
         assertEquals("12-9 11:32", checkedTime(now - day, now))
     }
 
+    private fun showFailed(state: ThreadScreenViewModel.UiState) {
+        compose.setContent {
+            HiPdaTheme { ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}) { actions += it } }
+        }
+    }
+
+    @Test
+    fun aForumThatCantBeOpenedSaysWhyWithRetryAndClearingTheCache() {
+        showFailed(ThreadScreenViewModel.UiState(tid = "100", error = "错误代码 (502)", down = "论坛服务器返回 502，通常过一会儿就好。"))
+        compose.onNodeWithText("论坛暂时打不开").assertIsDisplayed()
+        compose.onNodeWithText("论坛服务器返回 502，通常过一会儿就好。").assertIsDisplayed()
+        compose.runOnIdle { assertEquals("nothing asked by itself", emptyList<ThreadAction>(), actions) }
+        compose.onNodeWithText("重试").performClick()
+        compose.onNodeWithText("清除网络缓存后重试").performClick()
+        compose.runOnIdle { assertEquals(listOf(ThreadAction.Retry, ThreadAction.ClearCacheAndRetry), actions) }
+    }
+
+    @Test
+    fun anotherFailureOffersOnlyRetry() {
+        showFailed(ThreadScreenViewModel.UiState(tid = "100", error = "页面加载失败"))
+        compose.onNodeWithText("加载失败").assertIsDisplayed()
+        compose.onNodeWithText("页面加载失败").assertIsDisplayed()
+        compose.onNodeWithText("清除网络缓存后重试").assertDoesNotExist()
+        compose.onNodeWithText("重试").performClick()
+        compose.runOnIdle { assertEquals(listOf(ThreadAction.Retry), actions) }
+    }
+
     @Test
     fun theJumpSheetHasEarliestAndLatest() {
         show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))), page = 2)

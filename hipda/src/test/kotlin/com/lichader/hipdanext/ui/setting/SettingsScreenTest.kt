@@ -95,7 +95,7 @@ class SettingsScreenTest {
                     "浅色", "深色主题", "黑色", "字体库", "下载或导入字体，管理已有的字体",
                 ),
                 "消息通知" to listOf("接收通知", "需要允许应用自启动", "通知声音", "免打扰", "免打扰时段", "开始", "结束"),
-                "图片与缓存" to listOf("图片缓存大小", "清除缓存", "清除图片缓存", "清除网络缓存"),
+                "图片与缓存" to listOf("图片缓存大小", "清除缓存", "清除图片缓存"),
                 "其它" to listOf("调试功能", "论坛服务器", "排错调试模式", "应用错误日志", "使用UTF8编码"),
                 "关于 HiPDA Next" to listOf("维护者 ：lichader\n原作者 ：绿皮怪兽", "更新记录", "感谢"),
             )
@@ -252,16 +252,17 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun clearingTheCachesIsUnderImagesAndCache() {
+    fun clearingTheImageCacheIsUnderImagesAndCache() {
         launch().use { scenario ->
             open("其它")
             compose.onNodeWithText("清除图片缓存").assertDoesNotExist()
-            compose.onNodeWithText("清除网络缓存").assertDoesNotExist()
             back(scenario)
 
             open("图片与缓存")
-            row("清除网络缓存").performClick()
-            compose.onNodeWithText("清除网络缓存？").assertIsDisplayed()
+            // 清除网络缓存 is where the forum can't be opened, beside 重试.
+            compose.onNodeWithText("清除网络缓存").assertDoesNotExist()
+            row("清除图片缓存").performClick()
+            compose.onNodeWithText("清除图片和头像缓存？").assertIsDisplayed()
             compose.onNodeWithText("取消").performClick()
             assertEquals("nothing cleared yet", HiApplication.IDLE, HiApplication.getSettingStatus())
             row("清除图片缓存").performClick()

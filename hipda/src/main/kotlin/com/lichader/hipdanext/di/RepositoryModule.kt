@@ -23,7 +23,9 @@ import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.report.DefaultReportRepository
 import com.lichader.hipdanext.data.report.ReportRepository
 import com.lichader.hipdanext.data.site.DefaultForumServerRepository
+import com.lichader.hipdanext.data.site.DefaultNetworkCache
 import com.lichader.hipdanext.data.site.ForumServerRepository
+import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.thread.DefaultThreadRepository
 import com.lichader.hipdanext.data.thread.HistoryReadingPositions
 import com.lichader.hipdanext.data.thread.ReadingPositions

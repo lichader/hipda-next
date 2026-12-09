@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.ui.thread
 
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.thread.ReadingPosition
 import com.lichader.hipdanext.data.thread.ReadingPositions
@@ -44,6 +45,7 @@ class ThreadScreenViewModelTest {
     private val updates = ThreadUpdates()
     private val positions = FakeReadingPositions()
     private val drafts = FakeThreadDrafts()
+    private val networkCache = FakeNetworkCache()
     private val blacklist = FakeBlacklist()
 
     @Before
@@ -54,7 +56,7 @@ class ThreadScreenViewModelTest {
 
     /** A view model whose screen is in front of the reader, unless [showing] says otherwise. */
     private fun viewModel(showing: Boolean = true) =
-        ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions, drafts, blacklist).also { it.showing(showing) }
+        ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions, drafts, blacklist, networkCache).also { it.showing(showing) }
 
     private val ThreadScreenViewModel.pages get() = state.value.pages.map { it.page }
     private val ThreadScreenViewModel.pids get() = state.value.posts.map { it.pid }
@@ -1155,6 +1157,67 @@ class ThreadScreenViewModelTest {
         vm.open("200", "另一帖", page = 1, atLastPost = false)
         advanceUntilIdle()
         assertNull(vm.state.value.draft)
+    }
+
+    @Test
+    fun aForumThatCantBeOpenedSaysWhyAndRetryingAsksAgainForWhatFailed() = runTest(dispatcher) {
+        repository.error = ForumException.Http(502, "Bad Gateway")
+        val vm = viewModel()
+        vm.open("100", "标题", page = 0, atLastPost = true)
+        advanceUntilIdle()
+        assertEquals("论坛服务器返回 502，通常过一会儿就好。", vm.state.value.down)
+        assertEquals(listOf("last 100"), repository.calls)
+
+        // Nothing asked by itself, however long the page shows.
+        vm.showing(false)
+        vm.showing(true)
+        advanceTimeBy(60 * 60 * 1000L)
+        advanceUntilIdle()
+        assertEquals(listOf("last 100"), repository.calls)
+
+        repository.error = null
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals("the last page again, once", listOf("last 100", "last 100"), repository.calls)
+        assertNull(vm.state.value.down)
+        assertNull(vm.state.value.error)
+        assertEquals(listOf(3), vm.pages)
+    }
+
+    @Test
+    fun otherFailuresAreNotAForumThatIsDown() = runTest(dispatcher) {
+        repository.error = ForumException.Parse("x")
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertEquals("页面加载失败", vm.state.value.error)
+        assertNull(vm.state.value.down)
+    }
+
+    @Test
+    fun clearingTheNetworkCacheThenRetryingIsOneRequest() = runTest(dispatcher) {
+        repository.error = ForumException.Network(java.net.ConnectException())
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertEquals("连不上论坛服务器，请检查网络连接。", vm.state.value.down)
+
+        repository.error = null
+        vm.clearCacheAndRetry()
+        vm.clearCacheAndRetry() // A second tap while the first is on its way.
+        advanceUntilIdle()
+        assertEquals(1, networkCache.clears)
+        assertEquals(listOf(page(1), page(1)), repository.calls)
+        assertEquals(listOf(1), vm.pages)
+        assertNull(vm.state.value.down)
+    }
+
+    private class FakeNetworkCache : NetworkCache {
+        var clears = 0
+
+        override suspend fun clear() {
+            clears++
+        }
     }
 
     private class FakeBlacklist : BlacklistRepository {
