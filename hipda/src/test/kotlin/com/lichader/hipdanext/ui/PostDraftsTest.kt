@@ -169,7 +169,6 @@ class PostDraftsTest {
             settle()
             assertEquals(text, again.content)
             assertTrue("the editor says so: $text", Event.DraftRestored in events)
-            assertTrue("leaving asks again", again.state.value.hasInput)
         }
 
         val thread = editor(newThread).also { settle() }.state.value
@@ -224,7 +223,6 @@ class PostDraftsTest {
             val events = events(other)
             settle()
             assertFalse(Event.DraftRestored in events)
-            assertFalse(other.state.value.hasInput)
             assertTrue(other.content.isEmpty() || other.content == "内容 1")
         }
         assertEquals("这是一条回复", editor(reply).also { settle() }.content)
@@ -267,12 +265,10 @@ class PostDraftsTest {
         val viewModel = editor(edit)
         settle()
         assertEquals("内容 1", viewModel.content)
-        assertFalse("nothing to keep, so leaving doesn't ask", viewModel.state.value.hasInput)
         viewModel.saveDraft()
         assertNull(stored(viewModel.draftKey))
 
         viewModel.setContent("内容 1，改过了")
-        assertTrue(viewModel.state.value.hasInput)
         settle()
         assertEquals("saved a moment after the change", "内容 1，改过了", stored(viewModel.draftKey)?.content)
     }
@@ -351,7 +347,6 @@ class PostDraftsTest {
         // The post as the forum has it.
         assertEquals(listOf("内容 1", "主题 1", "0", 0), viewModel.state.value.let { listOf(viewModel.content, it.subject, it.typeId, it.images.size) })
         assertTrue("the text box follows", viewModel.state.value.textVersion > version)
-        assertFalse(viewModel.state.value.hasInput)
         settle()
         assertNull("not saved again", stored(viewModel.draftKey))
 
@@ -446,7 +441,6 @@ class PostDraftsTest {
         assertEquals("九成新，自提\n[attachimg]9000001[/attachimg]\n再写一句", again.content)
         assertEquals(listOf("出一台九成新的相机", "7"), listOf(again.state.value.subject, again.state.value.typeId))
         assertEquals(Color.BLUE, again.state.value.images.single().thumb!!.getPixel(16, 16))
-        assertTrue(again.state.value.hasInput)
         assertFalse("nothing to tell: the editor is as the user left it", Event.DraftRestored in events)
         again.send()
         assertEquals(listOf("9000001"), sender.sent.single().info.newAttaches)

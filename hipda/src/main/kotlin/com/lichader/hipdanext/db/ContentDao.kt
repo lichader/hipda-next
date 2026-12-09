@@ -263,7 +263,7 @@ class ContentDao @Inject constructor(
     }
 
     private companion object {
-        private const val MAX_SIZE = 10
+        private const val MAX_SIZE = 50
 
         /** A draft is dropped 30 days after it was last saved. */
         private const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000

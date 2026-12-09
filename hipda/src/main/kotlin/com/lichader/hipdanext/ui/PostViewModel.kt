@@ -74,8 +74,6 @@ data class EditorState(
     val unusedImages: List<String> = emptyList(),
     /** The earlier drafts 恢复输入内容 offers, while it does. */
     val drafts: List<Content>? = null,
-    /** The user wrote, chose or uploaded something that is still there, so leaving asks whether to keep it. */
-    val hasInput: Boolean = false,
     val textVersion: Int = 0,
     /** For a new thread: the poll being written (发起投票), null while the switch is off. */
     val poll: PollInput? = null,
@@ -188,7 +186,6 @@ class PostViewModel @Inject constructor(
     val events: Flow<Event> = _events.receiveAsFlow()
 
     init {
-        updateHasInput()
         viewModelScope.launch { drafts.draft(draftKey)?.let(::restore) }
         if (!quick) load()
         // The forum takes one post every 30 seconds; an edit is not a new post.
@@ -268,7 +265,6 @@ class PostViewModel @Inject constructor(
                 showSubject = it.showSubject || !editor.subject.isNullOrEmpty(),
             )
         }
-        updateHasInput()
     }
 
     fun setContent(text: String) {
@@ -387,7 +383,6 @@ class PostViewModel @Inject constructor(
         }
         replaceContent(draft.content, -1)
         setChanged(true)
-        updateHasInput()
         if (!continued) _events.trySend(Event.DraftRestored)
     }
 
@@ -423,7 +418,6 @@ class PostViewModel @Inject constructor(
     /** The user changed the post: its draft is saved a moment later, once they pause. */
     private fun changedByUser() {
         setChanged(true)
-        updateHasInput()
         pendingSave?.cancel()
         pendingSave = viewModelScope.launch {
             delay(DRAFT_DELAY_MS)
@@ -628,15 +622,6 @@ class PostViewModel @Inject constructor(
         savedState[STATE_CONTENT] = text
         setCursor(if (cursor < 0) text.length else cursor)
         _state.update { it.copy(textVersion = it.textVersion + 1) }
-        updateHasInput()
-    }
-
-    private fun updateHasInput() {
-        val has = changed && (
-            content.isNotEmpty() || _state.value.subject.isNotEmpty() || _state.value.images.isNotEmpty() ||
-                _state.value.poll?.isBlank == false
-            )
-        if (has != _state.value.hasInput) _state.update { it.copy(hasInput = has) }
     }
 
     private companion object {
