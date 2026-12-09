@@ -244,6 +244,7 @@ class OutboxRepository internal constructor(
         const val NOT_SENT = "没有发出"
         const val NOT_FOUND = "论坛上没有找到这条帖子"
         const val INTERRUPTED = "发送被中断"
+        const val LOGGED_OUT = "登录已过期"
 
         /** The forum's clock and the device's may differ, and the forum shows minutes only. */
         private const val CLOCK_MARGIN_MS = 2 * 60 * 1000L
@@ -252,6 +253,7 @@ class OutboxRepository internal constructor(
         /** What [result] makes of a post. An answer the app doesn't recognise may be a post taken, so it is unknown. */
         fun outcomeOf(result: PostResult): Outcome = when (result) {
             is PostResult.Posted, PostResult.ThreadDeleted -> Outcome.Sent
+            PostResult.LoggedOut -> Outcome.Failed(LOGGED_OUT)
             is PostResult.Refused -> result.message?.takeIf { it.isNotBlank() }?.let { Outcome.Failed(it) }
                 ?: Outcome.Unknown("论坛的回答无法识别")
         }

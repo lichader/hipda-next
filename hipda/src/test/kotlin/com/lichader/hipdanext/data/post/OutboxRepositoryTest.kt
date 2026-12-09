@@ -159,6 +159,19 @@ class OutboxRepositoryTest {
     }
 
     @Test
+    fun aPostTheForumAnswersLoggedOutFailedAsTheSessionExpiredAndKeepsItsDraft() {
+        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        server.enqueue(page("post/submit-logged-out-synthetic.html"))
+
+        assertEquals(PostResult.LoggedOut, send().getOrThrow())
+
+        val entry = entries().single()
+        assertEquals(listOf(OutboxState.FAILED, "登录已过期"), listOf(entry.state, entry.reason))
+        assertEquals("the draft stays", "内容 4", savedDraft(reply.key)?.content)
+        assertEquals("sent once", 1, server.requestCount)
+    }
+
+    @Test
     fun aPostThatCouldNotConnectFailedAsNotSent() {
         server.shutdown()
 

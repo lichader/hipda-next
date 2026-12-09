@@ -136,6 +136,9 @@ sealed interface PostResult {
 
     /** Not posted; [message] is the forum's reason, if it gave one. */
     data class Refused(val message: String?) : PostResult
+
+    /** Not posted: the forum answered with a logged-out page, so the session had expired. */
+    data object LoggedOut : PostResult
 }
 
 /** The forum's answer to an image upload. */

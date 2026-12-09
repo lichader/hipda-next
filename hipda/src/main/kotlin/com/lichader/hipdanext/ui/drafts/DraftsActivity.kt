@@ -127,6 +127,12 @@ class DraftsActivity : AppCompatActivity() {
     private fun onPostEvent(event: PostEvent) {
         if (event.mSessionId != sessionId) return
         postSender.events.take(event)
+        // The session had expired: the new thread goes on in the editor, with the login sheet over it.
+        val draft = event.mDraft
+        if (event.mStatus == Constants.STATUS_FAIL && event.mSessionExpired && draft != null) {
+            FragmentUtils.showNewPostActivity(this, draft.fid, sessionId, sessionExpired = true)
+            return viewModel.refresh()
+        }
         val message = if (event.mStatus == Constants.STATUS_IN_PROGRESS) "正在发表..." else event.mMessage
         message?.takeIf { it.isNotEmpty() }?.let { lifecycleScope.launch { snackbar.showSnackbar(it) } }
         val post = event.mPostResult

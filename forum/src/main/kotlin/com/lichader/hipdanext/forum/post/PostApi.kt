@@ -4,6 +4,7 @@ import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.forum.http.FilePart
 import com.lichader.hipdanext.forum.http.ForumTransport
+import com.lichader.hipdanext.forum.parser.Pages
 import com.lichader.hipdanext.forum.parser.between
 import com.lichader.hipdanext.forum.session.SessionGuard
 import kotlinx.coroutines.CoroutineDispatcher
@@ -28,7 +29,7 @@ interface PostApi {
     suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray): ImageUpload
 
     /**
-     * Sends a post. It is sent once: a logged-out answer is [PostResult.Refused], not retried, and a failed request is
+     * Sends a post. It is sent once: a logged-out answer is [PostResult.LoggedOut], not retried, and a failed request is
      * not sent again ([ForumTransport.sendOnce]). A [ForumException.Network] or [ForumException.Timeout] with `sent`
      * false never reached the forum; any other failure may have, and the post may be on the forum.
      */
@@ -67,7 +68,9 @@ class HiPdaPostApi(
         if (("viewthread.php" in url || "redirect.php" in url) && (tid.trim().toIntOrNull() ?: 0) > 0) {
             return PostResult.Posted(tid, response.body)
         }
-        val reason = withContext(parseDispatcher) { Jsoup.parse(response.body).select("div.alert_info") }
+        val doc = withContext(parseDispatcher) { Jsoup.parse(response.body) }
+        if (Pages.isLoggedOut(doc)) return PostResult.LoggedOut
+        val reason = doc.select("div.alert_info")
         return PostResult.Refused(if (reason.isEmpty()) null else reason.text())
     }
 

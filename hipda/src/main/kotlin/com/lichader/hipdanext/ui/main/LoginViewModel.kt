@@ -68,6 +68,11 @@ class LoginViewModel @Inject constructor(
     /** Notices to show once. */
     val messages: Flow<String> = _messages.receiveAsFlow()
 
+    private val _loggedIn = Channel<Unit>(Channel.CONFLATED)
+
+    /** Each login this sheet sent that succeeded, as the sheet closes. */
+    val loggedIn: Flow<Unit> = _loggedIn.receiveAsFlow()
+
     /**
      * Each login, typed in or automatic, as it starts and ends, and a session that ended; the latest is kept until
      * [take]n, so a screen that starts listening later still hears it.
@@ -81,6 +86,7 @@ class LoginViewModel @Inject constructor(
                 if (event !is LoginEvent.Ended || !event.manual || _form.value?.submitting != true) return@collect
                 if (event.outcome == LoginOutcome.Success) {
                     _form.value = null
+                    _loggedIn.trySend(Unit)
                 } else {
                     _form.update { it?.copy(submitting = false, error = failureMessage(event.outcome).ifEmpty { "登录失败" }) }
                 }

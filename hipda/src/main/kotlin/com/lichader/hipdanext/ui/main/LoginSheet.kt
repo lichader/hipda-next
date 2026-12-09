@@ -52,28 +52,45 @@ import com.lichader.hipdanext.R
 /** How wide the login sheet gets on a wide window; it is centred. */
 private val SheetWidth = 560.dp
 
+/** 登录 as a bottom sheet over the main screen, sending its [MainAction]s. */
+@Composable
+internal fun LoginSheet(form: LoginForm, onAction: (MainAction) -> Unit) {
+    LoginSheet(
+        form,
+        onEdit = { username, password, question, answer -> onAction(MainAction.EditLogin(username, password, question, answer)) },
+        onSubmit = { onAction(MainAction.SubmitLogin) },
+        onClose = { onAction(MainAction.CloseLogin) },
+    )
+}
+
 /**
- * 登录 as a bottom sheet over the main screen: username, password with a toggle to show it, the security question
- * and its answer, and 登录, which shows its progress while the login is on its way. The forum's reason for a refusal
- * shows under the fields. A sheet whose login is on its way cannot be dragged away.
+ * 登录 as a bottom sheet: [title], and [note] under it if there is one; username, password with a toggle to show it,
+ * the security question and its answer, and [submitLabel], which shows its progress while the login is on its way.
+ * The forum's reason for a refusal shows under the fields. A sheet whose login is on its way cannot be dragged away.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun LoginSheet(form: LoginForm, onAction: (MainAction) -> Unit) {
+internal fun LoginSheet(
+    form: LoginForm,
+    onEdit: (username: String, password: String, question: String, answer: String) -> Unit,
+    onSubmit: () -> Unit,
+    onClose: () -> Unit,
+    title: String = "用户登录",
+    note: String? = null,
+    submitLabel: String = "登录",
+) {
     val submitting by rememberUpdatedState(form.submitting)
     val sheetState = rememberModalBottomSheetState(
         // Fully open: the keyboard needs the room.
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !submitting },
     )
-    ModalBottomSheet(onDismissRequest = { onAction(MainAction.CloseLogin) }, sheetState = sheetState, sheetMaxWidth = SheetWidth) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState, sheetMaxWidth = SheetWidth) {
         var showPassword by remember { mutableStateOf(false) }
         val titles = stringArrayResource(R.array.pref_login_question_list_titles)
         val values = stringArrayResource(R.array.pref_login_question_list_values)
-        val edit = { username: String, password: String, question: String, answer: String ->
-            onAction(MainAction.EditLogin(username, password, question, answer))
-        }
-        val submit = { if (form.canSubmit) onAction(MainAction.SubmitLogin) }
+        val edit = onEdit
+        val submit = { if (form.canSubmit) onSubmit() }
 
         Column(
             Modifier
@@ -83,7 +100,14 @@ internal fun LoginSheet(form: LoginForm, onAction: (MainAction) -> Unit) {
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("用户登录", style = MaterialTheme.typography.titleLargeEmphasized)
+            if (note == null) {
+                Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
 
             OutlinedTextField(
                 value = form.username,
@@ -170,7 +194,7 @@ internal fun LoginSheet(form: LoginForm, onAction: (MainAction) -> Unit) {
                         Text("正在登录...")
                     }
                 } else {
-                    Text("登录")
+                    Text(submitLabel)
                 }
             }
         }
