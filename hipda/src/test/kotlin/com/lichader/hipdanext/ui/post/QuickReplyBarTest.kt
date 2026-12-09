@@ -365,6 +365,28 @@ class QuickReplyBarTest {
     }
 
     @Test
+    fun aReplyTheForumAnswersLoggedOutComesBackInTheBarWithTheLoginSheetAndIsNotSentAgain() {
+        answer = { page("post/submit-logged-out-synthetic.html") }
+        openThread { scenario ->
+            replyToThread()
+            type(scenario, "写到一半登录过期了")
+            val before = requests.size
+            sendFromTheBar()
+            mainLooperUntil { posts.size == 1 }
+
+            // The bar comes back with the reply, and the login sheet over it.
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("登录已过期").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("重新登录后回到刚才的回复。写的内容已经存成草稿，不会丢。").assertIsDisplayed()
+            compose.onNodeWithText("登录并继续").assertIsDisplayed()
+            assertTrue(barShows())
+            compose.waitUntil(5000) { text(scenario) == "写到一半登录过期了" }
+            noScreenStarted(scenario)
+            assertEquals("the form and the post, and nothing since", listOf("GET post.php", "POST post.php"), requestsSince(before))
+            assertEquals(1, posts.size)
+        }
+    }
+
+    @Test
     fun expandingCarriesTheFloorAndTextIntoTheEditor() {
         var started: Intent? = null
         openThread { scenario ->

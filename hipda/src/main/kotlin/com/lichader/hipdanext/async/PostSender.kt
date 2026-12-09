@@ -111,6 +111,8 @@ class PostSender @Inject constructor(
         event.mPostResult = post
         event.mStatus = post.status
         event.mMessage = post.message
+        event.mSessionExpired = sending.sessionExpired
+        event.mDraft = draft
 
         delay(MIN_SEND_TIME_MS - (System.currentTimeMillis() - start))
         events.send(event)
@@ -135,6 +137,10 @@ class PostSender @Inject constructor(
 
         /** The thread page the forum went on to after the post, if it has posts. */
         var page: ThreadPage? = null
+            private set
+
+        /** The forum answered logged out: the session had expired. */
+        var sessionExpired = false
             private set
 
         suspend fun send() {
@@ -225,6 +231,11 @@ class PostSender @Inject constructor(
                     is PostResult.Refused -> {
                         status = Constants.STATUS_FAIL
                         "发表失败! " + (answer.message?.let { "\n" + it } ?: "")
+                    }
+                    PostResult.LoggedOut -> {
+                        status = Constants.STATUS_FAIL
+                        sessionExpired = true
+                        "发表失败! 登录已过期，请重新登录"
                     }
                 }
             } catch (e: CancellationException) {
