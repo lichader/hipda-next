@@ -145,10 +145,79 @@ class ThreadScreenTest {
     }
 
     @Test
-    fun aQuoteOpensTheQuotedPost() {
+    fun aQuoteShowsTheQuotedPost() {
         show(listOf(post("11", 2, "2", "lichader", Part.Quote("最舍不得的是<br><br><br>以前买的 App", "lichader 发表于 2020-1-2 09:40", "100", "10"))))
         compose.onNodeWithText("最舍不得的是\n\n以前买的 App").performClick()
-        assertEquals(listOf(ThreadAction.Tap(PostTap.Post("10", "100"))), actions)
+        assertEquals(listOf(ThreadAction.PeekQuote("10", "100", from = "11")), actions)
+    }
+
+    /** Thread 100's floors 51 to 100 on page 2, with floor 80 at the top, and [peek] over them. */
+    private fun showPeek(peek: () -> ThreadScreenViewModel.Peek?, read: MutableList<Int> = mutableListOf()) {
+        val posts = (51..100).map { post("$it", it, "2", "user_$it", Part.Text("第 $it 楼", RunStyle())) }
+        compose.setContent {
+            HiPdaTheme {
+                val state = ThreadScreenViewModel.UiState(
+                    tid = "100", title = "长帖", page = 2, lastPage = 3, pages = listOf(LoadedPage(2, posts)), peek = peek(),
+                    scrollTo = ThreadScreenViewModel.ScrollTarget.Floor(80),
+                )
+                ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}, onReading = { top, _ -> read += top }) { actions += it }
+            }
+        }
+    }
+
+    @Test
+    fun theQuotedPostShowsOverTheThreadAndGoesFurtherUp() {
+        val quoted = post(
+            "31", 31, "3", "绿皮怪兽",
+            Part.Quote("有没有人试过两边系统互相迁移？", "骑行老张 发表于 2020-1-1 20:00", "100", "18"),
+            Part.Text("我是照片和聊天记录分开迁的。", RunStyle()),
+        )
+        showPeek({ ThreadScreenViewModel.Peek("31", "100", "53", "31", post = quoted, page = 1) })
+        compose.onNodeWithText("绿皮怪兽").assertIsDisplayed()
+        compose.onNodeWithText("2020-1-2 09:41 · 第 1 页").assertIsDisplayed()
+        compose.onNodeWithText("#31").assertIsDisplayed()
+        compose.onNodeWithText("我是照片和聊天记录分开迁的。").assertIsDisplayed()
+
+        compose.onNodeWithText("有没有人试过两边系统互相迁移？").performClick()
+        assertEquals("its own quote goes further up", listOf(ThreadAction.PeekQuote("18", "100", from = null)), actions)
+        actions.clear()
+
+        compose.onNodeWithText("跳到这一楼").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(ThreadAction.JumpToPeek), actions)
+    }
+
+    @Test
+    fun theQuotedPostsReplyIsToIt() {
+        val quoted = post("31", 31, "3", "绿皮怪兽", Part.Text("原楼", RunStyle()))
+        showPeek({ ThreadScreenViewModel.Peek("31", "100", "53", "31", post = quoted, page = 1) })
+        compose.onNodeWithText("回复 #31").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(ThreadAction.ClosePeek, ThreadAction.ReplyTo(quoted)), actions)
+    }
+
+    @Test
+    fun aQuotedPostThatFailedCanBeAskedForAgain() {
+        showPeek({ ThreadScreenViewModel.Peek("31", "100", "53", "31", error = "请求超时") })
+        compose.onNodeWithText("请求超时").assertIsDisplayed()
+        compose.onNodeWithText("跳到这一楼").assertIsNotEnabled()
+        compose.onNodeWithText("重试").performClick()
+        assertEquals(listOf(ThreadAction.RetryPeek), actions)
+    }
+
+    @Test
+    fun closingTheQuotedPostLeavesTheReaderWhereTheyWere() {
+        var peek by mutableStateOf<ThreadScreenViewModel.Peek?>(null)
+        val read = mutableListOf<Int>()
+        showPeek({ peek }, read)
+        compose.onNodeWithText("第 80 楼").assertIsDisplayed()
+
+        peek = ThreadScreenViewModel.Peek("31", "100", "80", "31", post = post("31", 31, "3", "绿皮怪兽", Part.Text("原楼", RunStyle())), page = 1)
+        compose.onNodeWithText("原楼").assertIsDisplayed()
+        peek = null
+        compose.onNodeWithText("原楼").assertDoesNotExist()
+        compose.onNodeWithText("第 80 楼").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(80, read.last()) }
     }
 
     @Test
