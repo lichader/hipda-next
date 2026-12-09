@@ -62,8 +62,7 @@ fun paneEditorArgs(args: Bundle): Bundle = Bundle(args).apply { putString(ARG_ED
 
 /**
  * The post editor in a pane beside or below a thread, with the same view model and screen as the editor's own
- * activity. [args] come from [paneEditorArgs]. Back closes it when nothing is written; the editor asks first
- * otherwise. Its draft is saved when it goes.
+ * activity. [args] come from [paneEditorArgs]. Back closes it; its draft is saved when it goes.
  */
 @Composable
 fun EditorPane(args: Bundle, settings: HiSettingsHelper, onClose: () -> Unit, modifier: Modifier = Modifier) {
@@ -78,7 +77,7 @@ fun EditorPane(args: Bundle, settings: HiSettingsHelper, onClose: () -> Unit, mo
     )
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { viewModel.uploadImages(it) }
 
-    // Composed before the editor, whose own Back (asking first, closing the smileys) comes first.
+    // Composed before the editor, whose own Back (closing the smileys) comes first.
     BackHandler(onBack = onClose)
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.saveDraft() }
     DisposableEffect(viewModel) {

@@ -133,7 +133,6 @@ internal fun EditorScreen(
     val subjectFocus = remember { FocusRequester() }
 
     var panel by rememberSaveable { mutableStateOf(false) }
-    var confirmLeave by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var choosingType by rememberSaveable { mutableStateOf(false) }
     var showingQuote by rememberSaveable { mutableStateOf(false) }
@@ -210,9 +209,8 @@ internal fun EditorScreen(
         }
     }
 
-    val leave = { if (state.hasInput) confirmLeave = true else onClose() }
-    // Back asks whether to keep what was written as a draft; with the smileys open, it closes them first.
-    BackHandler(enabled = state.hasInput) { confirmLeave = true }
+    // Back leaves at once, what was written kept as a draft as the editor goes; with the smileys open, it closes them
+    // first.
     BackHandler(enabled = panel) { panel = false }
 
     // A surface, so the text and icons on it take its content colour in both themes.
@@ -225,7 +223,7 @@ internal fun EditorScreen(
             ) {
                 TopBar(
                     state,
-                    onBack = leave,
+                    onBack = onClose,
                     onSend = {
                         box.hideKeyboard()
                         viewModel.send()
@@ -332,29 +330,6 @@ internal fun EditorScreen(
         }
     }
 
-    if (confirmLeave) {
-        // Kept, the draft comes back when the editor opens for the same post; thrown away, it is gone. Dismissed, the
-        // user goes on writing.
-        AlertDialog(
-            onDismissRequest = { confirmLeave = false },
-            title = { Text("保存草稿？") },
-            text = { Text("保存的草稿会在下次打开时恢复。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmLeave = false
-                    viewModel.saveDraft()
-                    onClose()
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    confirmLeave = false
-                    viewModel.discardDraft()
-                    onClose()
-                }) { Text("放弃", color = colors.error) }
-            },
-        )
-    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },

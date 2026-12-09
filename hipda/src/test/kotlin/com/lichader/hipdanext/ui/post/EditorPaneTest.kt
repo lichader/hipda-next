@@ -139,10 +139,9 @@ class EditorPaneTest {
             compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
             scenario.onActivity { assertEquals("边看边回复", find(it.window.decorView)!!.text.toString()) }
 
-            // With text, Back asks first; leaving closes the editor, not the thread.
+            // With text, Back leaves without asking; it closes the editor, not the thread.
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.onNodeWithText("保存草稿？").assertIsDisplayed()
-            compose.onNodeWithText("放弃").performClick()
+            compose.onNodeWithText("保存草稿？").assertDoesNotExist()
             compose.onNodeWithText("回复帖子").assertDoesNotExist()
             compose.onAllNodesWithText("主题 1")[0].assertIsDisplayed()
             scenario.onActivity { assertTrue("the thread stays", !it.isFinishing) }
@@ -157,8 +156,8 @@ class EditorPaneTest {
             compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
             scenario.onActivity { find(it.window.decorView)!!.setText("边看边回复") }
             compose.waitForIdle()
+            // Kept without asking.
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.onNodeWithText("保存").performClick()
             compose.onNodeWithText("回复帖子").assertDoesNotExist()
 
             compose.onNodeWithContentDescription("回复").performClick()
