@@ -431,6 +431,54 @@ class ThreadScreenTest {
     }
 
     @Test
+    @Config(qualifiers = PHONE)
+    fun anotherUsersPostsAloneAndBlockingThemBelowALine() {
+        val post = post("12", 3, "3", "mosquito", Part.Text("三", RunStyle()))
+        show(listOf(post))
+        compose.onNodeWithText("三").performTouchInput { longClick() }
+        compose.onNodeWithText("只显示这位作者在这个帖子里的回复").assertIsDisplayed()
+        compose.onNodeWithText("加入黑名单，之后可以在黑名单里移出").assertIsDisplayed()
+        // 屏蔽 and 举报 come last, below the others.
+        assertTrue(
+            compose.onNodeWithText("屏蔽 mosquito").getUnclippedBoundsInRoot().top >
+                compose.onNodeWithText("复制文字").getUnclippedBoundsInRoot().top,
+        )
+        compose.onNodeWithText("只看 mosquito").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("三").performTouchInput { longClick() }
+        compose.onNodeWithText("屏蔽 mosquito").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(ThreadAction.ShowOnly(post), ThreadAction.Block(post)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theUserCannotBlockThemselves() {
+        show(listOf(post("11", 2, "2", "lichader", Part.Text("二", RunStyle()))))
+        compose.onNodeWithText("二").performTouchInput { longClick() }
+        compose.onNodeWithText("只看 lichader").assertIsDisplayed()
+        compose.onNodeWithText("屏蔽 lichader").assertDoesNotExist()
+    }
+
+    @Test
+    fun theTitleSaysWhoseOnlyPostsShow() {
+        // The forum numbers one author's posts from 1.
+        val posts = listOf(post("12", 1, "3", "mosquito", Part.Text("三", RunStyle())))
+        var state by mutableStateOf(
+            ThreadScreenViewModel.UiState(
+                tid = "100", title = "标题", page = 1, lastPage = 1, pages = listOf(LoadedPage(1, posts)), authorOnly = "3", authorOnlyName = "mosquito",
+            ),
+        )
+        compose.setContent {
+            HiPdaTheme { ThreadScreen(state, ThreadScreenExtras(starterUid = "1"), SnackbarHostState(), {}) { actions += it } }
+        }
+        compose.onNodeWithText("只看 mosquito").assertIsDisplayed()
+        compose.onNodeWithText("楼主").assertDoesNotExist() // Their first post isn't the starter's.
+        state = state.copy(authorOnly = "1", authorOnlyName = null)
+        compose.onNodeWithText("只看楼主").assertIsDisplayed()
+    }
+
+    @Test
     fun aScreenReaderOpensAPostsActions() {
         show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))))
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).performSemanticsAction(SemanticsActions.OnLongClick)
@@ -514,10 +562,11 @@ class ThreadScreenTest {
             pages = listOf(
                 LoadedPage(1, listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle())), post("12", 2, "3", "mosquito", Part.Text("三", RunStyle())))),
             ),
+            blocked = setOf("mosquito"),
         )
         compose.setContent {
             HiPdaTheme {
-                ThreadScreen(state, ThreadScreenExtras(blacklisted = { it == "mosquito" }), SnackbarHostState(), {}) { actions += it }
+                ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}) { actions += it }
             }
         }
         compose.onNodeWithText("一").assertIsDisplayed()
