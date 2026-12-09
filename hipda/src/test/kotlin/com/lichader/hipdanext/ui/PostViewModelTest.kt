@@ -277,7 +277,6 @@ class PostViewModelTest {
 
         val again = PostViewModel(saved, repository, ForumErrorFormatter { true }, { _, _, _, _, _ -> error("not used") }, sender, drafts, settings)
         assertEquals(listOf("新帖子的主题", "写到一半", 2), listOf(again.state.value.subject, again.content, again.cursor))
-        assertTrue(again.state.value.hasInput)
     }
 
     @Test

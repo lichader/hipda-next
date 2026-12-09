@@ -140,22 +140,22 @@ class DaoRoundTripTest {
     }
 
     @Test
-    fun theTenNewestDraftsOfOtherPostsAreOffered() {
+    fun theFiftyNewestDraftsOfOtherPostsAreOffered() {
         val db = draftsHelper.writableDatabase
-        for (i in 1..12) db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('s$i', $i, '草稿 $i')")
+        for (i in 1..52) db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('s$i', $i, '草稿 $i')")
         db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('current', 100, '这一帖')")
         db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('empty', 101, '')")
         db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('none', 102, NULL)")
 
-        assertEquals((12 downTo 3).map { "s$it" }, drafts.getSavedContents("current")!!.map { it.sessionId })
+        assertEquals((52 downTo 3).map { "s$it" }, drafts.getSavedContents("current")!!.map { it.sessionId })
     }
 
     @Test
-    fun theCleanUpKeepsTheTenNewestDraftsThatBelongToAPost() {
+    fun theCleanUpKeepsTheFiftyNewestDraftsThatBelongToAPost() {
         val db = draftsHelper.writableDatabase
         // Saved in the last few minutes, the drafts a second apart and after the two without a post.
         val now = System.currentTimeMillis()
-        for (i in 1..12) db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('s$i', ${now - (13 - i) * 1000}, '草稿 $i')")
+        for (i in 1..52) db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('s$i', ${now - (53 - i) * 1000}, '草稿 $i')")
         db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('', ${now - 100_000}, '无主')")
         db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES (NULL, ${now - 100_000}, '无主')")
 
@@ -164,7 +164,7 @@ class DaoRoundTripTest {
         db.rawQuery("SELECT session_id FROM Contents ORDER BY time DESC", null).use { cursor ->
             val left = mutableListOf<String?>()
             while (cursor.moveToNext()) left += cursor.getString(0)
-            assertEquals((12 downTo 3).map { "s$it" }, left)
+            assertEquals((52 downTo 3).map { "s$it" }, left)
         }
     }
 }
