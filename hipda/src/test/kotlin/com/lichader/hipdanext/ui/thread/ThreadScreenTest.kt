@@ -279,7 +279,7 @@ class ThreadScreenTest {
 
     /** The four controls are all inside the screen, apart, and the reply button has its size */
     private fun assertFloatingRowFits(widthDp: Int) {
-        show(listOf(post("10", 123, "1", "骑行老张", Part.Text("一", RunStyle()))), page = 12, lastPage = 12)
+        show(listOf(post("10", 123, "1", "骑行老张", Part.Text("一", RunStyle()))), page = 12, lastPage = 13)
         val page = compose.onNodeWithContentDescription("第 12 页，第 123 楼，跳转").assertIsDisplayed().getUnclippedBoundsInRoot()
         val earliest = compose.onNodeWithContentDescription("跳到第一楼").assertIsDisplayed().getUnclippedBoundsInRoot()
         val latest = compose.onNodeWithContentDescription("跳到最新回复").assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -370,6 +370,78 @@ class ThreadScreenTest {
         compose.onNodeWithContentDescription("跳到第一楼").performClick()
         compose.onNodeWithContentDescription("跳到最新回复").performClick()
         assertEquals(listOf(ThreadAction.GoTo(1), ThreadAction.Latest), actions)
+    }
+
+    /** Thread with its last page, 3, loaded: the end of the thread. */
+    private fun showEnd(checked: ThreadScreenViewModel.Check?, checking: Boolean = false) {
+        val posts = (5..6).map { post("$it", it, "2", "user_$it", Part.Text("第 $it 楼", RunStyle())) }
+        val state = ThreadScreenViewModel.UiState(
+            tid = "100", title = "到底了", page = 3, lastPage = 3, pages = listOf(LoadedPage(3, posts)), checked = checked, checking = checking,
+        )
+        compose.setContent {
+            HiPdaTheme { ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}) { actions += it } }
+        }
+        // The title, page 3's divider, its two posts, then the end.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(4)
+    }
+
+    @Test
+    fun atTheEndTheThreadSaysItIsTheLatestAndChecksOnlyWhenTapped() {
+        val time = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 11); set(java.util.Calendar.MINUTE, 32) }.timeInMillis
+        showEnd(ThreadScreenViewModel.Check(time, 0))
+        compose.onNodeWithText("已经是最新回复").assertIsDisplayed()
+        compose.onNodeWithText("11:32 检查过，没有新回复").assertIsDisplayed()
+        compose.onNodeWithText("继续往上拉也可以检查").assertIsDisplayed()
+        compose.runOnIdle { assertEquals("nothing is asked by itself", emptyList<ThreadAction>(), actions) }
+
+        compose.onNodeWithText("检查新回复").performClick()
+        compose.runOnIdle { assertEquals(listOf(ThreadAction.CheckNew), actions) }
+    }
+
+    @Test
+    fun atTheEndTheShortcutOnlyGoesToTheEarliest() {
+        showEnd(null)
+        compose.onNodeWithContentDescription("跳到第一楼").assertIsDisplayed()
+        compose.onNodeWithContentDescription("跳到最新回复").assertDoesNotExist()
+    }
+
+    @Test
+    fun aCheckOnItsWaySaysSoAndTakesNoSecondTap() {
+        showEnd(ThreadScreenViewModel.Check(0, 0), checking = true)
+        compose.onNodeWithText("正在检查新回复…").assertIsDisplayed()
+        compose.onNodeWithText("检查新回复").assertIsNotEnabled()
+    }
+
+    @Test
+    fun newRepliesACheckFoundAreCounted() {
+        val time = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 9); set(java.util.Calendar.MINUTE, 5) }.timeInMillis
+        showEnd(ThreadScreenViewModel.Check(time, 3))
+        compose.onNodeWithText("09:05 检查过，新增 3 条回复").assertIsDisplayed()
+    }
+
+    @Test
+    fun pullingOnPastTheEndChecksOncePerPull() {
+        showEnd(ThreadScreenViewModel.Check(0, 0))
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performTouchInput { swipeUp(startY = bottom - 10f, endY = top + 10f, durationMillis = 600) }
+        compose.runOnIdle { assertEquals(listOf(ThreadAction.CheckNew), actions) }
+        list.performTouchInput { swipeUp(startY = bottom - 10f, endY = top + 10f, durationMillis = 600) }
+        compose.runOnIdle { assertEquals(listOf(ThreadAction.CheckNew, ThreadAction.CheckNew), actions) }
+    }
+
+    @Test
+    fun beforeTheEndThereIsNoCheck() {
+        show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))), page = 1, lastPage = 3)
+        compose.onNodeWithText("已经是最新回复").assertDoesNotExist()
+        compose.onNodeWithContentDescription("跳到最新回复").assertIsDisplayed()
+    }
+
+    @Test
+    fun anotherDaysCheckTellsItsDate() {
+        val day = 24 * 60 * 60 * 1000L
+        val now = java.util.Calendar.getInstance().apply { set(2026, 11, 10, 11, 32) }.timeInMillis
+        assertEquals("11:32", checkedTime(now, now))
+        assertEquals("12-9 11:32", checkedTime(now - day, now))
     }
 
     @Test
