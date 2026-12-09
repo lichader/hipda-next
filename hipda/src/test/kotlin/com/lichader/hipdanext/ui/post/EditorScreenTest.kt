@@ -43,6 +43,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -164,6 +165,14 @@ class EditorScreenTest {
         ContentDao(ContentDBHelper(context), settings).saveDraftInBackground(draft).get()
     }
 
+    /** The text of the draft of [key] in the app's drafts, null if there is none. */
+    private fun storedDraft(key: String): String? = ContentDao(ContentDBHelper(context), settings).readDraft(key)?.content
+
+    /** Waits until the editor, as it went, saved [expected] as the draft of [key], or deleted it if null. */
+    private fun waitForDraft(key: String, expected: String?) {
+        compose.waitUntil(5000) { storedDraft(key) == expected }
+    }
+
     /** A reply to thread [tid], the thread [intent] replies to unless another is given. */
     private fun reply(content: String, tid: String = "3000001", images: List<DraftImage> = emptyList()) =
         Draft(PostHelper.MODE_REPLY_THREAD, 2, tid, null, 0, 0, null, null, "", content, null, images)
@@ -224,19 +233,53 @@ class EditorScreenTest {
     }
 
     @Test
-    fun leavingWithTextAsksFirst() {
+    fun leavingKeepsWhatWasWrittenWithoutAsking() {
+        val key = reply("").key
+        // Back.
         launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
             write(scenario, "写了一半的回复")
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.onNodeWithText("保存草稿？").assertIsDisplayed()
-            scenario.onActivity { assertFalse(it.isFinishing) }
-
-            compose.onNodeWithText("放弃").performClick()
+            compose.onNodeWithText("保存草稿？").assertDoesNotExist()
             scenario.onActivity { assertTrue(it.isFinishing) }
         }
+        waitForDraft(key, "写了一半的回复")
+        // The top bar's 返回.
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            waitForText(scenario, "写了一半的回复")
+            write(scenario, "写了一半的回复，又写了一句")
+            compose.onNodeWithContentDescription("返回").performClick()
+            scenario.onActivity { assertTrue(it.isFinishing) }
+        }
+        waitForDraft(key, "写了一半的回复，又写了一句")
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            waitForText(scenario, "写了一半的回复，又写了一句")
+            compose.onNodeWithText("已恢复上次的草稿").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun leavingWithNothingWrittenKeepsNoDraft() {
         launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             scenario.onActivity { assertTrue("nothing written: it just goes", it.isFinishing) }
+        }
+        assertNull("and none is kept", storedDraft(reply("").key))
+    }
+
+    @Test
+    fun clearingADraftsTextBeforeLeavingDeletesIt() {
+        saveDraft(reply("不想发了"))
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            waitForText(scenario, "不想发了")
+            write(scenario, "")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            scenario.onActivity { assertTrue(it.isFinishing) }
+        }
+        waitForDraft(reply("").key, null)
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            compose.waitForIdle()
+            assertEquals("", text(scenario))
+            compose.onNodeWithText("已恢复上次的草稿").assertDoesNotExist()
         }
     }
 
@@ -274,7 +317,6 @@ class EditorScreenTest {
         launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
             write(scenario, "写了一半的回复")
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.onNodeWithText("保存").performClick()
             scenario.onActivity { assertTrue(it.isFinishing) }
         }
         launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
@@ -288,20 +330,6 @@ class EditorScreenTest {
             scenario.onActivity { assertTrue("nothing to keep: it just goes", it.isFinishing) }
         }
         launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
-            compose.waitForIdle()
-            assertEquals("", text(scenario))
-            compose.onNodeWithText("已恢复上次的草稿").assertDoesNotExist()
-        }
-    }
-
-    @Test
-    fun aDraftThrownAwayOnLeavingIsGone() {
-        launch(PostHelper.MODE_NEW_THREAD).use { scenario ->
-            write(scenario, "不想发了")
-            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.onNodeWithText("放弃").performClick()
-        }
-        launch(PostHelper.MODE_NEW_THREAD).use { scenario ->
             compose.waitForIdle()
             assertEquals("", text(scenario))
             compose.onNodeWithText("已恢复上次的草稿").assertDoesNotExist()
