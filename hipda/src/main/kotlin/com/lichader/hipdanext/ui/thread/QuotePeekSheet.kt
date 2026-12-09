@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.forum.thread.Part
 import com.lichader.hipdanext.ui.main.Avatar
 import kotlinx.coroutines.launch
 
@@ -41,7 +43,8 @@ import kotlinx.coroutines.launch
  * A quoted post over the thread, from the bottom, over a lighter scrim than other sheets': who wrote it, when, on
  * which page and floor, then its words. Its own quotes show the posts they quote in its place, further up the
  * conversation. 跳到这一楼 is the only way it moves the reader; closing it leaves them where they were. Replying to it
- * is offered for a post of this thread ([canReply]). A post by a user on the blacklist ([blocked]) stays hidden.
+ * is offered for a post of this thread ([canReply]). A post by a user on the blacklist ([blocked]) folds until a tap
+ * shows it, as their quotes do ([foldQuote]), or stays hidden if they don't fold ([foldBlocked]).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -49,6 +52,8 @@ internal fun QuotePeekSheet(
     peek: ThreadScreenViewModel.Peek,
     canReply: Boolean,
     blocked: Set<String>,
+    foldBlocked: Boolean,
+    foldQuote: (Part.Quote) -> String?,
     extras: ThreadScreenExtras,
     onAction: (ThreadAction) -> Unit,
 ) {
@@ -97,10 +102,8 @@ internal fun QuotePeekSheet(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    if (post.author in blocked) {
-                        Text("黑名单用户的帖子已隐藏", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    } else {
-                        PostBody(post.parts, extras.postStyle, quoteColor = colors.surfaceContainer) { tap ->
+                    val body = @Composable {
+                        PostBody(post.parts, extras.postStyle, quoteColor = colors.surfaceContainer, foldQuote = foldQuote) { tap ->
                             onAction(
                                 when (tap) {
                                     // Further up: the quoted post shows in this one's place.
@@ -110,6 +113,12 @@ internal fun QuotePeekSheet(
                                 },
                             )
                         }
+                    }
+                    when {
+                        post.author !in blocked -> body()
+                        !foldBlocked -> Text("黑名单用户的帖子已隐藏", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        // Folded afresh for each post further up.
+                        else -> key(post.pid) { FoldedQuote("已屏蔽的用户", colors.surfaceContainer, body) }
                     }
                 }
                 peek.error != null -> Column(

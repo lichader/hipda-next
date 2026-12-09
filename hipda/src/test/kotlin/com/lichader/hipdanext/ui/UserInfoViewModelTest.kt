@@ -167,6 +167,7 @@ class UserInfoViewModelTest {
 
         override fun isBlacklisted(username: String) = username in usernames
         override fun usernames(): Set<String> = usernames
+        override var foldPosts = true
 
         override suspend fun sync(): List<String> = usernames.toList()
 

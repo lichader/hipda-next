@@ -53,6 +53,19 @@ class BlacklistViewModelTest {
     }
 
     @Test
+    fun foldingTheirPostsIsKeptOnTheDeviceWithoutARequest() = runTest(dispatcher) {
+        repository.foldPosts = false
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        assertEquals(false, viewModel.state.value.foldPosts)
+
+        viewModel.setFoldPosts(true)
+        assertEquals(true, viewModel.state.value.foldPosts)
+        assertEquals(true, repository.foldPosts)
+        assertEquals("only the list's own load", 1, repository.syncCalls)
+    }
+
+    @Test
     fun forumErrorsAreShownAsTheForumWordsThem() = runTest(dispatcher) {
         repository.syncError = ForumException.Server("对不起，您还未登录")
         val viewModel = createViewModel()
@@ -138,6 +151,7 @@ class BlacklistViewModelTest {
 
         override fun isBlacklisted(username: String) = username in usernames
         override fun usernames(): Set<String> = usernames.toSet()
+        override var foldPosts = true
 
         override suspend fun sync(): List<String> {
             syncCalls++

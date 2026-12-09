@@ -394,6 +394,11 @@ class ThreadScreenViewModelTest {
         vm.showing(true)
         assertEquals(setOf("user_1"), vm.state.value.blocked)
         assertEquals(emptyList<String>(), blacklist.calls)
+
+        blacklist.foldPosts = false // Set on the blacklist page.
+        vm.showing(false)
+        vm.showing(true)
+        assertEquals(false, vm.state.value.foldBlocked)
     }
 
     @Test
@@ -1160,6 +1165,8 @@ class ThreadScreenViewModelTest {
         override fun isBlacklisted(username: String) = username in usernames
 
         override fun usernames(): Set<String> = usernames.toSet()
+
+        override var foldPosts = true
 
         override suspend fun sync(): List<String> = throw UnsupportedOperationException()
 

@@ -46,13 +46,16 @@ sealed interface BlacklistAction {
     data object Close : BlacklistAction
     data object Refresh : BlacklistAction
     data class Remove(val username: String) : BlacklistAction
+    /** A thread folds the blacklisted users' posts, or hides them. */
+    data class FoldPosts(val fold: Boolean) : BlacklistAction
 }
 
 private val ContentWidth = 600.dp
 
 /**
  * 黑名单: the blacklisted users as a segmented list, each with 移出. The forum's list names users only, without their
- * user IDs, so the avatars are the letter ones. Pulling the list down loads it again.
+ * user IDs, so the avatars are the letter ones. Pulling the list down loads it again. Below the list, a switch sets
+ * whether a thread folds these users' posts to one row or hides them.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -122,6 +125,13 @@ fun BlacklistScreen(state: BlacklistViewModel.UiState, onAction: (BlacklistActio
                                 }
                             }
                         })
+                    }
+                    item(key = "fold") {
+                        SettingsGroup("帖子里") {
+                            SwitchRow("显示被屏蔽用户的楼层", state.foldPosts, "折叠成一行，可以展开。关掉就完全隐藏") {
+                                onAction(BlacklistAction.FoldPosts(it))
+                            }
+                        }
                     }
                 }
             }
