@@ -41,6 +41,10 @@ The app is moving one feature at a time to layers: Fragment → ViewModel → re
 
 The app uses Hilt (`@HiltAndroidApp` on `HiApplication`). The core services are being moved from `getInstance()` singletons to Hilt bindings step by step; prefer injecting a service over calling `getInstance()` in new code.
 
+## Screen Design
+
+The maintainer keeps a design of every screen outside this repository, and it must always match the app. Any change to what a screen shows or how it works, however small, updates that design: draw the change there first, get the maintainer's approval, and only then write the code. After the change is merged, check the design against what shipped and correct it. Screens that are removed are removed from the design too. Don't link to the design or name its parts in commits, issues or pull requests; describe the change in plain words.
+
 ## Commit & Pull Request Guidelines
 
 Never commit to `master` directly. Make every change on its own branch, created from an up-to-date `master`. Where possible, work in a separate git worktree (`git worktree add ../hipda-next-<topic> -b <branch> master`) so the main checkout stays on `master`. Merge into `master` only through a pull request.
