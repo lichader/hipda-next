@@ -340,6 +340,145 @@ class ThreadScreenViewModelTest {
     }
 
     @Test
+    fun aQuotedFloorThatIsLoadedShowsWithoutARequest() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        vm.peek("1-1", "100", from = "1-2")
+        advanceUntilIdle()
+        val peek = vm.state.value.peek!!
+        assertEquals("1-1", peek.post?.pid)
+        assertEquals(1, peek.page)
+        assertEquals("the post and the quote it was tapped in", "1-2" to "1-1", peek.from to peek.fromQuote)
+        assertEquals("nothing more is asked", listOf("page 100 1 null"), repository.calls)
+        assertNull("the reader isn't moved", vm.state.value.scrollTo)
+    }
+
+    @Test
+    fun aQuotedFloorThatIsNotLoadedMakesOnePageRequest() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        vm.peek("3-1", "100", from = "1-2")
+        assertTrue(vm.state.value.peek!!.loading)
+        vm.peek("3-1", "100", from = "1-2") // A second tap while it loads.
+        advanceUntilIdle()
+        assertEquals("3-1", vm.state.value.peek?.post?.pid)
+        assertEquals(3, vm.state.value.peek?.page)
+        assertEquals("only the page that holds it, once", listOf("page 100 1 null", "post 3-1"), repository.calls)
+        assertEquals("the loaded pages stay", listOf(1), vm.pages)
+        assertNull(vm.state.value.scrollTo)
+
+        // Further up, to a post on the page just loaded: no request, and the quote first tapped stays marked.
+        vm.peek("3-2", "100")
+        advanceUntilIdle()
+        assertEquals("3-2", vm.state.value.peek?.post?.pid)
+        assertEquals("1-2" to "3-1", vm.state.value.peek!!.from to vm.state.value.peek!!.fromQuote)
+        assertEquals(2, repository.calls.size)
+    }
+
+    @Test
+    fun closingAQuotedFloorLeavesTheReaderWhereTheyWere() = runTest(dispatcher) {
+        val vm = viewModel(showing = false) // No page loads beside, so only the quoted floor could change the state.
+        vm.open("100", "标题", page = 2, atLastPost = false)
+        advanceUntilIdle()
+        vm.scrolled()
+        vm.reading(4)
+        val before = vm.state.value
+
+        vm.peek("1-1", "100", from = "2-2")
+        advanceUntilIdle()
+        vm.closePeek()
+        assertEquals("the same pages, page and place", before, vm.state.value)
+    }
+
+    @Test
+    fun aQuotedFloorStillLoadingIsDroppedWhenClosed() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        repository.gate = CompletableDeferred()
+
+        vm.peek("3-1", "100", from = "1-2")
+        runCurrent()
+        vm.closePeek()
+        repository.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertNull(vm.state.value.peek)
+        assertEquals(listOf(1), vm.pages)
+    }
+
+    @Test
+    fun jumpingToALoadedQuotedFloorScrollsToIt() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        vm.peek("1-1", "100", from = "1-2")
+        vm.jumpToPeek()
+        assertNull(vm.state.value.peek)
+        assertEquals(ScrollTarget.Post("1-1"), vm.state.value.scrollTo)
+        assertEquals(1, repository.calls.size)
+    }
+
+    @Test
+    fun jumpingToAQuotedFloorOnAnotherPageShowsItsPageWithoutAskingAgain() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 3, atLastPost = false)
+        advanceUntilIdle()
+
+        vm.peek("1-2", "100", from = "3-1")
+        advanceUntilIdle()
+        vm.jumpToPeek()
+        advanceUntilIdle()
+        assertNull(vm.state.value.peek)
+        assertEquals(listOf(1), vm.pages)
+        assertEquals(1, vm.state.value.page)
+        assertEquals(ScrollTarget.Post("1-2"), vm.state.value.scrollTo)
+        assertEquals("the page loaded for the quote is used", listOf("page 100 3 null", "post 1-2"), repository.calls)
+    }
+
+    @Test
+    fun aQuotedFloorThatFailsLoadsAgainOnlyWhenAsked() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        repository.error = ForumException.Timeout(java.io.IOException())
+
+        vm.peek("2-1", "100", from = "1-1")
+        advanceUntilIdle()
+        assertEquals("请求超时", vm.state.value.peek?.error)
+        assertEquals(2, repository.calls.size)
+
+        repository.error = null
+        vm.retryPeek()
+        advanceUntilIdle()
+        assertEquals("2-1", vm.state.value.peek?.post?.pid)
+        assertEquals(3, repository.calls.size)
+    }
+
+    @Test
+    fun aQuotedFloorNoLongerOnItsPageSaysSo() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        repository.pages[2] = listOf("2-2" to 4)
+
+        vm.peek("2-1", "100", from = "1-1")
+        advanceUntilIdle()
+        val peek = vm.state.value.peek!!
+        assertTrue(peek.missing)
+        vm.retryPeek()
+        advanceUntilIdle()
+        assertEquals("asking again won't help", 2, repository.calls.size)
+    }
+
+    @Test
     fun theLastPageTellsTheListTheReplyCount() = runTest(dispatcher) {
         val announced = mutableListOf<Int>()
         val vm = viewModel()
@@ -885,6 +1024,8 @@ class ThreadScreenViewModelTest {
 
         override suspend fun pageOfPost(pid: String, tid: String?): ThreadPage {
             calls += "post $pid"
+            gate?.await()
+            error?.let { throw it }
             return page(pid.substringBefore('-').toInt())
         }
 
