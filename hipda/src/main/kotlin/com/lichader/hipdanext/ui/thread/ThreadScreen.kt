@@ -417,7 +417,7 @@ fun ThreadScreen(
             onDismiss = { appearanceSheet = false },
         )
     }
-    state.peek?.let { peek -> QuotePeekSheet(peek, canReply = peek.tid == state.tid, extras, onAction) }
+    state.peek?.let { peek -> QuotePeekSheet(peek, canReply = peek.tid == state.tid, state.blocked, extras, onAction) }
     if (jumpSheet) {
         JumpSheet((position ?: Position(state.page, null)).page, state.lastPage, onDismiss = { jumpSheet = false }, onAction)
     }
