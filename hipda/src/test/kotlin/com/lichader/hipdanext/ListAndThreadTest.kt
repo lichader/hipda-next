@@ -374,11 +374,11 @@ class ListAndThreadTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun onAPhoneMyPostsOpensFromTheAccountMenuOnItsTabAndSwitchesToMyReplies() {
+    fun onAPhoneMyPostsOpensFromTheDrawerOnItsTabAndSwitchesToMyReplies() {
         signIn()
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
-            compose.onNodeWithContentDescription("我的账号").performClick()
+            compose.onNodeWithContentDescription("论坛列表").performClick()
             compose.onNodeWithText("我的帖子").performClick()
             waitFor("历史遗迹")
             compose.onNodeWithText("在我的帖子中搜索").assertIsDisplayed()
@@ -418,7 +418,7 @@ class ListAndThreadTest {
         signIn()
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
-            compose.onNodeWithContentDescription("我的账号").performClick()
+            compose.onNodeWithContentDescription("论坛列表").performClick()
             compose.onNodeWithText("我的回复").performClick()
             waitFor("回复 1")
             compose.onNode(hasText("我的回复") and isToggleable()).assertIsOn()

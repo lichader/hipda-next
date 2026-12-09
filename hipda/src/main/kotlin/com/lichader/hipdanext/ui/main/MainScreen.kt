@@ -3,7 +3,6 @@ package com.lichader.hipdanext.ui.main
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -71,7 +70,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -676,9 +674,8 @@ private fun AccountButton(account: AccountEntry?, saved: List<AccountEntry>, ava
 }
 
 /**
- * The account menu, from the account button or the drawer's header: the saved accounts, the signed-in one marked, to
- * switch to another; 添加账号; and with an account, the user's own threads and replies, and 退出登录. Taking a saved
- * account off the list and logging out each ask first.
+ * The account menu, from the account button: the saved accounts, the signed-in one marked, to switch to another;
+ * 添加账号; and with an account, 退出登录. Taking a saved account off the list and logging out each ask first.
  */
 @Composable
 private fun AccountMenu(
@@ -720,8 +717,6 @@ private fun AccountMenu(
         )
         if (account != null) {
             HorizontalDivider()
-            DropdownMenuItem(text = { Text("我的帖子") }, onClick = { onDismiss(); onAction(MainAction.MyThreads) })
-            DropdownMenuItem(text = { Text("我的回复") }, onClick = { onDismiss(); onAction(MainAction.MyReplies) })
             DropdownMenuItem(text = { Text("退出登录") }, onClick = { onDismiss(); confirmLogout = true })
         }
     }
@@ -890,33 +885,6 @@ private fun ForumsDrawer(state: MainScreenState, onAppearance: () -> Unit, onAct
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, top = 16.dp),
             )
-            state.account?.let { account ->
-                // The header opens the account menu, to switch accounts.
-                var menu by remember { mutableStateOf(false) }
-                Box(Modifier.padding(top = 8.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.large)
-                            .clickable(onClickLabel = "切换账号") { menu = true }
-                            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
-                    ) {
-                        Avatar(account.uid, account.username, 40.dp, state.avatars)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(account.username, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "UID ${account.uid}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null)
-                    }
-                    AccountMenu(menu, onDismiss = { menu = false }, account, state.savedAccounts, state.avatars, onAction)
-                }
-            }
             Text(
                 "论坛",
                 style = MaterialTheme.typography.titleSmall,
@@ -932,6 +900,11 @@ private fun ForumsDrawer(state: MainScreenState, onAppearance: () -> Unit, onAct
                 )
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            if (state.account != null) {
+                DrawerLink("我的帖子", R.drawable.ic_description) { onAction(MainAction.MyThreads) }
+                DrawerLink("我的回复", R.drawable.ic_comment) { onAction(MainAction.MyReplies) }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
             DrawerLink("黑名单", R.drawable.ic_block) { onAction(MainAction.Blacklist) }
             DrawerLink("外观与字号", R.drawable.ic_text_format, onAppearance)
             DrawerLink("打开站内地址", R.drawable.ic_link) { onAction(MainAction.AskForUrl) }
