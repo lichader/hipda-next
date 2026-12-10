@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URLDecoder
 import java.nio.charset.Charset
@@ -191,6 +192,31 @@ class HiPdaReportApiTest {
 
         val box = """<?xml version="1.0" encoding="gbk"?><root><![CDATA[<div class="alert_error"><p>您的操作过于频繁。</p></div>]]></root>"""
         assertEquals("您的操作过于频繁。", (answer(box).exceptionOrNull() as ForumException.Server).message)
+    }
+
+    @Test
+    fun aRefusalWithoutTextIsTyped() {
+        val refused = """<?xml version="1.0" encoding="gbk"?><root><![CDATA[<script type="text/javascript" reload="1">if(typeof errorhandle_report=='function') {errorhandle_report('');}</script>]]></root>"""
+        assertTrue(answer(refused).exceptionOrNull() is ForumException.Refused)
+    }
+
+    @Test
+    fun aReportIsNotSentAgainWhenTheServerAsksForIt() {
+        serve("report-form-real.html")
+        val form = form()
+        // OkHttp repeats a form at once for a 503 that says to retry after 0 seconds, unless it may go only once.
+        server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
+        serve("report-sent-synthetic.html")
+
+        assertThrows(ForumException.Http::class.java) { runBlocking { api.submit(form, "理由") } }
+
+        assertEquals("the form and one report", 2, server.requestCount)
+    }
+
+    @Test
+    fun aFormWithAnInvalidActionIsAParseError() {
+        serveHtml("""<form action="misc.php?action=report&amp;x=a b"><textarea name="reason"></textarea></form>""")
+        assertThrows(ForumException.Parse::class.java) { form() }
     }
 
     @Test

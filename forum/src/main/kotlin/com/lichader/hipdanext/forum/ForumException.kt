@@ -26,6 +26,12 @@ sealed class ForumException(message: String?, cause: Throwable? = null) : Except
     /** The forum rejected the request and said why (its `div.alert_error` text). */
     class Server(override val message: String) : ForumException(message)
 
+    /** The forum refused the request without saying why. */
+    class Refused : ForumException("Refused without a reason")
+
+    /** The forum does not take polls in this forum: its new-thread form has no poll fields. */
+    class PollsNotAllowed : ForumException("Polls are not allowed in this forum")
+
     /** The forum served a logged-out page, and logging in again with the stored credentials failed. */
     class NotLoggedIn : ForumException("Not logged in")
 
