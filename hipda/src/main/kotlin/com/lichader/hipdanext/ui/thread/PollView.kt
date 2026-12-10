@@ -33,14 +33,6 @@ import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.forum.thread.Poll
 
-/** An option's votes, read from the forum's "6 (50%)": the count and the share; null where the text says otherwise. */
-internal data class PollRate(val votes: Int, val percent: Float)
-
-internal fun pollRate(rates: String?): PollRate? {
-    val match = Regex("""(\d+)\s*\(\s*(\d+(?:\.\d+)?)\s*%\s*\)""").find(rates.orEmpty()) ?: return null
-    return PollRate(match.groupValues[1].toInt(), match.groupValues[2].toFloat())
-}
-
 /**
  * The thread's poll: its description, then the options as bars filled to their share of the votes. While the user
  * can vote, the options can be chosen, one or up to [Poll.maxAnswer], and 投票 sends the choice.
@@ -63,7 +55,6 @@ internal fun PollView(poll: Poll, onVote: (List<String>) -> Unit) {
         for (option in poll.options) {
             val id = option.id
             val on = id != null && id in chosen
-            val rate = pollRate(option.rates)
             val shape = RoundedCornerShape(if (on) 26.dp else 14.dp)
             val choose = if (canVote && id != null) {
                 if (poll.maxAnswer == null) {
@@ -89,7 +80,7 @@ internal fun PollView(poll: Poll, onVote: (List<String>) -> Unit) {
                     Box(
                         Modifier
                             .fillMaxHeight()
-                            .fillMaxWidth(((rate?.percent ?: 0f) / 100f).coerceIn(0f, 1f))
+                            .fillMaxWidth(((option.percent ?: 0f) / 100f).coerceIn(0f, 1f))
                             .background(if (on) colors.primaryContainer else colors.surfaceContainerHighest),
                     )
                 }
@@ -114,8 +105,8 @@ internal fun PollView(poll: Poll, onVote: (List<String>) -> Unit) {
                         color = if (on) colors.onPrimaryContainer else colors.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    val label = rate?.let { "${formatPercent(it.percent)}% · ${it.votes} 票" } ?: option.rates?.trim()
-                    if (!label.isNullOrEmpty()) {
+                    if (option.votes != null) {
+                        val label = "${option.percent?.let { "${formatPercent(it)}% · " }.orEmpty()}${option.votes} 票"
                         Text(
                             label,
                             style = MaterialTheme.typography.labelMedium,

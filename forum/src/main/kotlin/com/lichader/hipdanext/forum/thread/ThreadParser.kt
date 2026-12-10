@@ -19,6 +19,7 @@ internal object ThreadParser {
 
     private const val SMILIES = "4d4y.com/forum/images/smilies/"
     private const val FORUM_IMAGES = "4d4y.com/forum/images/"
+    private val PERCENT = Regex("""(\d+(?:\.\d+)?)\s*%""")
     private val URL = Regex("[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)")
     private val QUOTE_TAGS: Safelist = Safelist()
         .addTags("a", "br", "p", "b", "i", "strike", "strong", "u", "font")
@@ -172,11 +173,14 @@ internal object ThreadParser {
                 val check = row.selectFirst("td.selector input")
                 val text = row.selectFirst("td.polloption label")
                 if (text != null) {
-                    options += PollOption(check?.attr("value"), text.text(), null)
+                    options += PollOption(check?.attr("value"), text.text())
                 } else {
+                    // The option's result, on the row after it: "25.00% <em>(3)</em>".
                     val rates = row.select("td").lastOrNull()
-                    if (rates != null && options.isNotEmpty() && rates.select("em").isNotEmpty()) {
-                        options[options.size - 1] = options.last().copy(rates = rates.text())
+                    val votes = rates?.selectFirst("em")?.text()?.let(::digits)
+                    if (rates != null && options.isNotEmpty() && votes != null) {
+                        val percent = PERCENT.find(rates.text())?.groupValues?.get(1)?.toFloat()
+                        options[options.size - 1] = options.last().copy(votes = votes, percent = percent)
                     }
                 }
             }
