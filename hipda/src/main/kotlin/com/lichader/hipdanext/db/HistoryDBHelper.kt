@@ -26,13 +26,19 @@ class HistoryDBHelper @Inject constructor(@ApplicationContext context: Context) 
             sqLiteDatabase.execSQL("UPDATE $TABLE_NAME SET seen_floor = max(coalesce(reply_count + 1, 0), coalesce(read_floor, 0))" +
                 " WHERE reply_count IS NOT NULL OR read_floor IS NOT NULL")
         }
+        if (oldVersion < 5) {
+            sqLiteDatabase.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN latest_replies INTEGER")
+            // The latest count known so far is the one the user saw.
+            sqLiteDatabase.execSQL("UPDATE $TABLE_NAME SET latest_replies = reply_count")
+        }
     }
 
     companion object {
         // 2: reply_count, the replies the user had seen when they last read the thread.
         // 3: read_floor, the floor at the top of the screen when the user last left the thread.
         // 4: seen_floor, the furthest floor that has been on screen in the thread.
-        private const val DATABASE_VERSION = 4
+        // 5: latest_replies, the thread's replies when a list or the thread itself last gave them.
+        private const val DATABASE_VERSION = 5
         private const val DATABASE_NAME = "history.db"
         const val TABLE_NAME = "History"
 
@@ -47,6 +53,7 @@ class HistoryDBHelper @Inject constructor(@ApplicationContext context: Context) 
                 "visit_time NUMERIC, " +
                 "reply_count INTEGER, " +
                 "read_floor INTEGER, " +
-                "seen_floor INTEGER); "
+                "seen_floor INTEGER, " +
+                "latest_replies INTEGER); "
     }
 }

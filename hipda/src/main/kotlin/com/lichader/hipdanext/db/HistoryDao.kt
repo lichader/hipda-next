@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.db
 
 import android.content.ContentValues
+import android.database.Cursor
 import android.text.TextUtils
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
@@ -77,6 +78,9 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
             val seenCount = seen
             if (replies != null && (seenCount == null || replies > seenCount))
                 contentValues.put("reply_count", replies)
+            // The count just given is the thread's latest, whether or not it grew.
+            if (replies != null)
+                contentValues.put("latest_replies", replies)
 
             if (!exists) {
                 db.insert(HistoryDBHelper.TABLE_NAME, null, contentValues)
@@ -161,6 +165,63 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
         return null
     }
 
+    /**
+     * Records [replies], the threads' reply counts as a list just gave them, by thread ID, as the latest known for the
+     * threads in the history; the others are left out.
+     */
+    fun saveLatestRepliesInBackground(replies: Map<String, Int>): Future<*> {
+        return mExecutor.submit(Runnable { saveLatestReplies(replies) })
+    }
+
+    @Synchronized
+    private fun saveLatestReplies(replies: Map<String, Int>) {
+        if (replies.isEmpty()) return
+        try {
+            val db = mDbHelper.writableDatabase
+            db.beginTransaction()
+            try {
+                for ((tid, count) in replies)
+                    db.execSQL(
+                        "update " + HistoryDBHelper.TABLE_NAME + " set latest_replies=? where tid=?",
+                        arrayOf<Any?>(count, tid),
+                    )
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: Exception) {
+            Logger.e(e)
+        }
+    }
+
+    /** Takes thread [tid] out of the history, with where the user was in it. */
+    fun deleteInBackground(tid: String): Future<*> {
+        return mExecutor.submit(Runnable { delete(tid) })
+    }
+
+    @Synchronized
+    private fun delete(tid: String) {
+        try {
+            mDbHelper.writableDatabase.delete(HistoryDBHelper.TABLE_NAME, "tid=?", arrayOf(tid))
+        } catch (e: Exception) {
+            Logger.e(e)
+        }
+    }
+
+    /** Empties the history, and with it where the user was in each thread. */
+    fun clearInBackground(): Future<*> {
+        return mExecutor.submit(Runnable { clear() })
+    }
+
+    @Synchronized
+    private fun clear() {
+        try {
+            mDbHelper.writableDatabase.delete(HistoryDBHelper.TABLE_NAME, null, null)
+        } catch (e: Exception) {
+            Logger.e(e)
+        }
+    }
+
     @Synchronized
     fun cleanup() {
         try {
@@ -225,6 +286,9 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
                         history.username = username
                         history.postTime = post_time
                         history.visitTime = visit_time
+                        history.seenFloor = cursor.intOrNull("seen_floor")
+                        history.seenReplies = cursor.intOrNull("reply_count")
+                        history.latestReplies = cursor.intOrNull("latest_replies")
 
                         histories.add(history)
                     }
@@ -235,6 +299,11 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
 
             return histories
         }
+
+    private fun Cursor.intOrNull(column: String): Int? {
+        val index = getColumnIndexOrThrow(column)
+        return if (isNull(index)) null else getInt(index)
+    }
 
     private companion object {
         private const val MAX_SIZE = 100

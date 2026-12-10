@@ -5,6 +5,7 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.blacklist.BlockedKeywords
+import com.lichader.hipdanext.data.history.HistoryRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.threads.ThreadListApi
@@ -45,6 +46,7 @@ class DefaultThreadListRepository @Inject constructor(
     private val account: AccountRepository,
     private val notiHelper: NotiHelper,
     private val keywords: BlockedKeywords,
+    private val history: HistoryRepository,
 ) : ThreadListRepository {
 
     override suspend fun page(forumId: Int, page: Int, typeId: String?): ThreadListResult {
@@ -55,6 +57,8 @@ class DefaultThreadListRepository @Inject constructor(
         notiHelper.fetchNotificationAsync(context, result.header.noticeCount)
         HiSettingsHelper.updateMobileNetworkStatus(context)
         val learnedUid = learnUid(result.header)
+        // 浏览记录 shows the threads' latest counts.
+        history.saveReplies(result.threads.mapNotNull { thread -> thread.replyCount.toIntOrNull()?.let { thread.tid to it } }.toMap())
         val threads = result.threads
             .filterNot { (it.sticky && !settings.isShowStickThreads) || settings.isInBlacklist(it.author) }
             .map { it.copy(title = EmojiParser.parseToUnicode(it.title)) }
