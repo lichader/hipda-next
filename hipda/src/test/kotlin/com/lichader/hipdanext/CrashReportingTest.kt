@@ -1,11 +1,9 @@
 package com.lichader.hipdanext
 
 import android.app.Application
-import android.app.Dialog
 import android.content.Intent
 import android.net.Uri
-import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,7 +15,7 @@ import com.lichader.hipdanext.data.feedback.CrashLogs
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.main.MainScreenActivity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -25,7 +23,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 
@@ -57,34 +54,28 @@ class CrashReportingTest {
         """.trimIndent(),
     )
 
-    private fun shownDialog(text: String): AlertDialog? = ShadowDialog.getShownDialogs()
-        .filterIsInstance<AlertDialog>()
-        .lastOrNull { dialog: Dialog -> dialog.isShowing && dialog.findViewById<TextView>(android.R.id.message)?.text?.contains(text) == true }
-            as AlertDialog?
+    /** Whether a dialog saying [text] shows. */
+    private fun shown(text: String): Boolean =
+        compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     private fun openedUrl(): Uri = shadowOf(context).nextStartedActivity.data!!
 
-    /** Runs the main looper until [done], as the logs are read off the main thread. */
-    private fun idleUntil(done: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (!done()) {
-            check(System.currentTimeMillis() < deadline) { "timed out" }
-            Thread.sleep(10)
-            ShadowLooper.idleMainLooper()
-        }
+    /** Waits until [done], as the logs are read off the main thread. */
+    private fun idleUntil(done: () -> Boolean) = compose.waitUntil(10_000) {
+        ShadowLooper.idleMainLooper()
+        done()
     }
 
     @Test
     fun theLaunchAfterACrashOffersToReportIt() {
         writeCrashLog()
         ActivityScenario.launch<MainScreenActivity>(Intent(context, MainScreenActivity::class.java)).use {
-            idleUntil { shownDialog("上次意外退出") != null }
-            val dialog = shownDialog("上次意外退出")
-            assertNotNull("the crash dialog", dialog)
+            idleUntil { shown("上次意外退出") }
             assertNull("asked once", CrashLogs(context).unasked())
 
-            dialog!!.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            ShadowLooper.idleMainLooper()
+            compose.onNodeWithText("报告").performClick()
+            compose.waitForIdle()
+            assertFalse("the question closes", shown("上次意外退出"))
 
             val url = openedUrl()
             assertEquals("/lichader/hipda-next/issues/new", url.path)
@@ -95,10 +86,28 @@ class CrashReportingTest {
     }
 
     @Test
+    fun theQuestionOutlivesARotationAndIsAskedOnce() {
+        writeCrashLog()
+        ActivityScenario.launch<MainScreenActivity>(Intent(context, MainScreenActivity::class.java)).use { scenario ->
+            idleUntil { shown("上次意外退出") }
+            scenario.recreate()
+            idleUntil { shown("上次意外退出") }
+            assertEquals("one question", 1, compose.onAllNodes(hasText("应用上次意外退出")).fetchSemanticsNodes().size)
+
+            compose.onNodeWithText("不用了").performClick()
+            compose.waitForIdle()
+            assertFalse(shown("上次意外退出"))
+            scenario.recreate()
+            compose.waitForIdle()
+            assertFalse("not asked again", shown("上次意外退出"))
+        }
+    }
+
+    @Test
     fun withoutACrashTheLaunchAsksNothing() {
         ActivityScenario.launch<MainScreenActivity>(Intent(context, MainScreenActivity::class.java)).use {
-            ShadowLooper.idleMainLooper()
-            assertNull(shownDialog("上次意外退出"))
+            compose.waitForIdle()
+            assertFalse(shown("上次意外退出"))
         }
     }
 
@@ -106,7 +115,7 @@ class CrashReportingTest {
     private fun clickFeedback(then: () -> Unit = {}) {
         ActivityScenario.launch<SettingActivity>(Intent(context, SettingActivity::class.java)).use {
             compose.onNodeWithText("意见反馈").performScrollTo().performClick()
-            idleUntil { shadowOf(context).peekNextStartedActivity() != null || shownDialog("错误日志附在反馈里") != null }
+            idleUntil { shadowOf(context).peekNextStartedActivity() != null || shown("错误日志附在反馈里") }
             then()
         }
     }
@@ -125,8 +134,8 @@ class CrashReportingTest {
     fun feedbackOffersToAttachARecentCrash() {
         writeCrashLog()
         clickFeedback {
-            shownDialog("错误日志附在反馈里")!!.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            ShadowLooper.idleMainLooper()
+            compose.onNodeWithText("附上").performClick()
+            idleUntil { shadowOf(context).peekNextStartedActivity() != null }
         }
 
         val log = openedUrl().getQueryParameter("log")!!

@@ -1,117 +1,314 @@
 package com.lichader.hipdanext.ui.setting
 
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.net.Uri
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.CheckBox
-import android.widget.TimePicker
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.AppCompatTextView
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDialog
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.documentfile.provider.DocumentFile
-import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.lichader.hipdanext.R
-import com.lichader.hipdanext.bean.Forum
-import com.lichader.hipdanext.data.feedback.CrashReport
-import com.lichader.hipdanext.ui.adapter.BaseRvAdapter
-import com.lichader.hipdanext.ui.adapter.RecyclerItemClickListener
-import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
+import com.lichader.hipdanext.data.update.UpdateCheck
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.net.URLDecoder
-import java.util.Collections
+import java.util.Calendar
 import java.util.Locale
 
-// The settings' dialogs drawn with Views, as the preference screens showed them.
+// The settings' dialogs, and importing a font.
 
-/** 版面选择: the forums shown in the drawer, ticked and in order; a long press drags a forum to its place. */
-internal fun showForumsDialog(context: Context, selected: List<Int>, onSave: (List<Int>) -> Unit) {
-    class ForumStatus(val forum: Forum, var enabled: Boolean)
+/** The settings' dialogs that open from a row, kept through a rotation. */
+enum class SettingsDialog { Forums, SilentBegin, SilentEnd }
 
-    val forums = (
-        selected.mapNotNull { HiUtils.getForumByFid(it) }.map { ForumStatus(it, true) } +
-            HiUtils.FORUMS.filter { it.id !in selected }.map { ForumStatus(it, false) }
-        ).toMutableList()
-    val inflater = LayoutInflater.from(context)
-    val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            object : RecyclerView.ViewHolder(inflater.inflate(R.layout.item_forum_selector, parent, false)) {}
+/**
+ * 版面选择: the forums shown in the drawer, ticked and in order; a long press drags a forum to its place. At least one
+ * must be ticked.
+ */
+@Composable
+internal fun ForumsDialog(selected: List<Int>, onSave: (List<Int>) -> Unit, onDismiss: () -> Unit) {
+    val known = selected.filter { HiUtils.getForumByFid(it) != null }
+    // Always ArrayLists, which a rotation keeps.
+    var order by rememberSaveable { mutableStateOf<List<Int>>(ArrayList(known + HiUtils.FORUMS.map { it.id }.filter { it !in known })) }
+    var ticked by rememberSaveable { mutableStateOf<List<Int>>(ArrayList(known)) }
+    val list = rememberLazyListState()
+    var dragged by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
 
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            val status = forums[position]
-            holder.itemView.findViewById<CheckBox>(R.id.forum_enabled).apply {
-                text = status.forum.name
-                isChecked = status.enabled
-                setOnClickListener { status.enabled = isChecked }
+    fun move(from: Int, to: Int) {
+        // The list keeps its place by position, not by the first row's forum, so a row moved to the top shows.
+        list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        order = ArrayList(order).apply { add(to, removeAt(from)) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("版面选择") },
+        text = {
+            Column {
+                LazyColumn(state = list, modifier = Modifier.weight(1f, fill = false)) {
+                    items(order, key = { it }) { fid ->
+                        val name = HiUtils.getForumByFid(fid)?.name.orEmpty()
+                        val index = order.indexOf(fid)
+                        val on = fid in ticked
+                        val dragging = fid == dragged
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            // The same modifiers while dragged, so the drag goes on: the row follows the finger.
+                            modifier = Modifier
+                                .animateItem(placementSpec = if (dragging) null else ROW_PLACEMENT)
+                                .zIndex(if (dragging) 1f else 0f)
+                                .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                // Moves the row under the finger past the rows it is dragged over.
+                                .pointerInput(fid) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            dragged = fid
+                                            dragOffset = 0f
+                                        },
+                                        onDragEnd = { dragged = null },
+                                        onDragCancel = { dragged = null },
+                                    ) { change, amount ->
+                                        change.consume()
+                                        dragOffset += amount.y
+                                        // The rows are all as high as this one.
+                                        val height = size.height
+                                        var at = order.indexOf(fid)
+                                        while (dragOffset < -height / 2f && at > 0) {
+                                            move(at, at - 1)
+                                            at--
+                                            dragOffset += height
+                                        }
+                                        while (dragOffset > height / 2f && at < order.size - 1) {
+                                            move(at, at + 1)
+                                            at++
+                                            dragOffset -= height
+                                        }
+                                        // Near the list's edge, the list scrolls on under the row.
+                                        val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == fid } ?: return@detectDragGesturesAfterLongPress
+                                        val top = row.offset + dragOffset
+                                        val scroll = when {
+                                            top < list.layoutInfo.viewportStartOffset -> top - list.layoutInfo.viewportStartOffset
+                                            top + row.size > list.layoutInfo.viewportEndOffset -> top + row.size - list.layoutInfo.viewportEndOffset
+                                            else -> 0f
+                                        }
+                                        if (scroll != 0f) dragOffset += list.dispatchRawDelta(scroll)
+                                    }
+                                }
+                                .toggleable(value = on, role = Role.Checkbox) {
+                                    ticked = if (it) ArrayList(ticked + fid) else ArrayList(ticked - fid)
+                                }
+                                .semantics {
+                                    customActions = listOfNotNull(
+                                        CustomAccessibilityAction("上移") { move(index, index - 1); true }.takeIf { index > 0 },
+                                        CustomAccessibilityAction("下移") { move(index, index + 1); true }.takeIf { index < order.size - 1 },
+                                    )
+                                },
+                        ) {
+                            Checkbox(checked = on, onCheckedChange = null)
+                            Text(name, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+                Text(
+                    "至少选择一个版面",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
             }
-        }
-
-        override fun getItemCount() = forums.size
-    }
-    val recyclerView = RecyclerView(context).apply {
-        layoutManager = LinearLayoutManager(context)
-        this.adapter = adapter
-    }
-    ItemTouchHelper(object : ItemTouchHelper.Callback() {
-        override fun getMovementFlags(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) =
-            makeFlag(ItemTouchHelper.ACTION_STATE_DRAG, ItemTouchHelper.DOWN or ItemTouchHelper.UP)
-
-        override fun onMove(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
-            Collections.swap(forums, viewHolder.adapterPosition, target.adapterPosition)
-            adapter.notifyItemMoved(viewHolder.adapterPosition, target.adapterPosition)
-            return true
-        }
-
-        override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
-
-        override fun isLongPressDragEnabled() = true
-    }).attachToRecyclerView(recyclerView)
-
-    AlertDialog.Builder(context)
-        .setView(recyclerView)
-        .setTitle("版面选择")
-        .setPositiveButton(android.R.string.ok) { _, _ ->
-            val chosen = forums.filter { it.enabled }.map { it.forum.id }
-            if (chosen.isEmpty()) UIUtils.toast("至少选择一个版面") else onSave(chosen)
-        }
-        .setNegativeButton(android.R.string.cancel, null)
-        .show()
+        },
+        confirmButton = {
+            TextButton(enabled = ticked.isNotEmpty(), onClick = {
+                onDismiss()
+                onSave(order.filter { it in ticked })
+            }) { Text("确定") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
-/** 免打扰 开始 or 结束: a 24-hour time, saved as HH:mm. */
-internal fun showTimeDialog(context: Context, title: String, current: String, onSet: (String) -> Unit) {
-    val picker = TimePicker(context).apply { setIs24HourView(true) }
+// What animateItem moves the other rows with.
+private val ROW_PLACEMENT = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+
+/** 免打扰 开始 or 结束: a 24-hour time, [current] as HH:mm, set as HH:mm. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TimeDialog(title: String, current: String, onSet: (String) -> Unit, onDismiss: () -> Unit) {
     val pieces = current.split(":").map { it.toIntOrNull() ?: -1 }
     val hour = pieces.getOrElse(0) { -1 }
     val minute = pieces.getOrElse(1) { -1 }
-    if (hour in 0..23 && minute in 0..59) {
-        picker.hour = hour
-        picker.minute = minute
+    // An unreadable time starts at the time now.
+    val now = Calendar.getInstance()
+    val valid = hour in 0..23 && minute in 0..59
+    val state = rememberTimePickerState(
+        initialHour = if (valid) hour else now.get(Calendar.HOUR_OF_DAY),
+        initialMinute = if (valid) minute else now.get(Calendar.MINUTE),
+        is24Hour = true,
+    )
+    TimePickerDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onSet(state.hour.toString().padStart(2, '0') + ":" + state.minute.toString().padStart(2, '0'))
+            }) { Text("确定") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    ) {
+        TimePicker(state)
     }
-    AlertDialog.Builder(context)
-        .setView(picker)
-        .setMessage(title)
-        .setPositiveButton(android.R.string.ok) { _, _ ->
-            onSet(picker.hour.toString().padStart(2, '0') + ":" + picker.minute.toString().padStart(2, '0'))
+}
+
+/**
+ * 清除图片缓存 or 论坛服务器 under way, which can't be closed, then how it ended, which closes by itself after a moment.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun TaskDialog(task: SettingsTask, onClose: () -> Unit) {
+    if (task.done) LaunchedEffect(task) {
+        delay(task.shownMillis)
+        onClose()
+    }
+    BasicAlertDialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(dismissOnBackPress = task.done, dismissOnClickOutside = task.done),
+    ) {
+        Surface(shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor, tonalElevation = AlertDialogDefaults.TonalElevation) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(24.dp),
+            ) {
+                if (!task.done) {
+                    LoadingIndicator(Modifier.size(48.dp))
+                } else {
+                    Icon(
+                        painterResource(if (task.error) R.drawable.ic_error else R.drawable.ic_info),
+                        contentDescription = null,
+                        tint = if (task.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
+                Text(task.message, style = MaterialTheme.typography.bodyMedium, color = AlertDialogDefaults.textContentColor)
+            }
         }
-        .setNegativeButton(android.R.string.cancel, null)
-        .show()
+    }
+}
+
+/** 发现新版本: the update a check found, its size and what is new, to download and install. */
+@Composable
+internal fun UpdateOfferDialog(available: UpdateCheck.Available, onInstall: () -> Unit, onDismiss: () -> Unit) {
+    val manifest = available.manifest
+    val message = StringBuilder()
+        .append(available.channel.label).append(" ").append(manifest.version)
+        .append("（").append(Utils.toSizeText(manifest.size)).append("）")
+    val notes = available.notes
+    if (notes.isNotEmpty()) {
+        message.append("\n")
+        notes.take(MAX_UPDATE_NOTES_SHOWN).forEach { message.append("\n").append(it.text) }
+        if (notes.size > MAX_UPDATE_NOTES_SHOWN) message.append("\n…")
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("发现新版本") },
+        text = { Text(message.toString(), modifier = Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onInstall()
+            }) { Text("下载并安装") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("以后再说") } },
+    )
+}
+
+private const val MAX_UPDATE_NOTES_SHOWN = 20
+
+/** 正在下载: how much of the update has arrived; only 取消 closes it. */
+@Composable
+internal fun UpdateDownloadDialog(download: UpdateDownload, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text("正在下载 " + download.version) },
+        text = {
+            Column {
+                LinearProgressIndicator(
+                    progress = { if (download.size > 0) download.received.toFloat() / download.size else 0f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.update_download_progress, Utils.toSizeText(download.received), Utils.toSizeText(download.size)))
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onCancel) { Text("取消") } },
+    )
 }
 
 // Larger than any font people use; a bigger file is not a font worth copying.
@@ -173,127 +370,6 @@ internal suspend fun importFont(activity: Activity, uri: Uri?): Boolean {
         UIUtils.errorSnack(view, "无法导入字体", e.message)
         Logger.e(e)
         return false
-    }
-}
-
-/**
- * 应用错误日志: the crash logs, newest first; tapping one shows it, swiping one away deletes it. The files are read
- * off the main thread.
- */
-internal fun showCrashLogsDialog(activity: AppCompatActivity) {
-    activity.lifecycleScope.launch {
-        val logs = try {
-            withContext(Dispatchers.IO) {
-                Utils.getLogsDir().listFiles().orEmpty().sortedByDescending { it.lastModified() }.toMutableList()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            UIUtils.errorSnack(activity.contentView(), "发生错误", Utils.getStackTrace(e))
-            return@launch
-        }
-        if (logs.isEmpty()) {
-            UIUtils.showMessageDialog(activity, "", "没有应用错误日志", false)
-            return@launch
-        }
-        showCrashLogs(activity, logs)
-    }
-}
-
-private fun showCrashLogs(activity: AppCompatActivity, logs: MutableList<File>) {
-    val view = LayoutInflater.from(activity).inflate(R.layout.dialog_crash_logs, null)
-    lateinit var adapter: LogsAdapter
-    val itemClickListener = RecyclerItemClickListener(activity, object : RecyclerItemClickListener.SimpleOnItemClickListener() {
-        override fun onItemClick(view: View, position: Int) {
-            super.onItemClick(view, position)
-            val log = adapter.getItem(position) ?: return
-            activity.lifecycleScope.launch {
-                try {
-                    val content = withContext(Dispatchers.IO) { Utils.readFileContent(log) }
-                    showCrashLog(activity, log.name, content)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    UIUtils.toast("不能打开文件 : " + e.message)
-                }
-            }
-        }
-    })
-    adapter = LogsAdapter(activity, logs, itemClickListener)
-    val recyclerView = view.findViewById<RecyclerView>(R.id.rv_logs).apply {
-        layoutManager = LinearLayoutManager(activity)
-        this.adapter = adapter
-    }
-    ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
-        override fun onMove(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder) = false
-
-        override fun onSwiped(viewHolder: RecyclerView.ViewHolder, swipeDir: Int) {
-            val position = viewHolder.adapterPosition
-            val log = adapter.getItem(position) ?: return
-            try {
-                if (log.delete()) {
-                    UIUtils.toast(log.name + " 已经删除")
-                    adapter.removeAt(position)
-                } else {
-                    UIUtils.toast(log.name + " 删除失败")
-                    // The swiped row comes back.
-                    adapter.notifyItemChanged(position)
-                }
-            } catch (e: Exception) {
-                UIUtils.errorSnack(activity.contentView(), log.name + " 删除失败", e.message)
-            }
-        }
-    }).attachToRecyclerView(recyclerView)
-
-    AlertDialog.Builder(activity)
-        .setView(view)
-        .setTitle(R.string.pref_crash_logs)
-        .setPositiveButton(android.R.string.ok, null)
-        .show()
-}
-
-/** Shows a crash log, with 报告 for a crash the dialog at launch didn't offer (docs/feedback.md). */
-private fun showCrashLog(context: Context, name: String, content: String) {
-    UIUtils.getMessageDialogBuilder(context, name, content)
-        .setPositiveButton("报告") { _, _ -> FeedbackDialogs.report(context, CrashReport.parse(content)) }
-        .setNeutralButton(R.string.action_copy) { _, _ ->
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("HiPDA Next 错误日志", content))
-            UIUtils.toast("内容已复制")
-        }
-        .setNegativeButton(R.string.action_close, null)
-        .show()
-}
-
-/** The crash logs' rows, over [logs]. */
-internal class LogsAdapter(
-    context: Context,
-    private val logs: MutableList<File>,
-    itemClickListener: RecyclerItemClickListener?,
-) : BaseRvAdapter<File>() {
-
-    private val inflater = LayoutInflater.from(context)
-
-    init {
-        mItemClickListener = itemClickListener
-        datas = logs
-    }
-
-    /**
-     * Takes the row at [position] away. The rows after it move up and are bound again, as a row's tag holds the place
-     * a tap opens.
-     */
-    fun removeAt(position: Int) {
-        logs.removeAt(position)
-        notifyItemRemoved(position)
-        notifyItemRangeChanged(position, logs.size - position)
-    }
-
-    override fun onCreateViewHolderImpl(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
-        object : RecyclerView.ViewHolder(inflater.inflate(R.layout.item_log, parent, false)) {}
-
-    override fun onBindViewHolderImpl(viewHolder: RecyclerView.ViewHolder, position: Int) {
-        viewHolder.itemView.findViewById<AppCompatTextView>(R.id.tv_log).text = getItem(position)!!.name
     }
 }
 

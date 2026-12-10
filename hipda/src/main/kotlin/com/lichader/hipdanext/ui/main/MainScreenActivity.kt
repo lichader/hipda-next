@@ -71,6 +71,8 @@ import com.lichader.hipdanext.ui.SimpleListViewModel
 import com.lichader.hipdanext.ui.SmsOutcome
 import com.lichader.hipdanext.ui.ThreadListViewModel
 import com.lichader.hipdanext.ui.drafts.DraftsActivity
+import com.lichader.hipdanext.ui.feedback.CrashQuestionDialog
+import com.lichader.hipdanext.ui.feedback.FeedbackViewModel
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.WindowLayout
@@ -135,6 +137,7 @@ class MainScreenActivity : AppCompatActivity() {
     private val snackbar = SnackbarHostState()
     private lateinit var sessionId: String
     private val login: LoginViewModel by viewModels()
+    private val feedback: FeedbackViewModel by viewModels()
     private val smsSending: SmsDialogViewModel by viewModels()
     private val favorites: FavoritesViewModel by viewModels()
     private val chores: ChoresViewModel by viewModels()
@@ -247,6 +250,8 @@ class MainScreenActivity : AppCompatActivity() {
         threadList.setType(typeId)
         if (load) threadList.start()
         startup.onCreate(this, firstStart = savedInstanceState == null)
+        // After a crash, the next launch offers to report it.
+        if (savedInstanceState == null) feedback.askAboutCrash()
         if (savedInstanceState == null) chores.onStart()
         if (link != null && link.type != FragmentArgs.TYPE_FORUM) open(link)
 
@@ -355,6 +360,8 @@ class MainScreenActivity : AppCompatActivity() {
                     }
                 }
                 transferState.preview?.let { ImportSheet(it, onImport = transfer::confirm, onCancel = transfer::cancel) }
+                val crash by feedback.crashQuestion.collectAsStateWithLifecycle()
+                crash?.let { CrashQuestionDialog(it, feedback::closeCrashQuestion) }
             }
         }
 
