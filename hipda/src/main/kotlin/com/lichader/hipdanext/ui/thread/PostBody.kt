@@ -257,7 +257,10 @@ private fun SingleBlock(part: Part, style: TextStyle, markedQuote: String?, quot
         is Part.Locked -> Notice(part.text)
         Part.Missing -> Notice("帖子内容已缺失")
         is Part.Unparsed -> Text(plain(part.html), style = style, color = colors.onSurface)
-        is Part.PollSummary -> Notice(part.info + "\n" + part.rows.joinToString("\n"))
+        // Empty when the poll shows as its own card, as it always does now.
+        is Part.PollSummary -> if (part.info.isNotBlank() || part.rows.any { it.isNotBlank() }) {
+            Notice(part.info + "\n" + part.rows.joinToString("\n"))
+        }
         is Part.AttachedImage -> Picture(part.thumbUrl.ifEmpty { part.url }) { onTap(PostTap.Image(part.url)) }
         is Part.ExternalImage -> Picture(part.src) { onTap(PostTap.Image(part.src)) }
         is Part.UnknownImage -> Picture(part.src) { onTap(PostTap.Image(part.src)) }

@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.thread
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
+import com.lichader.hipdanext.data.thread.PollVotes
 import com.lichader.hipdanext.data.thread.ReadingPosition
 import com.lichader.hipdanext.data.thread.ReadingPositions
 import com.lichader.hipdanext.data.thread.SavedThreadPage
@@ -12,6 +13,8 @@ import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
+import com.lichader.hipdanext.forum.thread.Poll
+import com.lichader.hipdanext.forum.thread.PollOption
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.ThreadPage
 import com.lichader.hipdanext.forum.thread.Warnings
@@ -48,6 +51,7 @@ class ThreadScreenViewModelTest {
     private val drafts = FakeThreadDrafts()
     private val networkCache = FakeNetworkCache()
     private val blacklist = FakeBlacklist()
+    private val pollVotes = FakePollVotes()
 
     /** Whether the phone has a network. */
     private var connected = true
@@ -60,7 +64,7 @@ class ThreadScreenViewModelTest {
 
     /** A view model whose screen is in front of the reader, unless [showing] says otherwise. */
     private fun viewModel(showing: Boolean = true) =
-        ThreadScreenViewModel(repository, ForumErrorFormatter { connected }, updates, positions, drafts, blacklist, networkCache).also { it.showing(showing) }
+        ThreadScreenViewModel(repository, ForumErrorFormatter { connected }, updates, positions, drafts, blacklist, networkCache, pollVotes).also { it.showing(showing) }
 
     private val ThreadScreenViewModel.pages get() = state.value.pages.map { it.page }
     private val ThreadScreenViewModel.pids get() = state.value.posts.map { it.pid }
@@ -1264,6 +1268,58 @@ class ThreadScreenViewModelTest {
         override suspend fun draft(key: String) = latest.values.firstOrNull { it.key == key }
     }
 
+    /** The votes cast in this app, by thread. */
+    private class FakePollVotes : PollVotes {
+        val saved = mutableMapOf<String, List<Int>>()
+
+        override suspend fun choices(tid: String) = saved[tid].orEmpty()
+
+        override suspend fun save(tid: String, positions: List<Int>) {
+            saved[tid] = positions
+        }
+    }
+
+    private val poll = Poll(
+        formhash = "a1b2c3d4", multiple = true, maxAnswer = 2, voters = 3, timeLeft = null, ended = false,
+        options = listOf(PollOption("11", "甲"), PollOption("12", "乙"), PollOption("13", "丙")),
+    )
+
+    @Test
+    fun aVoteCastHereIsKeptByTheOptionsPlaces() = runTest(dispatcher) {
+        repository.poll = poll
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertEquals(emptyList<Int>(), vm.state.value.pollVote)
+        val opening = repository.calls.toList()
+
+        vm.voted("100", listOf("11", "13"))
+        advanceUntilIdle()
+        assertEquals(listOf(0, 2), vm.state.value.pollVote)
+        assertEquals(mapOf("100" to listOf(0, 2)), pollVotes.saved)
+
+        // The next time the thread opens, the choice is read from the device: no other request.
+        repository.calls.clear()
+        val again = viewModel()
+        again.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        assertEquals(listOf(0, 2), again.state.value.pollVote)
+        assertEquals(opening, repository.calls)
+    }
+
+    @Test
+    fun aVoteInAnotherThreadIsNotKept() = runTest(dispatcher) {
+        repository.poll = poll
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        vm.voted("200", listOf("11"))
+        advanceUntilIdle()
+        assertEquals(emptyList<Int>(), vm.state.value.pollVote)
+        assertTrue(pollVotes.saved.isEmpty())
+    }
+
     private fun draft(mode: Int, pid: String? = null, floor: Int = 0) =
         Draft(mode, 2, "100", pid, 1, floor, "user_$floor".takeIf { pid != null }, null, "", "没写完", null, emptyList())
 
@@ -1444,6 +1500,9 @@ class ThreadScreenViewModelTest {
         /** While not complete, pages are on their way. */
         var gate: CompletableDeferred<Unit>? = null
 
+        /** The poll on floor 1, if any. */
+        var poll: Poll? = null
+
         private fun page(n: Int) = ThreadPage(
             tid = "100", fid = 2, title = "主题 100", page = n, lastPage = lastPage,
             posts = (pages[n] ?: (1..perPage).map { i -> "$n-$i" to (n - 1) * perPage + i }).map { (pid, floor) -> post(pid, floor) },
@@ -1452,7 +1511,7 @@ class ThreadScreenViewModelTest {
 
         private fun post(pid: String, floor: Int) = Post(
             pid = pid, floor = floor, time = "发表于 2026-12-4 08:29", uid = "200001", author = "user_1",
-            warned = false, status = null, signature = null, poll = null, parts = emptyList(),
+            warned = false, status = null, signature = null, poll = poll.takeIf { floor == 1 }, parts = emptyList(),
         )
 
         override suspend fun page(tid: String, page: Int, authorId: String?): ThreadPage {

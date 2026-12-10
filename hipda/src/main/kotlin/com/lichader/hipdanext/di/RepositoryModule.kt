@@ -30,7 +30,9 @@ import com.lichader.hipdanext.data.thread.DefaultThreadRepository
 import com.lichader.hipdanext.data.thread.FileSavedThreadPages
 import com.lichader.hipdanext.data.thread.SavedThreadPages
 import com.lichader.hipdanext.data.thread.HistoryReadingPositions
+import com.lichader.hipdanext.data.thread.PollVotes
 import com.lichader.hipdanext.data.thread.ReadingPositions
+import com.lichader.hipdanext.data.thread.SavedPollVotes
 import com.lichader.hipdanext.data.thread.SavedThreadDrafts
 import com.lichader.hipdanext.data.thread.ThreadDrafts
 import com.lichader.hipdanext.data.thread.ThreadRepository
@@ -93,6 +95,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindReadingPositions(impl: HistoryReadingPositions): ReadingPositions
+
+    @Binds
+    abstract fun bindPollVotes(impl: SavedPollVotes): PollVotes
 
     @Binds
     abstract fun bindDraftsRepository(impl: DefaultDraftsRepository): DraftsRepository
