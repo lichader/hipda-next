@@ -955,6 +955,25 @@ class ThreadScreenViewModelTest {
     }
 
     @Test
+    fun aCheckByThePageAfterAFullOneStaysAtTheEndOfTheThread() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.clock = { 1_000 }
+        vm.open("100", "标题", page = 0, atLastPost = true)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        repository.error = ForumException.Http(502, "Bad Gateway")
+        vm.checkNew()
+        assertTrue(vm.state.value.checking)
+        assertTrue("no loading row in its place", vm.state.value.atEnd)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.checking)
+        assertEquals(PageLoad.Idle, vm.state.value.next)
+        assertEquals(ThreadScreenViewModel.Check(1_000, 0, failed = true), vm.state.value.checked)
+        assertEquals("no retry by itself", listOf("last 100", page(4)), repository.calls)
+    }
+
+    @Test
     fun beforeTheEndThereIsNothingToCheck() = runTest(dispatcher) {
         val vm = viewModel()
         vm.open("100", "标题", page = 1, atLastPost = false)
@@ -969,11 +988,13 @@ class ThreadScreenViewModelTest {
     fun aFailedCheckSaysWhyAndWaitsForTheNextTap() = runTest(dispatcher) {
         val vm = openedAtTheEnd()
         repository.error = ForumException.Http(502, "Bad Gateway")
+        vm.clock = { 2_000 }
         vm.checkNew()
         advanceUntilIdle()
         assertEquals(listOf("last 100", page(3)), repository.calls)
         assertFalse(vm.state.value.checking)
-        assertTrue(vm.state.value.error != null)
+        assertEquals("the end of the thread says so", ThreadScreenViewModel.Check(2_000, 0, failed = true), vm.state.value.checked)
+        assertNull("no message besides", vm.state.value.error)
         assertEquals("the posts stay", listOf("3-1"), vm.pids)
         advanceTimeBy(60 * 60 * 1000L)
         advanceUntilIdle()

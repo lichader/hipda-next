@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -565,7 +566,7 @@ private val ANCHORS = setOf(PAGE_START, POST)
  * The title, then each loaded page's posts after a divider with its number; page 1 has the title instead. Before the
  * pages, why the page before them failed, and after them, the page after them loading or why it failed. The page
  * before them loading shows above the list, so the rows don't move. After the thread's last page, that it is the
- * latest, with 检查新回复. Between the posts, the unread divider goes before
+ * latest, with 检查. Between the posts, the unread divider goes before
  * the first post after [ThreadScreenViewModel.UiState.seenFloor], once a post at or before that floor is loaded.
  */
 private fun threadRows(state: ThreadScreenViewModel.UiState): List<ThreadItem> = buildList {
@@ -780,46 +781,44 @@ private fun EdgeRow(load: PageLoad, onRetry: () -> Unit) {
     }
 }
 
-/** The end of the thread: it is the latest, when the forum was last asked, and 检查新回复. */
+/**
+ * The end of the thread, in one row: what the forum said when it was last asked, and 检查, or 重试 after a check that
+ * failed; while it is asked, a small progress indicator instead.
+ */
 @Composable
 private fun EndRow(checked: ThreadScreenViewModel.Check?, checking: Boolean, onCheck: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 28.dp),
+            .heightIn(min = 48.dp)
+            .padding(start = 8.dp, top = 16.dp),
     ) {
-        Text("已经是最新回复", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight(650)))
         val said = when {
-            checking -> "正在检查新回复…"
-            checked == null -> null
-            checked.added > 0 -> checkedTime(checked.time) + " 检查过，新增 ${checked.added} 条回复"
-            else -> checkedTime(checked.time) + " 检查过，没有新回复"
+            checking -> "正在检查…"
+            checked == null -> "没有新回复"
+            checked.failed -> "没查到，网络出错 · " + checkedTime(checked.time)
+            checked.added > 0 -> "新增 ${checked.added} 条 · " + checkedTime(checked.time) + " 检查过"
+            else -> "没有新回复 · " + checkedTime(checked.time) + " 检查过"
         }
-        said?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
-        FilledTonalButton(
-            onClick = onCheck,
-            enabled = !checking,
-            contentPadding = PaddingValues(start = 16.dp, end = 20.dp),
-            modifier = Modifier.padding(top = 12.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_refresh),
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(end = 8.dp)
-                    .size(20.dp),
-            )
-            Text("检查新回复")
+        Text(said, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+        if (checking) {
+            Box(Modifier.size(48.dp), Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+        } else {
+            TextButton(onClick = onCheck, contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_refresh),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(18.dp),
+                )
+                Text(if (checked?.failed == true) "重试" else "检查")
+            }
         }
-        Text(
-            "继续往上拉也可以检查",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
     }
 }
 
