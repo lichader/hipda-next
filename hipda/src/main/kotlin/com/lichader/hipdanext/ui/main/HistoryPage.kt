@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,6 +122,9 @@ internal fun HistoryList(state: MainScreenState, query: String, contentPadding: 
     ScrollToTopEffect(listState)
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
+    // Grouped again when the day changes, as well as the entries or the search.
+    val now = System.currentTimeMillis()
+    val groups = remember(entries, query, startOfDay(now)) { entries?.let { groupHistory(filterHistory(it, query), now) } }
     LazyColumn(
         state = listState,
         // Room at the end for the navigation bar, so it never covers the last thread.
@@ -144,9 +148,8 @@ internal fun HistoryList(state: MainScreenState, query: String, contentPadding: 
             }
         }
         // Until the history is read, which takes no time to speak of, nothing shows.
-        if (entries == null) return@LazyColumn
-        val shown = filterHistory(entries, query)
-        if (shown.isEmpty()) {
+        if (entries == null || groups == null) return@LazyColumn
+        if (groups.isEmpty()) {
             item(key = "empty") {
                 Text(
                     if (entries.isEmpty()) "还没有浏览记录" else "没有找到符合的浏览记录",
@@ -156,7 +159,7 @@ internal fun HistoryList(state: MainScreenState, query: String, contentPadding: 
                 )
             }
         }
-        groupHistory(shown).forEach { (group, inGroup) ->
+        groups.forEach { (group, inGroup) ->
             segment(group.label, inGroup, { it.tid }, { entry, shape, modifier ->
                 HistoryRow(state, entry, group, shape, modifier, onAction, onMenu = { menu = entry.tid })
             })

@@ -72,9 +72,11 @@ internal val SavedThreads.label get() = if (this == SavedThreads.FAVORITES) "全
  */
 internal fun lastPost(text: String?): Pair<String?, String> {
     val trimmed = text.orEmpty().trim()
-    val match = Regex("""^(.*?)\s*(\d{4}-\d{1,2}-\d{1,2} \d{1,2}:\d{2})$""").find(trimmed) ?: return null to trimmed
+    val match = LAST_POST.find(trimmed) ?: return null to trimmed
     return match.groupValues[1].takeIf { it.isNotBlank() } to match.groupValues[2]
 }
+
+private val LAST_POST = Regex("""^(.*?)\s*(\d{4}-\d{1,2}-\d{1,2} \d{1,2}:\d{2})$""")
 
 /** The threads whose title, forum or latest poster has [query] in it, all of them for a blank query. */
 internal fun filterSaved(items: List<SavedThread>, query: String): List<SavedThread> {
@@ -100,6 +102,7 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
     // Pulling shows the indicator until that load ends.
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(saved.loading) { if (!saved.loading) pulled = false }
+    val shown = remember(saved.items, query) { filterSaved(saved.items, query) }
     PullToRefreshBox(
         isRefreshing = pulled,
         onRefresh = {
@@ -145,7 +148,6 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
                 }
                 return@LazyColumn
             }
-            val shown = filterSaved(saved.items, query)
             if (shown.isEmpty() && !saved.loading) {
                 item(key = "empty") {
                     Text(
@@ -163,7 +165,7 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
             if (shown.isNotEmpty()) {
                 // The buttons above say which list it is.
                 segment(null, shown, { it.tid ?: it.title.orEmpty() }, { item, shape, modifier ->
-                    val (poster, time) = lastPost(item.time)
+                    val (poster, time) = remember(item.time) { lastPost(item.time) }
                     // The list's own count is the latest.
                     val progress = item.tid?.let { state.readProgress[it] }?.withReplies(item.replies)
                     val newReplies = progress?.newReplies ?: 0
