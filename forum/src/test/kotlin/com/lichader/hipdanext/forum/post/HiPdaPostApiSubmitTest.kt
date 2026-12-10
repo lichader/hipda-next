@@ -61,7 +61,7 @@ class HiPdaPostApiSubmitTest {
             PostTarget.Reply("3000001") to "/forum/post.php?action=reply&tid=3000001&replysubmit=yes",
             PostTarget.NewThread(2, "9") to "/forum/post.php?action=newthread&fid=2&typeid=9&topicsubmit=yes",
             PostTarget.NewThread(2, null) to "/forum/post.php?action=newthread&fid=2&typeid=null&topicsubmit=yes",
-            PostTarget.Edit(2, "3000001", "4000001", 3) to "/forum/post.php?action=edit&extra=&editsubmit=yes&mod=&editsubmit=yes&fid=2&tid=3000001&pid=4000001&page=3",
+            PostTarget.Edit(2, "3000001", "4000001", 3) to "/forum/post.php?action=edit&extra=&editsubmit=yes&mod=&fid=2&tid=3000001&pid=4000001&page=3",
             PostTarget.Vote(2, "3000001") to "/forum/misc.php?action=votepoll&fid=2&tid=3000001&pollsubmit=yes&quickforward=yes&inajax=1",
         )) {
             postedAnswers()

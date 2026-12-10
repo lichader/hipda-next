@@ -23,10 +23,11 @@ class HiPdaUserApi(
 ) : UserApi {
 
     override suspend fun profile(uid: String): UserProfile {
+        val key = formhash.sessionKey()
         val doc = session.page(endpoints.userProfile(uid))
         return withContext(parseDispatcher) {
             // The page carries the session's form token, which later form submissions can reuse.
-            formhash.put(Pages.formhash(doc))
+            formhash.put(key, Pages.formhash(doc))
             UserProfileParser.parse(doc)
         }
     }
