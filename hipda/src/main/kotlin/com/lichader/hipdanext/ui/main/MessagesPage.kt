@@ -4,30 +4,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.forum.lists.ListItem as Message
@@ -63,44 +50,15 @@ internal fun filterMessages(items: List<Message>, query: String): List<Message> 
  * 消息 in the list's place: its heading, buttons that switch between 短消息 and 信息提醒, then the conversations or the
  * notices whose sender, title or text has [query] in it. Unread ones have a dot and a bold title.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MessagesList(state: MainScreenState, query: String, contentPadding: PaddingValues, onAction: (MainAction) -> Unit) {
     val page = state.messages
-    val direction = LocalLayoutDirection.current
     val listState = rememberLazyListState()
-    ScrollToTopEffect(listState)
-    // Pulling shows the indicator until that load ends.
-    var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(page.loading) { if (!page.loading) pulled = false }
     val shown = remember(page.items, query) { filterMessages(page.items, query) }
-    PullToRefreshBox(
-        isRefreshing = pulled,
-        onRefresh = {
-            pulled = true
-            onAction(MainAction.RefreshMessages)
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = contentPadding.calculateStartPadding(direction),
-                top = contentPadding.calculateTopPadding(),
-                end = contentPadding.calculateEndPadding(direction),
-            ),
-    ) {
-        LazyColumn(
-            state = listState,
-            // Room at the end for the navigation bar and 写短消息 above it, so neither covers the last item.
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "heading") {
-                Text(
-                    "消息",
-                    style = MaterialTheme.typography.displaySmallEmphasized,
-                    modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
-                )
-            }
+    RefreshFrame(page.loading, contentPadding, onRefresh = { onAction(MainAction.RefreshMessages) }) {
+        // Room at the end for 写短消息 above the navigation bar too, so neither covers the last item.
+        PageList(listState, contentPadding.calculateBottomPadding(), endRoom = 96.dp) {
+            headingItem("消息")
             item(key = "lists") {
                 val lists = MessageList.entries
                 ConnectedButtons(lists.map { it.label }, lists.indexOf(page.list)) { onAction(MainAction.SwitchMessages(lists[it])) }
@@ -116,25 +74,11 @@ internal fun MessagesList(state: MainScreenState, query: String, contentPadding:
                 }
             }
             if (page.items.isEmpty() && page.loading) {
-                item(key = "loading") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 64.dp),
-                        Alignment.Center,
-                    ) { LoadingIndicator() }
-                }
-                return@LazyColumn
+                loadingItem("loading")
+                return@PageList
             }
             if (shown.isEmpty() && !page.loading) {
-                item(key = "empty") {
-                    Text(
-                        if (page.items.isEmpty()) "没有${page.list.label}" else "没有找到符合的消息",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp, top = 16.dp),
-                    )
-                }
+                emptyItem(if (page.items.isEmpty()) "没有${page.list.label}" else "没有找到符合的消息")
             }
             if (shown.isNotEmpty()) {
                 // The buttons above say which list it is.
@@ -167,16 +111,7 @@ internal fun MessagesList(state: MainScreenState, query: String, contentPadding:
                     )
                 })
             }
-            if (page.loading && page.items.isNotEmpty()) {
-                item(key = "loading-more") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        Alignment.Center,
-                    ) { LoadingIndicator() }
-                }
-            }
+            if (page.loading && page.items.isNotEmpty()) loadingItem("loading-more", more = true)
         }
     }
     // A search only filters what is loaded: no more pages are asked for while it is on.
