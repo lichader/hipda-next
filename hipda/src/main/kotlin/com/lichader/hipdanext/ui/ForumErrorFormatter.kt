@@ -16,6 +16,8 @@ class ForumErrorFormatter(private val isConnected: () -> Boolean) {
     fun format(error: Throwable): String = when (error) {
         is ForumException.Server -> error.message
         is ForumException.Parse -> "页面解析错误"
+        is ForumException.Refused -> "论坛拒绝了请求，没有说明原因"
+        is ForumException.PollsNotAllowed -> "这个版块不能发起投票"
         is ForumException.NotLoggedIn -> "请重新登录"
         is ForumException.RealNameRequired -> "需要通过网页完成实名验证才可以发帖"
         is AccountChangedException -> "登录账号已变更，请重试"
