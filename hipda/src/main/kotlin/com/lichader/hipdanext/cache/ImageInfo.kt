@@ -67,7 +67,7 @@ class ImageInfo(val url: String?) {
         get() = mMime != null && mMime!!.contains("gif")
 
     val isLongImage: Boolean
-        get() = !isGif && mHeight >= 2.5 * mWidth
+        get() = !isGif && mWidth > 0 && mHeight >= 2.5 * mWidth
 
     val orientation: Int
         get() = mOrientation

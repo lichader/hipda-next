@@ -11,14 +11,15 @@ internal object EditorParser {
     /**
      * @param quoting whether the editor replies to a post, so its notice fields are read
      * @param poll whether the page is a poll's new-thread form, so its poll fields are read
-     * @throws ForumException.Server if the forum refused, saying why; also if [poll] and the form has no poll fields
+     * @throws ForumException.Server if the forum refused, saying why
+     * @throws ForumException.PollsNotAllowed if [poll] and the form has no poll fields
      * @throws ForumException.Parse if the page has no form
      */
     fun parse(doc: Document, quoting: Boolean, poll: Boolean = false): EditorPage {
         val formhash = doc.selectFirst("input[name=formhash]")?.attr("value")
             ?: throw Pages.errorMessage(doc)?.let { ForumException.Server(it) } ?: ForumException.Parse("No post form")
         val page = Builder(formhash)
-        if (poll) page.poll = pollFields(doc) ?: throw ForumException.Server(POLL_NOT_ALLOWED)
+        if (poll) page.poll = pollFields(doc) ?: throw ForumException.PollsNotAllowed()
         // As before, a missing text box, script or upload token ends the reading there.
         val textBox = doc.selectFirst("textarea") ?: return page.build()
         page.text = textBox.text()
@@ -65,8 +66,6 @@ internal object EditorParser {
         }
         return page.build()
     }
-
-    private const val POLL_NOT_ALLOWED = "这个版块不能发起投票"
 
     private val visibleName = Regex("^(visib\\w*poll\\w*|poll\\w*visib\\w*)$", RegexOption.IGNORE_CASE)
     private val overtName = Regex("^(overt\\w*|poll\\w*overt\\w*)$", RegexOption.IGNORE_CASE)

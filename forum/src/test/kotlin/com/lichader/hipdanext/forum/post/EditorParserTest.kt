@@ -141,9 +141,7 @@ class EditorParserTest {
 
     @Test
     fun aFormWithoutPollFieldsDoesNotAllowPolls() {
-        val error = assertThrows(ForumException.Server::class.java) { parsePoll(fixture("post/editor-new-thread.html")) }
-
-        assertEquals("这个版块不能发起投票", error.message)
+        assertThrows(ForumException.PollsNotAllowed::class.java) { parsePoll(fixture("post/editor-new-thread.html")) }
         assertNull(parse("newthread-poll-real.html").poll)
     }
 }
