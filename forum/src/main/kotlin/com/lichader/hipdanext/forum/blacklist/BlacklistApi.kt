@@ -33,11 +33,16 @@ class HiPdaBlacklistApi(
     private val parseDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : BlacklistApi {
 
-    override suspend fun fetch(): List<String> {
+    override suspend fun fetch(): List<String> = load().second
+
+    /** The blacklist page's form token, which it also keeps for later forms, and the list. */
+    private suspend fun load(): Pair<String?, List<String>> {
+        val key = formhash.sessionKey()
         val doc = session.page(endpoints.viewBlacklist())
         return withContext(parseDispatcher) {
-            formhash.put(Pages.formhash(doc))
-            BlacklistParser.parse(doc)
+            val token = Pages.formhash(doc)
+            formhash.put(key, token)
+            token to BlacklistParser.parse(doc)
         }
     }
 
@@ -53,8 +58,6 @@ class HiPdaBlacklistApi(
     }
 
     /** Reads a token from the blacklist page, which every logged-in user can open. */
-    private suspend fun fetchFormhash(): String {
-        fetch()
-        return formhash.get() ?: throw ForumException.Parse("No formhash on the blacklist page")
-    }
+    private suspend fun fetchFormhash(): String =
+        load().first?.takeIf { it.isNotEmpty() } ?: throw ForumException.Parse("No formhash on the blacklist page")
 }

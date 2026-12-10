@@ -74,7 +74,7 @@ class HiPdaMessagesApiTest {
 
     @Test
     fun aMessageToAUsernameUsesTheCachedTokenAndNamesTheRecipient() = runBlocking {
-        formhash.put("cafe1234")
+        formhash.put(formhash.sessionKey(), "cafe1234")
         enqueue(fixture("messages/send-refused-real.xml"), "application/xml")
 
         assertEquals(SendResult.Refused("您不能给自己发消息，请修改。"), api.send(Recipient.Username("test_user"), "消息"))
@@ -101,5 +101,26 @@ class HiPdaMessagesApiTest {
         api.clear("200001")
 
         assertEquals("/forum/pm.php?action=del&uid=200001&filter=privatepm", server.takeRequest().path)
+    }
+
+    @Test
+    fun clearReportsTheForumsRefusal() {
+        enqueue(fixture("blacklist/submit-error.html"))
+
+        val error = assertThrows(ForumException.Server::class.java) { runBlocking { api.clear("200001") } }
+
+        assertEquals("用户名不存在，请返回修改。", error.message)
+    }
+
+    @Test
+    fun aMessageIsNotSentAgainWhenTheServerAsksForIt() {
+        formhash.put(formhash.sessionKey(), "cafe1234")
+        // OkHttp repeats a form at once for a 503 that says to retry after 0 seconds, unless it may go only once.
+        server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
+        enqueue(fixture("messages/send-sent-synthetic.xml"), "application/xml")
+
+        assertThrows(ForumException.Http::class.java) { runBlocking { api.send(Recipient.Uid("200001"), "消息") } }
+
+        assertEquals(1, server.requestCount)
     }
 }

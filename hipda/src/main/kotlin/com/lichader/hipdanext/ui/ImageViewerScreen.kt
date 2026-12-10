@@ -1,6 +1,5 @@
 package com.lichader.hipdanext.ui
 
-import android.app.Activity
 import android.widget.ImageView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -13,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,7 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,7 @@ import com.lichader.hipdanext.glide.GlideHelper
 import com.lichader.hipdanext.glide.ImageEvents
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
+import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
@@ -123,7 +125,7 @@ fun ImageViewerScreen(
         if (tabletop) {
             Column(Modifier.fillMaxSize()) {
                 picture(Modifier.weight(1f).fillMaxWidth())
-                Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing), Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(BottomBarSides)), Alignment.Center) {
                     if (barsShown) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Info(pager.currentPage, images.size, current)
@@ -139,7 +141,7 @@ fun ImageViewerScreen(
                     Modifier
                         .fillMaxWidth()
                         .background(Color.Black.copy(alpha = 0.5f))
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(TopBarSides))
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -155,7 +157,7 @@ fun ImageViewerScreen(
                     Modifier
                         .fillMaxWidth()
                         .background(Color.Black.copy(alpha = 0.5f))
-                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(BottomBarSides)),
                     Alignment.Center,
                 ) { Actions(null, { onSave(current.content) }, { onShare(current.content) }) }
             }
@@ -163,12 +165,16 @@ fun ImageViewerScreen(
     }
 }
 
+/** The top bar keeps clear of the status bar and the cutout, the bottom one of the navigation bar. */
+private val TopBarSides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+private val BottomBarSides = WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+
 /** Hides the system bars with the viewer's bars, and brings them back with them. */
 @Composable
 private fun SystemBars(shown: Boolean) {
     val context = LocalContext.current
-    SideEffect {
-        val window = (context as? Activity)?.window ?: return@SideEffect
+    LaunchedEffect(shown) {
+        val window = UIUtils.findActivity(context)?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (shown) controller.show(WindowInsetsCompat.Type.systemBars()) else controller.hide(WindowInsetsCompat.Type.systemBars())
@@ -260,7 +266,18 @@ private fun ViewerPage(image: ContentImg, thumbnailFirst: Boolean, loadImage: (S
                     ScalePicture(info, onTap = onTap, onLoaded = { thumbnailShown = false }, onError = { status = ImageInfo.FAIL })
                 }
             }
-            status == ImageInfo.FAIL -> Text("图片加载失败", color = Color.White, modifier = Modifier.semantics { stateDescription = "加载失败" })
+            status == ImageInfo.FAIL -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("图片加载失败", color = Color.White, modifier = Modifier.semantics { stateDescription = "加载失败" })
+                // One request a tap; a failure is never asked for again by itself.
+                TextButton(
+                    onClick = {
+                        progress = 0
+                        status = ImageInfo.IN_PROGRESS
+                        loadImage(url)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                ) { Text("重试") }
+            }
             progress > 0 -> CircularProgressIndicator(progress = { progress / 100f }, color = Color.White)
             else -> CircularProgressIndicator(color = Color.White)
         }
@@ -296,26 +313,38 @@ internal fun Thumbnail(image: ContentImg) {
                     .into(view)
             }
         },
-        onRelease = { view -> Glide.with(view.context).clear(view) },
+        onRelease = { view -> if (GlideHelper.isOkToLoad(view.context)) Glide.with(view.context).clear(view) },
         modifier = Modifier.fillMaxSize(),
     )
 }
 
-/** An animated picture, its frames decoded at the screen's size at most. */
+/**
+ * The room a GIF of [width] × [height] is fitted in. Glide samples a moving GIF's frames down by a power of two only, so
+ * they could come out at up to twice the size asked for; it is asked for the picture over the smallest power of two
+ * that fits it in [screen] instead.
+ */
+internal fun gifRoom(width: Int, height: Int, screen: IntSize): IntSize {
+    if (width <= 0 || height <= 0) return screen
+    var sample = 1
+    while (width / sample > screen.width || height / sample > screen.height) sample *= 2
+    return IntSize(width / sample, height / sample)
+}
+
+/** An animated picture, moving, its frames decoded at the screen's size at most. */
 @Composable
 internal fun GifPicture(url: String, width: Int, height: Int) {
     val screen = LocalWindowInfo.current.containerSize
     AndroidView(
         factory = { context -> ImageView(context) },
         update = { view ->
-            if (view.tag != url) {
+            if (GlideHelper.isOkToLoad(view.context) && view.tag != url) {
                 view.tag = url
-                screenRequest(Glide.with(view.context).load(url).dontAnimate(), width, height, screen)
+                screenRequest(Glide.with(view.context).load(url), width, height, gifRoom(width, height, screen))
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .into(view)
             }
         },
-        onRelease = { view -> Glide.with(view.context).clear(view) },
+        onRelease = { view -> if (GlideHelper.isOkToLoad(view.context)) Glide.with(view.context).clear(view) },
         modifier = Modifier.fillMaxSize(),
     )
 }
@@ -323,6 +352,10 @@ internal fun GifPicture(url: String, width: Int, height: Int) {
 /** A still picture that pinch and double tap zoom, drawn by tiles so a large one needs no more memory than the screen. */
 @Composable
 private fun ScalePicture(info: ImageInfo, onTap: () -> Unit, onLoaded: () -> Unit, onError: () -> Unit) {
+    val tap by rememberUpdatedState(onTap)
+    val loaded by rememberUpdatedState(onLoaded)
+    val error by rememberUpdatedState(onError)
+    val currentInfo by rememberUpdatedState(info)
     AndroidView(
         factory = { context ->
             SubsamplingScaleImageView(context).apply {
@@ -331,29 +364,31 @@ private fun ScalePicture(info: ImageInfo, onTap: () -> Unit, onLoaded: () -> Uni
                 orientation = SubsamplingScaleImageView.ORIENTATION_USE_EXIF
                 setBitmapDecoderFactory(CompatDecoderFactory<ImageDecoder>(SkiaImageDecoder::class.java, Utils.getBitmapConfig()))
                 setRegionDecoderFactory(CompatDecoderFactory<ImageRegionDecoder>(SkiaImageRegionDecoder::class.java, Utils.getBitmapConfig()))
+                setOnClickListener { tap() }
+                setOnImageEventListener(object : SubsamplingScaleImageView.DefaultOnImageEventListener() {
+                    override fun onImageLoaded() {
+                        loaded()
+                        if (currentInfo.isLongImage) {
+                            val scale = width.toFloat() / currentInfo.width
+                            // The center is in the picture's own pixels.
+                            animateScaleAndCenter(scale, PointF(sWidth / 2f, 0f))
+                                ?.withDuration(500)
+                                ?.withEasing(SubsamplingScaleImageView.EASE_OUT_QUAD)
+                                ?.withInterruptible(false)
+                                ?.start()
+                            setDoubleTapZoomScale(scale)
+                        }
+                    }
+
+                    override fun onImageLoadError(e: Exception) = error()
+                })
             }
         },
-        update = { view ->
-            view.setOnClickListener { onTap() }
-            view.setOnImageEventListener(object : SubsamplingScaleImageView.DefaultOnImageEventListener() {
-                override fun onImageLoaded() {
-                    onLoaded()
-                    if (info.isLongImage) {
-                        val scale = view.width.toFloat() / info.width
-                        view.animateScaleAndCenter(scale, PointF(view.width / 2f, 0f))
-                            ?.withDuration(500)
-                            ?.withEasing(SubsamplingScaleImageView.EASE_OUT_QUAD)
-                            ?.withInterruptible(false)
-                            ?.start()
-                        view.setDoubleTapZoomScale(scale)
-                    }
-                }
-
-                override fun onImageLoadError(e: Exception) = onError()
-            })
-            if (view.tag != info.path) {
-                view.tag = info.path
-                view.setImage(ImageSource.uri(info.path!!))
+        update = update@{ view ->
+            val path = info.path ?: return@update
+            if (view.tag != path) {
+                view.tag = path
+                view.setImage(ImageSource.uri(path))
             }
         },
         onRelease = { view -> view.recycle() },

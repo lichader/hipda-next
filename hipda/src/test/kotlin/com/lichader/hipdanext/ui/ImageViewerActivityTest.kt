@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui
 
 import android.app.Application
 import android.content.Intent
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -16,13 +17,19 @@ import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.bean.ContentImg
 import com.lichader.hipdanext.cache.ImageContainer
 import com.lichader.hipdanext.cache.ImageInfo
+import com.lichader.hipdanext.utils.Constants
+import com.lichader.hipdanext.utils.Utils
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** The picture viewer as an activity: the app's extras, its save and share helpers, and recreation. */
 @RunWith(AndroidJUnit4::class)
@@ -91,6 +98,23 @@ class ImageViewerActivityTest {
             compose.onNodeWithText("3 / 4").assertIsDisplayed()
             compose.onNodeWithText("3# 作者2").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun oldSharedCopiesAreDeletedWhenTheViewerClosesNotWhenItTurns() {
+        val old = File(Utils.getShareDir(), Constants.FILE_SHARE_PREFIX + "old.jpg").apply {
+            writeText("picture")
+            setLastModified(System.currentTimeMillis() - 2 * 24 * 60 * 60 * 1000L)
+        }
+        val scenario = ActivityScenario.launch<ImageViewerActivity>(intent(1))
+        scenario.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("kept while the viewer turns", old.exists())
+
+        scenario.close()
+        val end = System.currentTimeMillis() + 5_000
+        while (old.exists() && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertFalse("deleted in the background once it closes", old.exists())
     }
 
     @Test

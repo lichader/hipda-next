@@ -47,6 +47,7 @@ interface ReportApi {
      * Sends [reason] with [form]: one request, never repeated. Returns the forum's confirmation.
      *
      * @throws ForumException.Server if the forum refuses, such as for a repeated or too frequent report
+     * @throws ForumException.Refused if the forum refuses without saying why
      * @throws ForumException.Parse if the reply is neither a confirmation nor a refusal
      */
     suspend fun submit(form: ReportForm, reason: String): String
@@ -67,8 +68,13 @@ class HiPdaReportApi(
                 ?: throw Pages.errorMessage(doc)?.let { ForumException.Server(it) } ?: ForumException.Parse("No report form")
             val reason = form.selectFirst("textarea[name]") ?: throw ForumException.Parse("No reason field in the report form")
             val reasonField = reason.attr("name")
+            val action = try {
+                URI(endpoints.baseUrl).resolve(form.attr("action")).toString()
+            } catch (e: IllegalArgumentException) {
+                throw ForumException.Parse("Invalid report form action: ${e.message}")
+            }
             ReportForm(
-                action = URI(endpoints.baseUrl).resolve(form.attr("action")).toString(),
+                action = action,
                 hidden = form.select("input[type=hidden][name]").map { it.attr("name") to it.attr("value") }
                     .filter { it.first != reasonField },
                 reasonField = reasonField,
@@ -82,7 +88,8 @@ class HiPdaReportApi(
 
     override suspend fun submit(form: ReportForm, reason: String): String {
         val fields = form.hidden + listOfNotNull(form.choice) + (form.reasonField to reason) + listOfNotNull(form.submit)
-        val html = transport.send(form.action, fields).body
+        // Sent once: OkHttp must not send it again by itself, which would report the post twice.
+        val html = transport.sendOnce(form.action, fields).body
         return withContext(parseDispatcher) { result(html) }
     }
 
@@ -101,7 +108,7 @@ class HiPdaReportApi(
         doc.select("script").remove()
         val text = notice(doc.body()).orEmpty()
         return when {
-            "errorhandle_" in scripts -> throw ForumException.Server(text.ifEmpty { "举报失败" })
+            "errorhandle_" in scripts -> throw if (text.isEmpty()) ForumException.Refused() else ForumException.Server(text)
             "submithandle_" in scripts -> text
             // A bare message says nothing of how it went, so it is shown as a refusal rather than a success.
             text.isNotEmpty() -> throw ForumException.Server(text)
