@@ -4,13 +4,10 @@ import com.bumptech.glide.Priority
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.data.DataFetcher
 import com.lichader.hipdanext.utils.HiUtils
-import com.lichader.hipdanext.utils.Logger
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import okhttp3.ResponseBody
-import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
@@ -42,21 +39,17 @@ class AvatarStreamFetcher(private val client: OkHttpClient, model: AvatarModel) 
             val f = GlideHelper.getAvatarFile(stringUrl)
                 ?: throw IOException("cannot get avatar file")
             if (refetch(f)) {
-                if (!f.exists() || f.delete()) {
-                    val request = getRequest()
-                    val c = client.newCall(request)
-                    call = c
-                    val response = c.execute()
-                    responseBody = response.body
+                // The old file stays until a new answer replaces it: after a failure, it is still shown.
+                val c = client.newCall(getRequest())
+                call = c
+                val response = c.execute()
+                responseBody = response.body
 
-                    if (!response.isSuccessful) {
-                        if (response.code == 404) {
-                            if (!f.createNewFile())
-                                Logger.e("create file failed : " + f.name)
-                        }
-                    } else {
-                        saveAvatar(response, f)
-                    }
+                if (response.isSuccessful) {
+                    saveAvatar(response.body, f)
+                } else if (response.code == 404) {
+                    // An empty file: the user has no avatar.
+                    saveAvatar(null, f)
                 }
             }
             if (!f.exists()) {
@@ -68,7 +61,7 @@ class AvatarStreamFetcher(private val client: OkHttpClient, model: AvatarModel) 
                     callback.onLoadFailed(FileNotFoundException("No avatar: $stringUrl"))
                     return
                 }
-                val s = FileInputStream(GlideHelper.DEFAULT_AVATAR_FILE)
+                val s = FileInputStream(GlideHelper.defaultAvatarFile() ?: throw FileNotFoundException("No default avatar"))
                 stream = s
                 callback.onDataReady(s)
             } else {
@@ -81,22 +74,14 @@ class AvatarStreamFetcher(private val client: OkHttpClient, model: AvatarModel) 
         }
     }
 
-    /** Writes the avatar to a temporary file, then moves it into place, so no partial avatar is cached. */
-    private fun saveAvatar(response: Response, f: File) {
-        val temp = File(f.path + ".part")
+    /**
+     * Writes [body], or nothing for a missing avatar, to a temporary file of this download's own, then moves it into
+     * place, so no partial avatar is cached, and two downloads of the same avatar don't write into one file.
+     */
+    private fun saveAvatar(body: ResponseBody?, f: File) {
+        val temp = File.createTempFile(f.name, ".part", f.parentFile)
         try {
-            response.body!!.byteStream().use { `is` ->
-                BufferedInputStream(`is`).use { input ->
-                    FileOutputStream(temp).use { output ->
-                        var count: Int
-                        val data = ByteArray(4096)
-                        while (input.read(data).also { count = it } != -1) {
-                            output.write(data, 0, count)
-                        }
-                        output.flush()
-                    }
-                }
-            }
+            FileOutputStream(temp).use { output -> body?.byteStream()?.use { it.copyTo(output) } }
         } catch (e: Exception) {
             temp.delete()
             return

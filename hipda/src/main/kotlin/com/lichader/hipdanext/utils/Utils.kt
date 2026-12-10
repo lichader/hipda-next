@@ -16,10 +16,12 @@ import android.os.Build
 import android.os.Environment
 import android.text.TextUtils
 import android.view.WindowManager
+import androidx.annotation.WorkerThread
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.core.text.isDigitsOnly
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.engine.cache.DiskCache
 import com.lichader.hipdanext.BuildConfig
 import com.lichader.hipdanext.cache.ImageContainer
 import com.lichader.hipdanext.okhttp.OkHttpHelper
@@ -60,6 +62,8 @@ object Utils {
 
     const val URL_REGEX = "[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)"
     const val REPLACE_URL_REGEX = "(" + URL_REGEX + ")"
+
+    private const val SHARE_DIR = "share"
 
     @JvmStatic
     fun nullToText(text: CharSequence?): String {
@@ -264,7 +268,7 @@ object Utils {
     fun getShareDir(): File? {
         val cache = HiApplication.getAppContext().externalCacheDir
             ?: return null
-        val share = File(cache, "share")
+        val share = File(cache, SHARE_DIR)
         if (!share.exists())
             share.mkdirs()
         return share
@@ -347,14 +351,18 @@ object Utils {
         cache?.evictAll()
     }
 
+    /**
+     * Empties Glide's disk cache through Glide, and deletes what else is in the external cache, except Glide's folder,
+     * which Glide keeps using, and the shared copies, which another app may still be reading.
+     */
     @JvmStatic
+    @WorkerThread
     fun clearExternalCache() {
         try {
             Glide.get(HiApplication.getAppContext()).clearDiskCache()
             ImageContainer.clear()
-            val cache = HiApplication.getAppContext().externalCacheDir
-            if (cache != null && cache.isDirectory) {
-                deleteDir(cache)
+            HiApplication.getAppContext().externalCacheDir?.listFiles()?.forEach {
+                if (it.name != DiskCache.Factory.DEFAULT_DISK_CACHE_DIR && it.name != SHARE_DIR) it.deleteRecursively()
             }
         } catch (ignored: Exception) {
         }
