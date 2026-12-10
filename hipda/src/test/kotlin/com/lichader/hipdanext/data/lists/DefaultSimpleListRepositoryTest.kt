@@ -127,6 +127,37 @@ class DefaultSimpleListRepositoryTest {
         assertEquals(listOf(Triple("200001", "274", 2)), api.userThreads)
     }
 
+    @Test
+    fun anEmptySearchSoonAfterAnotherSaysHowLongToWait() = runBlocking {
+        var now = 1_000_000L
+        repository.clock = { now }
+        val search = SearchBean().apply { query = "折叠屏" }
+        api.items = listOf(ListItem(tid = "1"))
+        assertEquals(0, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+
+        now += 17_000
+        api.items = emptyList()
+        assertEquals("8 of 25 seconds left", 8, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+
+        now += 2_500
+        assertEquals("counted from the search just before, rounded up", 23, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+
+        now += 25_000
+        assertEquals("long enough after: nothing found", 0, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+
+        // New posts search too; their following pages and the user's own lists don't.
+        now += 60_000
+        repository.page(SimpleListTypes.TYPE_NEW_POSTS, 1, null)
+        now += 5_000
+        assertEquals(20, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+        now += 60_000
+        repository.page(SimpleListTypes.TYPE_NEW_POSTS, 2, "257")
+        repository.page(SimpleListTypes.TYPE_MYPOST, 1, null)
+        now += 5_000
+        assertEquals(0, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+        assertEquals("only a search's first page", 0, repository.page(SimpleListTypes.TYPE_SEARCH, 2, null, search).searchWait)
+    }
+
     private class FakeListsApi : ListsApi {
         var items = emptyList<ListItem>()
         var searchId: String? = null

@@ -24,6 +24,11 @@ data class SimpleListResult(
     val searchId: String?,
     /** The forum's page had nothing, before the user's blocked keywords left any out. */
     val forumEmpty: Boolean = items.isEmpty(),
+    /**
+     * A search came back empty soon after the one before: the forum may have refused it without saying so. The
+     * seconds until another may be sent, or 0.
+     */
+    val searchWait: Int = 0,
 )
 
 /**
@@ -40,6 +45,15 @@ interface SimpleListRepository {
      * @param search the search's terms for `TYPE_SEARCH`, or the user's uid for `TYPE_SEARCH_USER_THREADS`
      */
     suspend fun page(type: Int, page: Int, searchId: String?, search: SearchBean? = null): SimpleListResult
+
+    companion object {
+        /**
+         * The seconds the forum wants between two searches, rounded up from what was seen: a search 2 seconds after
+         * another came back empty, one 23 seconds after went through. A search it refuses comes back as an ordinary
+         * page with no results, like one that finds nothing.
+         */
+        const val SEARCH_INTERVAL_SECONDS = 25
+    }
 }
 
 /** Does what the old `SimpleListJob`, `HiParser` and `SimpleListFragment` did around parsing. */
@@ -53,8 +67,17 @@ class DefaultSimpleListRepository @Inject constructor(
     private val keywords: BlockedKeywords,
 ) : SimpleListRepository {
 
+    /** When the last request that searches the forum was sent, by [clock]. */
+    private var lastSearchAt = 0L
+    internal var clock: () -> Long = System::currentTimeMillis
+
     override suspend fun page(type: Int, page: Int, searchId: String?, search: SearchBean?): SimpleListResult {
         val generation = account.generation.value
+        // Each page of a search repeats it; new posts and a user's threads search on their first page only.
+        val searches = type == SimpleListTypes.TYPE_SEARCH ||
+            (type == SimpleListTypes.TYPE_NEW_POSTS || type == SimpleListTypes.TYPE_SEARCH_USER_THREADS) && searchId == null
+        val previousSearchAt = lastSearchAt
+        if (searches) lastSearchAt = clock()
         val result = when (type) {
             SimpleListTypes.TYPE_MYREPLY -> api.myReplies(page)
             SimpleListTypes.TYPE_MYPOST -> api.myThreads(page)
@@ -85,7 +108,13 @@ class DefaultSimpleListRepository @Inject constructor(
             SimpleListTypes.TYPE_NEW_POSTS, SimpleListTypes.TYPE_SEARCH -> keywords.filter(result.items, { it.tid }, { it.title })
             else -> result.items
         }
-        return SimpleListResult(items, result.maxPage, result.searchId, forumEmpty = result.items.isEmpty())
+        val wait = if (type == SimpleListTypes.TYPE_SEARCH && page == 1 && result.items.isEmpty()) {
+            val elapsed = clock() - previousSearchAt
+            ((SimpleListRepository.SEARCH_INTERVAL_SECONDS * 1000L - elapsed + 999) / 1000).toInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+        return SimpleListResult(items, result.maxPage, result.searchId, forumEmpty = result.items.isEmpty(), searchWait = wait)
     }
 
     private fun tids(items: List<ListItem>): Set<String> = items.mapNotNullTo(HashSet()) { it.tid }

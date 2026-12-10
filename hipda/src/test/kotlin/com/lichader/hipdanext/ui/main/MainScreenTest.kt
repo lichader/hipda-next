@@ -1189,6 +1189,21 @@ class MainScreenTest {
     }
 
     @Test
+    fun anEmptySearchTooSoonCountsDownToASearchAgainTheUserTaps() {
+        var state by mutableStateOf(searchState(SearchResults("折叠屏", list = PostsList(complete = true), wait = 8)))
+        compose.setContent { Main(state, null) }
+        compose.onNodeWithText("可能搜得太快了").assertIsDisplayed()
+        compose.onNodeWithText("论坛没有返回结果，可能是两次搜索隔得太近。8 秒后可以再搜“折叠屏”。").assertIsDisplayed()
+        compose.onNodeWithText("没有找到符合的帖子").assertDoesNotExist()
+        compose.onNodeWithText("8 秒").assertIsNotEnabled()
+
+        state = state.copy(search = state.search.copy(wait = 0))
+        compose.onNodeWithText("8 秒").assertDoesNotExist()
+        compose.onNodeWithText("再搜一次").assertIsEnabled().performClick()
+        assertEquals(listOf(MainAction.RetrySearch), actions)
+    }
+
+    @Test
     fun searchResultsPageOnAsTheUserScrolls() {
         val items = (1..30).map { titleResult.copy(tid = "${100 + it}", title = "结果 $it") }
         show(searchState(SearchResults("结果", list = PostsList(items))))

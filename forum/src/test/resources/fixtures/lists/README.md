@@ -16,6 +16,7 @@ Captured on 2026-11-28 (the searches in W6b) with the debug response recorder (`
 | `search-fulltext-real.html` | a full-text search for "Android" in Buy & Sell | 50 posts, 20 pages |
 | `user-threads-real.html` | a user's threads (`srchuid`, redirected to a `searchid`) | 40 threads, 1 page |
 | `user-threads-empty-real.html` | the threads of a user who never posted (captured 2026-12-10) | none: the results table's one row says 对不起，没有找到匹配结果。 |
+| `search-title-empty-real.html` | a title search for a made-up word in all forums (captured 2026-12-10) | none: the heading leaves the count and time blank, and the table's one row says 对不起，没有找到匹配结果。 A search the forum refuses for following another within seconds comes back as this same page. |
 
 Scrubbing:
 - The viewing account: `test_user`, uid `100001`, formhash `a1b2c3d4`.
