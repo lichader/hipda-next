@@ -228,6 +228,8 @@ internal object ListParsers {
                 title = th.text(),
                 time = row.selectFirst("td.lastpost")?.text()?.trim(),
                 forum = row.selectFirst("td.forum")?.text()?.trim(),
+                // 关注 has 新回复 before 回复; the replies are the last count in both lists.
+                replies = row.select("td.nums").lastOrNull()?.text()?.trim()?.toIntOrNull(),
             )
         }
         return Parsed(items, maxPage(doc, "div.pages"))

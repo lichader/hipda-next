@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.max
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.data.history.HistoryEntry
+import com.lichader.hipdanext.data.history.ReadProgress
 import com.lichader.hipdanext.forum.lists.ListItem as Message
 import com.lichader.hipdanext.forum.lists.ListItem as SavedThread
 import com.lichader.hipdanext.forum.lists.SavedThreads
@@ -174,6 +175,8 @@ data class MainScreenState(
     val allHistory: Boolean = false,
     /** 收藏与关注. */
     val saved: SavedPage = SavedPage(),
+    /** How far the user has read each thread in 浏览记录, by ID, for the rows in 收藏与关注. */
+    val readProgress: Map<String, ReadProgress> = emptyMap(),
     /** Which threads are in 收藏 and 关注, for the long-press menu there. */
     val savedCheck: SavedCheck? = null,
     /** 消息. */
@@ -244,6 +247,10 @@ sealed interface MainAction {
     data class OpenThread(val thread: ThreadSummary, val atLastPage: Boolean = false) : MainAction
     /** Opens [entry]'s thread from 浏览记录, at its last reply if [atLastPage]. */
     data class OpenHistory(val entry: HistoryEntry, val atLastPage: Boolean = false) : MainAction
+    /** Takes thread [tid] out of 浏览记录. */
+    data class DeleteHistory(val tid: String) : MainAction
+    /** Empties 浏览记录, after the user confirmed. */
+    data object ClearHistory : MainAction
     /** Shows [list] on the 收藏与关注 page. */
     data class SwitchSaved(val list: SavedThreads) : MainAction
     data object RefreshSaved : MainAction

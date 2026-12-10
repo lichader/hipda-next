@@ -36,10 +36,12 @@ class ListParsersTest {
         val attention = ListParsers.savedThreads(page("attention-real.html"))
 
         assertEquals(71, favorites.items.size)
-        assertEquals(ListItem(tid = "3101657", title = "主题 1", time = "user_1 2026-6-30 09:51", forum = "Discovery"), favorites.items.first())
+        assertEquals(ListItem(tid = "3101657", title = "主题 1", time = "user_1 2026-6-30 09:51", forum = "Discovery", replies = 449), favorites.items.first())
         assertEquals(5, attention.items.size)
         // The attention list's last poster is plain text, run together with the time, as before.
         assertEquals("user_12022-12-28 21:00", attention.items.first().time)
+        // 关注 gives its new replies first; the count is the thread's replies.
+        assertEquals(listOf(346, 1, 5, 14, 39), attention.items.map { it.replies })
     }
 
     @Test

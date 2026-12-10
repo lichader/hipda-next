@@ -29,6 +29,8 @@ data class ListItem(
     val info: String? = null,
     val isNew: Boolean = false,
     val avatar: Avatar? = null,
+    /** The thread's replies, in the lists that give them (the saved threads). */
+    val replies: Int? = null,
 )
 
 /** A page of a simple list, with the page header. */
