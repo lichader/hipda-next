@@ -170,6 +170,9 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
                 // The buttons above say which list it is.
                 segment(null, shown, { it.tid ?: it.title.orEmpty() }, { item, shape, modifier ->
                     val (poster, time) = lastPost(item.time)
+                    // The list's own count is the latest.
+                    val progress = item.tid?.let { state.readProgress[it] }?.withReplies(item.replies)
+                    val newReplies = progress?.newReplies ?: 0
                     CardRow(
                         // The lists name the latest poster, not who started the thread, and give no user IDs: their
                         // initial stands for them.
@@ -186,9 +189,13 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
                         onLongClick = { item.tid?.let { onAction(MainAction.ToggleSaved(it)) } },
                         longClickLabel = if (selection == null) "选择" else null,
                         modifier = modifier,
+                        unread = "有新回复".takeIf { newReplies > 0 },
+                        // Read with nothing new since: a shade darker, as in the thread list.
+                        visited = progress != null && newReplies == 0,
                         selected = if (selection != null) item.tid in selection else item.tid != null && item.tid == state.selected,
                     ) {
                         item.forum?.takeIf { it.isNotBlank() }?.let { Tag(it) }
+                        progress?.let { ReadProgressText(it) }
                     }
                 })
             }
@@ -256,7 +263,7 @@ private fun SavedSheet(item: SavedThread, list: SavedThreads, check: SavedCheck?
 }
 
 @Composable
-private fun SheetItem(label: String, icon: Int, onClick: () -> Unit) {
+internal fun SheetItem(label: String, icon: Int, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(label) },
         leadingContent = { Icon(painterResource(icon), contentDescription = null) },

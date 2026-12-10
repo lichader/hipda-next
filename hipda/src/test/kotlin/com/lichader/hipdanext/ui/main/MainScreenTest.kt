@@ -27,6 +27,8 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.hasSetTextAction
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.history.HistoryEntry
+import com.lichader.hipdanext.data.history.ReadProgress
 import com.lichader.hipdanext.forum.lists.Avatar as ItemAvatar
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.SavedThreads
@@ -693,12 +696,55 @@ class MainScreenTest {
         show(historyState())
         compose.onNodeWithText("今天读的").performClick()
         compose.onNodeWithText("今天读的").performTouchInput { longClick() }
+        compose.onNodeWithText("打开最后一页").performClick()
+        compose.waitForIdle()
         tab("历史").performClick()
         tab("论坛").performClick()
         assertEquals(
             listOf(MainAction.OpenHistory(readToday), MainAction.OpenHistory(readToday, atLastPage = true), MainAction.Open(Destination.Forums)),
             taps,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aLongPressInHistoryDeletesTheEntryAndClearingAsksFirst() {
+        show(historyState())
+        compose.onNodeWithText("昨天读的").performTouchInput { longClick() }
+        compose.onNodeWithText("删除这条记录").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("清空").performClick()
+        compose.onNodeWithText("要清空全部浏览记录吗？帖子读到哪了也会一起清除。").assertIsDisplayed()
+        compose.onNodeWithText("返回").performClick()
+        compose.onNodeWithText("清空").performClick()
+        compose.onAllNodesWithText("清空").filterToOne(hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(listOf(MainAction.DeleteHistory("12"), MainAction.ClearHistory), taps)
+    }
+
+    @Test
+    fun anEmptyHistoryHasNothingToClear() {
+        show(historyState(emptyList()))
+        compose.onNodeWithText("清空").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun historyShowsHowFarEachThreadIsRead() {
+        show(
+            historyState(
+                listOf(
+                    readToday.copy(progress = ReadProgress(52, 156, 144)),
+                    readYesterday.copy(progress = ReadProgress(3, null, null)),
+                    readEarlier,
+                ),
+            ),
+        )
+        compose.onNode(hasText("今天读的") and hasText("读到 #52 / 157") and hasText("新增 12 条")).assertIsDisplayed()
+        compose.onNodeWithContentDescription("有新回复").assertIsDisplayed()
+        compose.onNode(hasText("昨天读的") and hasText("读到 #3")).assertIsDisplayed()
+        compose.onNodeWithText("新增", substring = true).assertIsDisplayed()
+        // Where how far it was read isn't known, when it was opened shows.
+        compose.onNode(hasText("早先读的") and hasText("看过", substring = true)).assertIsDisplayed()
     }
 
     @Test
@@ -809,6 +855,21 @@ class MainScreenTest {
         compose.onNode(hasText("收藏的帖子二") and hasText("小王")).assertIsDisplayed()
         compose.onNode(hasText("关注") and isToggleable()).assertIsOff().performClick()
         assertEquals(listOf(MainAction.SwitchSaved(SavedThreads.ATTENTION)), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun savedThreadsThatWereReadShowHowFarWithTheListsOwnCount() {
+        show(
+            savedState(listOf(savedOne.copy(replies = 156), savedTwo.copy(replies = 9))).copy(
+                // The history's count is older than the list's.
+                readProgress = mapOf("21" to ReadProgress(52, 150, 144)),
+            ),
+        )
+        compose.onNode(hasText("收藏的帖子一") and hasText("读到 #52 / 157") and hasText("新增 12 条")).assertIsDisplayed()
+        compose.onNodeWithContentDescription("有新回复").assertIsDisplayed()
+        // A thread never opened keeps its row.
+        compose.onNode(hasText("收藏的帖子二") and hasText("读到", substring = true)).assertDoesNotExist()
     }
 
     @Test

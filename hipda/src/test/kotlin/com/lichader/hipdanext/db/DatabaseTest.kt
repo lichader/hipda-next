@@ -164,6 +164,24 @@ class DatabaseTest {
     }
 
     @Test
+    fun aVersion4HistoryGainsTheLatestRepliesFromTheSeenOnes() {
+        context.openOrCreateDatabase("history.db", Context.MODE_PRIVATE, null).use { db ->
+            db.execSQL("CREATE TABLE History (tid TEXT PRIMARY KEY, fid TEXT, title TEXT, uid TEXT, username TEXT, post_time TEXT, visit_time NUMERIC, reply_count INTEGER, read_floor INTEGER, seen_floor INTEGER)")
+            db.execSQL("INSERT INTO History (tid, title, visit_time, reply_count, read_floor, seen_floor) VALUES ('3000091', '主题 91', 1, 8, 3, 9)")
+            db.execSQL("INSERT INTO History (tid, title, visit_time, reply_count, read_floor, seen_floor) VALUES ('3000092', '主题 92', 2, NULL, 12, 12)")
+            db.version = 4
+        }
+        val upgraded = HistoryDao(HistoryDBHelper(context))
+
+        val histories = upgraded.histories.associateBy { it.tid }
+        assertEquals(8, histories.getValue("3000091").latestReplies)
+        assertEquals(9, histories.getValue("3000091").seenFloor)
+        assertNull(histories.getValue("3000092").latestReplies)
+        upgraded.saveLatestRepliesInBackground(mapOf("3000092" to 20)).get(5, TimeUnit.SECONDS)
+        assertEquals(20, upgraded.histories.single { it.tid == "3000092" }.latestReplies)
+    }
+
+    @Test
     fun savedDraftsAreReadInTheBackgroundAndHandedToTheMainThread() {
         drafts.saveDraftInBackground(reply("3000001", "草稿")).get(5, TimeUnit.SECONDS)
         var received: Array<Content>? = null
