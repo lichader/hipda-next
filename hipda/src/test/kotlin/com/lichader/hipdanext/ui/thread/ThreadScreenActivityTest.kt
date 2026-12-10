@@ -60,7 +60,7 @@ class ThreadScreenActivityTest {
     fun setUp() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
-                if (request.path.orEmpty().contains("viewthread.php")) {
+                if (request.path.orEmpty().contains("viewthread.php") || request.path.orEmpty().contains("gotopost.php")) {
                     asked += request.path.orEmpty()
                     val page = Regex("page=(\\d+)").find(request.path.orEmpty())?.groupValues?.get(1)?.toInt() ?: 1
                     // The fixture is stored as UTF-8; the forum sends GBK, as the page says. Its pictures come from
@@ -97,6 +97,17 @@ class ThreadScreenActivityTest {
             // The page is the thread's only, so its last: its 12 posts are the starter's and 11 replies.
             val deadline = System.currentTimeMillis() + 5_000
             while (entry.historyDao().seenReplies[TID] == null && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            assertEquals(11, entry.historyDao().seenReplies[TID])
+        }
+    }
+
+    @Test
+    fun aThreadOpenedFromALinkToAPostGoesIntoTheHistory() {
+        // As a full-text search result opens it: the post, without its thread, which the page tells.
+        ActivityScenario.launch<ThreadScreenActivity>(ThreadScreenActivity.intent(context, ThreadRequest("", "", pid = "74973478"))).use {
+            // It opens at the post, below the title.
+            compose.waitUntil(10_000) { compose.waitForIdle(); entry.historyDao().seenReplies[TID] != null }
+            assertEquals(listOf("gotopost.php?pid=74973478"), asked.map { it.substringAfterLast('/') })
             assertEquals(11, entry.historyDao().seenReplies[TID])
         }
     }

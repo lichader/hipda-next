@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -145,6 +146,20 @@ class ThreadScreenTest {
         compose.onNodeWithContentDescription("展开引用").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithContentDescription("收起引用").assertExists()
         assertEquals("unfolding doesn't open the quoted post", emptyList<ThreadAction>(), actions)
+    }
+
+    @Test
+    fun anUnfoldedQuoteCanStillBeFoldedAfterARotation() {
+        val long = (1..10).joinToString("<br>") { "引用的第 $it 行" }
+        val posts = listOf(post("11", 2, "2", "lichader", Part.Quote(long, "lichader 发表于 2020-1-2 09:40", "100", "10")))
+        val state = ThreadScreenViewModel.UiState(tid = "100", title = "周末去哪里骑车？", page = 1, lastPage = 1, pages = listOf(LoadedPage(1, posts)))
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { HiPdaTheme { ThreadScreen(state, ThreadScreenExtras(), SnackbarHostState(), {}) { actions += it } } }
+        compose.onNodeWithContentDescription("展开引用").performSemanticsAction(SemanticsActions.OnClick)
+
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithContentDescription("收起引用").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("展开引用").assertExists()
     }
 
     @Test
@@ -370,6 +385,45 @@ class ThreadScreenTest {
     }
 
     @Test
+    fun aFoldingRowKeepsItsIconsUntilItIsGone() {
+        var expanded by mutableStateOf(true)
+        compose.setContent {
+            Box(Modifier.width(300.dp)) {
+                FloatingRow(
+                    expanded = expanded,
+                    page = { Box(Modifier.size(120.dp, 48.dp).testTag("page")) },
+                    group = { iconOnly -> Box(Modifier.size(if (iconOnly) 89.dp else 141.dp, 48.dp).testTag(if (iconOnly) "icons" else "labels")) },
+                    reply = { Box(Modifier.size(56.dp).testTag("reply")) },
+                )
+            }
+        }
+        compose.onNodeWithTag("icons").assertExists()
+        compose.mainClock.autoAdvance = false
+        expanded = false
+        repeat(5) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithTag("labels").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun scrollingDownSlowlyFoldsTheToolbar() {
+        show((1..30).map { post("$it", it, "2", "user_$it", Part.Text("第 $it 楼", RunStyle())) })
+        compose.onNodeWithContentDescription("跳到第一楼").assertExists()
+        compose.mainClock.autoAdvance = false
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performTouchInput { down(center) }
+        // A few pixels a frame, as a slow finger or a fast screen moves it.
+        repeat(10) {
+            list.performTouchInput { moveBy(Offset(0f, -5f)) }
+            compose.mainClock.advanceTimeByFrame()
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithContentDescription("跳到第一楼").assertDoesNotExist()
+        list.performTouchInput { up() }
+    }
+
+    @Test
     fun theFloatingRowCutsThePageButtonShortWhenIconsDontFitEither() {
         showRow(250)
         assertEquals(89.dp, bounds("icons").width)
@@ -506,6 +560,22 @@ class ThreadScreenTest {
         compose.onAllNodesWithText("最早")[1].performClick()
         compose.waitUntil(5_000) { compose.waitForIdle(); actions.isNotEmpty() }
         assertEquals(listOf(ThreadAction.GoTo(1)), actions)
+    }
+
+    @Test
+    fun aJumpHappensOnceHoweverQuicklyItIsTappedAgain() {
+        show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))), page = 2)
+        compose.onNodeWithContentDescription("第 2 页，第 1 楼，跳转").performClick()
+        compose.waitUntil(5_000) { compose.waitForIdle(); compose.onAllNodesWithContentDescription("第 3 页").fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.autoAdvance = false
+        val page = compose.onNodeWithContentDescription("第 3 页")
+        page.performSemanticsAction(SemanticsActions.OnClick)
+        // Tapped again while the sheet slides away.
+        compose.mainClock.advanceTimeByFrame()
+        page.performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(listOf(ThreadAction.GoTo(3)), actions)
     }
 
     @Test
@@ -699,6 +769,24 @@ class ThreadScreenTest {
         assertEquals(emptyList<ThreadAction>(), actions)
         compose.onNodeWithText("删除").performClick()
         assertEquals(listOf(ThreadAction.Delete(post)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPostsActionHappensOnceHoweverQuicklyItIsTappedAgain() {
+        val post = post("12", 3, "3", "mosquito", Part.Text("三", RunStyle()))
+        show(listOf(post))
+        compose.onNodeWithText("三").performTouchInput { longClick() }
+        compose.onNodeWithText("引用").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        val quote = compose.onNode(hasText("引用") and hasClickAction())
+        quote.performSemanticsAction(SemanticsActions.OnClick)
+        // Tapped again while the sheet slides away.
+        compose.mainClock.advanceTimeByFrame()
+        quote.performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(listOf(ThreadAction.Quote(post)), actions)
     }
 
     @Test

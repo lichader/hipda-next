@@ -68,6 +68,17 @@ class FavoritesViewModelTest {
     }
 
     @Test
+    fun theCallerHearsWhenTheForumAnsweredOrFailed() = runTest(dispatcher) {
+        var done = 0
+        viewModel.add(SavedThreads.FAVORITES, "11") { done++ }
+        advanceUntilIdle()
+        repository.error = ForumException.Network(UnknownHostException())
+        viewModel.remove(SavedThreads.ATTENTION, "11") { done++ }
+        advanceUntilIdle()
+        assertEquals(2, done)
+    }
+
+    @Test
     fun failuresAndBadArguments() = runTest(dispatcher) {
         repository.error = ForumException.Network(UnknownHostException())
         assertEquals("添加失败 : 请检查网络连接.", toastAfter { viewModel.add(SavedThreads.FAVORITES, "11") })

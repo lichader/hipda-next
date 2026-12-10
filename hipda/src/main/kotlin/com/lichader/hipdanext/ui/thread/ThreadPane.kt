@@ -229,7 +229,8 @@ fun ThreadPane(
             }
         }
     }
-    LaunchedEffect(request.tid) { actions.saveHistory(request.tid) }
+    // A link to a post may come without its thread, which its page tells.
+    LaunchedEffect(state.tid) { if (state.tid.isNotEmpty()) actions.saveHistory(state.tid) }
     // Where the reader is, kept when they leave the app or the thread.
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.saveReadingPosition() }
     DisposableEffect(viewModel) { onDispose { viewModel.saveReadingPosition() } }
@@ -421,13 +422,16 @@ private class ThreadActions(
             is ThreadAction.UserInfo -> FragmentUtils.showUserInfoActivity(activity, false, action.uid, action.name)
             is ThreadAction.Warnings -> viewModel.showWarnings(action.uid)
             ThreadAction.CloseWarnings -> viewModel.closeWarnings()
-            // The view model sends it and says how it went.
+            // The view model sends it and says how it went; the menu shows the change at once, and what the forum
+            // made of it once it answers, as before it if it failed.
             ThreadAction.ToggleFavorite -> {
-                if (saved.favorite) favorites.remove(SavedThreads.FAVORITES, state.tid) else favorites.add(SavedThreads.FAVORITES, state.tid)
+                if (saved.favorite) favorites.remove(SavedThreads.FAVORITES, state.tid, ::updateSaved)
+                else favorites.add(SavedThreads.FAVORITES, state.tid, ::updateSaved)
                 saved = saved.copy(favorite = !saved.favorite)
             }
             ThreadAction.ToggleAttention -> {
-                if (saved.attention) favorites.remove(SavedThreads.ATTENTION, state.tid) else favorites.add(SavedThreads.ATTENTION, state.tid)
+                if (saved.attention) favorites.remove(SavedThreads.ATTENTION, state.tid, ::updateSaved)
+                else favorites.add(SavedThreads.ATTENTION, state.tid, ::updateSaved)
                 saved = saved.copy(attention = !saved.attention)
             }
             ThreadAction.OpenInBrowser -> UIUtils.openUrlInApp(

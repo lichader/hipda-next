@@ -26,9 +26,11 @@ class FavoritesViewModel @Inject constructor(
 
     fun isSaved(list: SavedThreads, tid: String?): Boolean = repository.isSaved(list, tid)
 
-    fun add(list: SavedThreads, tid: String?) = run(tid, "添加失败 : ") { repository.add(list, it) }
+    /** Adds thread [tid] to [list]; [onDone] hears when the forum answered, or failed to. */
+    fun add(list: SavedThreads, tid: String?, onDone: () -> Unit = {}) = run(tid, "添加失败 : ", onDone) { repository.add(list, it) }
 
-    fun remove(list: SavedThreads, tid: String?) = run(tid, "移除失败 : ") { repository.remove(list, it) }
+    /** Removes thread [tid] from [list]; [onDone] hears when the forum answered, or failed to. */
+    fun remove(list: SavedThreads, tid: String?, onDone: () -> Unit = {}) = run(tid, "移除失败 : ", onDone) { repository.remove(list, it) }
 
     /** Each change the forum confirmed. */
     val changes: SharedFlow<SavedChange> get() = repository.changes
@@ -73,7 +75,7 @@ class FavoritesViewModel @Inject constructor(
         }
     }
 
-    private fun run(tid: String?, failure: String, action: suspend (String) -> String) {
+    private fun run(tid: String?, failure: String, onDone: () -> Unit, action: suspend (String) -> String) {
         if (tid.isNullOrEmpty()) {
             UIUtils.toast("参数错误")
             return
@@ -88,6 +90,7 @@ class FavoritesViewModel @Inject constructor(
                     failure + errors.format(e)
                 }
                 UIUtils.toast(message)
+                onDone()
             }
         }
     }

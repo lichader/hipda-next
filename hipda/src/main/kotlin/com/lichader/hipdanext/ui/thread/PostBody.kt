@@ -311,7 +311,8 @@ private fun Quote(quote: Part.Quote, marked: Boolean, color: Color, onTap: (Post
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { if (!expanded) long = it.hasVisualOverflow },
             )
-            if (long) {
+            // Unfolded before a rotation, the words lay out unfolded, which doesn't tell whether they are long.
+            if (long || expanded) {
                 TextButton(
                     onClick = { expanded = !expanded },
                     contentPadding = PaddingValues(horizontal = 0.dp),
