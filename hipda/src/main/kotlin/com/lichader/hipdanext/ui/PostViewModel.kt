@@ -1,6 +1,5 @@
 package com.lichader.hipdanext.ui
 
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -12,13 +11,11 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.PostRepository
-import com.lichader.hipdanext.db.Content
 import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.db.DraftImage
 import com.lichader.hipdanext.db.PollJson
 import com.lichader.hipdanext.forum.ForumException
-import com.lichader.hipdanext.forum.post.PollFields
 import com.lichader.hipdanext.ui.post.imageIds
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Utils
@@ -26,8 +23,6 @@ import com.vdurmont.emoji.EmojiParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -37,63 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
-
-/**
- * An image uploaded while writing: the forum's ID, and its thumbnail if the app could make one, also as the [data] its
- * draft keeps.
- */
-class EditorImage(val id: String, val thumb: Bitmap?, val data: ByteArray? = null)
-
-/** An image whose upload failed: a tap on it uploads it again, once. Its [thumb], if the app could make one. */
-class FailedImage(val uri: Uri, val thumb: Bitmap?)
-
-/** What the post editor shows. The post's text is [PostViewModel.content]; [textVersion] changes when the editor changes it. */
-data class EditorState(
-    val mode: Int,
-    val fid: Int,
-    /** The post replied to or quoted: its floor and author. */
-    val floor: Int,
-    val floorAuthor: String?,
-    /** The words of the post replied to or quoted. */
-    val quote: String?,
-    /** The forum's editor is being fetched. */
-    val loading: Boolean = false,
-    val showSubject: Boolean,
-    val subject: String = "",
-    /** The forum's thread types by ID, empty if it has none. */
-    val types: Map<String, String> = emptyMap(),
-    val typeId: String? = "0",
-    /** The images uploaded while writing, which can be put in the text again. */
-    val images: List<EditorImage> = emptyList(),
-    /**
-     * The post's images by attachment ID, numbered from 1 in the order they came into it: uploaded, or already in the
-     * text. The text shows each image's code as 图片 N, and its thumbnail says the same.
-     */
-    val imageNumbers: Map<String, Int> = emptyMap(),
-    /** The images whose upload failed, which a tap uploads again. */
-    val failedImages: List<FailedImage> = emptyList(),
-    /** While images upload: which one (from 1) is being sent, of how many. */
-    val upload: Pair<Int, Int>? = null,
-    /** 原图: images added from now on go as they are where the forum allows; else (压缩) they are compressed. */
-    val originalImages: Boolean = false,
-    /** Seconds until the forum takes another post. */
-    val waitSeconds: Int = 0,
-    /** For an edit: whether the forum lets the post be deleted. */
-    val deletable: Boolean = false,
-    /** Images the post would send that its text doesn't show: the editor asks whether to keep them. */
-    val unusedImages: List<String> = emptyList(),
-    /** The earlier drafts 恢复输入内容 offers, while it does. */
-    val drafts: List<Content>? = null,
-    val textVersion: Int = 0,
-    /** For a new thread: the poll being written (发起投票), null while the switch is off. */
-    val poll: PollInput? = null,
-    /** What the forum's poll form asks for, once it is loaded. */
-    val pollFields: PollFields? = null,
-    /** The session had expired: the login sheet shows over the editor until the user logs in again or closes it. */
-    val sessionExpired: Boolean = false,
-)
 
 /**
  * The post editor, for a new thread, a reply, a reply to or a quote of a post, and an edit: loads the forum's editor,
@@ -161,12 +100,8 @@ class PostViewModel @Inject constructor(
     /** The editor is made again after the process ended: its text is in [savedState], its images only in the draft. */
     private val returning: Boolean = savedState.contains(STATE_OPENED).also { savedState[STATE_OPENED] = true }
 
-    /** The user wrote, chose or uploaded something, or their draft was restored: the draft is saved. */
-    private var changed: Boolean = savedState[STATE_CHANGED] ?: false
-
-    /** The post was sent or thrown away: its draft is no longer saved from here. */
-    private var finished = false
-    private var pendingSave: Job? = null
+    /** Saves this post's draft (TD-23). */
+    private val draftSaver = EditorDraftSaver(viewModelScope, savedState, drafts, draftKey) { draft(content) }
 
     /** The post's text. */
     var content: String = savedState[STATE_CONTENT] ?: savedState[PostActivity.ARG_TEXT_KEY] ?: ""
@@ -181,7 +116,6 @@ class PostViewModel @Inject constructor(
     /** The images the forum's editor lists, uploaded earlier and not used yet: those [clearDraft] keeps. */
     private var forumImages: Set<String> = emptySet()
     private var loads = 0
-    private val uploaded = mutableSetOf<Uri>()
 
     private val _state = MutableStateFlow(
         EditorState(
@@ -203,6 +137,16 @@ class PostViewModel @Inject constructor(
 
     private val _events = Channel<Event>(Channel.BUFFERED)
     val events: Flow<Event> = _events.receiveAsFlow()
+
+    private val uploader = EditorImageUploader(
+        viewModelScope, uploaders, _state,
+        onUploaded = { imgId, thumb, data ->
+            _state.update { it.copy(images = it.images + EditorImage(imgId, thumb, data)) }
+            number(listOf(imgId))
+            insertImage(imgId)
+        },
+        onFailed = { message, detail -> _events.trySend(Event.UploadFailed("图片上传失败：" + Utils.nullToText(message), detail)) },
+    )
 
     init {
         number(imageIds(content))
@@ -371,38 +315,26 @@ class PostViewModel @Inject constructor(
     }
 
     /** Saves this post's draft now, if the user wrote, chose or uploaded anything; one with nothing in it goes. */
-    fun saveDraft() {
-        pendingSave?.cancel()
-        if (changed && !finished) drafts.saveDraftInBackground(draft(content))
-    }
+    fun saveDraft() = draftSaver.save()
 
     /**
      * The quick-reply bar hands the post over to the full editor: its draft is saved now and goes on there, and is no
      * longer saved from here.
      */
-    fun handOver() {
-        saveDraft()
-        finished = true
-    }
+    fun handOver() = draftSaver.handOver()
 
     /** 放弃: the post is thrown away with its draft, as the editor closes. */
-    fun discardDraft() {
-        pendingSave?.cancel()
-        finished = true
-        drafts.deleteDraftInBackground(draftKey)
-    }
+    fun discardDraft() = draftSaver.discard()
 
     /** 清空: the restored draft goes, and the editor starts again as it would have without it. */
     fun clearDraft() {
-        pendingSave?.cancel()
-        drafts.deleteDraftInBackground(draftKey)
+        draftSaver.clear()
         // Its images no longer go with the post; those the forum's editor lists are still there to ask about.
         info?.let { editor ->
             val dropped = _state.value.images.map(EditorImage::id)
             editor.newAttaches.removeAll(dropped)
             editor.allImages.removeAll(dropped.filter { it !in forumImages })
         }
-        setChanged(false)
         savedState.remove<String>(STATE_TYPE)
         savedState[STATE_SUBJECT] = ""
         removePoll()
@@ -425,7 +357,7 @@ class PostViewModel @Inject constructor(
             if (_state.value.images.isEmpty()) addImages(images)
             return
         }
-        if (changed) return
+        if (draftSaver.changed) return
         // Its images numbered as its text has them, then the rest as they were uploaded.
         number(imageIds(draft.content))
         addImages(images)
@@ -440,7 +372,7 @@ class PostViewModel @Inject constructor(
             if (info?.pollFields == null) load()
         }
         replaceContent(draft.content, -1)
-        setChanged(true)
+        draftSaver.setChanged(true)
         if (!continued) _events.trySend(Event.DraftRestored)
     }
 
@@ -474,19 +406,7 @@ class PostViewModel @Inject constructor(
     }
 
     /** The user changed the post: its draft is saved a moment later, once they pause. */
-    private fun changedByUser() {
-        setChanged(true)
-        pendingSave?.cancel()
-        pendingSave = viewModelScope.launch {
-            delay(DRAFT_DELAY_MS)
-            saveDraft()
-        }
-    }
-
-    private fun setChanged(value: Boolean) {
-        changed = value
-        savedState[STATE_CHANGED] = value
-    }
+    private fun changedByUser() = draftSaver.changedByUser()
 
     /** 恢复输入内容: offers the latest drafts of other posts. */
     fun showDrafts() {
@@ -532,7 +452,7 @@ class PostViewModel @Inject constructor(
     /** Uploads [uris] one at a time; each uploaded image goes into the text at the cursor. */
     fun uploadImages(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        val fresh = uris.filter { it !in uploaded }
+        val fresh = uploader.fresh(uris)
         if (fresh.isEmpty()) {
             _events.trySend(Event.Message("选择的图片重复"))
             return
@@ -552,43 +472,8 @@ class PostViewModel @Inject constructor(
             _events.trySend(Event.Message("论坛没有给出上传图片所需的信息，无法上传"))
             return
         }
-        _state.update { it.copy(upload = 1 to fresh.size) }
-        val listener = object : UploadImgHelper.UploadImgListener {
-            override fun updateProgress(total: Int, current: Int, percentage: Int) {
-                _state.update { it.copy(upload = current + 1 to total) }
-            }
-
-            override fun itemComplete(uri: Uri, total: Int, current: Int, message: String?, detail: String?, imgId: String?, thumbtail: Bitmap?) {
-                // Here, off the main thread, the thumbnail is made into what the draft keeps.
-                val data = thumbtail?.let(DraftImage::encode)
-                viewModelScope.launch { imageDone(uri, imgId, thumbtail, data, message, detail) }
-            }
-        }
-        // UploadImgHelper reads files and compresses them, blocking, and sends them; closing the editor stops it. 原图
-        // sends images unchanged where the forum allows.
-        val original = _state.value.originalImages
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { uploaders.create(listener, editor.uid, editor.hash, fresh.toTypedArray(), original).upload() }
-            _state.update { it.copy(upload = null) }
-        }
-    }
-
-    private fun imageDone(uri: Uri, imgId: String?, thumb: Bitmap?, data: ByteArray?, message: String?, detail: String?) {
-        if (imgId.isNullOrEmpty() || imgId.length < 2 || !imgId.all(Char::isDigit)) {
-            // It stays where it was in the row, or joins its end.
-            _state.update { state ->
-                val failed = FailedImage(uri, thumb)
-                val at = state.failedImages.indexOfFirst { it.uri == uri }
-                state.copy(failedImages = if (at < 0) state.failedImages + failed else state.failedImages.toMutableList().apply { set(at, failed) })
-            }
-            _events.trySend(Event.UploadFailed("图片上传失败：" + Utils.nullToText(message), detail))
-            return
-        }
-        uploaded += uri
-        _state.update { state -> state.copy(failedImages = state.failedImages.filter { it.uri != uri }) }
-        _state.update { it.copy(images = it.images + EditorImage(imgId, thumb, data)) }
-        number(listOf(imgId))
-        insertImage(imgId)
+        // 原图 sends images unchanged where the forum allows.
+        uploader.upload(editor.uid, editor.hash, fresh, _state.value.originalImages)
     }
 
     /** Puts image [imgId] in the text at the cursor, on a line of its own. */
@@ -610,7 +495,7 @@ class PostViewModel @Inject constructor(
     /** Checks the post and sends it; [delete] deletes the edited post instead. */
     fun send(delete: Boolean = false) {
         // Sent already: a second tap before the editor closes sends nothing.
-        if (finished) return
+        if (draftSaver.finished) return
         val editor = info
         if (editor == null && !quick) {
             load()
@@ -681,7 +566,7 @@ class PostViewModel @Inject constructor(
     fun keepWriting() = _state.update { it.copy(unusedImages = emptyList()) }
 
     private fun submit(editor: PrePostInfoBean, text: String, delete: Boolean) {
-        if (finished) return
+        if (draftSaver.finished) return
         val state = _state.value
         val post = PostBean().apply {
             content = text
@@ -696,9 +581,7 @@ class PostViewModel @Inject constructor(
             this.poll = state.poll?.let { poll -> info?.pollFields?.let(poll::toPost) }
         }
         // The draft, as sent, stays until the forum takes the post: if it doesn't, the editor restores it next time.
-        pendingSave?.cancel()
-        if (changed) drafts.saveDraftInBackground(draft(text))
-        finished = true
+        draftSaver.sent(draft(text))
         sender.send(parentSessionId, mode, editor, post, draft(text))
         _events.trySend(Event.Sent)
     }
@@ -732,10 +615,6 @@ class PostViewModel @Inject constructor(
         const val STATE_CURSOR = "editor_cursor"
         const val STATE_SUBJECT = "editor_subject"
         const val STATE_TYPE = "editor_type"
-        const val STATE_CHANGED = "editor_changed"
         const val STATE_POLL = "editor_poll"
-
-        /** The draft is saved once the user pauses this long. */
-        const val DRAFT_DELAY_MS = 1000L
     }
 }
