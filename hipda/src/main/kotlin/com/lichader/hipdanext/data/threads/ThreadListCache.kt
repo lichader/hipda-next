@@ -3,6 +3,7 @@ package com.lichader.hipdanext.data.threads
 import android.content.Context
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.forum.threads.ThreadType
 import com.lichader.hipdanext.utils.Logger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -13,16 +14,19 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** A first page of threads and the forum's thread types as they were saved, and when, in milliseconds since the epoch. */
+data class SavedThreads(val threads: List<ThreadSummary>, val types: List<ThreadType>, val savedAt: Long)
+
 /**
  * The first page of each forum's thread list as the user last saw it, kept on the device, so a list shows at once
- * while it loads again. Only the account that saw it gets it back. Main-safe.
+ * while it loads again, and when there is no network. Only the account that saw it gets it back. Main-safe.
  */
 interface ThreadListCache {
 
     /** Forum [forumId]'s first page of threads of type [typeId], as last saved for the current account; null if none. */
-    suspend fun read(forumId: Int, typeId: String?): List<ThreadSummary>?
+    suspend fun read(forumId: Int, typeId: String?): SavedThreads?
 
-    suspend fun save(forumId: Int, typeId: String?, threads: List<ThreadSummary>)
+    suspend fun save(forumId: Int, typeId: String?, threads: List<ThreadSummary>, types: List<ThreadType>)
 }
 
 /** One small JSON file per forum and type in the app's cache folder, which the system may clear. */
@@ -36,27 +40,35 @@ class FileThreadListCache @Inject constructor(
 
     private fun file(forumId: Int, typeId: String?) = File(dir, "$forumId-${typeId ?: "default"}.json")
 
-    override suspend fun read(forumId: Int, typeId: String?): List<ThreadSummary>? = withContext(Dispatchers.IO) {
+    override suspend fun read(forumId: Int, typeId: String?): SavedThreads? = withContext(Dispatchers.IO) {
         val file = file(forumId, typeId)
         if (!file.isFile) return@withContext null
         try {
             val saved = JSONObject(file.readText())
             if (saved.optInt("version") != VERSION || saved.optString("uid") != settings.uid.orEmpty()) return@withContext null
             val threads = saved.getJSONArray("threads")
-            List(threads.length()) { threads.getJSONObject(it).toThread() }
+            val types = saved.optJSONArray("types") ?: JSONArray()
+            SavedThreads(
+                List(threads.length()) { threads.getJSONObject(it).toThread() },
+                List(types.length()) { types.getJSONObject(it).let { type -> ThreadType(type.getString("id"), type.getString("name")) } },
+                // Files saved before the time was kept have the time they were written.
+                saved.optLong("savedAt", file.lastModified()),
+            )
         } catch (e: Exception) {
             Logger.e(e)
             null
         }
     }
 
-    override suspend fun save(forumId: Int, typeId: String?, threads: List<ThreadSummary>) = withContext(Dispatchers.IO) {
+    override suspend fun save(forumId: Int, typeId: String?, threads: List<ThreadSummary>, types: List<ThreadType>) = withContext(Dispatchers.IO) {
         try {
             dir.mkdirs()
             val saved = JSONObject()
                 .put("version", VERSION)
                 .put("uid", settings.uid.orEmpty())
+                .put("savedAt", System.currentTimeMillis())
                 .put("threads", JSONArray(threads.map { it.toJson() }))
+                .put("types", JSONArray(types.map { JSONObject().put("id", it.id).put("name", it.name) }))
             // Written whole, then moved into place, so a read never sees half a file.
             val temp = File(dir, file(forumId, typeId).name + ".tmp")
             temp.writeText(saved.toString())

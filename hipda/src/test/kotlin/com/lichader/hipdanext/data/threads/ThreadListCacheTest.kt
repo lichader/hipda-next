@@ -5,11 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.threads.ThreadSummary
+import com.lichader.hipdanext.forum.threads.ThreadType
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,20 +49,27 @@ class ThreadListCacheTest {
         settings.uid = uid
     }
 
-    @Test
-    fun aSavedListComesBackWhole() = runBlocking {
-        cache.save(2, null, threads)
-        cache.save(6, "9", threads.take(1))
+    private val types = listOf(ThreadType("", "全部"), ThreadType("9", "聚会"))
 
-        assertEquals(threads, cache.read(2, null))
-        assertEquals(threads.take(1), cache.read(6, "9"))
+    @Test
+    fun aSavedListComesBackWholeWithItsTypesAndTime() = runBlocking {
+        val before = System.currentTimeMillis()
+        cache.save(2, null, threads, types)
+        cache.save(6, "9", threads.take(1), emptyList())
+
+        val saved = cache.read(2, null)!!
+        assertEquals(threads, saved.threads)
+        assertEquals(types, saved.types)
+        assertTrue("saved now", saved.savedAt in before..System.currentTimeMillis())
+        assertEquals(threads.take(1), cache.read(6, "9")!!.threads)
+        assertEquals(emptyList<ThreadType>(), cache.read(6, "9")!!.types)
         assertNull("another type", cache.read(6, null))
         assertNull("another forum", cache.read(7, null))
     }
 
     @Test
     fun anotherAccountDoesNotSeeIt() = runBlocking {
-        cache.save(2, null, threads)
+        cache.save(2, null, threads, types)
         settings.uid = "200002"
 
         assertNull(cache.read(2, null))
@@ -72,5 +81,17 @@ class ThreadListCacheTest {
         File(context.cacheDir, "thread-lists/2-default.json").writeText("{not json")
 
         assertNull(cache.read(2, null))
+    }
+
+    @Test
+    fun aFileSavedBeforeTheTimeWasKeptHasTheTimeItWasWritten() = runBlocking {
+        File(context.cacheDir, "thread-lists").mkdirs()
+        val file = File(context.cacheDir, "thread-lists/2-default.json")
+        file.writeText("""{"version":1,"uid":"200001","threads":[]}""")
+        file.setLastModified(1_700_000_000_000)
+
+        val saved = cache.read(2, null)!!
+        assertEquals(1_700_000_000_000, saved.savedAt)
+        assertEquals(emptyList<ThreadType>(), saved.types)
     }
 }

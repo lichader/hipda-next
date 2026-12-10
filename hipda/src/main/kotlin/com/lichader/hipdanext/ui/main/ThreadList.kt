@@ -85,6 +85,7 @@ import com.lichader.hipdanext.glide.AvatarModel
 import com.lichader.hipdanext.ui.SizedImage
 import com.lichader.hipdanext.ui.theme.avatarColors
 import com.lichader.hipdanext.ui.widget.ForumDownMessage
+import com.lichader.hipdanext.ui.widget.OfflineBanner
 import com.lichader.hipdanext.ui.widget.PageAction
 import com.lichader.hipdanext.ui.widget.PageMessage
 import com.lichader.hipdanext.utils.Utils
@@ -95,10 +96,10 @@ import com.lichader.hipdanext.utils.Utils
  */
 @Composable
 internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, onAction: (MainAction) -> Unit) {
-    // Pulling shows the indicator until that load ends, as does refreshing the rows saved from last time; loads of
-    // later pages show their own at the bottom.
+    // Pulling shows the indicator until that load ends, or until the list finds no network and loads nothing, as
+    // does refreshing the rows saved from last time; loads of later pages show their own at the bottom.
     var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(state.loading) { if (!state.loading) pulled = false }
+    LaunchedEffect(state.loading, state.offlineTries) { if (!state.loading) pulled = false }
     val direction = LocalLayoutDirection.current
     PullToRefreshBox(
         isRefreshing = pulled || state.refreshingSaved,
@@ -140,6 +141,11 @@ private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> U
         item(key = "forum") { ForumTitle(state.forum.name) }
         if (state.types.isNotEmpty()) {
             item(key = "types") { TypeButtons(state.types, state.typeId) { onAction(MainAction.SelectType(it)) } }
+        }
+        state.offline?.let { loadedAt ->
+            item(key = "offline") {
+                OfflineBanner(loadedAt, onRetry = { onAction(MainAction.Refresh) }, Modifier.padding(top = 4.dp))
+            }
         }
         if (state.reloading || (state.threads.isEmpty() && state.loading)) {
             item(key = "reloading") {
