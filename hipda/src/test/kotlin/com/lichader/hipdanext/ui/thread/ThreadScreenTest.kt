@@ -540,7 +540,7 @@ class ThreadScreenTest {
                 pollPost(
                     Poll(
                         titleHtml = "", formhash = "abc", maxAnswer = null, footer = null,
-                        options = listOf(PollOption("1", "Android", "91 (58%)"), PollOption("2", "iOS", "55 (35%)")),
+                        options = listOf(PollOption("1", "Android", 91, 58f), PollOption("2", "iOS", 55, 35f)),
                     ),
                 ),
             ),
@@ -562,7 +562,7 @@ class ThreadScreenTest {
                 pollPost(
                     Poll(
                         titleHtml = "", formhash = "abc", maxAnswer = 2, footer = "投票后结果可见",
-                        options = listOf(PollOption("1", "甲", null), PollOption("2", "乙", null), PollOption("3", "丙", null)),
+                        options = listOf(PollOption("1", "甲"), PollOption("2", "乙"), PollOption("3", "丙")),
                     ),
                 ),
             ),
@@ -577,11 +577,9 @@ class ThreadScreenTest {
     @Test
     @Config(qualifiers = PHONE)
     fun aPollTheUserCannotVoteInShowsResultsOnly() {
-        show(listOf(pollPost(Poll("", null, null, listOf(PollOption(null, "Android", "91 (58%)")), null))))
-        compose.onNodeWithText("58% · 91 票").assertIsDisplayed()
+        show(listOf(pollPost(Poll("", null, null, listOf(PollOption(null, "Android", 27, 17.65f)), null))))
+        compose.onNodeWithText("17.6% · 27 票").assertIsDisplayed()
         compose.onNodeWithText("投票").assertDoesNotExist()
-        assertEquals(PollRate(6, 50f), pollRate(" 6 (50%) "))
-        assertEquals(null, pollRate("投票后可见"))
     }
 
     @Test

@@ -162,16 +162,40 @@ class ThreadParserTest {
     }
 
     @Test
-    fun pollOnTheFirstPost() {
-        val page = parse("thread-poll-synthetic.html", "3000002")
+    fun aPollWithResultsTheUserCanVoteIn() {
+        val page = parse("thread-poll-open-real.html", "3454895")
         val poll = page.posts.first().poll!!
 
-        assertEquals(listOf("投票主题", 1, 1, null), listOf(page.title, page.page, page.lastPage, page.postsPerPage))
-        assertTrue(poll.titleHtml.contains("多选投票") && poll.titleHtml.contains("<br>距结束还有: 2 天"))
-        assertEquals(listOf("a1b2c3d4", 3, "投票后结果可见"), listOf(poll.formhash, poll.maxAnswer, poll.footer))
-        assertEquals(listOf(PollOption("11", "选项一", "6 (50%)"), PollOption("12", "选项二", "6 (50%)")), poll.options.map { it.copy(rates = it.rates?.trim()) })
+        assertTrue(poll.titleHtml.contains("单选投票") && poll.titleHtml.contains("共有 12 人参与投票"))
+        assertEquals(listOf("a1b2c3d4", null), listOf(poll.formhash, poll.maxAnswer))
+        assertEquals(
+            listOf(PollOption("48787", "1. 选项 1", 3, 25f), PollOption("48788", "2. 选项 2", 9, 75f)),
+            poll.options,
+        )
         // The poll form is read first and removed, so the first post's summary is empty, as before.
         assertEquals(Part.PollSummary("", emptyList()), page.posts.first().parts.first())
+        assertEquals(listOf(Part.Text("内容 1", RunStyle())), page.posts.first().parts.drop(1))
+    }
+
+    @Test
+    fun anEndedMultipleChoicePollShowsResultsOnly() {
+        val poll = parse("thread-poll-ended-real.html", "3436557").posts.first().poll!!
+
+        assertTrue(poll.titleHtml.contains("<br><strong>投票已经结束</strong>"))
+        assertEquals(listOf(2, "该投票已经关闭或者过期，不能投票"), listOf(poll.maxAnswer, poll.footer))
+        assertEquals(listOf(27, 59, 26, 21, 2, 18), poll.options.map { it.votes })
+        assertEquals(listOf(17.65f, 38.56f, 16.99f, 13.73f, 1.31f, 11.76f), poll.options.map { it.percent })
+        assertTrue(poll.options.all { it.id == null })
+    }
+
+    @Test
+    fun aPollWithHiddenResultsHasNoVotes() {
+        val poll = parse("thread-poll-hidden-real.html", "3479971").posts.first().poll!!
+
+        assertTrue(poll.titleHtml.contains("投票后结果可见") && poll.titleHtml.contains("8 天22 小时49 分钟"))
+        assertEquals(listOf("48909", "48910", "48911", "48912", "48913"), poll.options.map { it.id })
+        assertTrue(poll.options.all { it.votes == null && it.percent == null })
+        assertEquals("(此为公开投票，其他人可看到你的投票项目)", poll.footer)
     }
 
     @Test

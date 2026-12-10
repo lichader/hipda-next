@@ -115,7 +115,8 @@ data class Poll(
     val footer: String?,
 )
 
-data class PollOption(val id: String?, val text: String, val rates: String?)
+/** An option; [votes] and [percent] (0–100) are null while the forum hides the results. */
+data class PollOption(val id: String?, val text: String, val votes: Int? = null, val percent: Float? = null)
 
 /** A user's warnings in a thread: the box's title, one line per warning, and its notes. */
 data class Warnings(val title: String, val rows: List<String>, val notes: String)
