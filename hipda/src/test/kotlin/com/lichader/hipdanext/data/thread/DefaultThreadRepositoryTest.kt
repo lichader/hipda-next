@@ -17,6 +17,8 @@ import com.lichader.hipdanext.forum.thread.Warnings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
@@ -29,7 +31,8 @@ class DefaultThreadRepositoryTest {
     private val settings = entry.settings()
     private val account = FakeAccount()
     private val api = FakeThreadApi()
-    private val repository = DefaultThreadRepository(ApplicationProvider.getApplicationContext(), api, settings, account, entry.notiHelper())
+    private val saved = FileSavedThreadPages(ApplicationProvider.getApplicationContext(), settings)
+    private val repository = DefaultThreadRepository(ApplicationProvider.getApplicationContext(), api, settings, account, entry.notiHelper(), saved)
 
     @Before
     fun setUp() {
@@ -64,19 +67,44 @@ class DefaultThreadRepositoryTest {
         assertEquals(50, settings.maxPostsInPage)
     }
 
+    @Test
+    fun aLoadedPageIsKeptOnTheDeviceForTheAccountAndReadBackWithoutAsking() = runBlocking {
+        val uid = settings.uid
+        try {
+            settings.uid = "200001"
+            api.html = "<html>第一页</html>"
+            val page = repository.page("1", 1, null)
+            assertEquals("the screens get no HTML", "", page.html)
+
+            api.html = ""
+            val saved = repository.savedPage("1", 1, null)!!
+            assertEquals("read from what the forum sent", "<html>第一页</html>", api.read)
+            assertEquals(page, saved.page)
+            assertTrue(System.currentTimeMillis() - saved.savedAt < 60_000)
+            assertNull("one author's posts are another page", repository.savedPage("1", 1, "200001"))
+
+            settings.uid = "200002"
+            assertNull("another account's", repository.savedPage("1", 1, null))
+        } finally {
+            settings.uid = uid
+        }
+    }
+
     private class FakeThreadApi : ThreadApi {
         var postsPerPage: Int? = null
         var posts: List<Post> = emptyList()
+        var html = ""
+        var read: String? = null
         var duringRequest: () -> Unit = {}
         private fun page(): ThreadPage {
             duringRequest()
-            return ThreadPage("1", 2, "主题", 1, 1, posts, postsPerPage, PageHeader("100001", "test_user", 0))
+            return ThreadPage("1", 2, "主题", 1, 1, posts, postsPerPage, PageHeader("100001", "test_user", 0), html)
         }
         override suspend fun page(tid: String, page: Int, authorId: String?) = page()
         override suspend fun lastPage(tid: String) = page()
         override suspend fun pageOfPost(pid: String, tid: String?) = page()
         override suspend fun authorId(tid: String) = "200001"
-        override suspend fun read(html: String, tid: String?) = page()
+        override suspend fun read(html: String, tid: String?) = page().also { read = html }
         override suspend fun warnings(tid: String, uid: String) = Warnings("t", listOf("r"), "n")
     }
 

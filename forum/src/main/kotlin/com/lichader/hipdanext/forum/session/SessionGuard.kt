@@ -55,7 +55,7 @@ class SessionGuard(
 
     private suspend fun load(url: String): ServedPage {
         val response = transport.fetch(url)
-        return ServedPage(response.url, withContext(parseDispatcher) { Jsoup.parse(response.body).also(Pages::revealEmails) })
+        return ServedPage(response.url, withContext(parseDispatcher) { Jsoup.parse(response.body).also(Pages::revealEmails) }, response.body)
     }
 
     /** Logs in again, unless another request already did since it read [seen]. One login at a time. */
@@ -65,5 +65,5 @@ class SessionGuard(
     }
 }
 
-/** A page and the URL it came from, after redirects. */
-class ServedPage(val url: String, val doc: Document)
+/** A page and the URL it came from, after redirects, with its HTML as the forum sent it. */
+class ServedPage(val url: String, val doc: Document, val html: String)

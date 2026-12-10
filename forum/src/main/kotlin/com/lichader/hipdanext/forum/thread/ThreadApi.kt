@@ -62,12 +62,13 @@ class HiPdaThreadApi(
 
     override suspend fun read(html: String, tid: String?): ThreadPage = withContext(parseDispatcher) {
         val doc = Jsoup.parse(html).also(Pages::revealEmails)
-        ThreadParser.parse(doc, threadId(tid, doc), endpoints.baseUrl)
+        ThreadParser.parse(doc, threadId(tid, doc), endpoints.baseUrl).copy(html = html)
     }
 
     private suspend fun parse(url: String, tid: String?): ThreadPage {
-        val doc = session.page(url)
-        return withContext(parseDispatcher) { ThreadParser.parse(doc, threadId(tid, doc), endpoints.baseUrl) }
+        val served = session.served(url)
+        val doc = served.doc
+        return withContext(parseDispatcher) { ThreadParser.parse(doc, threadId(tid, doc), endpoints.baseUrl).copy(html = served.html) }
     }
 
     /** The requested thread, or the one the page names in its script, as for a post's page. */
