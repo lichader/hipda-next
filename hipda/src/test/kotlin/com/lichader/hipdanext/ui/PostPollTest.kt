@@ -112,6 +112,23 @@ class PostPollTest {
     }
 
     @Test
+    fun aPollPageWithoutTheFormIsNotLoadedAgainAndAgain() = runTest(dispatcher) {
+        repository.pollForm = false
+        val viewModel = viewModel()
+        val events = events(viewModel)
+        settle()
+
+        viewModel.setPollEnabled(true)
+        settle()
+        viewModel.write()
+        viewModel.send()
+
+        assertEquals(listOf(EditorKind.NewThread(2), EditorKind.NewThread(2, poll = true)), repository.kinds)
+        assertTrue(sender.sent.isEmpty())
+        assertEquals("请等待投票设置收集结束再发送", (events.last() as Event.Message).text)
+    }
+
+    @Test
     fun aThreadWithoutAPollSendsNone() = runTest(dispatcher) {
         val viewModel = viewModel()
         settle()
@@ -272,13 +289,18 @@ class PostPollTest {
         val kinds = mutableListOf<EditorKind>()
         var polls = true
 
+        /** Whether the poll's page has the poll's form. */
+        var pollForm = true
+
         override suspend fun editor(kind: EditorKind): EditorPage {
             kinds += kind
+            // A test that would load the editor over and over ends here.
+            check(kinds.size <= 10) { "the editor is loaded again and again" }
             val poll = kind is EditorKind.NewThread && kind.poll
             if (poll && !polls) throw ForumException.Server("这个版块不能发起投票")
             return EditorPage(
                 if (poll) "poll-hash" else "f", null, "100001", "h", null, false, null, null, null, null,
-                emptyList(), emptyList(), emptyMap(), null, if (poll) PollFields(maxOptions = 8) else null,
+                emptyList(), emptyList(), emptyMap(), null, if (poll && pollForm) PollFields(maxOptions = 8) else null,
             )
         }
 
