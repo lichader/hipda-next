@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowToast
 import java.net.UnknownHostException
 
-/** 收藏 and 关注, against a fake repository: nothing goes to any forum. */
+/** 收藏 and its reminders (the forum's attention), against a fake repository: nothing goes to any forum. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class FavoritesViewModelTest {
@@ -77,6 +77,39 @@ class FavoritesViewModelTest {
         assertEquals("参数错误", toastAfter { viewModel.remove(SavedThreads.FAVORITES, "") })
         assertEquals("参数错误", toastAfter { viewModel.add(SavedThreads.FAVORITES, null) })
         assertEquals("nothing is sent without a thread", emptyList<String>(), repository.calls)
+    }
+
+    @Test
+    fun aReminderTurnedOnSavesTheThreadOnlyIfItIsntSaved() = runTest(dispatcher) {
+        repository.saved += SavedThreads.FAVORITES to "11"
+        viewModel.setReminder("11", on = true)
+        advanceUntilIdle()
+        assertEquals("one request for a saved thread", listOf("add attention 11"), repository.calls)
+
+        repository.calls.clear()
+        viewModel.setReminder("12", on = true)
+        advanceUntilIdle()
+        assertEquals("one more for a thread not saved", setOf("add attention 12", "add favorites 12"), repository.calls.toSet())
+        assertEquals(2, repository.calls.size)
+    }
+
+    @Test
+    fun aReminderTurnedOffLeavesTheFavoritesAlone() = runTest(dispatcher) {
+        viewModel.setReminder("11", on = false)
+        advanceUntilIdle()
+        assertEquals(listOf("remove attention 11"), repository.calls)
+    }
+
+    @Test
+    fun unsavingTakesTheReminderTooWhenItIsOn() = runTest(dispatcher) {
+        viewModel.unsave("11", reminder = false)
+        advanceUntilIdle()
+        assertEquals(listOf("delete favorites 11"), repository.calls)
+
+        repository.calls.clear()
+        viewModel.unsave("12", reminder = true)
+        advanceUntilIdle()
+        assertEquals(setOf("delete favorites 12", "remove attention 12"), repository.calls.toSet())
     }
 
     @Test

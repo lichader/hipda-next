@@ -384,9 +384,9 @@ internal fun ThreadRow(
 /**
  * A row in the thread list's style: an avatar, who and when, a title, then [details]. A row without an [author], such
  * as a system notice, has no avatar; one without a title, such as a conversation whose last message the forum leaves
- * out, has no line for it. An [unread] row has a bold title and a dot, which a screen reader reads as
- * [unread]. A [visited] row is a shade darker, between the unvisited rows and the page; a [selected] one, such as the
- * thread open beside the list, is in the secondary container colour.
+ * out, has no line for it. A [marker], such as an icon, follows who and when. An [unread] row has a bold title and a
+ * dot, which a screen reader reads as [unread]. A [visited] row is a shade darker, between the unvisited rows and the
+ * page; a [selected] one, such as the thread open beside the list, is in the secondary container colour.
  */
 @Composable
 internal fun CardRow(
@@ -404,6 +404,7 @@ internal fun CardRow(
     unread: String? = null,
     visited: Boolean = false,
     selected: Boolean = false,
+    marker: (@Composable () -> Unit)? = null,
     details: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -446,6 +447,7 @@ internal fun CardRow(
                         )
                     }
                     if (time.isNotEmpty()) Text(time, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    marker?.invoke()
                     if (unread != null) {
                         Box(
                             Modifier

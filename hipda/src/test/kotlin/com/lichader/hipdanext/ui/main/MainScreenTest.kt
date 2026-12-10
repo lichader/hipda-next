@@ -831,18 +831,17 @@ class MainScreenTest {
     private val savedOne = ListItem(tid = "21", title = "收藏的帖子一", time = "user_1 2024-6-30 09:51", forum = "Discovery")
     private val savedTwo = ListItem(tid = "22", title = "收藏的帖子二", time = "小王2025-11-11 17:11", forum = "Buy & Sell")
 
-    /** 收藏与关注 showing [list]; of its threads, only 22 is in the other list too. */
+    /** 收藏 showing [list]; of its threads, only 22 has a reminder on. */
     private fun savedState(
         items: List<ListItem> = listOf(savedOne, savedTwo),
         list: SavedThreads = SavedThreads.FAVORITES,
         loading: Boolean = false,
         complete: Boolean = true,
-        selection: Set<String>? = null,
         menu: String? = null,
+        counts: Map<SavedThreads, Int> = if (complete) mapOf(list to items.size) else emptyMap(),
     ) = state().copy(
         page = Destination.Favorites,
-        saved = SavedPage(list, items, loading, complete, selection, menu),
-        savedCheck = SavedCheck { other, tid -> other == list.other && tid == "22" },
+        saved = SavedPage(list, items, loading, complete, menu, reminders = setOf("22"), counts = counts),
     )
 
     @Test
@@ -850,16 +849,26 @@ class MainScreenTest {
     fun savedShowsTheListWithItsCountAndSwitches() {
         show(savedState())
         tab("收藏").assertIsSelected()
-        compose.onNodeWithText("收藏与关注").assertIsDisplayed()
+        compose.onNode(hasText("收藏") and !hasClickAction()).assertIsDisplayed()
         compose.onNodeWithText("在收藏中搜索").assertIsDisplayed()
         compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
         // The whole list is loaded, so its count is known; the other's isn't.
-        compose.onNodeWithText("收藏 2").assertIsOn()
+        compose.onNodeWithText("全部 · 2").assertIsOn()
         compose.onNode(hasText("收藏的帖子一") and hasText("user_1") and hasText("最后回复 2024-6-30 09:51") and hasText("Discovery"))
             .assertIsDisplayed()
         compose.onNode(hasText("收藏的帖子二") and hasText("小王")).assertIsDisplayed()
-        compose.onNode(hasText("关注") and isToggleable()).assertIsOff().performClick()
+        compose.onNodeWithText("有提醒").assertIsOff().performClick()
         assertEquals(listOf(MainAction.SwitchSaved(SavedThreads.ATTENTION)), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun eachListShowsTheCountLastKnownAndRemindersHaveABell() {
+        show(savedState(complete = false, counts = mapOf(SavedThreads.ATTENTION to 5)))
+        compose.onNodeWithText("全部").assertIsOn()
+        compose.onNodeWithText("有提醒 · 5").assertIsOff()
+        compose.onAllNodesWithContentDescription("有新回复时提醒").assertCountEquals(1)
+        compose.onNode(hasText("收藏的帖子二") and hasContentDescription("有新回复时提醒")).assertExists()
     }
 
     @Test
@@ -878,19 +887,14 @@ class MainScreenTest {
     }
 
     @Test
-    fun theSavedCountWaitsForTheWholeList() {
-        show(savedState(complete = false))
-        compose.onNode(hasText("收藏") and isToggleable()).assertIsOn()
-        compose.onNodeWithText("收藏 2").assertDoesNotExist()
-    }
-
-    @Test
     fun savedSaysWhileItLoadsAndWhenItIsEmpty() {
         var current by mutableStateOf(savedState(emptyList(), loading = true, complete = false))
         compose.setContent { Main(current) }
         compose.onNodeWithText("还没有收藏的帖子").assertDoesNotExist()
+        current = savedState(emptyList())
+        compose.onNodeWithText("还没有收藏的帖子").assertIsDisplayed()
         current = savedState(emptyList(), list = SavedThreads.ATTENTION)
-        compose.onNodeWithText("还没有关注的帖子").assertIsDisplayed()
+        compose.onNodeWithText("还没有开了提醒的帖子").assertIsDisplayed()
     }
 
     @Test
@@ -907,106 +911,33 @@ class MainScreenTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun savedOpensAThreadAndALongPressStartsSelection() {
+    fun savedOpensAThreadAndALongPressOpensItsSheet() {
         show(savedState())
         compose.onNodeWithText("收藏的帖子一").performClick()
         compose.onNodeWithText("收藏的帖子二").performTouchInput { longClick() }
-        assertEquals(listOf(MainAction.OpenSaved(savedOne), MainAction.ToggleSaved("22")), taps)
+        assertEquals(listOf(MainAction.OpenSaved(savedOne), MainAction.ShowSavedMenu("22")), taps)
     }
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun inSelectionModeATapPicksTheThreadInsteadOfOpeningIt() {
-        show(savedState(selection = setOf("21")))
-        compose.onNodeWithText("收藏的帖子二").performClick()
-        compose.onNodeWithText("收藏的帖子一").performClick()
-        assertEquals(listOf(MainAction.ToggleSaved("22"), MainAction.ToggleSaved("21")), taps)
-        compose.onNode(hasText("收藏的帖子一") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
-        compose.onNode(hasText("收藏的帖子二") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertDoesNotExist()
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp")
-    fun theSelectionBarCountsPicksAllAndLeaves() {
-        show(savedState(selection = setOf("21", "22")))
-        compose.onNodeWithText("已选 2").assertIsDisplayed()
-        compose.onNodeWithText("在收藏中搜索").assertDoesNotExist()
-        compose.onNodeWithContentDescription("更多操作").assertDoesNotExist()
-        compose.onNodeWithText("全选").performClick()
-        compose.onNodeWithContentDescription("退出选择").performClick()
-        assertEquals(listOf(MainAction.SelectSaved(listOf("21", "22")), MainAction.EndSavedSelection), taps)
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp")
-    fun selectAllPicksTheThreadsASearchShows() {
-        // A search filters what is loaded; 全选 takes what the user sees.
-        var current by mutableStateOf(savedState())
-        compose.setContent { Main(current) }
-        compose.onNode(hasSetTextAction()).performTextInput("buy")
-        current = savedState(selection = setOf("22"))
-        compose.onNodeWithText("全选").performClick()
-        assertEquals(listOf(MainAction.SelectSaved(listOf("22"))), taps)
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp")
-    fun removingThePickedThreadsAsksWithTheCountFirst() {
-        show(savedState(selection = setOf("21", "22")))
-        compose.onNodeWithText("取消收藏").performClick()
-        compose.onNodeWithText("要取消已选的 2 个帖子的收藏吗？").assertIsDisplayed()
-        compose.onNodeWithText("返回").performClick()
-        assertEquals("nothing is asked until it is confirmed", emptyList<MainAction>(), taps)
-        compose.onNodeWithText("取消收藏").performClick()
-        compose.onNodeWithText("确定").performClick()
-        assertEquals(listOf(MainAction.RemoveSelectedSaved), taps)
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp")
-    fun onAttentionTheSelectionBarOffersToCancelAttention() {
-        show(savedState(list = SavedThreads.ATTENTION, selection = setOf("21")))
-        compose.onNodeWithText("取消关注").performClick()
-        compose.onNodeWithText("要取消已选的 1 个帖子的关注吗？").assertIsDisplayed()
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp")
-    fun withNothingPickedThereIsNothingToCancel() {
-        show(savedState(selection = emptySet()))
-        compose.onNodeWithText("已选 0").assertIsDisplayed()
-        compose.onNodeWithText("取消收藏").assertIsNotEnabled()
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp")
-    fun withOneThreadPickedItsMoreActionsOpenFromTheBar() {
-        show(savedState(selection = setOf("21")))
-        compose.onNodeWithContentDescription("更多操作").performClick()
-        assertEquals(listOf(MainAction.ShowSavedMenu("21")), taps)
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp")
-    fun theThreadsSheetOffersItsLastPageAndTheLists() {
+    fun theSheetOffersTheLastPageTheReminderAndRemoving() {
         var current by mutableStateOf(savedState(menu = "21"))
         compose.setContent { Main(current) }
+        compose.onNodeWithText("在“消息 · 信息提醒”里通知").assertIsDisplayed()
+        compose.onNode(hasText("有新回复时提醒") and isToggleable()).assertIsOff().performClick().assertIsOn()
         compose.onNodeWithText("打开最后一页").performClick()
-        compose.onNodeWithText("取消关注").assertDoesNotExist()
-        compose.onNodeWithText("加入关注").performClick()
         current = savedState(menu = "22")
-        compose.onNodeWithText("取消关注").performClick()
+        compose.onNode(hasText("有新回复时提醒") and isToggleable()).assertIsOn().performClick()
         compose.onNodeWithText("取消收藏").performClick()
         assertEquals(
             listOf(
+                MainAction.SetReminder("21", on = true),
                 MainAction.ShowSavedMenu(null),
                 MainAction.OpenSaved(savedOne, atLastPage = true),
+                MainAction.SetReminder("22", on = false),
                 MainAction.ShowSavedMenu(null),
-                MainAction.ChangeSaved(SavedThreads.ATTENTION, "21", add = true),
-                MainAction.ShowSavedMenu(null),
-                MainAction.ChangeSaved(SavedThreads.ATTENTION, "22", add = false),
-                MainAction.ShowSavedMenu(null),
-                MainAction.RemoveSaved(SavedThreads.FAVORITES, "22"),
+                // The switch was turned off: the reminder is already going.
+                MainAction.RemoveSaved("22", reminder = false),
             ),
             taps,
         )
@@ -1014,10 +945,10 @@ class MainScreenTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun onAttentionTheSheetOffersFavorites() {
-        show(savedState(list = SavedThreads.ATTENTION, menu = "21"))
-        compose.onNodeWithText("加入收藏").performClick()
-        assertEquals(listOf(MainAction.ShowSavedMenu(null), MainAction.ChangeSaved(SavedThreads.FAVORITES, "21", add = true)), taps)
+    fun removingAThreadWithItsReminderOnTakesTheReminderToo() {
+        show(savedState(list = SavedThreads.ATTENTION, menu = "22"))
+        compose.onNodeWithText("取消收藏").performClick()
+        assertEquals(listOf(MainAction.ShowSavedMenu(null), MainAction.RemoveSaved("22", reminder = true)), taps)
     }
 
     @Test
@@ -1039,7 +970,7 @@ class MainScreenTest {
     @Config(qualifiers = "w1000dp-h800dp")
     fun onAWideWindowSavedIsInTheListAndMarksTheOpenThread() {
         show(savedState().copy(selected = "22"), listWidth = 328.dp)
-        assertTrue("in the list", compose.onNodeWithText("收藏与关注").getBoundsInRoot().right <= 328.dp)
+        assertTrue("in the list", compose.onNodeWithText("全部 · 2").getBoundsInRoot().right <= 328.dp)
         tab("收藏").assertIsSelected()
         compose.onNode(hasText("收藏的帖子二") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
         tab("论坛").performClick()
