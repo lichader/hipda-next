@@ -4,10 +4,16 @@ package com.lichader.hipdanext.bean
  * bean for notification
  */
 class NotificationBean {
+    // Written on background threads, read on the main thread.
+    @Volatile
     var smsCount = 0
+    @Volatile
     var threadCount = 0
+    @Volatile
     var username: String? = null
+    @Volatile
     var uid: String? = null
+    @Volatile
     var content: String? = null
 
     fun clearSmsCount() {

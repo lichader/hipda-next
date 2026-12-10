@@ -101,18 +101,18 @@ class PersistentCookieStore(
 
     @Synchronized
     override fun putAway(uid: String) {
-        write(jarKey(uid), format(live()))
+        val jar = format(live())
         entries.clear()
-        save()
+        // In one write, so the cookies are never in both places, or in neither.
+        write(jarKey(uid) to jar, KEY to format(entries))
     }
 
     @Synchronized
     override fun takeOut(uid: String) {
         val saved = read(jarKey(uid))?.let(::parse).orEmpty()
-        write(jarKey(uid), null)
         entries.clear()
         entries += saved
-        save()
+        write(jarKey(uid) to null, KEY to format(entries))
     }
 
     @Synchronized
@@ -133,14 +133,16 @@ class PersistentCookieStore(
 
     private fun read(key: String): String? = if (prefs != null) prefs.getString(key, null) else memory[key]
 
-    /** Saves [value] under [key], or with null removes the key. */
-    private fun write(key: String, value: String?) {
-        when {
-            prefs != null -> prefs.edit { if (value == null) remove(key) else putString(key, value) }
-            value == null -> memory.remove(key)
-            else -> memory[key] = value
+    /** Saves each value under its key, or with null removes the key, in one edit. */
+    private fun write(vararg values: Pair<String, String?>) {
+        if (prefs != null) {
+            prefs.edit { for ((key, value) in values) if (value == null) remove(key) else putString(key, value) }
+        } else {
+            for ((key, value) in values) if (value == null) memory.remove(key) else memory[key] = value
         }
     }
+
+    private fun write(key: String, value: String?) = write(key to value)
 
     private fun format(entries: List<Entry>): String {
         val saved = JSONArray()
@@ -178,7 +180,8 @@ class PersistentCookieStore(
                     secure = json.getBoolean("secure")
                     isHttpOnly = json.getBoolean("httpOnly")
                     version = json.getInt("version")
-                    maxAge = if (expiresAt == SESSION) -1 else (expiresAt - time) / 1000
+                    // Under a second left is still a second: a max-age of 0 would be the cookie deleted.
+                    maxAge = if (expiresAt == SESSION) -1 else ((expiresAt - time) / 1000).coerceAtLeast(1)
                 }
                 parsed += Entry(URI(json.getString("uri")), cookie, expiresAt)
             }

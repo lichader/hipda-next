@@ -8,19 +8,20 @@ import com.lichader.hipdanext.utils.HiUtils
  */
 object SmallImages {
 
-    private var IMAGES: MutableMap<String?, Int>? = null
+    // Published only once filled, so another thread never sees it empty.
+    @Volatile
+    private var IMAGES: Map<String?, Int>? = null
 
     private fun getImages(): Map<String?, Int> {
-        if (IMAGES == null) {
-            synchronized(SmallImages::class.java) {
-                if (IMAGES == null) {
-                    IMAGES = HashMap()
-                    IMAGES!![HiUtils.ImageBaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png"] = R.drawable.win
-                    IMAGES!![HiUtils.BaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png"] = R.drawable.win
-                }
-            }
+        IMAGES?.let { return it }
+        synchronized(SmallImages::class.java) {
+            IMAGES?.let { return it }
+            val images = HashMap<String?, Int>()
+            images[HiUtils.ImageBaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png"] = R.drawable.win
+            images[HiUtils.BaseUrl + "attachments/day_140621/1406211752793e731a4fec8f7b.png"] = R.drawable.win
+            IMAGES = images
+            return images
         }
-        return IMAGES!!
     }
 
     @JvmStatic

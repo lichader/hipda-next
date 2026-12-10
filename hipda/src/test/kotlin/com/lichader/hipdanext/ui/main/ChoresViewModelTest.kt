@@ -183,6 +183,7 @@ class ChoresViewModelTest {
         override fun hasAccount() = loggedIn
         override fun hasStoredCredentials() = false
         override suspend fun login(manual: Boolean): LoginOutcome = LoginOutcome.NoCredentials
+        override suspend fun login(credentials: com.lichader.hipdanext.forum.auth.Credentials): LoginOutcome = error("unused")
         override fun logout() = Unit
         override fun leave() = Unit
         override fun switchTo(username: String) = false
