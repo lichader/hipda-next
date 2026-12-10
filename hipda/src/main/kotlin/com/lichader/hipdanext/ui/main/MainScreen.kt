@@ -140,6 +140,10 @@ data class MainScreenState(
     val refreshingSaved: Boolean = false,
     /** Why the forum can't be opened, which shows in place of the threads; null when it can. */
     val down: String? = null,
+    /** No network: the threads are the ones loaded at this time, under a banner that says so; null otherwise. */
+    val offline: Long? = null,
+    /** How many times the list found no network and asked nothing: each ends a pull, as nothing loads. */
+    val offlineTries: Int = 0,
     /** The forum said the session is gone. */
     val loggedOut: Boolean,
     val account: AccountEntry?,

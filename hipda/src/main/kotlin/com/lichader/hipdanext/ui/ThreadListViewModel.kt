@@ -42,6 +42,11 @@ class ThreadListViewModel @Inject constructor(
          * until the user asks again.
          */
         val down: String? = null,
+        /**
+         * The phone has no network, so nothing was asked: the threads are the ones loaded at this time, in
+         * milliseconds since the epoch, until the user asks again. Null otherwise.
+         */
+        val offline: Long? = null,
     )
 
     sealed interface Event {
@@ -61,6 +66,9 @@ class ThreadListViewModel @Inject constructor(
 
         /** The first page showed no threads; following pages load automatically. */
         object FirstPageEmpty : Event
+
+        /** There was no network, so nothing was asked: the list shows what it had, or what was saved, or says why. */
+        object Offline : Event
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -73,6 +81,13 @@ class ThreadListViewModel @Inject constructor(
     private var typeId: String? = null
     private var page = 1
     private var loadJob: Job? = null
+
+    /** When the first page of the threads shown was loaded, and their type. */
+    private var loadedAt = 0L
+    private var shownType: String? = null
+
+    /** The time now, for [UiState.offline]. */
+    internal var clock: () -> Long = System::currentTimeMillis
 
     val isLoading: Boolean get() = _state.value.loading
 
@@ -104,6 +119,7 @@ class ThreadListViewModel @Inject constructor(
      */
     fun clearCacheAndRetry() {
         if (isLoading) return
+        if (errors.offline) return refresh()
         loadJob?.cancel()
         _state.update { it.copy(loading = true, down = null) }
         loadJob = viewModelScope.launch {
@@ -130,18 +146,50 @@ class ThreadListViewModel @Inject constructor(
         _state.value = UiState()
     }
 
-    /** Loads page [page]. An empty list first shows the first page as it was last shown, if it was. */
+    /**
+     * Loads page [page]. An empty list first shows the first page as it was last shown, if it was. Without a network
+     * it asks nothing; see [showOffline].
+     */
     private fun load(page: Int) {
+        if (errors.offline) {
+            loadJob = viewModelScope.launch { showOffline(page) }
+            return
+        }
         val showSaved = page == 1 && _state.value.threads.isEmpty()
-        _state.update { it.copy(loading = true, down = null) }
+        // Asking again from the no-network banner refreshes the rows it was over, as pulling does.
+        val again = page == 1 && _state.value.offline != null && shownType == typeId
+        _state.update { it.copy(loading = true, down = null, offline = null, refreshingSaved = it.refreshingSaved || again) }
         loadJob = viewModelScope.launch {
             if (showSaved) {
-                saved.read(forumId, typeId)?.takeIf { it.isNotEmpty() }?.let { threads ->
-                    _state.update { it.copy(threads = threads, refreshingSaved = true) }
+                saved.read(forumId, typeId)?.takeIf { it.threads.isNotEmpty() }?.let { list ->
+                    loadedAt = list.savedAt
+                    shownType = typeId
+                    _state.update { it.copy(threads = list.threads, types = it.types.ifEmpty { list.types }, refreshingSaved = true) }
                 }
             }
             fetch(page)
         }
+    }
+
+    /**
+     * No network, so nothing is asked: the list keeps its threads, or shows the first page saved for the forum and
+     * type, with the time they were loaded. With neither, it says there is no network in place of the list.
+     */
+    private suspend fun showOffline(page: Int) {
+        val shown = _state.value
+        if (shown.threads.isNotEmpty() && shownType == typeId) {
+            _state.update { it.copy(loading = false, refreshingSaved = false, down = null, offline = loadedAt) }
+        } else if (page == 1) {
+            val list = saved.read(forumId, typeId)?.takeIf { it.threads.isNotEmpty() }
+            if (list != null) {
+                loadedAt = list.savedAt
+                shownType = typeId
+                _state.value = UiState(list.threads, types = shown.types.ifEmpty { list.types }, offline = list.savedAt)
+            } else {
+                _state.value = UiState(types = shown.types, down = ForumErrorFormatter.NO_NETWORK)
+            }
+        }
+        _events.send(Event.Offline)
     }
 
     private suspend fun fetch(page: Int) {
@@ -153,11 +201,15 @@ class ThreadListViewModel @Inject constructor(
                 return fetch(1)
             }
             this.page = page
+            if (page == 1) {
+                loadedAt = clock()
+                shownType = typeId
+            }
             val old = _state.value.threads
             val threads = if (page == 1) result.threads else old + result.threads.filter { new -> old.none { it.tid == new.tid } }
             val types = if (page == 1) result.types else _state.value.types
             _state.value = UiState(threads, loading = page <= AUTO_LOAD_PAGES && threads.size < MIN_THREADS, types = types)
-            if (page == 1) saved.save(forumId, typeId, result.threads)
+            if (page == 1) saved.save(forumId, typeId, result.threads, result.types)
             if (result.learnedUid) _events.send(Event.UidLearned)
             _events.send(Event.Loaded(page))
             // Fill a short list, as when many sticky or blacklisted threads were left out.
@@ -171,6 +223,8 @@ class ThreadListViewModel @Inject constructor(
             _state.value = UiState()
             _events.send(Event.NotLoggedIn)
         } catch (e: Exception) {
+            // The network went while the page was on its way: the list stays, as when there was none to begin with.
+            if (errors.offline && _state.value.threads.isNotEmpty() && shownType == typeId) return showOffline(page)
             // The first page failing because the forum can't be opened says so in place of the list.
             val down = if (page == 1) errors.forumDown(e) else null
             if (down != null) {
