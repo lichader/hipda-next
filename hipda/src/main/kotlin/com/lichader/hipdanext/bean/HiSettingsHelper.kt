@@ -765,6 +765,7 @@ class HiSettingsHelper {
         const val PERF_BLACKLIST_SYNC_TIME = "PERF_BLACKLIST_SYNC_TIME"
         const val PERF_FOLD_BLOCKED_POSTS = "PERF_FOLD_BLOCKED_POSTS"
         const val PERF_UPLOAD_ORIGINAL = "PERF_UPLOAD_ORIGINAL"
+        const val PERF_AUTOSTART_CARD_HIDDEN = "PERF_AUTOSTART_CARD_HIDDEN"
 
         const val THEME_MODE_AUTO = "auto"
         const val THEME_MODE_LIGHT = "light"

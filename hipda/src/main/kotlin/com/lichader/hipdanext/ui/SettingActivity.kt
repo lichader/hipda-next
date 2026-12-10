@@ -32,6 +32,8 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.feedback.CrashLogs
 import com.lichader.hipdanext.data.update.UpdateCheck
 import com.lichader.hipdanext.data.update.UpdateInstallException
+import com.lichader.hipdanext.service.Autostart
+import com.lichader.hipdanext.service.NotifyCategory
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
 import com.lichader.hipdanext.ui.setting.CacheCleared
 import com.lichader.hipdanext.ui.setting.FontsViewModel
@@ -172,6 +174,12 @@ class SettingActivity : AppCompatActivity() {
             SettingsAction.ChooseSound -> chooseSound()
             SettingsAction.ChooseSilentBegin -> showTimeDialog(this, "免打扰开始", viewModel.state.value.silentBegin, viewModel::setSilentBegin)
             SettingsAction.ChooseSilentEnd -> showTimeDialog(this, "免打扰结束", viewModel.state.value.silentEnd, viewModel::setSilentEnd)
+            is SettingsAction.OpenNotifyCategory -> if (NotifyCategory.hasChannels) {
+                startActivity(NotifyCategory.settingsIntent(this, action.category))
+            }
+            is SettingsAction.SwitchNotifyCategory -> viewModel.setCategoryOn(action.category, action.on)
+            SettingsAction.OpenAutostart -> Autostart.openSettings(this)
+            SettingsAction.HideAutostartCard -> viewModel.hideAutostartCard()
             is SettingsAction.CacheSize -> viewModel.setCacheSize(action.megabytes)
             SettingsAction.ClearImageCache -> {
                 cacheProgress = HiProgressDialog.show(this, "正在处理...")
