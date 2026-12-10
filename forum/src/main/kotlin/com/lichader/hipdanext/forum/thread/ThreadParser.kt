@@ -24,7 +24,7 @@ internal object ThreadParser {
     private val VOTERS = Regex("""共有\s*(\d+)\s*人参与投票""")
     /** An option's number, as in "1. 看都不看". */
     private val NUMBERING = Regex("""^\d+\.[\s\u00a0]*""")
-    private val URL = Regex("[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)")
+    private val URL = Regex("[a-zA-Z0-9@:%._+~#=/]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)")
     private val QUOTE_TAGS: Safelist = Safelist()
         .addTags("a", "br", "p", "b", "i", "strike", "strong", "u", "font")
         .addAttributes("a", "href")
@@ -368,7 +368,8 @@ internal object ThreadParser {
             val id = img.attr("id")
             when {
                 id.startsWith("aimg") || src.contains("images/common/none.gif") -> {
-                    val menu = img.parent()!!.parent()!!.select("div#${id}_menu").firstOrNull()
+                    // Found by its id rather than a selector, which an id with special characters would break.
+                    val menu = img.parent()?.parent()?.getElementsByAttributeValue("id", "${id}_menu")?.firstOrNull { it.tagName() == "div" }
                     val size = menu?.let { sizeInBytes(it.text().between("(", ")")) } ?: 0L
                     parts += attachedImage(img, size, baseUrl)
                 }

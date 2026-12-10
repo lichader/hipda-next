@@ -53,6 +53,16 @@ class HiPdaFavoritesApiTest {
     }
 
     @Test
+    fun deleteReportsTheForumsRefusal() {
+        formhash.put(formhash.sessionKey(), "a1b2c3d4")
+        enqueue(fixture("blacklist/submit-error.html"), "text/html")
+
+        val error = assertThrows(ForumException.Server::class.java) { runBlocking { api.delete(SavedThreads.FAVORITES, listOf("3478000")) } }
+
+        assertEquals("用户名不存在，请返回修改。", error.message)
+    }
+
+    @Test
     fun deleteFetchesTheTokenFromTheListPageWhenItHasNone() = runBlocking {
         enqueue(fixture("lists/attention-real.html"), "text/html")
         enqueue("<html></html>", "text/html")
@@ -73,7 +83,7 @@ class HiPdaFavoritesApiTest {
         val token = form.select("input[name=formhash]").first()?.attr("value") ?: Jsoup.parse(page).selectFirst("input[name=formhash]")!!.attr("value")
         val submit = form.selectFirst("button[type=submit]")!!.attr("name")
         val tids = boxes.take(3)
-        formhash.put(token)
+        formhash.put(formhash.sessionKey(), token)
         enqueue("<html></html>", "text/html")
 
         api.delete(SavedThreads.FAVORITES, tids)
