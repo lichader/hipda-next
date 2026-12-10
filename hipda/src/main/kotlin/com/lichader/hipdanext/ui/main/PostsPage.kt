@@ -1,7 +1,11 @@
 package com.lichader.hipdanext.ui.main
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -12,11 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -28,10 +36,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.data.lists.SimpleListRepository
 import com.lichader.hipdanext.forum.lists.Avatar as ItemAvatar
 import com.lichader.hipdanext.forum.lists.ListItem as Post
 import com.lichader.hipdanext.utils.Utils
@@ -51,6 +66,11 @@ data class SearchResults(
     /** All forums, rather than the one shown. */
     val allForums: Boolean = false,
     val list: PostsList = PostsList(),
+    /**
+     * It came back empty soon after the search before, so the forum may have refused it: the seconds left before it
+     * may be sent again, 0 once it may. Null otherwise.
+     */
+    val wait: Int? = null,
 )
 
 /** The two lists of 我的帖子, as the buttons on the page switch them. */
@@ -218,5 +238,65 @@ internal fun SearchOptions(forum: String, fullText: Boolean, allForums: Boolean,
                 { Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp)) }
             },
         )
+    }
+}
+
+/**
+ * In place of 没有找到, when a search came back empty soon after the one before: the forum may have refused it. A ring
+ * counts down the [wait] seconds left; then the button sends [query] again, only when tapped.
+ */
+@Composable
+internal fun SearchWaitCard(query: String, wait: Int, onRetry: () -> Unit) {
+    val left by animateFloatAsState(
+        wait / SimpleListRepository.SEARCH_INTERVAL_SECONDS.toFloat(),
+        animationSpec = tween(1000, easing = LinearEasing),
+        label = "searchWait",
+    )
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+        ) {
+            CircularProgressIndicator(
+                progress = { left },
+                strokeWidth = 4.dp,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                gapSize = 0.dp,
+                modifier = Modifier
+                    .size(40.dp)
+                    .semantics { contentDescription = if (wait > 0) "还要等 $wait 秒" else "可以再搜了" },
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    "可能搜得太快了",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                Text(
+                    "论坛没有返回结果，可能是两次搜索隔得太近。" +
+                        (if (wait > 0) "$wait 秒后可以再搜“$query”。" else "现在可以再搜“$query”。"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FilledTonalButton(
+                onClick = onRetry,
+                enabled = wait == 0,
+                modifier = Modifier.semantics {
+                    contentDescription = "再搜一次"
+                    if (wait > 0) stateDescription = "$wait 秒后可以再搜"
+                },
+            ) {
+                Text(if (wait > 0) "$wait 秒" else "再搜一次")
+            }
+        }
     }
 }

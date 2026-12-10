@@ -116,6 +116,15 @@ class ListParsersTest {
     }
 
     @Test
+    fun aSearchWithoutMatchesHasAnEmptyResultNotAnError() {
+        // A search sent too soon after another comes back as this same page, so the two can't be told apart.
+        val parsed = ListParsers.search(page("search-title-empty-real.html"))
+
+        assertEquals(0, parsed.items.size)
+        assertEquals(1, parsed.maxPage)
+    }
+
+    @Test
     fun fullTextSearchHasOneRowPerPost() {
         val parsed = ListParsers.fullTextSearch(page("search-fulltext-real.html"))
 

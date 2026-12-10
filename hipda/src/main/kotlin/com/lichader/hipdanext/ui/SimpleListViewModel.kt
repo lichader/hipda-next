@@ -13,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +40,11 @@ class SimpleListViewModel @Inject constructor(
         val complete: Boolean = false,
         /** Why the last page failed to load, until the next load starts. */
         val error: String? = null,
+        /**
+         * A search came back empty soon after the one before, so the forum may have refused it: the seconds left,
+         * counting down to 0, before it may be sent again. Null otherwise.
+         */
+        val searchWait: Int? = null,
     )
 
     sealed interface Event {
@@ -76,6 +82,7 @@ class SimpleListViewModel @Inject constructor(
     private var maxPage = 0
     private var searchId: String? = null
     private var loadJob: Job? = null
+    private var countdown: Job? = null
 
     /** The search the list shows, for `TYPE_SEARCH` and `TYPE_SEARCH_USER_THREADS`. */
     var search: SearchBean? = null
@@ -96,12 +103,14 @@ class SimpleListViewModel @Inject constructor(
     /** Empties the list, as when a new search starts. */
     fun clear() {
         loadJob?.cancel()
+        countdown?.cancel()
         _state.value = UiState()
     }
 
     /** Shows another list, such as attention instead of favorites. */
     fun switchType(type: Int) {
         loadJob?.cancel()
+        countdown?.cancel()
         this.type = type
         _state.value = UiState()
         refresh()
@@ -115,6 +124,7 @@ class SimpleListViewModel @Inject constructor(
     /** Loads page 1 again; new posts start a new search, so they show posts made since (S6). */
     fun refresh() {
         loadJob?.cancel()
+        countdown?.cancel()
         maxPage = 0
         searchId = null
         stale.value = false
@@ -149,7 +159,7 @@ class SimpleListViewModel @Inject constructor(
     }
 
     private fun load(page: Int) {
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = true, error = null, searchWait = null) }
         loadJob = viewModelScope.launch { fetch(page) }
     }
 
@@ -160,6 +170,7 @@ class SimpleListViewModel @Inject constructor(
             val old = _state.value.items
             if (result.forumEmpty) {
                 _state.value = UiState(if (page == 1) emptyList() else old, complete = true)
+                if (result.searchWait > 0) countDown(result.searchWait)
                 _events.send(Event.Loaded(empty = true))
                 return
             }
@@ -176,6 +187,17 @@ class SimpleListViewModel @Inject constructor(
         } catch (e: Exception) {
             _state.update { it.copy(loading = false, error = errors.format(e)) }
             _events.send(Event.Failed(errors.format(e)))
+        }
+    }
+
+    /** Counts [seconds] down in [UiState.searchWait]; the search is sent again only when the user asks. */
+    private fun countDown(seconds: Int) {
+        countdown = viewModelScope.launch {
+            for (left in seconds downTo 1) {
+                _state.update { it.copy(searchWait = left) }
+                delay(1000)
+            }
+            _state.update { it.copy(searchWait = 0) }
         }
     }
 

@@ -281,6 +281,8 @@ sealed interface MainAction {
     data class SubmitSearch(val query: String, val fullText: Boolean, val allForums: Boolean) : MainAction
     data object CloseSearch : MainAction
     data object LoadMoreSearch : MainAction
+    /** Sends the last search again, after it came back empty too soon after the one before. */
+    data object RetrySearch : MainAction
     /** Opens a search result, a new post or one of the user's own: the thread or the post, or with [atLastPage] the
      * thread's last page. */
     data class OpenPost(val item: Message, val atLastPage: Boolean = false) : MainAction
@@ -498,7 +500,7 @@ fun MainScreen(
                                     state.searching -> PostItems(
                                         state, state.search.list,
                                         heading = null,
-                                        emptyText = if (state.search.query.isEmpty()) "" else "没有找到符合的帖子",
+                                        emptyText = if (state.search.query.isEmpty() || state.search.wait != null) "" else "没有找到符合的帖子",
                                         filter = "",
                                         contentPadding = padding,
                                         onOpen = { item, last -> onAction(MainAction.OpenPost(item, last)) },
@@ -506,6 +508,7 @@ fun MainScreen(
                                         onLoadMore = { onAction(MainAction.LoadMoreSearch) },
                                     ) {
                                         SearchOptions(state.forum.name, fullText, allForums, { fullText = it }, { allForums = it })
+                                        state.search.wait?.let { SearchWaitCard(state.search.query, it) { onAction(MainAction.RetrySearch) } }
                                     }
                                     state.myPosts != null -> {
                                         val mine = state.myPosts

@@ -19,7 +19,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -312,6 +314,46 @@ class SimpleListViewModelTest {
         assertEquals("Android", viewModel.search?.query)
     }
 
+    @Test
+    fun anEmptySearchTooSoonCountsDownAndIsSentAgainOnlyWhenAsked() = runTest(dispatcher) {
+        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
+        viewModel.setSearch(SearchBean().apply { query = "折叠屏" })
+        repository.searchWait = 3
+
+        viewModel.refresh()
+        runCurrent()
+        assertEquals(3, viewModel.state.value.searchWait)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(2, viewModel.state.value.searchWait)
+        advanceUntilIdle()
+        assertEquals(0, viewModel.state.value.searchWait)
+        assertEquals("no search is sent on its own", 1, repository.searches.size)
+
+        repository.searchWait = 0
+        repository.pages = mapOf(1 to listOf("1"))
+        viewModel.refresh()
+        assertEquals("a new search hides the wait", null, viewModel.state.value.searchWait)
+        advanceUntilIdle()
+        assertEquals(listOf("1"), viewModel.tids())
+        assertEquals(null, viewModel.state.value.searchWait)
+    }
+
+    @Test
+    fun aNewSearchStopsTheCountdown() = runTest(dispatcher) {
+        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
+        viewModel.setSearch(SearchBean().apply { query = "折叠屏" })
+        repository.searchWait = 10
+        viewModel.refresh()
+        runCurrent()
+
+        repository.searchWait = 0
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.state.value.searchWait)
+    }
+
     private class FakeFavorites : FavoritesRepository {
         override val changes = MutableSharedFlow<SavedChange>(extraBufferCapacity = 16)
         override fun isSaved(list: SavedThreads, tid: String?) = false
@@ -327,6 +369,7 @@ class SimpleListViewModelTest {
         var leftOut = emptySet<Int>()
         var searchId: String? = null
         var error: Exception? = null
+        var searchWait = 0
         val requested = mutableListOf<Triple<Int, Int, String?>>()
         val searches = mutableListOf<String?>()
 
@@ -335,7 +378,7 @@ class SimpleListViewModelTest {
             searches += search?.query
             error?.let { throw it }
             val items = pages[page].orEmpty().map { ListItem(tid = it) }
-            return SimpleListResult(items, maxPage, this.searchId, forumEmpty = items.isEmpty() && page !in leftOut)
+            return SimpleListResult(items, maxPage, this.searchId, forumEmpty = items.isEmpty() && page !in leftOut, searchWait = searchWait)
         }
     }
 }
