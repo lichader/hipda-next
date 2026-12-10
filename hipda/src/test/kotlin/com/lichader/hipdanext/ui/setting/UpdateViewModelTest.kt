@@ -55,10 +55,10 @@ class UpdateViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(): UpdateViewModel {
+    private fun viewModel(apkUrl: () -> String = { server.url("/${update.manifest.apk}").toString() }): UpdateViewModel {
         val client = OkHttpClient()
-        val downloader = UpdateDownloader(client, File(context.cacheDir, "updates")) { _, m -> server.url("/${m.apk}").toString() }
-        return UpdateViewModel(UpdateChecker(client), UpdateSettings(context), downloader, UpdateInstaller(context))
+        val downloader = UpdateDownloader(client, File(context.cacheDir, "updates")) { _, _ -> apkUrl() }
+        return UpdateViewModel(UpdateChecker(), UpdateSettings(context), downloader, UpdateInstaller(context))
     }
 
     private val update = UpdateCheck.Available(
@@ -102,5 +102,18 @@ class UpdateViewModelTest {
 
         val failure = runBlocking { withTimeout(10_000) { viewModel.installFailures.first() } }
         assertEquals(UpdateInstallException.Reason.NOT_FOUND, failure)
+    }
+
+    @Test
+    fun anUnforeseenFailureIsShownNotThrown() {
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
+
+        // An address OkHttp refuses throws no IOException.
+        val viewModel = viewModel { "not an address" }
+        viewModel.install(update)
+
+        val failure = runBlocking { withTimeout(10_000) { viewModel.installFailures.first() } }
+        assertEquals(UpdateInstallException.Reason.NETWORK, failure)
+        assertNull(runBlocking { withTimeout(10_000) { viewModel.download.first { it == null } } })
     }
 }

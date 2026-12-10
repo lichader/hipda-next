@@ -8,7 +8,9 @@ import com.lichader.hipdanext.data.update.UpdateDownloader
 import com.lichader.hipdanext.data.update.UpdateInstallException
 import com.lichader.hipdanext.data.update.UpdateInstaller
 import com.lichader.hipdanext.data.update.UpdateSettings
+import com.lichader.hipdanext.utils.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -83,14 +85,23 @@ class UpdateViewModel @Inject constructor(
         val manifest = update.manifest
         _download.value = UpdateDownload(manifest.version, 0, manifest.size)
         installJob = viewModelScope.launch {
+            // What an unforeseen failure is put down to: the download, then Android's installer.
+            var stage = UpdateInstallException.Reason.NETWORK
             try {
                 val apk = downloader.download(update.channel, manifest) { received ->
                     _download.value = UpdateDownload(manifest.version, received, manifest.size)
                 }
+                stage = UpdateInstallException.Reason.INSTALLER
                 installer.verify(apk, manifest)
                 installer.install(apk)
             } catch (e: UpdateInstallException) {
                 _installFailures.send(e.reason)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Such as a SecurityException from the installer: the screen says so instead of the app closing.
+                Logger.e(e)
+                _installFailures.send(stage)
             } finally {
                 _download.value = null
             }

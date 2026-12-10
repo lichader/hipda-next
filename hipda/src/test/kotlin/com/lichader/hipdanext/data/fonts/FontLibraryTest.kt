@@ -3,6 +3,7 @@ package com.lichader.hipdanext.data.fonts
 import com.lichader.hipdanext.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -222,6 +223,42 @@ class FontLibraryTest {
         }
         assertNothingLeft()
         assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun twoDownloadsAtOnceTakeTurnsAndBothArrive() {
+        // 字体库 and an imported settings file's font share the part directory: the second waits for the first.
+        val first = font()
+        val second = first.copy(name = "测试宋体", file = "TestSong-Regular.ttf")
+        val library = FontLibrary(listOf(first, second), fontsDir, partDir)
+        server.enqueue(MockResponse().setBody(Buffer().write(fontBytes)).throttleBody(64 * 1024, 100, TimeUnit.MILLISECONDS))
+        serve(fontBytes)
+
+        runBlocking {
+            val started = CompletableDeferred<Unit>()
+            val one = async(Dispatchers.Default) { library.download(first) { started.complete(Unit) } }
+            started.await()
+            val two = async(Dispatchers.Default) { library.download(second) }
+            assertArrayEquals(fontBytes, one.await().readBytes())
+            assertArrayEquals(fontBytes, two.await().readBytes())
+        }
+        assertEquals(listOf("TestKai-Regular.ttf", "TestSong-Regular.ttf"), fontsDir.list()!!.sorted())
+        assertEquals("no part of one", emptyList<String>(), partDir.list()!!.toList())
+    }
+
+    @Test
+    fun aFontThatCannotBeSavedIsNoNetworkFailure() {
+        serve(fontBytes)
+        val font = font()
+        // The fonts directory is gone, so the downloaded font can't move into it.
+        val library = FontLibrary(listOf(font), File(fontsDir, "gone"), partDir)
+        try {
+            runBlocking { library.download(font) }
+            fail("expected a storage failure")
+        } catch (e: FontDownloadException) {
+            assertEquals(FontDownloadException.Reason.STORAGE, e.reason)
+        }
+        assertEquals("no part of one", emptyList<String>(), partDir.list()!!.toList())
     }
 
     @Test

@@ -1,10 +1,16 @@
 package com.lichader.hipdanext.data.update
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import net.gotev.cookiestore.okhttp.JavaNetCookieJar
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -144,5 +150,16 @@ class UpdateCheckerTest {
         assertNull(second.getHeader("Cookie"))
         assertEquals("no-cache", second.getHeader("Cache-Control"))
         assertTrue(cookies.cookieStore.cookies.isEmpty())
+    }
+
+    @Test
+    fun cancellingTheCheckStopsTheRequest() {
+        // GitHub doesn't answer: closing the screen doesn't wait for it.
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        runBlocking {
+            val check = launch(Dispatchers.Default) { checker(installed = 1358).check(UpdateChannel.ALPHA) }
+            withTimeout(10_000) { while (server.requestCount == 0) delay(10) }
+            withTimeout(2_000) { check.cancelAndJoin() }
+        }
     }
 }

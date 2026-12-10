@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.TestSetup
+import com.lichader.hipdanext.data.fonts.FontDownloadException
 import com.lichader.hipdanext.data.fonts.FontLibrary
 import com.lichader.hipdanext.data.fonts.LibraryFont
 import com.lichader.hipdanext.di.SingletonEntryPoint
@@ -37,6 +38,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -120,6 +122,23 @@ class FontsPageTest {
     private fun assertNoFile() {
         assertFalse("no font", installed.exists())
         assertEquals("no part of one", emptyList<String>(), partDir.list().orEmpty().toList())
+    }
+
+    @Test
+    fun anUnforeseenFailureIsShownNotThrown() {
+        // An address OkHttp refuses throws no IOException.
+        val broken = font.copy(url = "not an address")
+        viewModel = FontsViewModel(FontLibrary(listOf(broken), Utils.getFontsDir(), partDir), settings)
+
+        viewModel.download(broken)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (viewModel.state.value.failure == null && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+            ShadowLooper.idleMainLooper()
+        }
+
+        assertEquals(FontDownloadException.Reason.STORAGE, viewModel.state.value.failure?.reason)
+        assertNull(viewModel.state.value.download)
     }
 
     @Test
