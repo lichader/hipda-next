@@ -196,6 +196,8 @@ internal object ThreadParser {
                 timeLeft = timeLeft,
                 ended = ended,
                 options = options,
+                // "(此为公开投票，其他人可看到你的投票项目)", beside the submit button.
+                public = form.text().contains("此为公开投票"),
             ).also { form.remove() }
         } catch (e: Exception) {
             null

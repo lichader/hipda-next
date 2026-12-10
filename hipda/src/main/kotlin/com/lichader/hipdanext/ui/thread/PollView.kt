@@ -196,9 +196,13 @@ private fun Results(poll: Poll, voted: List<Int>) {
     }
 }
 
-/** "单选 · 还剩 3 天 · 43 人已投": the kind of poll, the time it has left or that it ended, and how many voted. */
+/**
+ * "单选 · 还剩 3 天 · 43 人已投": the kind of poll, 公开投票 while a vote would show to others, the time it has left or
+ * that it ended, and how many voted.
+ */
 internal fun pollSubtitle(poll: Poll): String = listOfNotNull(
     if (!poll.multiple) "单选" else poll.maxAnswer?.let { "多选 · 最多选 $it 项" } ?: "多选",
+    "公开投票".takeIf { poll.public && poll.canVote },
     when {
         poll.ended -> "已结束"
         poll.timeLeft != null -> "还剩 " + timeLeft(poll.timeLeft!!)

@@ -544,7 +544,8 @@ class ThreadScreenTest {
         maxAnswer: Int? = null,
         timeLeft: String? = null,
         ended: Boolean = false,
-    ) = Poll("abc", multiple, maxAnswer, voters = 146, timeLeft = timeLeft, ended = ended, options = options)
+        public: Boolean = false,
+    ) = Poll("abc", multiple, maxAnswer, voters = 146, timeLeft = timeLeft, ended = ended, options = options, public = public)
 
     @Test
     @Config(qualifiers = PHONE)
@@ -564,8 +565,8 @@ class ThreadScreenTest {
     @Test
     @Config(qualifiers = PHONE)
     fun aMultipleChoiceVoteBeforeTheResultsUpToItsMaximum() {
-        show(listOf(pollPost(poll(listOf(PollOption("1", "甲"), PollOption("2", "乙"), PollOption("3", "丙")), multiple = true, maxAnswer = 2))))
-        compose.onNodeWithText("多选 · 最多选 2 项 · 146 人已投").assertIsDisplayed()
+        show(listOf(pollPost(poll(listOf(PollOption("1", "甲"), PollOption("2", "乙"), PollOption("3", "丙")), multiple = true, maxAnswer = 2, public = true))))
+        compose.onNodeWithText("多选 · 最多选 2 项 · 公开投票 · 146 人已投").assertIsDisplayed()
         compose.onNodeWithText("投票后才能看结果").assertIsDisplayed()
         listOf("甲", "乙", "丙").forEach { compose.onNodeWithText(it).performClick() }
         compose.onNode(voteButton).performClick()
@@ -576,7 +577,8 @@ class ThreadScreenTest {
     @Config(qualifiers = PHONE)
     fun anEndedPollShowsResultsAndTheChoiceMadeHere() {
         val options = listOf(PollOption(null, "Android", 91, 58.33f), PollOption(null, "iOS", 55, 35.26f))
-        show(listOf(pollPost(poll(options, ended = true))), pollVote = listOf(1))
+        // Once it can't be voted in, that it is public no longer needs saying.
+        show(listOf(pollPost(poll(options, ended = true, public = true))), pollVote = listOf(1))
         compose.onNodeWithText("单选 · 已结束 · 146 人已投").assertIsDisplayed()
         compose.onNodeWithText("55 票 · 35%").assertIsDisplayed()
         compose.onNodeWithText("你投了“iOS”").assertIsDisplayed()

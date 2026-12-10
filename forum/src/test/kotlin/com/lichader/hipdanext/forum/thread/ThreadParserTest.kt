@@ -196,7 +196,7 @@ class ThreadParserTest {
 
         assertEquals(listOf(false, null, 84, "8 天22 小时49 分钟", false), listOf(poll.multiple, poll.maxAnswer, poll.voters, poll.timeLeft, poll.ended))
         assertEquals(listOf("48909", "48910", "48911", "48912", "48913"), poll.options.map { it.id })
-        assertTrue(poll.canVote && !poll.showsResults)
+        assertTrue(poll.canVote && !poll.showsResults && poll.public)
     }
 
     @Test
@@ -205,7 +205,7 @@ class ThreadParserTest {
 
         assertEquals(listOf(true, 9, 196, null, false), listOf(poll.multiple, poll.maxAnswer, poll.voters, poll.timeLeft, poll.ended))
         assertEquals("48864", poll.options.first().id)
-        assertTrue(poll.canVote && !poll.showsResults)
+        assertTrue(poll.canVote && !poll.showsResults && !poll.public)
     }
 
     @Test

@@ -119,6 +119,8 @@ data class Poll(
     /** The poll is over. */
     val ended: Boolean,
     val options: List<PollOption>,
+    /** Others can see what each account voted for. */
+    val public: Boolean = false,
 ) {
     /** The account can vote: the options can be chosen. */
     val canVote: Boolean get() = formhash != null && options.any { it.id != null }
