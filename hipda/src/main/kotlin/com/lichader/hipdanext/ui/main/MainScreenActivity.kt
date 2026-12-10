@@ -146,6 +146,7 @@ class MainScreenActivity : AppCompatActivity() {
     private var account by mutableStateOf<AccountEntry?>(null)
     private var savedAccounts by mutableStateOf(emptyList<AccountEntry>())
     private var unreadMessages by mutableIntStateOf(0)
+    private var newNotices by mutableIntStateOf(0)
     private var avatars by mutableStateOf<AvatarSource?>(null)
     private var appearance by mutableStateOf(Appearance())
     private var sortByPostTime by mutableStateOf(false)
@@ -288,7 +289,7 @@ class MainScreenActivity : AppCompatActivity() {
                     },
                     counts = savedCounts,
                 ),
-                messages = MessagesPage(messageList, messageItems.items, messageItems.loading, messageItems.complete),
+                messages = MessagesPage(messageList, messageItems.items, messageItems.loading, messageItems.complete, newNotices),
                 smsDialog = smsDialog,
                 login = loginForm,
                 searching = searching,
@@ -601,6 +602,11 @@ class MainScreenActivity : AppCompatActivity() {
             }
             MainAction.RefreshMessages -> messages.refresh()
             MainAction.LoadMoreMessages -> messages.loadMore()
+            // The forum marks every notice read when it shows their list, so the dots are what that list found new:
+            // they go without a request, unless the forum counts new notices since, when the list loads again, once.
+            MainAction.MarkNoticesRead -> if (messages.type == SimpleListTypes.TYPE_THREAD_NOTIFY) {
+                messages.markAllRead(reload = notiHelper.currentNotification.threadCount > 0)
+            }
             is MainAction.OpenMessage -> openMessage(action.item, action.atLastPage)
             MainAction.NewMessage -> smsDialog = SmsDialog()
             is MainAction.EditSms -> smsDialog = smsDialog?.copy(recipient = action.recipient, content = action.content)
@@ -1096,6 +1102,7 @@ class MainScreenActivity : AppCompatActivity() {
     private fun updateUnread() {
         val noti = notiHelper.currentNotification
         unreadMessages = noti.smsCount + noti.threadCount
+        newNotices = noti.threadCount
     }
 
     private fun forums(): List<ForumEntry> = settings.forums.map { ForumEntry(it, forumName(it)) }
