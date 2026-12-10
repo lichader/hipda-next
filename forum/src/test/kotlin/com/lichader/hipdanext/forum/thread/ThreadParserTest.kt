@@ -92,6 +92,24 @@ class ThreadParserTest {
     }
 
     @Test
+    fun anImageIdWithSpecialCharactersStillFindsItsSize() {
+        val html = fixture("thread/thread-synthetic.html").replace("aimg_1", "aimg_1:x")
+
+        val parts = parseHtml(html, "3000001").posts[0].parts
+
+        assertTrue(Part.AttachedImage(base + "attachment.php?aid=2&noupdate=yes", Math.round(120.5 * 1024), "") in parts)
+    }
+
+    @Test
+    fun aLinkInBracketsLeavesTheBracketOut() {
+        val html = fixture("thread/thread-synthetic.html").replace("第一行 ", "第一行 (https://example.com/p) ")
+
+        val parts = parseHtml(html, "3000001").posts[0].parts
+
+        assertTrue(Part.Link("https://example.com/p", "https://example.com/p", false) in parts)
+    }
+
+    @Test
     fun linksEmailsAndImages() {
         val parts = parse("thread-synthetic.html").posts[0].parts
 

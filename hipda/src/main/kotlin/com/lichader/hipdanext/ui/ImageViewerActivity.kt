@@ -4,8 +4,6 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
@@ -13,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
+import com.lichader.hipdanext.async.BackgroundTasks
 import com.lichader.hipdanext.bean.ContentImg
 import com.lichader.hipdanext.glide.ImageLoader
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
@@ -65,7 +64,8 @@ class ImageViewerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        Handler(Looper.getMainLooper()).post(Utils::cleanShareTempFiles)
+        // Off the main thread, and only when the viewer closes, not when it turns.
+        if (!isChangingConfigurations) BackgroundTasks.EXECUTOR.execute(Utils::cleanShareTempFiles)
         super.onDestroy()
     }
 

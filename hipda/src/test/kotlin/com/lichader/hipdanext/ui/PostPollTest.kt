@@ -275,7 +275,7 @@ class PostPollTest {
         override suspend fun editor(kind: EditorKind): EditorPage {
             kinds += kind
             val poll = kind is EditorKind.NewThread && kind.poll
-            if (poll && !polls) throw ForumException.Server("这个版块不能发起投票")
+            if (poll && !polls) throw ForumException.PollsNotAllowed()
             return EditorPage(
                 if (poll) "poll-hash" else "f", null, "100001", "h", null, false, null, null, null, null,
                 emptyList(), emptyList(), emptyMap(), null, if (poll) PollFields(maxOptions = 8) else null,

@@ -9,11 +9,14 @@ import com.lichader.hipdanext.forum.session.SessionGuard
 import com.lichader.hipdanext.forum.session.SessionRenewer
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import java.nio.charset.Charset
@@ -61,5 +64,21 @@ class HiPdaUserApiTest {
         api.profile("100003")
 
         assertEquals("a1b2c3d4", formhash.get())
+    }
+
+    @Test
+    fun aTokenFromAPageRequestedBeforeAnAccountSwitchIsNotKept() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                // The user switches accounts while the page is on its way.
+                config.sessionKey = "session-2"
+                return MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody(fixture("user/profile-offline-real.html"))
+            }
+        }
+
+        api.profile("100003")
+
+        assertNull(formhash.get())
     }
 }
