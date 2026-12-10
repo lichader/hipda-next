@@ -4,12 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -116,53 +111,34 @@ private fun startOfDay(time: Long): Long = Calendar.getInstance().apply {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun HistoryList(state: MainScreenState, query: String, contentPadding: PaddingValues, onAction: (MainAction) -> Unit) {
-    val direction = LocalLayoutDirection.current
     val entries = state.history
     val listState = rememberLazyListState()
-    ScrollToTopEffect(listState)
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
     // Grouped again when the day changes, as well as the entries or the search.
     val now = System.currentTimeMillis()
     val groups = remember(entries, query, startOfDay(now)) { entries?.let { groupHistory(filterHistory(it, query), now) } }
-    LazyColumn(
-        state = listState,
-        // Room at the end for the navigation bar, so it never covers the last thread.
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = contentPadding.calculateStartPadding(direction),
-                top = contentPadding.calculateTopPadding(),
-                end = contentPadding.calculateEndPadding(direction),
-            ),
-    ) {
-        item(key = "heading") {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp)) {
-                Text(
-                    "浏览记录",
-                    style = MaterialTheme.typography.displaySmallEmphasized,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!entries.isNullOrEmpty()) TextButton(onClick = { confirmingClear = true }) { Text("清空") }
+    // Nothing to refresh: the history is on the device.
+    RefreshFrame(loading = false, contentPadding, onRefresh = null) {
+        PageList(listState, contentPadding.calculateBottomPadding()) {
+            item(key = "heading") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp)) {
+                    Text(
+                        "浏览记录",
+                        style = MaterialTheme.typography.displaySmallEmphasized,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!entries.isNullOrEmpty()) TextButton(onClick = { confirmingClear = true }) { Text("清空") }
+                }
             }
-        }
-        // Until the history is read, which takes no time to speak of, nothing shows.
-        if (entries == null || groups == null) return@LazyColumn
-        if (groups.isEmpty()) {
-            item(key = "empty") {
-                Text(
-                    if (entries.isEmpty()) "还没有浏览记录" else "没有找到符合的浏览记录",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp, top = 16.dp),
-                )
+            // Until the history is read, which takes no time to speak of, nothing shows.
+            if (entries == null || groups == null) return@PageList
+            if (groups.isEmpty()) emptyItem(if (entries.isEmpty()) "还没有浏览记录" else "没有找到符合的浏览记录")
+            groups.forEach { (group, inGroup) ->
+                segment(group.label, inGroup, { it.tid }, { entry, shape, modifier ->
+                    HistoryRow(state, entry, group, shape, modifier, onAction, onMenu = { menu = entry.tid })
+                })
             }
-        }
-        groups.forEach { (group, inGroup) ->
-            segment(group.label, inGroup, { it.tid }, { entry, shape, modifier ->
-                HistoryRow(state, entry, group, shape, modifier, onAction, onMenu = { menu = entry.tid })
-            })
         }
     }
     entries?.firstOrNull { it.tid == menu }?.let { entry ->
