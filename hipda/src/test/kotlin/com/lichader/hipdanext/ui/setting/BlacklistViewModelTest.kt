@@ -176,6 +176,8 @@ class BlacklistViewModelTest {
             words = words.filter { it.word != word }
         }
 
+        override fun adoptPending() = Unit
+
         override fun <T> filter(items: List<T>, tid: (T) -> String?, title: (T) -> String?) = items
     }
 

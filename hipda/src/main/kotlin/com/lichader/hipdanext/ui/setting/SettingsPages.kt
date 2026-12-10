@@ -267,10 +267,18 @@ internal fun CachePage(state: SettingsState, onBack: (() -> Unit)?, onAction: (S
 
 private const val IMAGES = "images"
 
-/** 其它: the debugging options. */
+/** 其它: 导出与导入设置, for a new phone, and the debugging options. */
 @Composable
-internal fun OtherPage(state: SettingsState, onBack: (() -> Unit)?, onAction: (SettingsAction) -> Unit) {
+internal fun OtherPage(
+    state: SettingsState,
+    onBack: (() -> Unit)?,
+    onOpen: (SettingsPage) -> Unit,
+    onAction: (SettingsAction) -> Unit,
+) {
     PageScaffold(SettingsPage.Other.title, onBack) {
+        SettingsGroup("换手机") {
+            LinkRow(SettingsPage.Transfer.title, "把这台手机上的设置做成文件，在新手机上导入") { onOpen(SettingsPage.Transfer) }
+        }
         SettingsGroup("调试功能") {
             ActionRow("论坛服务器", state.forumServer) { onAction(SettingsAction.UpdateForumServer) }
             SwitchRow("排错调试模式", state.errorReportMode, "显示更详细的错误信息") {

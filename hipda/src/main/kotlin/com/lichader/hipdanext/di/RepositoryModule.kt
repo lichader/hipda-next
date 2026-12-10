@@ -40,6 +40,8 @@ import com.lichader.hipdanext.data.threads.DefaultThreadListRepository
 import com.lichader.hipdanext.data.threads.FileThreadListCache
 import com.lichader.hipdanext.data.threads.ThreadListCache
 import com.lichader.hipdanext.data.threads.ThreadListRepository
+import com.lichader.hipdanext.data.transfer.DefaultSettingsTransfer
+import com.lichader.hipdanext.data.transfer.SettingsTransfer
 import com.lichader.hipdanext.data.user.DefaultUserRepository
 import com.lichader.hipdanext.data.user.UserRepository
 import dagger.Binds
@@ -65,6 +67,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindForumServerRepository(impl: DefaultForumServerRepository): ForumServerRepository
+
+    @Binds
+    abstract fun bindSettingsTransfer(impl: DefaultSettingsTransfer): SettingsTransfer
 
     @Binds
     abstract fun bindNetworkCache(impl: DefaultNetworkCache): NetworkCache

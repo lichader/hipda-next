@@ -1,9 +1,11 @@
 package com.lichader.hipdanext.ui.setting
 
+import android.app.Activity
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ActivityScenario
@@ -39,6 +43,7 @@ import com.lichader.hipdanext.service.NotifyCategory
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.theme.TextScale
+import java.io.File
 import kotlin.math.roundToInt
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -107,7 +112,7 @@ class SettingsScreenTest {
                     "免打扰", "免打扰时段", "开始", "结束",
                 ),
                 "图片与缓存" to listOf("图片缓存大小", "清除缓存", "清除图片缓存"),
-                "其它" to listOf("调试功能", "论坛服务器", "排错调试模式", "应用错误日志", "使用UTF8编码"),
+                "其它" to listOf("换手机", "导出与导入设置", "把这台手机上的设置做成文件，在新手机上导入", "调试功能", "论坛服务器", "排错调试模式", "应用错误日志", "使用UTF8编码"),
                 "关于 HiPDA Next" to listOf("维护者 ：lichader\n原作者 ：绿皮怪兽", "更新记录", "感谢"),
             )
             for ((page, options) in pages) {
@@ -337,6 +342,50 @@ class SettingsScreenTest {
             compose.onNodeWithText("清除图片和头像缓存？").assertIsDisplayed()
             compose.onNodeWithText("确定").performClick()
             assertEquals("the app restarts on the way back, as before", HiApplication.RESTART, HiApplication.getSettingStatus())
+        }
+    }
+
+    @Test
+    fun theTransferPageExportsAFileAndSaysInPlaceWhenAFileIsNoSettingsFile() {
+        launch().use { scenario ->
+            open("其它")
+            open("导出与导入设置")
+            shows(
+                "换手机时，在这里导出一个设置文件，用微信、邮件或网盘传到新手机，在新手机上导入。也可以在登录面板里导入。",
+                "文件里有", "这台手机上的设置", "版面、小尾巴、外观与字号、消息通知、关键词屏蔽",
+                "文件里没有", "账号和密码", "在新手机上重新登录。收藏和屏蔽的用户存在论坛账号里，登录后就有",
+                "草稿、浏览记录、导入的字体文件", "只留在这台手机上",
+            )
+
+            compose.onNodeWithText("导出设置文件").performScrollTo().performClick()
+            // The file is written off the main thread.
+            compose.waitUntil(5_000) {
+                var started = false
+                scenario.onActivity { started = shadowOf(it).peekNextStartedActivity() != null }
+                started
+            }
+            scenario.onActivity {
+                val chooser = shadowOf(it).nextStartedActivity
+                assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+                val send = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!
+                assertEquals("application/json", send.type)
+                val uri = IntentCompat.getParcelableExtra(send, Intent.EXTRA_STREAM, Uri::class.java)!!
+                assertEquals("content", uri.scheme)
+            }
+
+            compose.onNodeWithText("导入设置文件").performScrollTo().performClick()
+            compose.waitForIdle()
+            val notes = File(context.cacheDir, "notes.json").apply { writeText("""{"note":"hello"}""") }
+            scenario.onActivity {
+                val shadow = shadowOf(it)
+                val picker = shadow.nextStartedActivityForResult
+                assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.intent.action)
+                shadow.receiveResult(picker.intent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(notes)))
+            }
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("这不是 HiPDA Next 的设置文件").fetchSemanticsNodes().isNotEmpty() }
+            // Back goes to 其它.
+            back(scenario)
+            shows("调试功能")
         }
     }
 

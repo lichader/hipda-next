@@ -7,6 +7,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.data.account.DefaultAccountRepository
+import com.lichader.hipdanext.data.blacklist.DefaultBlockedKeywords
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumConfig
 import com.lichader.hipdanext.forum.auth.AuthApi
@@ -121,6 +122,7 @@ class ProfileStorageTest {
             PersistentCookieStore(null),
             services.notiHelper(),
             services.favoritesCache(),
+            DefaultBlockedKeywords(context, settings),
         )
 
         assertEquals(setOf("someone", "other"), settings.profiles.values.map { it.username }.toSet())

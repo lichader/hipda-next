@@ -11,4 +11,9 @@
         name="saved_images"
         path="Pictures/HiPDA/" />
 
+    <!-- The exported settings file, to send to a new phone (DefaultSettingsTransfer.EXPORT_DIR). -->
+    <cache-path
+        name="settings_export"
+        path="settings-export/" />
+
 </paths>

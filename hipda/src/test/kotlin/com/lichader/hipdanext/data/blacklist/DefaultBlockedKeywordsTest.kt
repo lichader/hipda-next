@@ -103,6 +103,24 @@ class DefaultBlockedKeywordsTest {
         assertEquals(listOf("代购"), keywords.keywords().map { it.word })
     }
 
+    @Test
+    fun keywordsAddedWithoutAnAccountGoToTheNextAheadOfItsOwn() {
+        keywords.add("砍一刀")
+        settings.username = ""
+        keywords.add("代购")
+        keywords.add("抽奖")
+        keywords.add("砍一刀")
+
+        keywords.adoptPending()
+        assertEquals("no account takes them", listOf("砍一刀", "抽奖", "代购"), keywords.keywords().map { it.word })
+        settings.username = "test_user"
+        keywords.adoptPending()
+
+        assertEquals(listOf("抽奖", "代购", "砍一刀"), keywords.keywords().map { it.word })
+        settings.username = ""
+        assertEquals(emptyList<BlockedKeyword>(), keywords.keywords())
+    }
+
     private fun at(year: Int, month: Int, day: Int, hour: Int): Long =
         Calendar.getInstance().apply { clear(); set(year, month - 1, day, hour, 0) }.timeInMillis
 }

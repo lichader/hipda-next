@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.data.blacklist.DefaultBlacklistRepository
+import com.lichader.hipdanext.data.blacklist.DefaultBlockedKeywords
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.blacklist.BlacklistApi
 import com.lichader.hipdanext.forum.ForumConfig
@@ -45,6 +46,7 @@ class AccountRepositoryTest {
     /** The app's store, in a plain file in place of the encrypted one, which Robolectric can't open. */
     private val cookies = PersistentCookieStore(cookiePrefs)
     private val api = FakeAuthApi()
+    private val keywords = DefaultBlockedKeywords(ApplicationProvider.getApplicationContext(), settings)
     private val config = object : ForumConfig {
         override val forumServer = "https://forum.invalid"
         override val charset: Charset = Charsets.UTF_8
@@ -63,7 +65,7 @@ class AccountRepositoryTest {
         settings.password = "secret"
         settings.secQuestion = "1"
         settings.secAnswer = "answer"
-        account = DefaultAccountRepository(api, settings, config, cookies, cookies, services.notiHelper(), services.favoritesCache())
+        account = DefaultAccountRepository(api, settings, config, cookies, cookies, services.notiHelper(), services.favoritesCache(), keywords)
         listening.launch {
             account.loginEvents.events.collect { event ->
                 heard += when (event) {
@@ -86,6 +88,20 @@ class AccountRepositoryTest {
         account.login(manual = false)
 
         assertEquals(listOf("started true after 0", "ended true Success after 2", "started false after 2", "ended false Refused after 4"), heard)
+    }
+
+    /** Keywords imported from a settings file before the login are the account's that logs in. */
+    @Test
+    fun aTypedLoginTakesTheKeywordsAddedWithoutAnAccount() = runBlocking {
+        settings.username = ""
+        keywords.add("代购")
+        settings.username = "user_1"
+
+        account.login(manual = true)
+
+        assertEquals(listOf("代购"), keywords.keywords().map { it.word })
+        settings.username = ""
+        assertEquals("none are left waiting", emptyList<String>(), keywords.keywords().map { it.word })
     }
 
     @Test

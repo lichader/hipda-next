@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
@@ -74,6 +75,9 @@ import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
 import com.lichader.hipdanext.ui.setting.BlacklistActivity
+import com.lichader.hipdanext.ui.setting.ImportSheet
+import com.lichader.hipdanext.ui.setting.SettingsTransferViewModel
+import com.lichader.hipdanext.ui.setting.TransferEvent
 import com.lichader.hipdanext.ui.post.UnsentPostCard
 import com.lichader.hipdanext.ui.post.UnsentPostViewModel
 import com.lichader.hipdanext.ui.post.alreadyPostedMessage
@@ -135,6 +139,9 @@ class MainScreenActivity : AppCompatActivity() {
     private val chores: ChoresViewModel by viewModels()
     private val outbox: OutboxViewModel by viewModels()
     private val unsent: UnsentPostViewModel by viewModels()
+    /** 导入设置文件, from the login sheet. */
+    private val transfer: SettingsTransferViewModel by viewModels()
+    private val settingsFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { transfer.read(it) }
 
     private var forumId by mutableIntStateOf(0)
     private var typeId by mutableStateOf("")
@@ -249,6 +256,7 @@ class MainScreenActivity : AppCompatActivity() {
             val myThreadItems by myThreads.state.collectAsStateWithLifecycle()
             val myReplyItems by myReplies.state.collectAsStateWithLifecycle()
             val draftCounts by outbox.counts.collectAsStateWithLifecycle()
+            val transferState by transfer.state.collectAsStateWithLifecycle()
             val forums = forums()
             val state = MainScreenState(
                 forums = forums,
@@ -291,6 +299,7 @@ class MainScreenActivity : AppCompatActivity() {
                 messages = MessagesPage(messageList, messageItems.items, messageItems.loading, messageItems.complete),
                 smsDialog = smsDialog,
                 login = loginForm,
+                importError = transferState.error,
                 searching = searching,
                 // Both are read each time, so a search sent or answered shows. After the process went, its results went
                 // too: the search shows as not sent.
@@ -339,6 +348,7 @@ class MainScreenActivity : AppCompatActivity() {
                         )
                     }
                 }
+                transferState.preview?.let { ImportSheet(it, onImport = transfer::confirm, onCancel = transfer::cancel) }
             }
         }
 
@@ -379,6 +389,7 @@ class MainScreenActivity : AppCompatActivity() {
                 }
                 launch { login.loginEvents.collect(::onLoginEvent) }
                 launch { login.messages.collect(UIUtils::toast) }
+                launch { transfer.events.collect(::onTransferEvent) }
                 launch { postSender.events.events.collect(::onPostEvent) }
                 launch { unsent.events.collect(::onUnsentEvent) }
                 launch {
@@ -659,7 +670,14 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.Login -> showLogin()
             is MainAction.EditLogin -> login.edit(action.username, action.password, action.question, action.answer)
             MainAction.SubmitLogin -> login.submit()
-            MainAction.CloseLogin -> login.close()
+            MainAction.CloseLogin -> {
+                transfer.clearError()
+                login.close()
+            }
+            MainAction.ImportSettings -> {
+                transfer.clearError()
+                settingsFile.launch(arrayOf("*/*"))
+            }
             is MainAction.ChangeAppearance -> changeAppearance(action.appearance)
             MainAction.AskForUrl -> urlDialog = urlDialogFor(suggestedUrl())
             is MainAction.EditUrl -> urlDialog = urlDialogFor(action.text)
@@ -986,6 +1004,20 @@ class MainScreenActivity : AppCompatActivity() {
         )
         outbox.refresh()
         threadList.refresh()
+    }
+
+    /**
+     * A settings file imported from the login sheet shows at once: the appearance here, the forums as the screen is
+     * drawn again with the sheet gone, and the text size and font as the screen is made again (TextScale).
+     */
+    private fun onTransferEvent(event: TransferEvent) {
+        when (event) {
+            // Only the settings page exports.
+            is TransferEvent.Share -> Unit
+            TransferEvent.Imported -> appearance = readAppearance(settings)
+            TransferEvent.FontDownloaded -> Unit
+            is TransferEvent.Message -> UIUtils.toast(event.text)
+        }
     }
 
     /** The login sheet, with the account last used filled in. */
