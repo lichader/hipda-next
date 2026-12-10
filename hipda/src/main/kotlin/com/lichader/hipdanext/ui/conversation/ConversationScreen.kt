@@ -61,6 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -107,9 +108,8 @@ internal class ConversationActions(
     val onBack: () -> Unit,
     val onUser: (uid: String, name: String) -> Unit,
     val onLink: (String) -> Unit,
-    /** The user confirmed 清空短消息; the activity shows the progress and the result. */
-    val onClear: () -> Unit,
-    val onCleared: (message: String, failed: Boolean) -> Unit,
+    /** 清空短消息 is done: the activity closes. */
+    val onCleared: () -> Unit,
 )
 
 /**
@@ -131,6 +131,7 @@ internal fun ConversationScreen(
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val outgoing by viewModel.outgoing.collectAsStateWithLifecycle()
     val waitSeconds by viewModel.waitSeconds.collectAsStateWithLifecycle()
+    val clearing by viewModel.clearing.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -140,7 +141,8 @@ internal fun ConversationScreen(
     var status by rememberSaveable { mutableStateOf(if (messages.isEmpty()) Status.Loading else Status.Shown) }
     var panel by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
-    var hasInput by remember { mutableStateOf(viewModel.input.isNotEmpty()) }
+    var clearError by rememberSaveable { mutableStateOf<String?>(null) }
+    var hasInput by remember { mutableStateOf(viewModel.input.isNotBlank()) }
 
     LaunchedEffect(viewModel) {
         // As before: the conversation loads when the screen opens without it.
@@ -153,7 +155,8 @@ internal fun ConversationScreen(
                     UIUtils.toast(event.message)
                 }
                 ConversationViewModel.Event.NotLoggedIn -> status = Status.LoggedOut
-                is ConversationViewModel.Event.Cleared -> actions.onCleared(event.message, event.failed)
+                // Done, the screen closes; failed, the dialog says why and stays, to try again or cancel.
+                is ConversationViewModel.Event.Cleared -> if (event.failed) clearError = event.message else actions.onCleared()
                 is ConversationViewModel.Event.Message -> UIUtils.toast(event.text)
             }
         }
@@ -178,7 +181,7 @@ internal fun ConversationScreen(
             setText(viewModel.input)
             doAfterTextChanged {
                 viewModel.setInput(it.toString())
-                hasInput = !it.isNullOrEmpty()
+                hasInput = !it.isNullOrBlank()
             }
             // Tapping the text brings the keyboard back in the smileys' place.
             setOnClickListener { panel = false }
@@ -268,19 +271,28 @@ internal fun ConversationScreen(
         }
     }
 
-    if (confirmClear) {
+    if (confirmClear || clearing) {
+        val close = {
+            confirmClear = false
+            clearError = null
+        }
         AlertDialog(
-            onDismissRequest = { confirmClear = false },
+            // It stays while clearing.
+            onDismissRequest = { if (!clearing) close() },
             title = { Text("清空短消息？") },
-            text = { Text("确认清空所有与用户 $author 的短消息？\n\n注意：此操作不可恢复。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    actions.onClear()
-                    viewModel.clear()
-                }) { Text("清空", color = colors.error) }
+            text = {
+                Column {
+                    Text("确认清空所有与用户 $author 的短消息？\n\n注意：此操作不可恢复。")
+                    clearError?.let { Text(it, color = colors.error, modifier = Modifier.padding(top = 12.dp)) }
+                }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
+            confirmButton = {
+                TextButton(enabled = !clearing, onClick = {
+                    clearError = null
+                    viewModel.clear()
+                }) { Text(if (clearing) "正在清空…" else "清空", color = if (clearing) Color.Unspecified else colors.error) }
+            },
+            dismissButton = { TextButton(enabled = !clearing, onClick = close) { Text("取消") } },
         )
     }
 }

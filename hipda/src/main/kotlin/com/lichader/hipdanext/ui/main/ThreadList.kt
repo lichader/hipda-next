@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -204,26 +205,34 @@ private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> U
 }
 
 /**
- * Asks for the next page of a list of [size] items near its end, while [enabled]. Once per list size, so a last page
- * that adds nothing isn't asked for again and again.
+ * Asks for the next page of a list of [size] items near its end, while [enabled]. Once per list size, so a page that
+ * failed or added nothing isn't asked for again and again; scrolling well away from the end and back asks again, as
+ * does another list in its place.
  */
 @Composable
 internal fun LoadMoreNearTheEnd(listState: LazyListState, loading: Boolean, size: Int, enabled: Boolean = true, onLoadMore: () -> Unit) {
-    val nearEnd by remember {
-        derivedStateOf {
-            // Before the first layout there are no items to be near the end of.
-            val info = listState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index
-            last != null && last >= info.totalItemsCount - LOAD_MORE_AHEAD
-        }
+    val currentOnLoadMore by rememberUpdatedState(onLoadMore)
+    // Before the first layout there are no items to be near the end of, or away from it.
+    val nearEnd by remember(listState) { derivedStateOf { listState.rowsAfterLastVisible()?.let { it < LOAD_MORE_AHEAD } == true } }
+    // Further than near, so the loading row coming and going at the end never counts as the user scrolling away.
+    val awayFromEnd by remember(listState) { derivedStateOf { listState.rowsAfterLastVisible()?.let { it >= 2 * LOAD_MORE_AHEAD } == true } }
+    var askedAtSize by remember(listState) { mutableIntStateOf(-1) }
+    LaunchedEffect(awayFromEnd, size) {
+        if (awayFromEnd || size == 0) askedAtSize = -1
     }
-    var askedAtSize by remember { mutableIntStateOf(-1) }
     LaunchedEffect(nearEnd, loading, size, enabled) {
         if (enabled && nearEnd && !loading && size > 0 && askedAtSize != size) {
             askedAtSize = size
-            onLoadMore()
+            currentOnLoadMore()
         }
     }
+}
+
+/** How many rows follow the last one shown; null before the first layout. */
+private fun LazyListState.rowsAfterLastVisible(): Int? {
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull()?.index ?: return null
+    return info.totalItemsCount - 1 - last
 }
 
 private const val LOAD_MORE_AHEAD = 5

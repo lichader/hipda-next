@@ -156,6 +156,7 @@ class NotiWorkerTest {
         override fun hasAccount() = loggedIn
         override fun hasStoredCredentials() = false
         override suspend fun login(manual: Boolean): LoginOutcome = error("unused")
+        override suspend fun login(credentials: com.lichader.hipdanext.forum.auth.Credentials): LoginOutcome = error("unused")
         override fun logout() = error("unused")
         override fun leave() = error("unused")
         override fun switchTo(username: String) = error("unused")

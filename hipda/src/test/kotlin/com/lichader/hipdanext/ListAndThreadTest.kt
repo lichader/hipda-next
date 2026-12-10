@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
@@ -25,10 +26,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.ui.SmsActivity
 import com.lichader.hipdanext.ui.main.MainScreenActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
+import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import java.io.File
 import java.nio.charset.Charset
@@ -84,7 +88,7 @@ class ListAndThreadTest {
                     "notice.php" in path -> page("lists/notices-synthetic.html")
                     "search.php?srchtype=title" in path -> page("lists/search-title-p1-real.html")
                     "search.php?srchtype=fulltext" in path -> page("lists/search-fulltext-real.html")
-                    "gotopost.php" in path -> page("thread/thread-real.html")
+                    "gotopost.php" in path || "goto=findpost" in path -> page("thread/thread-real.html")
                     "search.php?srchfrom=86400" in path -> page("lists/new-posts-p1-real.html")
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -367,6 +371,79 @@ class ListAndThreadTest {
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             tab("论坛").assertIsSelected()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowANoticeOpensBesideTheList() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            tab("消息").performClick()
+            compose.onNode(hasText("信息提醒") and isToggleable()).performClick()
+            waitFor("回复了您的帖子")
+            compose.onAllNodesWithText("回复了您的帖子", substring = true).onFirst().performClick()
+            waitFor("内容 1")
+            scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
+            compose.onNodeWithText("选择一个帖子").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun onAWideWindowANewThreadPostedFromHereOpensBesideTheList() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            scenario.onActivity {
+                val session = MainScreenActivity::class.java.getDeclaredField("sessionId").apply { isAccessible = true }.get(it) as String
+                it.postSender.events.send(postEvent(session, Constants.STATUS_SUCCESS, PostBean().apply { tid = "3000001"; subject = "新主题" }))
+            }
+            waitFor("内容 1")
+            scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aThreadDeletedReloadsTheListOnlyIfTheForumDeletedIt() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
+            waitFor("主题 3")
+            val lists = { requested.count { "forumdisplay.php" in it } }
+            assertEquals(1, lists())
+            val deleted = { PostBean().apply { tid = "3000001"; fid = settings.lastForumId; floor = 1; isDelete = true } }
+
+            // The thread's page sent it, so it is another screen's.
+            scenario.onActivity { it.postSender.events.send(postEvent("thread", Constants.STATUS_FAIL, deleted())) }
+            compose.waitForIdle()
+            assertEquals("the forum refused: nothing to reload", 1, lists())
+
+            scenario.onActivity { it.postSender.events.send(postEvent("thread", Constants.STATUS_SUCCESS, deleted())) }
+            compose.waitUntil(10_000) { lists() == 2 }
+            scenario.recreate()
+            waitFor("主题 3")
+            assertEquals("once", 2, lists())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aForumChosenFromAnotherPageShowsItsThreads() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use {
+            waitFor("主题 3")
+            tab("收藏").performClick()
+            waitFor("全部 · 71")
+            compose.onNodeWithContentDescription("论坛列表").performClick()
+            val other = settings.forums.first { fid -> fid != settings.lastForumId }
+            compose.onNode(hasText(HiUtils.getForumByFid(other)!!.name) and hasClickAction()).performClick()
+            compose.waitForIdle()
+            tab("论坛").assertIsSelected()
+            waitFor("主题 3")
+        }
+    }
+
+    private fun postEvent(session: String, status: Int, post: PostBean) = PostEvent().apply {
+        mSessionId = session
+        mStatus = status
+        mPostResult = post
     }
 
     private fun signIn() {

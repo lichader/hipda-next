@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -133,6 +134,43 @@ class UserInfoViewModelTest {
 
         assertFalse(viewModel.state.value.blacklisted)
         assertEquals(listOf("用户名不存在"), messages)
+    }
+
+    @Test
+    fun aSecondTapWhileTheChangeIsUnderWayDoesNothing() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.addToBlacklist()
+        viewModel.addToBlacklist()
+        advanceUntilIdle()
+
+        assertEquals(listOf("add user_1"), blacklist.calls)
+        assertEquals(listOf("已经将用户 <user_1> 添加至黑名单"), messages)
+
+        viewModel.removeFromBlacklist()
+        advanceUntilIdle()
+        assertEquals("the next change goes once the first is done", listOf("add user_1", "remove user_1"), blacklist.calls)
+    }
+
+    @Test
+    fun theCountsAndLinesAreWorkedOutOncePerState() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertSame(state.stats, state.stats)
+        assertSame(state.details, state.details)
+    }
+
+    @Test
+    fun aRefreshedAvatarLoadsAgain() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.avatarRefreshed()
+
+        assertEquals(1, viewModel.state.value.avatarRefreshes)
     }
 
     private class FakeUserRepository : UserRepository {

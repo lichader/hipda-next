@@ -73,7 +73,7 @@ class QuickReplyPostTest {
     private val repository = FakePostRepository()
     private val sender = FakeSender()
     private val settings = SingletonEntryPoint.get().settings()
-    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext()), settings)
+    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings()), settings)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -124,7 +124,7 @@ class QuickReplyPostTest {
     /** An uploader that uploads each image as [id], with a red thumbnail. */
     private fun uploadsAs(id: String) = UploadImgHelper.Factory { listener, uid, hash, files, original ->
         object : UploadImgHelper(ApplicationProvider.getApplicationContext(), settings, repository, ForumErrorFormatter { true }, listener, uid, hash, files, original) {
-            override fun upload() {
+            override suspend fun upload() {
                 repository.uploads += "$uid/$hash"
                 listener.itemComplete(files[0], 1, 0, "", "", id, Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) })
                 uploaded.complete(Unit)

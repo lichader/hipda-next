@@ -56,7 +56,7 @@ class UnsentPostViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val settings = SingletonEntryPoint.get().settings()
-    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext())
+    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings())
     private val drafts = ContentDao(helper, settings)
     private val dao = OutboxDao(helper)
     private val forum = FakeForum()

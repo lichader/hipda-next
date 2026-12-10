@@ -8,6 +8,7 @@ import com.lichader.hipdanext.data.user.UserRepository
 import com.lichader.hipdanext.forum.user.ProfileSection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,15 +51,17 @@ class UserInfoViewModel @Inject constructor(
         /** True once the profile has loaded; the screen's menu and buttons work then. */
         val loaded: Boolean = false,
         val blacklisted: Boolean = false,
+        /** How many times the avatar was refreshed: each time it loads again. */
+        val avatarRefreshes: Int = 0,
     ) {
         /** Neither loaded nor failed yet. */
         val loading: Boolean get() = !loaded && error == null
 
         /** The counts for the stat cards. */
-        val stats: List<Stat> get() = profileStats(sections)
+        val stats: List<Stat> by lazy { profileStats(sections) }
 
         /** The profile's other lines, as label and value, for the list below the stat cards. */
-        val details: List<Pair<String, String>> get() = profileDetails(sections)
+        val details: List<Pair<String, String>> by lazy { profileDetails(sections) }
     }
 
     private val _state = MutableStateFlow(UiState(username = savedState.get<String>(UserInfoActivity.ARG_USERNAME).orEmpty()))
@@ -68,6 +71,8 @@ class UserInfoViewModel @Inject constructor(
 
     /** Messages to show once, such as the result of a blacklist change. */
     val messages: Flow<String> = _messages.receiveAsFlow()
+
+    private var blacklistJob: Job? = null
 
     init {
         load()
@@ -101,9 +106,14 @@ class UserInfoViewModel @Inject constructor(
 
     fun removeFromBlacklist() = changeBlacklist(add = false)
 
+    /** The avatar's cached file is gone: the screen loads it again. */
+    fun avatarRefreshed() = _state.update { it.copy(avatarRefreshes = it.avatarRefreshes + 1) }
+
+    /** One change at a time: a second tap while the first is under way does nothing. */
     private fun changeBlacklist(add: Boolean) {
+        if (blacklistJob?.isActive == true) return
         val username = _state.value.username
-        viewModelScope.launch {
+        blacklistJob = viewModelScope.launch {
             val message = try {
                 if (add) blacklist.add(username) else blacklist.remove(username)
                 _state.update { it.copy(blacklisted = blacklist.isBlacklisted(username)) }

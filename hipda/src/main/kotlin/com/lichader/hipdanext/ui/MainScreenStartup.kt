@@ -1,12 +1,9 @@
 package com.lichader.hipdanext.ui
 
 import android.Manifest
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.feedback.CrashLogs
@@ -25,6 +23,7 @@ import com.lichader.hipdanext.service.NotiWorker
 import com.lichader.hipdanext.service.UpdateCheckWorker
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
 import com.lichader.hipdanext.utils.UIUtils
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** The app-wide work the main screen does as it starts. */
@@ -58,7 +57,7 @@ class MainScreenStartup @Inject constructor(
             HiApplication.setUpdated(false)
             UIUtils.showReleaseNotesDialog(activity)
         }
-        crashLogs.unasked()?.let { FeedbackDialogs.askAboutCrash(activity, crashLogs, it) }
+        activity.lifecycleScope.launch { FeedbackDialogs.askAboutCrash(activity, crashLogs) }
     }
 
     private fun requestNotificationPermission(activity: AppCompatActivity, permission: ActivityResultLauncher<String>) {
@@ -72,20 +71,36 @@ class MainScreenStartup @Inject constructor(
         }
     }
 
-    /** While the activity lives: a new network updates the mobile-data flag, clears the DNS cache and wakes screens. */
-    @Suppress("DEPRECATION") // CONNECTIVITY_ACTION is what the app has always listened to.
+    /**
+     * While the activity lives: a change to another network updates the mobile-data flag, clears the DNS cache and
+     * wakes screens. The network there was as the activity started is no change, so an activity made again, as after a
+     * rotation, clears and wakes nothing.
+     */
     private fun watchNetwork(activity: AppCompatActivity) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
+        HiSettingsHelper.updateMobileNetworkStatus(activity)
+        val connectivity = activity.getSystemService(ConnectivityManager::class.java) ?: return
+        val context = activity.applicationContext
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            // Called on the system's thread, at once with the network there is too.
+            @Volatile
+            private var current: Network? = connectivity.activeNetwork
+
+            override fun onAvailable(network: Network) {
+                if (network == current) return
+                current = network
                 HiSettingsHelper.updateMobileNetworkStatus(context)
                 // Another network may resolve the forum's hosts differently (TD-30).
                 cachedDns.clearCache()
                 networkReady.send()
             }
+
+            override fun onLost(network: Network) {
+                if (network == current) current = null
+            }
         }
-        activity.registerReceiver(receiver, IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION))
+        connectivity.registerDefaultNetworkCallback(callback)
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onDestroy(owner: LifecycleOwner) = activity.unregisterReceiver(receiver)
+            override fun onDestroy(owner: LifecycleOwner) = connectivity.unregisterNetworkCallback(callback)
         })
     }
 

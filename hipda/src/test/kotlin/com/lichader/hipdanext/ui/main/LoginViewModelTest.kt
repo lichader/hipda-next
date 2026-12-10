@@ -249,6 +249,22 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun aLoginThatFailsKeepsNothingOfWhatWasTyped() = runTest(dispatcher) {
+        settings.username = "user_1"
+        settings.secQuestion = "0"
+        account.outcome = LoginOutcome.SubmitFailed(ForumException.Timeout(SocketTimeoutException()))
+        val viewModel = viewModel()
+        viewModel.open("", "0")
+        viewModel.type("user_2", "pw", "1", "a")
+
+        viewModel.submit()
+        advanceUntilIdle()
+
+        // No password left for an automatic login to try again with, and no account that didn't log in.
+        assertEquals(listOf("user_1", "", "0", ""), listOf(settings.username, settings.password, settings.secQuestion, settings.secAnswer))
+    }
+
+    @Test
     fun anAccountWithItsSessionKeptSwitchesAtOnceWithoutTheSheet() = runTest(dispatcher) {
         account.kept += "user_2"
         val viewModel = viewModel()
@@ -377,6 +393,23 @@ class LoginViewModelTest {
             // As the real one tells.
             loginEvents.send(LoginEvent.Started(manual))
             loginEvents.send(LoginEvent.Ended(manual, outcome))
+            return outcome
+        }
+
+        /** As the real one: the typed account becomes the stored one only once the login succeeded. */
+        override suspend fun login(credentials: com.lichader.hipdanext.forum.auth.Credentials): LoginOutcome {
+            logins++
+            calls += "login"
+            this.manual += true
+            seen += "${credentials.username}/${credentials.password}/${credentials.questionId}/${credentials.answer}"
+            if (outcome == LoginOutcome.Success) {
+                val s = SingletonEntryPoint.get().settings()
+                s.username = credentials.username
+                s.secQuestion = credentials.questionId
+                s.uid = ""
+            }
+            loginEvents.send(LoginEvent.Started(true))
+            loginEvents.send(LoginEvent.Ended(true, outcome))
             return outcome
         }
 

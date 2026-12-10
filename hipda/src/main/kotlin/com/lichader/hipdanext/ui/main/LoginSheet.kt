@@ -26,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -204,7 +205,7 @@ internal fun LoginSheet(
             Button(onClick = { submit() }, enabled = form.canSubmit, modifier = Modifier.fillMaxWidth()) {
                 if (form.submitting) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
                         Text("正在登录...")
                     }
                 } else {
@@ -220,7 +221,7 @@ internal fun LoginSheet(
                         .height(48.dp)
                         .offset(y = (-8).dp),
                 ) {
-                    Icon(painterResource(R.drawable.ic_qr_code), contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("导入设置文件")
                 }

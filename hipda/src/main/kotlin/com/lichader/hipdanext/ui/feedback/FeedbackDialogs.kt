@@ -9,7 +9,8 @@ import com.lichader.hipdanext.data.feedback.CrashLogs
 import com.lichader.hipdanext.data.feedback.CrashReport
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
-import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Date
 
 /**
@@ -19,13 +20,16 @@ import java.util.Date
 object FeedbackDialogs {
 
     /**
-     * Offers to report the crash in [log], which ended the app's last run. Asks once: showing the question counts as
-     * the answer.
+     * Offers to report the recent crash the user hasn't been asked about, if there is one. Asks once: showing the
+     * question counts as the answer. The logs are read off the main thread.
      */
-    @JvmStatic
-    fun askAboutCrash(context: Context, crashLogs: CrashLogs, log: File) {
-        crashLogs.markAsked(log)
-        val report = crashLogs.report(log)
+    suspend fun askAboutCrash(context: Context, crashLogs: CrashLogs) {
+        val report = withContext(Dispatchers.IO) {
+            crashLogs.unasked()?.let { log ->
+                crashLogs.markAsked(log)
+                crashLogs.report(log)
+            }
+        } ?: return
         AlertDialog.Builder(context)
             .setTitle("应用上次意外退出")
             .setMessage("HiPDA Next 上次意外退出，报告这个问题可以帮助修复它。\n\n报告会在 GitHub 打开一个填好的问题表单，提交前可以看到并修改全部内容。")
@@ -47,20 +51,22 @@ object FeedbackDialogs {
         UIUtils.toast("报告已复制")
     }
 
-    /** Opens the 意见反馈 form, first offering to attach a crash from the last few days. */
-    @JvmStatic
-    fun giveFeedback(context: Context, crashLogs: CrashLogs) {
+    /** Opens the 意见反馈 form, first offering to attach a crash from the last few days. The logs are read off the main thread. */
+    suspend fun giveFeedback(context: Context, crashLogs: CrashLogs) {
         val build = BuildInfo.current()
-        val log = crashLogs.newestRecent()
-        if (log == null) {
+        val crash = withContext(Dispatchers.IO) {
+            crashLogs.newestRecent()?.let { log -> log.lastModified() to crashLogs.report(log) }
+        }
+        if (crash == null) {
             UIUtils.openUrlInApp(context, CrashReport.feedbackUrl(build, null))
             return
         }
+        val (crashed, report) = crash
         AlertDialog.Builder(context)
             .setTitle("意见反馈")
-            .setMessage("应用在 ${Utils.formatDate(Date(log.lastModified()), "MM-dd HH:mm")} 崩溃过一次。要把这次的错误日志附在反馈里吗？")
+            .setMessage("应用在 ${Utils.formatDate(Date(crashed), "MM-dd HH:mm")} 崩溃过一次。要把这次的错误日志附在反馈里吗？")
             .setPositiveButton("附上") { _, _ ->
-                UIUtils.openUrlInApp(context, CrashReport.feedbackUrl(build, crashLogs.report(log)))
+                UIUtils.openUrlInApp(context, CrashReport.feedbackUrl(build, report))
             }
             .setNegativeButton("不附上") { _, _ ->
                 UIUtils.openUrlInApp(context, CrashReport.feedbackUrl(build, null))

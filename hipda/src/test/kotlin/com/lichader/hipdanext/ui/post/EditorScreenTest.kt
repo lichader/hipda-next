@@ -177,11 +177,11 @@ class EditorScreenTest {
 
     /** Saves [draft] in the app's drafts, as an earlier editor did. */
     private fun saveDraft(draft: Draft) {
-        ContentDao(ContentDBHelper(context), settings).saveDraftInBackground(draft).get()
+        ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings).saveDraftInBackground(draft).get()
     }
 
     /** The text of the draft of [key] in the app's drafts, null if there is none. */
-    private fun storedDraft(key: String): String? = ContentDao(ContentDBHelper(context), settings).readDraft(key)?.content
+    private fun storedDraft(key: String): String? = ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings).readDraft(key)?.content
 
     /** Waits until the editor, as it went, saved [expected] as the draft of [key], or deleted it if null. */
     private fun waitForDraft(key: String, expected: String?) {
