@@ -126,7 +126,7 @@ class MainScreenTest {
     private fun assertAtTheBottomOfTheList(width: Dp) {
         val window = compose.onRoot().getBoundsInRoot()
         val first = tab("论坛").assertIsDisplayed().getBoundsInRoot()
-        val last = tab("历史").assertIsDisplayed().getBoundsInRoot()
+        val last = tab("我的").assertIsDisplayed().getBoundsInRoot()
         val button = compose.onNodeWithContentDescription("发帖").assertIsDisplayed().getBoundsInRoot()
         assertTrue("the bar has a margin on each side in the list", first.left >= 12.dp && last.right <= width - 12.dp)
         assertTrue("the bar is at the bottom, with a margin", window.bottom - first.bottom in 12.dp..40.dp)
@@ -147,7 +147,7 @@ class MainScreenTest {
         show(state())
         val window = compose.onRoot().getBoundsInRoot()
         val first = tab("论坛").getBoundsInRoot()
-        val last = tab("历史").getBoundsInRoot()
+        val last = tab("我的").getBoundsInRoot()
         val button = compose.onNodeWithContentDescription("发帖").getBoundsInRoot()
         assertTrue("the bar has a margin on each side", first.left >= 12.dp && last.right <= window.right - 12.dp)
         assertTrue("the bar is at the bottom, with a margin", window.bottom - first.bottom in 12.dp..40.dp)
@@ -175,20 +175,20 @@ class MainScreenTest {
         assertAtTheBottomOfTheList(400.dp)
         // No drawer stays open: the bar has the destinations, the drawer behind the menu button the forums and the rest.
         compose.onNodeWithText("浏览记录").assertDoesNotExist()
-        tab("历史").performClick()
+        tab("我的").performClick()
         tab("新帖").performClick()
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        listOf("黑名单", "外观与字号", "打开站内地址", "设置").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        listOf("屏蔽", "外观与字号", "打开站内地址", "设置").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         // 信息提醒 is on the 消息 page, not in the drawer.
         compose.onNodeWithText("信息提醒").assertDoesNotExist()
         compose.onNodeWithText("Buy & Sell").performClick()
         assertEquals(
-            listOf(MainAction.Open(Destination.History), MainAction.Open(Destination.NewPosts), MainAction.SelectForum(buyAndSell)),
+            listOf(MainAction.Open(Destination.Me), MainAction.Open(Destination.NewPosts), MainAction.SelectForum(buyAndSell)),
             taps,
         )
-        // 黑名单 is in the drawer, which a tap closes.
+        // 屏蔽 is in the drawer, which a tap closes.
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("黑名单").performClick()
+        compose.onNodeWithText("屏蔽").performClick()
         assertEquals(MainAction.Blacklist, taps.last())
     }
 
@@ -666,8 +666,9 @@ class MainScreenTest {
     private val readYesterday = HistoryEntry("12", 6, "Buy & Sell", "昨天读的", "100002", "小王", "2020-1-3", startOfToday - 12 * hour)
     private val readEarlier = HistoryEntry("13", 0, "", "早先读的", "100003", "老李", "2020-1-4", startOfToday - 72 * hour)
 
+    /** 全部浏览记录, opened from 我的. */
     private fun historyState(entries: List<HistoryEntry>? = listOf(readToday, readYesterday, readEarlier)) =
-        state().copy(page = Destination.History, history = entries)
+        state().copy(page = Destination.Me, history = entries, allHistory = true)
 
     private fun top(text: String) = compose.onNode(hasText(text)).getBoundsInRoot().top
 
@@ -675,7 +676,7 @@ class MainScreenTest {
     @Config(qualifiers = "w411dp-h891dp")
     fun historyShowsTheThreadsByWhenTheyWereRead() {
         show(historyState())
-        tab("历史").assertIsSelected()
+        tab("我的").assertIsSelected()
         tab("论坛").assertIsNotSelected()
         compose.onNodeWithText("浏览记录").assertIsDisplayed()
         compose.onNodeWithText("在浏览记录中搜索").assertIsDisplayed()
@@ -689,14 +690,19 @@ class MainScreenTest {
     }
 
     @Test
-    fun historyOpensTheThreadOrItsLastPageAndTheBarGoesBackToTheForum() {
+    fun historyOpensTheThreadOrItsLastPageAndTheBarGoesBackToMeOrTheForum() {
         show(historyState())
         compose.onNodeWithText("今天读的").performClick()
         compose.onNodeWithText("今天读的").performTouchInput { longClick() }
-        tab("历史").performClick()
+        tab("我的").performClick()
         tab("论坛").performClick()
         assertEquals(
-            listOf(MainAction.OpenHistory(readToday), MainAction.OpenHistory(readToday, atLastPage = true), MainAction.Open(Destination.Forums)),
+            listOf(
+                MainAction.OpenHistory(readToday),
+                MainAction.OpenHistory(readToday, atLastPage = true),
+                MainAction.Open(Destination.Me),
+                MainAction.Open(Destination.Forums),
+            ),
             taps,
         )
     }
@@ -732,7 +738,7 @@ class MainScreenTest {
         val heading = compose.onNodeWithText("浏览记录").getBoundsInRoot()
         assertTrue("in the list", heading.right <= 328.dp)
         assertTrue("the thread's place is beside it", detailLeft() >= 328f)
-        tab("历史").assertIsSelected()
+        tab("我的").assertIsSelected()
         compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
         compose.onNode(hasText("昨天读的") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertExists()
         compose.onNode(hasText("今天读的") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).assertDoesNotExist()
@@ -751,29 +757,28 @@ class MainScreenTest {
     private fun scrolledBy(): Float =
         compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
 
-    /** 历史's button scrolls its list to the top; another page's button comes back to it where it was left. */
+    /** 我的's button scrolls its page to the top; another page's button comes back to it where it was left. */
     @Test
     @Config(qualifiers = "w411dp-h480dp")
-    fun theHistoryButtonScrollsToTheTopAndThePageComesBackWhereItWasLeft() {
-        val many = (1..40).map { readToday.copy(tid = "h$it", title = "读过的 $it") }
+    fun theMeButtonScrollsToTheTopAndThePageComesBackWhereItWasLeft() {
         compose.setContent {
-            var shown by remember { mutableStateOf(historyState(many)) }
+            var shown by remember { mutableStateOf(meState()) }
             HiPdaTheme {
                 MainScreen(shown, remember { SnackbarHostState() }) { action ->
                     if (action is MainAction.Open) shown = shown.copy(page = action.destination)
                 }
             }
         }
-        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(39)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
         compose.waitForIdle()
         val where = scrolledBy()
         assertTrue(where > 0f)
         tab("论坛").performClick()
         compose.waitForIdle()
-        tab("历史").performClick()
+        tab("我的").performClick()
         compose.waitForIdle()
         assertEquals("where it was left", where, scrolledBy(), 0f)
-        tab("历史").performClick()
+        tab("我的").performClick()
         compose.waitUntil(10_000) { compose.waitForIdle(); scrolledBy() == 0f }
     }
 
@@ -1248,6 +1253,7 @@ class MainScreenTest {
     private val myReply = titleResult.copy(tid = "50", pid = "900", title = "出一台显示器", author = null, info = "我也想要", avatar = null)
 
     private fun myPostsState(list: MyPosts = MyPosts.Threads, complete: Boolean = true) = state().copy(
+        page = Destination.Me,
         myPosts = list,
         myThreads = PostsList(listOf(titleResult.copy(author = null, avatar = null), titleResult.copy(tid = "42", title = "出一台显示器", author = null, avatar = null)), complete = complete),
         myReplies = PostsList(listOf(myReply), complete = complete),
@@ -1255,13 +1261,14 @@ class MainScreenTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun myPostsIsAPageWithNoBarItemSelectedThatFiltersAndOpensRows() {
+    fun myPostsIsAPageOfMeThatFiltersAndOpensRows() {
         show(myPostsState())
-        // The heading, not the tab or the drawer's item.
+        // The heading, not the button.
         compose.onNode(hasText("我的帖子") and isToggleable().not() and hasClickAction().not()).assertIsDisplayed()
         compose.onNodeWithText("在我的帖子中搜索").assertIsDisplayed()
         compose.onNode(hasText("我的帖子") and isToggleable()).assertIsOn()
-        listOf("论坛", "新帖", "收藏", "消息", "历史").forEach { tab(it).assertIsNotSelected() }
+        tab("我的").assertIsSelected()
+        listOf("论坛", "新帖", "收藏", "消息").forEach { tab(it).assertIsNotSelected() }
         compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
         compose.onNodeWithText("出一台显示器").performClick()
         compose.onNodeWithText("周末骑车去哪里").performTouchInput { longClick() }
@@ -1298,53 +1305,96 @@ class MainScreenTest {
     }
 
     @Test
-    fun theDrawerOpensMyPostsOnEachTabBelowTheForumsAndAboveTheBlacklist() {
+    fun theDrawerHasTheForumsThenBlockAndTheTools() {
         show(state())
         compose.onNodeWithContentDescription("论坛列表").performClick()
-        val forum = compose.onNodeWithText("Buy & Sell").getBoundsInRoot()
-        val threads = compose.onNodeWithText("我的帖子").assertIsDisplayed().getBoundsInRoot()
-        val replies = compose.onNodeWithText("我的回复").assertIsDisplayed().getBoundsInRoot()
-        val blacklist = compose.onNodeWithText("黑名单").getBoundsInRoot()
-        assertTrue("in order", forum.bottom <= threads.top && threads.bottom <= replies.top && replies.bottom <= blacklist.top)
-        compose.onNodeWithText("我的帖子").performClick()
-        compose.onNodeWithContentDescription("论坛列表").performClick()
+        listOf("我的帖子", "我的回复", "草稿", "黑名单").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        val order = listOf("Buy & Sell", "屏蔽", "外观与字号", "打开站内地址", "设置").map { compose.onNodeWithText(it).assertIsDisplayed().getBoundsInRoot() }
+        assertTrue("in order", order.zipWithNext().all { (a, b) -> a.bottom <= b.top })
+        compose.onNodeWithText("屏蔽").performClick()
+        assertEquals(listOf(MainAction.Blacklist), taps)
+    }
+
+    private val readTwoDaysAgo = readEarlier.copy(tid = "14", title = "前天读的", visitTime = startOfToday - 48 * hour)
+
+    /** 我的, with four threads in 浏览记录 and 2 posts that did not go out. */
+    private fun meState() = state().copy(
+        page = Destination.Me,
+        history = listOf(readToday, readYesterday, readTwoDaysAgo, readEarlier),
+        drafts = DraftCounts(unsent = 2, drafts = 5),
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun meHasMyPostsAndDraftsThenTheLastThreadsRead() {
+        show(meState())
+        tab("我的").assertIsSelected()
+        // The heading, not the tab.
+        compose.onNode(hasText("我的") and hasClickAction().not()).assertIsDisplayed()
+        // No search of its own: the bar searches the forum, as 论坛's does.
+        compose.onNodeWithText("在 Discovery 中搜索").assertIsDisplayed()
+        compose.onNodeWithContentDescription("发帖").assertDoesNotExist()
+        val order = listOf("我的回复", "我的帖子", "草稿", "最近看过", "今天读的", "昨天读的", "前天读的").map(::top)
+        assertEquals("in order", order.sorted(), order)
+        compose.onNodeWithText("2 条没有发出 · 5 条草稿").assertIsDisplayed()
+        compose.onNode(hasText("草稿") and hasClickAction() and hasContentDescription("2 条没有发出")).assertIsDisplayed()
+        // Three of them, as 浏览记录 draws them.
+        compose.onNodeWithText("早先读的").assertDoesNotExist()
+        compose.onNode(hasText("昨天读的") and hasText("Buy & Sell") and hasText("看过 12:00")).assertIsDisplayed()
+
         compose.onNodeWithText("我的回复").performClick()
-        assertEquals(listOf(MainAction.MyThreads, MainAction.MyReplies), taps)
-    }
-
-    @Test
-    fun theDrawersDraftsComeAfterMyRepliesWithTheirCountsAndOpenTheDraftsPage() {
-        show(state().copy(drafts = DraftCounts(unsent = 2, drafts = 5)))
-        compose.onNodeWithContentDescription("论坛列表").performClick()
-        val replies = compose.onNodeWithText("我的回复").getBoundsInRoot()
-        val drafts = compose.onNodeWithText("草稿").assertIsDisplayed().getBoundsInRoot()
-        val blacklist = compose.onNodeWithText("黑名单").getBoundsInRoot()
-        assertTrue("in order", replies.bottom <= drafts.top && drafts.bottom <= blacklist.top)
-        compose.onNodeWithContentDescription("2 条没有发出").assertIsDisplayed()
-        compose.onNodeWithContentDescription("5 条草稿").assertIsDisplayed()
+        compose.onNodeWithText("我的帖子").performClick()
         compose.onNodeWithText("草稿").performClick()
-        assertEquals(listOf(MainAction.Drafts), taps)
+        compose.onNodeWithText("全部浏览记录").performClick()
+        compose.onNodeWithText("昨天读的").performClick()
+        compose.onNodeWithText("昨天读的").performTouchInput { longClick() }
+        assertEquals(
+            listOf(
+                MainAction.MyReplies, MainAction.MyThreads, MainAction.Drafts, MainAction.AllHistory,
+                MainAction.OpenHistory(readYesterday), MainAction.OpenHistory(readYesterday, atLastPage = true),
+            ),
+            taps,
+        )
     }
 
     @Test
-    fun theDrawerLeavesOutACountOfNone() {
-        var counts by mutableStateOf(DraftCounts(unsent = 0, drafts = 3))
+    fun theUnsentPostsBadgeMeInTheBar() {
+        var counts by mutableStateOf(DraftCounts(unsent = 2, drafts = 5))
         compose.setContent { HiPdaTheme { MainScreen(state().copy(drafts = counts), SnackbarHostState()) { actions += it } } }
-        compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithContentDescription("3 条草稿").assertIsDisplayed()
-        compose.onAllNodesWithContentDescription("条没有发出", substring = true).assertCountEquals(0)
-        counts = DraftCounts(unsent = 1, drafts = 0)
-        compose.onNodeWithContentDescription("1 条没有发出").assertIsDisplayed()
-        compose.onAllNodesWithContentDescription("条草稿", substring = true).assertCountEquals(0)
+        tab("我的").assert(hasStateDescription("2 条没有发出")).assert(hasText("2"))
+        counts = DraftCounts(unsent = 0, drafts = 5)
+        tab("我的").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription)).assert(hasText("2").not())
     }
 
     @Test
-    fun loggedOutTheDrawerHasNoMyPosts() {
-        show(state(threads = emptyList(), loggedOut = true).copy(account = null, savedAccounts = saved))
-        compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("黑名单").assertIsDisplayed()
-        compose.onNodeWithText("我的帖子").assertDoesNotExist()
-        compose.onNodeWithText("我的回复").assertDoesNotExist()
+    fun draftsSummaryLeavesOutACountOfNone() {
+        assertEquals("2 条没有发出 · 5 条草稿", draftsSummary(DraftCounts(unsent = 2, drafts = 5)))
+        assertEquals("3 条草稿", draftsSummary(DraftCounts(unsent = 0, drafts = 3)))
+        assertEquals("1 条没有发出", draftsSummary(DraftCounts(unsent = 1, drafts = 0)))
+        assertEquals(null, draftsSummary(DraftCounts()))
+    }
+
+    @Test
+    fun meWithoutDraftsHasNoSummaryOrBadge() {
+        show(meState().copy(drafts = DraftCounts()))
+        compose.onNodeWithText("草稿").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("条没有发出", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("条草稿", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun loggedOutMeHasOnlyTheThreadsRead() {
+        show(meState().copy(account = null, savedAccounts = saved, loggedOut = true))
+        listOf("我的帖子", "我的回复", "草稿").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText("最近看过").assertIsDisplayed()
+        compose.onNodeWithText("今天读的").assertIsDisplayed()
+    }
+
+    @Test
+    fun meWithNoHistorySaysSo() {
+        show(meState().copy(history = emptyList()))
+        compose.onNodeWithText("全部浏览记录").assertIsDisplayed()
+        compose.onNodeWithText("还没有浏览记录").assertIsDisplayed()
     }
 
     @Test

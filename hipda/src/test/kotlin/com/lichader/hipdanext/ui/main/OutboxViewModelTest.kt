@@ -19,7 +19,6 @@ import com.lichader.hipdanext.testing.FakeDrafts
 import com.lichader.hipdanext.testing.NoForumPages
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -30,7 +29,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The outbox's notice, and that the forum hears nothing from the outbox until the user acts. */
+/** 草稿's counts, and that the forum hears nothing from the outbox until the user acts. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class OutboxViewModelTest {
@@ -72,61 +71,16 @@ class OutboxViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun theNoticeTellsOfEachPostOnceAndNothingIsSentByItself() = runTest(dispatcher) {
-        inOutbox("3000001", OutboxState.FAILED)
-        inOutbox("3000002", OutboxState.UNKNOWN)
-        inOutbox("3000003", OutboxState.UNKNOWN)
-        val viewModel = OutboxViewModel(outbox, FakeDrafts())
-        val notices = mutableListOf<String>()
-        val listening = launch { viewModel.notices.collect { notices += it } }
-
-        viewModel.refresh()
-        viewModel.refresh()
-        assertEquals(listOf("有 1 条帖子没有发出，2 条不确定是否发出"), notices)
-
-        // A post the user hasn't heard of: the notice again.
-        inOutbox("3000004", OutboxState.FAILED)
-        viewModel.refresh()
-        // A post sent again that failed again: heard of already.
-        outbox.resend(dao.entries("user_3").first { it.draft.tid == "3000002" }.id)
-
-        assertEquals(listOf("有 1 条帖子没有发出，2 条不确定是否发出", "有 2 条帖子没有发出，2 条不确定是否发出"), notices)
-        assertEquals("only the tap sent anything", 1, submitted.size)
-        listening.cancel()
-    }
-
-    @Test
-    fun aPostOnItsWayIsNoNotice() = runTest(dispatcher) {
-        inOutbox("3000001", OutboxState.SENDING)
-        val viewModel = OutboxViewModel(outbox, FakeDrafts())
-        val notices = mutableListOf<String>()
-        val listening = launch { viewModel.notices.collect { notices += it } }
-
-        viewModel.refresh()
-
-        assertEquals(emptyList<String>(), notices)
-        assertEquals(1, viewModel.entries.value.size)
-        listening.cancel()
-    }
-
-    @Test
-    fun theDrawerCountsThePostsNotSentAndTheDrafts() = runTest(dispatcher) {
+    fun meCountsThePostsNotSentAndTheDraftsAndNothingIsSentByItself() = runTest(dispatcher) {
         inOutbox("3000001", OutboxState.FAILED)
         inOutbox("3000002", OutboxState.UNKNOWN)
         inOutbox("3000003", OutboxState.SENDING)
         val viewModel = OutboxViewModel(outbox, FakeDrafts(reply("3000004")))
 
         viewModel.refresh()
+        viewModel.refresh()
 
         assertEquals("a post on its way is not counted as not sent", DraftCounts(unsent = 2, drafts = 1), viewModel.counts.value)
-    }
-
-    @Test
-    fun theNoticeSaysWhichKind() {
-        fun entries(vararg states: OutboxState) = states.mapIndexed { i, state ->
-            dao.entry(inOutbox("30000$i$state".hashCode().toString(), state))!!
-        }
-        assertEquals("有 2 条帖子没有发出", OutboxViewModel.notice(entries(OutboxState.FAILED, OutboxState.FAILED)))
-        assertEquals("有 1 条帖子不确定是否发出", OutboxViewModel.notice(entries(OutboxState.UNKNOWN)))
+        assertEquals("nothing is sent until the user taps 重发", 0, submitted.size)
     }
 }

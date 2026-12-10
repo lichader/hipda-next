@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onLast
@@ -52,8 +56,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * 草稿 (TD-23), against a forum serving real pages: the main screen's notice of posts that did not go out or may not
- * have opens it; it lists them and the drafts, and the forum hears of them only when the user taps 检查 or 重发, once a
+ * 草稿 (TD-23), against a forum serving real pages: 我的, badged with the posts that did not go out or may not have,
+ * opens it; it lists them and the drafts, and the forum hears of them only when the user taps 检查 or 重发, once a
  * tap. A draft opens where it goes on, and comes back after it is deleted with 撤销.
  */
 @RunWith(AndroidJUnit4::class)
@@ -148,11 +152,20 @@ class DraftsPageTest {
     private fun openDrafts() = ActivityScenario.launch(DraftsActivity::class.java).also { waitFor("没有发出 · 3") }
 
     @Test
-    fun theMainScreensNoticeOpensTheDraftsPage() {
+    fun meBadgedWithThePostsNotSentOpensTheDraftsPage() {
+        // Logged in means the forum's auth cookie is held; the app's cookie store is private to its HTTP helper.
+        val helper = SingletonEntryPoint.get().okHttpHelper()
+        val store = helper.javaClass.getDeclaredField("mCookiestore").apply { isAccessible = true }.get(helper) as java.net.CookieStore
+        store.add(java.net.URI.create(server.url("/").toString()), java.net.HttpCookie("cdb_auth", "test").apply { path = "/" })
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
-            waitFor("有 1 条帖子没有发出，2 条不确定是否发出")
-            compose.onNodeWithText("查看").performClick()
+            val me = compose.onNode(hasText("我的") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            compose.waitUntil(10_000) { me.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription) == "3 条没有发出" }
+            // The badge tells of them: no notice at the bottom of the screen.
+            assertEquals(0, compose.onAllNodesWithText("条帖子没有发出", substring = true).fetchSemanticsNodes().size)
+            me.performClick()
+            compose.onNodeWithText("3 条没有发出", substring = true).assertExists()
+            compose.onNodeWithText("草稿").performClick()
             assertEquals(DraftsActivity::class.java.name, started(scenario).component?.className)
             assertEquals(emptyList<String>(), postRequests.toList())
         }
