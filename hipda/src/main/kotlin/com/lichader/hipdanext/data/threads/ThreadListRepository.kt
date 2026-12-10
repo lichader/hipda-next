@@ -4,6 +4,7 @@ import android.content.Context
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
+import com.lichader.hipdanext.data.blacklist.BlockedKeywords
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.threads.ThreadListApi
@@ -43,6 +44,7 @@ class DefaultThreadListRepository @Inject constructor(
     private val settings: HiSettingsHelper,
     private val account: AccountRepository,
     private val notiHelper: NotiHelper,
+    private val keywords: BlockedKeywords,
 ) : ThreadListRepository {
 
     override suspend fun page(forumId: Int, page: Int, typeId: String?): ThreadListResult {
@@ -56,6 +58,7 @@ class DefaultThreadListRepository @Inject constructor(
         val threads = result.threads
             .filterNot { (it.sticky && !settings.isShowStickThreads) || settings.isInBlacklist(it.author) }
             .map { it.copy(title = EmojiParser.parseToUnicode(it.title)) }
+            .let { threads -> keywords.filter(threads, { it.tid }, { it.title }) }
         return ThreadListResult(threads, learnedUid, result.types)
     }
 
