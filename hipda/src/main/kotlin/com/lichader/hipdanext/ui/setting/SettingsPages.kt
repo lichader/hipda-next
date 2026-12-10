@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui.setting
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,12 +11,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -29,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.integerResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.lichader.hipdanext.BuildConfig
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.service.NotifyCategory
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.AppearanceControls
@@ -153,17 +160,47 @@ private fun PreviewPostCard() {
 private const val PREVIEW_UID = "1"
 private const val PREVIEW_NAME = "HiPDA"
 
-/** 消息通知: whether to check for new messages, the sound, and the hours to keep quiet. */
+/**
+ * 消息通知: whether to check for new messages, the sound, the card asking to allow autostart on phones that need it,
+ * each kind of notification, and the hours to keep quiet.
+ */
 @Composable
 internal fun NotificationsPage(state: SettingsState, onBack: (() -> Unit)?, onAction: (SettingsAction) -> Unit) {
     val context = LocalContext.current
     val sound = remember(state.notificationSound) { Utils.getRingtoneTitle(context, state.notificationSound.toUri()) }
     PageScaffold(SettingsPage.Notifications.title, onBack) {
         SettingsGroup {
-            SwitchRow("接收通知", state.notifications, "需要允许应用自启动") {
+            SwitchRow("接收通知", state.notifications) {
                 onAction(SettingsAction.Switch(SettingSwitch.Notifications, it))
             }
             ActionRow("通知声音", sound) { onAction(SettingsAction.ChooseSound) }
+        }
+        if (state.autostartCard) AutostartCard(onAction)
+        SettingsGroup("通知类别") {
+            for ((category, on) in state.notifyCategories) {
+                if (NotifyCategory.hasChannels) {
+                    val summary = listOfNotNull(category.description, if (on) "开" else "关").joinToString(" · ")
+                    SettingRow(category.title, Modifier.clickable { onAction(SettingsAction.OpenNotifyCategory(category)) }, summary) {
+                        Icon(
+                            painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    SwitchRow(category.title, on, category.description) {
+                        onAction(SettingsAction.SwitchNotifyCategory(category, it))
+                    }
+                }
+            }
+        }
+        if (NotifyCategory.hasChannels) {
+            Text(
+                "点一项打开系统里这个类别的设置，在那里开关、改声音。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            )
         }
         SettingsGroup("免打扰") {
             SwitchRow("免打扰时段", state.silentMode, enabled = state.notifications) {
@@ -171,6 +208,35 @@ internal fun NotificationsPage(state: SettingsState, onBack: (() -> Unit)?, onAc
             }
             ActionRow("开始", state.silentBegin, enabled = state.notifications) { onAction(SettingsAction.ChooseSilentBegin) }
             ActionRow("结束", state.silentEnd, enabled = state.notifications) { onAction(SettingsAction.ChooseSilentEnd) }
+        }
+    }
+}
+
+/** On phones whose makers ask for it: the app must be allowed to start by itself to check in the background. */
+@Composable
+private fun AutostartCard(onAction: (SettingsAction) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.tertiaryContainer,
+        contentColor = colors.onTertiaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("关掉应用后可能收不到通知", style = MaterialTheme.typography.titleSmallEmphasized)
+            Text("这台手机要允许 HiPDA Next 自启动，才能在后台检查新消息。", style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onAction(SettingsAction.OpenAutostart) },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.tertiary, contentColor = colors.onTertiary),
+                ) { Text("去系统设置") }
+                TextButton(
+                    onClick = { onAction(SettingsAction.HideAutostartCard) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.onTertiaryContainer),
+                ) { Text("不再提示") }
+            }
         }
     }
 }
