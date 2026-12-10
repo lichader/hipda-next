@@ -9,7 +9,9 @@ import com.lichader.hipdanext.data.site.ForumServerRepository
 import com.lichader.hipdanext.data.update.UpdateChannel
 import com.lichader.hipdanext.data.update.UpdateSettings
 import com.lichader.hipdanext.glide.GlideHelper
+import com.lichader.hipdanext.service.Autostart
 import com.lichader.hipdanext.service.NotiWorker
+import com.lichader.hipdanext.service.NotifyCategory
 import com.lichader.hipdanext.service.UpdateCheckWorker
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.HiApplication
@@ -51,6 +53,10 @@ data class SettingsState(
     val silentMode: Boolean,
     val silentBegin: String,
     val silentEnd: String,
+    /** Each kind of notification, and whether it shows, as the system has it. */
+    val notifyCategories: List<CategoryState>,
+    /** The card asking to allow the app to start by itself, on phones that need it, until the user hides it. */
+    val autostartCard: Boolean,
     // 图片与缓存
     val cacheSizeMb: String,
     // 其它
@@ -63,6 +69,9 @@ data class SettingsState(
     /** When a check for updates last got an answer, in milliseconds since the epoch; 0 if never. */
     val updatesChecked: Long,
 )
+
+/** A kind of notification, and whether it shows ([NotifyCategory.isOn]). */
+data class CategoryState(val category: NotifyCategory, val on: Boolean)
 
 /** The settings that are switches. */
 enum class SettingSwitch {
@@ -112,6 +121,8 @@ class SettingsViewModel @Inject constructor(
         if (!prefs.contains(HiSettingsHelper.PERF_TAILTEXT)) settings.tailText = context.getString(R.string.default_tail_text)
         if (!prefs.contains(HiSettingsHelper.PERF_TAILURL)) settings.tailUrl = context.getString(R.string.default_tail_url)
         if (!prefs.contains(UpdateSettings.KEY_CHANNEL)) updateSettings.channel = updateSettings.channel
+        // The categories' channels exist before any notification, so each opens in the system's settings.
+        NotifyCategory.createChannels(context)
         _state = MutableStateFlow(read())
         state = _state.asStateFlow()
     }
@@ -128,6 +139,9 @@ class SettingsViewModel @Inject constructor(
         silentMode = settings.getBooleanValue(HiSettingsHelper.PERF_NOTI_SILENT_MODE, false),
         silentBegin = settings.silentBegin,
         silentEnd = settings.silentEnd,
+        notifyCategories = NotifyCategory.entries.map { CategoryState(it, NotifyCategory.isOn(context, it)) },
+        autostartCard = settings.isNotiTaskEnabled && Autostart.needed() &&
+            !settings.getBooleanValue(HiSettingsHelper.PERF_AUTOSTART_CARD_HIDDEN, false),
         cacheSizeMb = settings.getStringValue(HiSettingsHelper.PERF_CACHE_SIZE_IN_MB, DEFAULT_CACHE_SIZE_MB),
         forumServer = settings.forumServer,
         errorReportMode = settings.isErrorReportMode,
@@ -187,6 +201,18 @@ class SettingsViewModel @Inject constructor(
     fun changeAppearance(new: Appearance) {
         saveAppearance(settings, _state.value.appearance, new)
         changed()
+    }
+
+    /** Before Android 8, the app's own switch of [category]. */
+    fun setCategoryOn(category: NotifyCategory, on: Boolean) {
+        NotifyCategory.setOn(context, category, on)
+        reload()
+    }
+
+    /** 不再提示: the autostart card doesn't show again. */
+    fun hideAutostartCard() {
+        settings.setBooleanValue(HiSettingsHelper.PERF_AUTOSTART_CARD_HIDDEN, true)
+        reload()
     }
 
     /** [sound] is the sound's address, or empty for none. */
