@@ -72,7 +72,7 @@ class UnsentPostViewModel @Inject constructor(
         // The post goes on even if the screen goes.
         viewModelScope.launch {
             withContext(NonCancellable) {
-                if (clearCache) network.clearKeepingLogin()
+                if (clearCache) network.clear()
                 when (val retry = outbox.checkThenResend(card.id)) {
                     // It left the outbox meanwhile, as from the drafts' page.
                     null -> _card.value = null

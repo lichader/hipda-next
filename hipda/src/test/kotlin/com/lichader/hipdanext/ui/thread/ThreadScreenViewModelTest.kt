@@ -1218,8 +1218,6 @@ class ThreadScreenViewModelTest {
         override suspend fun clear() {
             clears++
         }
-
-        override suspend fun clearKeepingLogin() = error("not cleared here")
     }
 
     private class FakeBlacklist : BlacklistRepository {

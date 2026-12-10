@@ -9,19 +9,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The network cache: the forum's cookies and the HTTP cache. Clearing it can help when the forum keeps answering with
- * an error such as 502; it also ends the login session, as the session is a cookie.
+ * The network cache: the HTTP cache, the cached addresses and the forum's cookies. Clearing it can help when the forum
+ * keeps answering with an error such as 502. The login stays: the app keeps no password, so a cleared login could not
+ * come back by itself.
  */
 interface NetworkCache {
 
-    /** Clears the cookies and the HTTP cache. Main-safe. */
-    suspend fun clear()
-
     /**
      * Clears the HTTP cache, the cached addresses and the forum's cookies, except the login's: the session and its
-     * form tokens stay, so a post can go out again without a new login. Main-safe.
+     * form tokens stay, so the user stays logged in and a post can go out again. Main-safe.
      */
-    suspend fun clearKeepingLogin()
+    suspend fun clear()
 }
 
 class DefaultNetworkCache @Inject constructor(
@@ -31,11 +29,6 @@ class DefaultNetworkCache @Inject constructor(
 ) : NetworkCache {
 
     override suspend fun clear() = withContext(Dispatchers.IO) {
-        okHttp.clearCookies()
-        Utils.clearOkhttpCache(okHttp.client)
-    }
-
-    override suspend fun clearKeepingLogin() = withContext(Dispatchers.IO) {
         cookies.cookies.filter { it.name !in LOGIN_COOKIES }.forEach { cookies.remove(null, it) }
         Utils.clearOkhttpCache(okHttp.client)
         dns.clearCache()

@@ -181,9 +181,7 @@ class UnsentPostViewModelTest {
     }
 
     private class FakeNetworkCache(private val forum: FakeForum) : NetworkCache {
-        override suspend fun clear() = error("the login stays")
-
-        override suspend fun clearKeepingLogin() {
+        override suspend fun clear() {
             forum.calls += "clear"
         }
     }
