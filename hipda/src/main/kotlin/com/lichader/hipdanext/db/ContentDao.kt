@@ -36,12 +36,15 @@ class ContentDao @Inject constructor(
      * the draft with its key, and an empty draft ([Draft.isEmpty]) deletes that one.
      */
     fun saveDraftInBackground(draft: Draft): Future<*> {
-        return mExecutor.submit(Runnable { saveDraft(draft) })
+        // The account is the one current now, not when the save runs.
+        val username = mSettings.username
+        return mExecutor.submit(Runnable { saveDraft(draft, username = username) })
     }
 
-    /** Deletes the draft of [key], with its images, in the background. */
+    /** Deletes the current account's draft of [key], with its images, in the background. */
     fun deleteDraftInBackground(key: String): Future<*> {
-        return mExecutor.submit(Runnable { deleteDraft(key) })
+        val username = mSettings.username
+        return mExecutor.submit(Runnable { deleteDraft(key, username) })
     }
 
     /**
@@ -63,7 +66,10 @@ class ContentDao @Inject constructor(
     suspend fun drafts(): List<Draft> = withContext(mDispatcher) { readDrafts() }
 
     /** Saves [draft] again as it was, with its own [Draft.time], as when a deleted draft is brought back. */
-    suspend fun restore(draft: Draft) = withContext(mDispatcher) { saveDraft(draft, draft.time) }
+    suspend fun restore(draft: Draft) {
+        val username = mSettings.username
+        withContext(mDispatcher) { saveDraft(draft, draft.time, username) }
+    }
 
     /**
      * Reads the saved drafts in the background, then gives them to [onMain] on the main thread: null if they could not
@@ -78,13 +84,13 @@ class ContentDao @Inject constructor(
 
     // The helper keeps one connection for the app; it is not closed after each call (TD-19).
     @Synchronized
-    internal fun saveDraft(draft: Draft, time: Long = System.currentTimeMillis()) {
-        if (draft.isEmpty) return deleteDraft(draft.key)
+    internal fun saveDraft(draft: Draft, time: Long = System.currentTimeMillis(), username: String = mSettings.username) {
+        if (draft.isEmpty) return deleteDraft(draft.key, username)
         try {
             mDbHelper.writableDatabase.transaction {
                 val values = ContentValues().apply {
                     put("session_id", draft.key)
-                    put("username", mSettings.username)
+                    put("username", username)
                     put("time", time)
                     put("content", draft.content)
                     put("subject", draft.subject)
@@ -102,9 +108,10 @@ class ContentDao @Inject constructor(
                     put("forum_name", draft.forumName)
                 }
                 replace(ContentDBHelper.TABLE_NAME, null, values)
-                delete(ContentDBHelper.IMAGES_TABLE_NAME, "session_id=?", arrayOf(draft.key))
+                delete(ContentDBHelper.IMAGES_TABLE_NAME, "username=? and session_id=?", arrayOf(username, draft.key))
                 draft.images.forEachIndexed { position, image ->
                     val row = ContentValues().apply {
+                        put("username", username)
                         put("session_id", draft.key)
                         put("position", position)
                         put("image_id", image.id)
@@ -119,11 +126,12 @@ class ContentDao @Inject constructor(
     }
 
     @Synchronized
-    internal fun deleteDraft(key: String) {
+    internal fun deleteDraft(key: String, username: String = mSettings.username) {
         try {
-            val db = mDbHelper.writableDatabase
-            db.delete(ContentDBHelper.TABLE_NAME, "session_id=?", arrayOf(key))
-            db.delete(ContentDBHelper.IMAGES_TABLE_NAME, "session_id=?", arrayOf(key))
+            mDbHelper.writableDatabase.transaction {
+                delete(ContentDBHelper.TABLE_NAME, "username=? and session_id=?", arrayOf(username, key))
+                delete(ContentDBHelper.IMAGES_TABLE_NAME, "username=? and session_id=?", arrayOf(username, key))
+            }
         } catch (e: Exception) {
             Logger.e(e)
         }
@@ -134,15 +142,16 @@ class ContentDao @Inject constructor(
         try {
             val db = mDbHelper.readableDatabase
             val oldest = (System.currentTimeMillis() - MAX_AGE_MS).toString()
+            val username = mSettings.username
             return db.query(
                 ContentDBHelper.TABLE_NAME,
                 null,
-                "session_id=? and ifnull(username,'')=? and time>=?",
-                arrayOf(key, mSettings.username, oldest),
+                "session_id=? and username=? and time>=?",
+                arrayOf(key, username, oldest),
                 null,
                 null,
                 null,
-            ).use { cursor -> if (cursor.moveToFirst()) draftAt(cursor, readImages(db, key)) else null }
+            ).use { cursor -> if (cursor.moveToFirst()) draftAt(cursor, readImages(db, username, key)) else null }
         } catch (e: Exception) {
             Logger.e(e)
             return null
@@ -154,7 +163,8 @@ class ContentDao @Inject constructor(
     internal fun readDrafts(): List<Draft> {
         try {
             val db = mDbHelper.readableDatabase
-            val images = db.query(ContentDBHelper.IMAGES_TABLE_NAME, arrayOf("session_id", "image_id"), null, null, null, null, "position")
+            val username = mSettings.username
+            val images = db.query(ContentDBHelper.IMAGES_TABLE_NAME, arrayOf("session_id", "image_id"), "username=?", arrayOf(username), null, null, "position")
                 .use { cursor ->
                     buildMap<String, MutableList<DraftImage>> {
                         while (cursor.moveToNext()) getOrPut(cursor.getString(0)) { mutableListOf() } += DraftImage(cursor.getString(1), null)
@@ -163,8 +173,8 @@ class ContentDao @Inject constructor(
             return db.query(
                 ContentDBHelper.TABLE_NAME,
                 null,
-                "mode is not null and ifnull(username,'')=? and time>=?",
-                arrayOf(mSettings.username, (System.currentTimeMillis() - MAX_AGE_MS).toString()),
+                "mode is not null and username=? and time>=?",
+                arrayOf(username, (System.currentTimeMillis() - MAX_AGE_MS).toString()),
                 null,
                 null,
                 "time desc",
@@ -213,7 +223,7 @@ class ContentDao @Inject constructor(
             mDbHelper.readableDatabase.query(
                 ContentDBHelper.TABLE_NAME,
                 arrayOf("session_id"),
-                "tid=? and mode in (?,?,?) and ifnull(username,'')=? and time>=?",
+                "tid=? and mode in (?,?,?) and username=? and time>=?",
                 arrayOf(
                     tid, PostHelper.MODE_REPLY_THREAD.toString(), PostHelper.MODE_REPLY_POST.toString(),
                     PostHelper.MODE_QUOTE_POST.toString(), mSettings.username, (System.currentTimeMillis() - MAX_AGE_MS).toString(),
@@ -230,8 +240,10 @@ class ContentDao @Inject constructor(
         return key?.let(::readDraft)
     }
 
-    private fun readImages(db: SQLiteDatabase, key: String): List<DraftImage> =
-        db.query(ContentDBHelper.IMAGES_TABLE_NAME, arrayOf("image_id", "thumbnail"), "session_id=?", arrayOf(key), null, null, "position")
+    private fun readImages(db: SQLiteDatabase, username: String, key: String): List<DraftImage> =
+        db.query(
+            ContentDBHelper.IMAGES_TABLE_NAME, arrayOf("image_id", "thumbnail"), "username=? and session_id=?", arrayOf(username, key), null, null, "position",
+        )
             .use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
@@ -248,17 +260,17 @@ class ContentDao @Inject constructor(
             val db = mDbHelper.writableDatabase
             db.execSQL(
                 "delete from " + ContentDBHelper.TABLE_NAME +
-                    " where session_id not in " +
-                    "(select session_id from " + ContentDBHelper.TABLE_NAME +
+                    " where rowid not in " +
+                    "(select rowid from " + ContentDBHelper.TABLE_NAME +
                     " order by time desc limit " + MAX_SIZE + ")" +
-                    " or session_id is null" +
                     " or session_id=''" +
                     " or time<?",
                 arrayOf(System.currentTimeMillis() - MAX_AGE_MS),
             )
             db.execSQL(
-                "delete from " + ContentDBHelper.IMAGES_TABLE_NAME +
-                    " where session_id not in (select session_id from " + ContentDBHelper.TABLE_NAME + ")",
+                "delete from " + ContentDBHelper.IMAGES_TABLE_NAME + " as i" +
+                    " where not exists (select 1 from " + ContentDBHelper.TABLE_NAME + " as c" +
+                    " where c.username=i.username and c.session_id=i.session_id)",
             )
         } catch (e: Exception) {
             Logger.e(e)

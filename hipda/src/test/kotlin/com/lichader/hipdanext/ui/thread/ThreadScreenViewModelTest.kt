@@ -352,6 +352,98 @@ class ThreadScreenViewModelTest {
     }
 
     @Test
+    fun whoseThePagesAreChangesOnlyOnceTheirPageIsIn() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 2, atLastPost = false)
+        advanceUntilIdle()
+
+        // Failed, everyone's posts stay, and say so.
+        repository.error = ForumException.Parse("x")
+        vm.toggleAuthorOnly()
+        advanceUntilIdle()
+        assertNull(vm.state.value.authorOnly)
+        vm.showOnly("300", "mosquito")
+        advanceUntilIdle()
+        assertNull(vm.state.value.authorOnly)
+        assertNull(vm.state.value.authorOnlyName)
+
+        repository.error = null
+        vm.showOnly("300", "mosquito")
+        advanceUntilIdle()
+        assertEquals("300", vm.state.value.authorOnly)
+
+        // Failed, the author's posts stay, and say so.
+        repository.error = ForumException.Parse("x")
+        vm.toggleAuthorOnly()
+        advanceUntilIdle()
+        vm.openLatest()
+        advanceUntilIdle()
+        vm.goToFloor(5)
+        advanceUntilIdle()
+        assertEquals("300", vm.state.value.authorOnly)
+        assertEquals("mosquito", vm.state.value.authorOnlyName)
+
+        repository.error = null
+        vm.goToFloor(5)
+        advanceUntilIdle()
+        assertNull(vm.state.value.authorOnly)
+        assertEquals("page 100 3 null", repository.calls.last())
+    }
+
+    @Test
+    fun aJumpToAPageOnItsWayBringsTheLatestTargetIntoView() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        val gate = CompletableDeferred<Unit>()
+        repository.gate = gate
+        vm.goTo(3)
+        runCurrent()
+        vm.goToLatest() // The same page, still on its way.
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(ScrollTarget.LastPost, vm.state.value.scrollTo)
+        assertEquals("one request for the page", listOf("page 100 1 null", "page 100 3 null"), repository.calls)
+    }
+
+    @Test
+    fun aPageBeforeTheLoadedOnesThatIsntThereFailsAndIsNotAskedAgainByItself() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 3, atLastPost = false)
+        advanceUntilIdle()
+
+        // Posts were deleted meanwhile: the forum answers page 2 with its last page, now page 1.
+        repository.lastPage = 1
+        vm.loadPrevious()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.previous is PageLoad.Failed)
+
+        vm.loadPrevious()
+        advanceUntilIdle()
+        assertEquals(listOf("page 100 3 null", "page 100 2 null"), repository.calls)
+    }
+
+    @Test
+    fun aLinkToAPostWithoutItsThreadIsAskedAgainOnRetry() = runTest(dispatcher) {
+        repository.error = ForumException.Parse("x")
+        val vm = viewModel()
+        vm.open("", "", page = 1, atLastPost = false, pid = "2-1")
+        advanceUntilIdle()
+        assertEquals("页面加载失败", vm.state.value.error)
+
+        repository.error = null
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("post 2-1", "post 2-1"), repository.calls)
+        assertEquals("100", vm.state.value.tid)
+        assertEquals(ScrollTarget.Post("2-1"), vm.state.value.scrollTo)
+    }
+
+    @Test
     fun blockingAnAuthorPutsThemOnTheBlacklistAndCanBeTakenBack() = runTest(dispatcher) {
         val vm = viewModel()
         vm.open("100", "标题", page = 1, atLastPost = false)
@@ -612,6 +704,23 @@ class ThreadScreenViewModelTest {
         advanceUntilIdle()
         assertEquals(ThreadScreenViewModel.WarningsText("警告", "一次\n\n\n说明"), vm.state.value.warnings)
         vm.closeWarnings()
+        assertNull(vm.state.value.warnings)
+    }
+
+    @Test
+    fun warningsOfTheThreadShownBeforeDontShowOverTheNextOne() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        repository.gate = gate
+        vm.showWarnings("300")
+        runCurrent()
+
+        // Beside the thread list, another thread opens meanwhile.
+        vm.open("200", "另一个", page = 2, atLastPost = false)
+        gate.complete(Unit)
+        advanceUntilIdle()
         assertNull(vm.state.value.warnings)
     }
 
@@ -1543,7 +1652,10 @@ class ThreadScreenViewModelTest {
 
         override suspend fun read(html: String, tid: String?): ThreadPage = throw UnsupportedOperationException()
 
-        override suspend fun warnings(tid: String, uid: String): Warnings = Warnings("警告", listOf("一次"), "说明")
+        override suspend fun warnings(tid: String, uid: String): Warnings {
+            gate?.await()
+            return Warnings("警告", listOf("一次"), "说明")
+        }
 
         /** Pages kept on the device, of everyone's posts, and when they were saved. */
         val saved = mutableMapOf<Int, Long>()

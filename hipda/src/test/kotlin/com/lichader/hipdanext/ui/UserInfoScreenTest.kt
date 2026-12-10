@@ -19,6 +19,8 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -85,6 +87,16 @@ class UserInfoScreenTest {
         compose.onNodeWithText("& TBW").assertIsDisplayed()
         // The counts are cards, not rows of the list.
         compose.onNodeWithText("帖子: 100 篇(占全部帖子的 %)").assertDoesNotExist()
+    }
+
+    @Test
+    fun linesThatReadTheSameAreEachShown() {
+        // "a" + "bc" and "ab" + "c" once made the same key, as do two copies of one line; the list threw then.
+        val repeated = listOf(ProfileSection("用户组: 高级会员", listOf("a: bc", "ab: c", "自我介绍", "自我介绍")))
+        show(loaded.copy(sections = repeated))
+        compose.onNodeWithText("bc").assertIsDisplayed()
+        compose.onNodeWithText("c").assertIsDisplayed()
+        compose.onAllNodesWithText("自我介绍").assertCountEquals(2)
     }
 
     private fun SemanticsNodeInteraction.layout(): TextLayoutResult {
