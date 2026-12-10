@@ -1,8 +1,8 @@
 package com.lichader.hipdanext.data.update
 
 import com.lichader.hipdanext.BuildConfig
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.lichader.hipdanext.data.download.GitHubHttp
+import com.lichader.hipdanext.data.download.await
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -52,7 +52,7 @@ class UpdateChecker internal constructor(
 ) {
 
     @Inject
-    constructor(client: OkHttpClient) : this(client, BuildConfig.VERSION_CODE, !BuildConfig.DEBUG, { it.manifestUrl })
+    constructor() : this(GitHubHttp.client, BuildConfig.VERSION_CODE, !BuildConfig.DEBUG, { it.manifestUrl })
 
     // GitHub, not the forum: no cookies, and no HTTP cache, so each check sees the current update.json.
     private val client = client.newBuilder().cookieJar(CookieJar.NO_COOKIES).cache(null).build()
@@ -61,13 +61,12 @@ class UpdateChecker internal constructor(
         if (!enabled) return UpdateCheck.Unavailable(channel, UpdateCheck.Reason.DEBUG_BUILD)
         val request = Request.Builder().url(manifestUrl(channel)).header("Cache-Control", "no-cache").build()
         val body = try {
-            withContext(Dispatchers.IO) {
-                client.newCall(request).execute().use { response ->
-                    when {
-                        response.code == 404 -> null
-                        !response.isSuccessful -> throw IOException("HTTP ${response.code}")
-                        else -> response.body!!.string()
-                    }
+            // Cancelling, as when the screen closes, cancels the request too.
+            client.newCall(request).await { response ->
+                when {
+                    response.code == 404 -> null
+                    !response.isSuccessful -> throw IOException("HTTP ${response.code}")
+                    else -> response.body!!.string()
                 }
             }
         } catch (e: IOException) {

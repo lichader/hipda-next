@@ -212,6 +212,7 @@ internal fun failureMessage(reason: FontDownloadException.Reason): String = when
     FontDownloadException.Reason.NETWORK -> "下载失败：连不上 GitHub，或者连接断了。"
     FontDownloadException.Reason.MISMATCH -> "下载失败：下载的文件和预期的不一样，已经删除。"
     FontDownloadException.Reason.NO_SPACE -> "下载失败：手机存储空间不够。"
+    FontDownloadException.Reason.STORAGE -> "下载失败：字体文件没能存到手机上。"
 } + "可以点「重试」再下载一次，也可以从项目主页下载字体文件，再用「导入字体」导入。"
 
 internal const val NO_FONT = "不使用自定义字体"

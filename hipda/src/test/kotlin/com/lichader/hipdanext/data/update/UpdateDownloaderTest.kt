@@ -1,5 +1,8 @@
 package com.lichader.hipdanext.data.update
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -16,6 +19,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 /** Downloads from a local server standing in for the release that holds update.json and the APK. */
 class UpdateDownloaderTest {
@@ -117,5 +121,24 @@ class UpdateDownloaderTest {
     fun anotherChecksumDoesNotMatch() {
         serve(apkBytes)
         assertFails(UpdateInstallException.Reason.MISMATCH, manifest(sha256 = "0".repeat(64)))
+    }
+
+    @Test
+    fun twoDownloadsAtOnceTakeTurns() {
+        // Each starts by emptying the directory, so the second waits for the first to finish; the latest is kept.
+        val downloader = UpdateDownloader(OkHttpClient(), dir) { channel, m -> server.url("/${channel.key}/${m.apk}").toString() }
+        server.enqueue(MockResponse().setBody(Buffer().write(apkBytes)).throttleBody(64 * 1024, 100, TimeUnit.MILLISECONDS))
+        serve(apkBytes)
+
+        val second = runBlocking {
+            val started = CompletableDeferred<Unit>()
+            val one = async(Dispatchers.Default) { downloader.download(UpdateChannel.ALPHA, manifest()) { started.complete(Unit) } }
+            started.await()
+            val two = async(Dispatchers.Default) { downloader.download(UpdateChannel.ALPHA, manifest()) }
+            one.await()
+            two.await()
+        }
+        assertArrayEquals(apkBytes, second.readBytes())
+        assertEquals(2, server.requestCount)
     }
 }

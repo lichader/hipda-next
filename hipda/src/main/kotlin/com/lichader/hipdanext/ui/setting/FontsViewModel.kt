@@ -7,7 +7,9 @@ import com.lichader.hipdanext.data.fonts.FontDownloadException
 import com.lichader.hipdanext.data.fonts.FontLibrary
 import com.lichader.hipdanext.data.fonts.LibraryFont
 import com.lichader.hipdanext.ui.theme.AppFont
+import com.lichader.hipdanext.utils.Logger
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,6 +114,12 @@ class FontsViewModel @Inject constructor(
                 settings.font = file.name
             } catch (e: FontDownloadException) {
                 _state.update { it.copy(failure = FontFailure(font, e.reason)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Nothing else should fail, but if it does, the page says so instead of the app closing.
+                Logger.e(e)
+                _state.update { it.copy(failure = FontFailure(font, FontDownloadException.Reason.STORAGE)) }
             } finally {
                 _state.update { it.copy(download = null) }
                 reload()

@@ -3,7 +3,6 @@ package com.lichader.hipdanext.ui.setting
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.lichader.hipdanext.data.fonts.FontDownloadException
 import com.lichader.hipdanext.data.fonts.FontCatalogue
 import com.lichader.hipdanext.data.transfer.InvalidSettingsFileException
 import com.lichader.hipdanext.data.transfer.SettingsFile
@@ -116,7 +115,8 @@ class SettingsTransferViewModel @Inject constructor(
                     try {
                         transfer.downloadFont(font)
                         _events.send(TransferEvent.FontDownloaded)
-                    } catch (e: FontDownloadException) {
+                    } catch (e: Exception) {
+                        // The download failed, or something unforeseen did: the import itself is done either way.
                         Logger.e(e)
                         _events.send(TransferEvent.Message("${font.name}没有下载成功，可以在字体库里再下载"))
                     }
