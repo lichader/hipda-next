@@ -3,12 +3,14 @@ package com.lichader.hipdanext.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.data.favorites.FavoritesRepository
+import com.lichader.hipdanext.data.favorites.SavedChange
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -28,22 +30,38 @@ class FavoritesViewModel @Inject constructor(
 
     fun remove(list: SavedThreads, tid: String?) = run(tid, "移除失败 : ") { repository.remove(list, it) }
 
+    /** Each change the forum confirmed. */
+    val changes: SharedFlow<SavedChange> get() = repository.changes
+
     /**
-     * Removes [tids] through the list page's form, from the list screen, in one request. [onDone] is told whether
-     * the forum took them off.
+     * Turns 有新回复时提醒, the forum's attention, [on] or off for thread [tid]. On also adds the thread to the favorites
+     * if the device doesn't know it there: one more request, only then. Off leaves the favorites alone.
      */
-    fun delete(list: SavedThreads, tids: List<String>, onDone: (Boolean) -> Unit = {}) {
+    fun setReminder(tid: String, on: Boolean) {
+        if (!on) return remove(SavedThreads.ATTENTION, tid)
+        add(SavedThreads.ATTENTION, tid)
+        if (!isSaved(SavedThreads.FAVORITES, tid)) add(SavedThreads.FAVORITES, tid)
+    }
+
+    /**
+     * 取消收藏 of thread [tid] through the favorites page's form, as the list did; with [reminder] on, the reminder goes
+     * too, so the thread leaves 有提醒 as well.
+     */
+    fun unsave(tid: String, reminder: Boolean) {
+        delete(SavedThreads.FAVORITES, listOf(tid))
+        if (reminder) remove(SavedThreads.ATTENTION, tid)
+    }
+
+    /** Removes [tids] through the list page's form, from the list screen, in one request. */
+    fun delete(list: SavedThreads, tids: List<String>) {
         if (tids.isEmpty()) {
             UIUtils.toast("参数错误")
-            onDone(false)
             return
         }
         viewModelScope.launch {
             withContext(NonCancellable) {
-                var done = false
                 val message = try {
                     repository.delete(list, tids)
-                    done = true
                     "已取消" + if (list == SavedThreads.FAVORITES) "收藏" else "关注"
                 } catch (e: CancellationException) {
                     throw e
@@ -51,7 +69,6 @@ class FavoritesViewModel @Inject constructor(
                     "移除失败 : " + errors.format(e)
                 }
                 UIUtils.toast(message)
-                onDone(done)
             }
         }
     }
