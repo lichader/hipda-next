@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.data.history.HistoryEntry
@@ -106,28 +107,44 @@ internal fun HistoryList(state: MainScreenState, query: String, contentPadding: 
         }
         groupHistory(shown).forEach { (group, inGroup) ->
             segment(group.label, inGroup, { it.tid }, { entry, shape, modifier ->
-                CardRow(
-                    uid = entry.uid,
-                    author = entry.author,
-                    time = Utils.shortyTime(entry.postTime),
-                    title = entry.title,
-                    shape = shape,
-                    avatars = state.avatars,
-                    onClick = { onAction(MainAction.OpenHistory(entry)) },
-                    onLongClick = { onAction(MainAction.OpenHistory(entry, atLastPage = true)) },
-                    longClickLabel = "打开最后一页",
-                    modifier = modifier,
-                    selected = entry.tid == state.selected,
-                ) {
-                    if (entry.forum.isNotEmpty()) Tag(entry.forum)
-                    Text(
-                        visitLabel(entry.visitTime, group),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
+                HistoryRow(state, entry, group, shape, modifier, onAction)
             })
         }
+    }
+}
+
+/**
+ * A thread in 浏览记录, in the thread list's row: who started it and when, its title, its forum and when the user last
+ * opened it, [group] being when that was. A tap opens it; a long press its last page.
+ */
+@Composable
+internal fun HistoryRow(
+    state: MainScreenState,
+    entry: HistoryEntry,
+    group: HistoryGroup,
+    shape: Shape,
+    modifier: Modifier,
+    onAction: (MainAction) -> Unit,
+) {
+    CardRow(
+        uid = entry.uid,
+        author = entry.author,
+        time = Utils.shortyTime(entry.postTime),
+        title = entry.title,
+        shape = shape,
+        avatars = state.avatars,
+        onClick = { onAction(MainAction.OpenHistory(entry)) },
+        onLongClick = { onAction(MainAction.OpenHistory(entry, atLastPage = true)) },
+        longClickLabel = "打开最后一页",
+        modifier = modifier,
+        selected = entry.tid == state.selected,
+    ) {
+        if (entry.forum.isNotEmpty()) Tag(entry.forum)
+        Text(
+            visitLabel(entry.visitTime, group),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
