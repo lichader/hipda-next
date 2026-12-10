@@ -1026,6 +1026,26 @@ class MainScreenTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
+    fun noticesCanAllBeMarkedReadWhileAnyIsNew() {
+        var state by mutableStateOf(messagesState(MessageList.Notices))
+        compose.setContent { Main(state) }
+        compose.onNodeWithText("全部标为已读").assertIsEnabled().performClick()
+        assertEquals(listOf(MainAction.MarkNoticesRead), taps)
+
+        state = messagesState(MessageList.Notices, listOf(replyNotice.copy(isNew = false), systemNotice))
+        compose.onNodeWithText("全部标为已读").assertIsNotEnabled()
+        // New notices the forum counts that the list hasn't shown.
+        state = state.copy(messages = state.messages.copy(newNotices = 1))
+        compose.onNodeWithText("全部标为已读").assertIsEnabled()
+        // Not on 短消息, nor over an empty list.
+        state = messagesState(MessageList.Sms)
+        compose.onNodeWithText("全部标为已读").assertDoesNotExist()
+        state = messagesState(MessageList.Notices, emptyList())
+        compose.onNodeWithText("全部标为已读").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
     fun messagesSearchFiltersBySenderTitleOrText() {
         show(messagesState(MessageList.Notices))
         compose.onNode(hasSetTextAction()).performTextInput("被移动")

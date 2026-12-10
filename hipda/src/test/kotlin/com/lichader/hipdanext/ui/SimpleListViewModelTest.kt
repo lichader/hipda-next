@@ -362,6 +362,47 @@ class SimpleListViewModelTest {
         override suspend fun delete(list: SavedThreads, tids: List<String>) = Unit
     }
 
+    private fun SimpleListViewModel.newTids() = state.value.items.filter { it.isNew }.map { it.tid }
+
+    @Test
+    fun markingAllReadClearsTheNewMarksWithoutARequest() = runTest(dispatcher) {
+        repository.pages = mapOf(1 to listOf("1", "2", "3"))
+        repository.new = setOf("1", "3")
+        val viewModel = createViewModel(SimpleListTypes.TYPE_THREAD_NOTIFY)
+        viewModel.start()
+        advanceUntilIdle()
+        assertEquals(listOf("1", "3"), viewModel.newTids())
+
+        viewModel.markAllRead(reload = false)
+        advanceUntilIdle()
+
+        assertEquals(listOf("1", "2", "3"), viewModel.tids())
+        assertEquals(emptyList<String>(), viewModel.newTids())
+        assertEquals(1, repository.requested.size)
+    }
+
+    @Test
+    fun markingAllReadWithNewOnesSinceLoadsOnceAndShowsThemRead() = runTest(dispatcher) {
+        repository.pages = mapOf(1 to listOf("1"))
+        repository.new = setOf("1")
+        val viewModel = createViewModel(SimpleListTypes.TYPE_THREAD_NOTIFY)
+        viewModel.start()
+        advanceUntilIdle()
+        repository.pages = mapOf(1 to listOf("4", "1"))
+        repository.new = setOf("4", "1")
+
+        viewModel.markAllRead(reload = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf("4", "1"), viewModel.tids())
+        assertEquals(emptyList<String>(), viewModel.newTids())
+        assertEquals(2, repository.requested.size)
+        // A later load shows what the forum says again.
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("4", "1"), viewModel.newTids())
+    }
+
     private class FakeSimpleListRepository : SimpleListRepository {
         var pages = emptyMap<Int, List<String>>()
         var maxPage = 1
@@ -370,6 +411,8 @@ class SimpleListViewModelTest {
         var searchId: String? = null
         var error: Exception? = null
         var searchWait = 0
+        /** The items the forum marks new. */
+        var new = emptySet<String>()
         val requested = mutableListOf<Triple<Int, Int, String?>>()
         val searches = mutableListOf<String?>()
 
@@ -377,7 +420,7 @@ class SimpleListViewModelTest {
             requested += Triple(type, page, searchId)
             searches += search?.query
             error?.let { throw it }
-            val items = pages[page].orEmpty().map { ListItem(tid = it) }
+            val items = pages[page].orEmpty().map { ListItem(tid = it, isNew = it in new) }
             return SimpleListResult(items, maxPage, this.searchId, forumEmpty = items.isEmpty() && page !in leftOut, searchWait = searchWait)
         }
     }
