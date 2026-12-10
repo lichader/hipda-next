@@ -109,11 +109,14 @@ class AppFontScreensTest {
         }
     }
 
-    /** 自定义字体's page, from the 外观与字号 page. */
+    /** 自定义字体's page, from the 外观与字号 page, once its fonts, read off the main thread, show in themselves. */
     private fun openFontsPage() {
         compose.onNode(hasText("外观与字号") and hasClickAction()).performScrollTo().performClick()
         compose.onNode(hasText("字体库") and hasClickAction()).performScrollTo().performClick()
-        compose.waitForIdle()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText(FONT) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() &&
+                familyOf(FONT) != null
+        }
     }
 
     /** The font family the text [text] is drawn in. */

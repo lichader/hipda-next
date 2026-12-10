@@ -22,6 +22,8 @@ import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import com.mikepenz.google_material_typeface_library.GoogleMaterial
 import com.mikepenz.iconics.IconicsDrawable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
@@ -68,11 +70,13 @@ object GlideHelper {
         return null
     }
 
-    @JvmStatic
-    fun clearAvatarCache(url: String) {
-        val f = getAvatarFile(url)
-        if (f != null && f.exists()) {
-            f.delete()
+    /** Deletes the avatar's cached file off the main thread, then makes the next load fetch it again. */
+    suspend fun clearAvatarCache(url: String) {
+        withContext(Dispatchers.IO) {
+            val f = getAvatarFile(url)
+            if (f != null && f.exists()) {
+                f.delete()
+            }
         }
         AvatarModel.markClearCache(url)
     }

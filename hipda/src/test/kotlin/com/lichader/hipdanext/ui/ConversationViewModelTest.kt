@@ -105,11 +105,93 @@ class ConversationViewModelTest {
     }
 
     @Test
+    fun theLatestLoadWins() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        val earlier = CompletableDeferred<Unit>()
+        repository.gate = earlier
+        viewModel.refresh()
+        runCurrent()
+
+        repository.messages = listOf(ListItem(uid = "200001", info = "消息 1"), ListItem(uid = "100001", info = "消息 2"))
+        viewModel.refresh()
+        runCurrent()
+        earlier.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("消息 1", "消息 2"), viewModel.messages.value.map { it.info })
+        assertEquals("only the latest load says it loaded", listOf(Event.Loaded(empty = false)), events)
+    }
+
+    @Test
+    fun aFailedMessageStaysWhenTheConversationLoadsAgain() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        repository.result = SendResult.Refused("您不能给自己发消息")
+        viewModel.send("你好")
+        runCurrent()
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("你好" to OutgoingMessage.Status.Failed), viewModel.outgoing.value.map { it.text to it.status })
+    }
+
+    @Test
+    fun sendingAgainKeepsWhatIsBeingWritten() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        repository.result = SendResult.Refused("您不能给自己发消息")
+        viewModel.send("你好")
+        runCurrent()
+        val failed = viewModel.outgoing.value.single()
+
+        viewModel.setInput("正在写的下一句")
+        repository.result = SendResult.Sent
+        viewModel.resend(failed)
+        runCurrent()
+
+        assertEquals("正在写的下一句", viewModel.input)
+        assertEquals(listOf("你好", "你好"), repository.sent.map { it.second })
+    }
+
+    @Test
+    fun aFailedMessageThatMustWaitStaysToBeSentAgain() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        repository.result = SendResult.Refused("您不能给自己发消息")
+        viewModel.send("你好")
+        runCurrent()
+        val failed = viewModel.outgoing.value.single()
+        // Another one goes, and the countdown starts.
+        repository.result = SendResult.Sent
+        repository.wait = 15
+        viewModel.send("在吗")
+        runCurrent()
+        assertEquals(15, viewModel.waitSeconds.value)
+
+        // The repository's wait may end before the countdown does: the countdown is what holds the message.
+        repository.wait = 0
+        viewModel.resend(failed)
+
+        assertEquals(Event.Message("短消息发送时间限制"), events.last())
+        assertTrue("it stays", failed in viewModel.outgoing.value)
+        assertEquals(listOf("你好", "在吗"), repository.sent.map { it.second })
+    }
+
+    @Test
+    fun aBlankMessageIsNotSent() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+
+        assertFalse(viewModel.send("  \n "))
+        assertEquals(emptyList<OutgoingMessage>(), viewModel.outgoing.value)
+    }
+
+    @Test
     fun clearingReportsEitherWay() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
         viewModel.clear()
+        assertTrue("it shows while it is on its way", viewModel.clearing.value)
+        viewModel.clear()
         advanceUntilIdle()
+        assertFalse(viewModel.clearing.value)
         repository.error = ForumException.Network(UnknownHostException())
         viewModel.clear()
         advanceUntilIdle()
@@ -211,12 +293,20 @@ class ConversationViewModelTest {
         val loaded = mutableListOf<String>()
         val cleared = mutableListOf<String>()
 
+        /** Holds the conversation's next load back until it completes; it answers what it would have then. */
+        var gate: CompletableDeferred<Unit>? = null
+
         /** What would have been sent; nothing is. */
         val sent = mutableListOf<Pair<Recipient, String>>()
         override suspend fun conversation(uid: String): List<ListItem> {
             loaded += uid
+            val answer = messages
+            gate?.let {
+                gate = null
+                it.await()
+            }
             error?.let { throw it }
-            return messages
+            return answer
         }
         override suspend fun send(to: Recipient, content: String): SendResult {
             sent += to to content

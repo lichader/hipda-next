@@ -220,7 +220,7 @@ internal fun LoginSheet(
                         .height(48.dp)
                         .offset(y = (-8).dp),
                 ) {
-                    Icon(painterResource(R.drawable.ic_qr_code), contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("导入设置文件")
                 }
