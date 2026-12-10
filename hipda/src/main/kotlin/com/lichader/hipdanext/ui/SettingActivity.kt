@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -93,7 +94,7 @@ class SettingActivity : AppCompatActivity() {
     }
 
     private val fontFile: ActivityResultLauncher<String> = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (importFont(this, uri)) fonts.reload()
+        lifecycleScope.launch { if (importFont(this@SettingActivity, uri)) fonts.reload() }
     }
 
     private val settingsFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { transfer.read(it) }
@@ -190,13 +191,12 @@ class SettingActivity : AppCompatActivity() {
             SettingsAction.OpenAutostart -> Autostart.openSettings(this)
             SettingsAction.HideAutostartCard -> viewModel.hideAutostartCard()
             is SettingsAction.CacheSize -> viewModel.setCacheSize(action.megabytes)
-            SettingsAction.ClearImageCache -> {
+            // A second tap while one is under way starts nothing, and shows no second dialog.
+            SettingsAction.ClearImageCache -> if (viewModel.clearImageCache()) {
                 cacheProgress = HiProgressDialog.show(this, "正在处理...")
-                viewModel.clearImageCache()
             }
-            SettingsAction.UpdateForumServer -> {
+            SettingsAction.UpdateForumServer -> if (viewModel.updateForumServer()) {
                 serverProgress = HiProgressDialog.show(this, "正在更新...")
-                viewModel.updateForumServer()
             }
             SettingsAction.CrashLogs -> showCrashLogsDialog(this)
             SettingsAction.ExportSettings -> transfer.export()
@@ -208,7 +208,7 @@ class SettingActivity : AppCompatActivity() {
             SettingsAction.CancelImport -> transfer.cancel()
             SettingsAction.CheckUpdates -> updates.check()
             is SettingsAction.ChooseUpdateChannel -> viewModel.setUpdateChannel(action.channel)
-            SettingsAction.Feedback -> FeedbackDialogs.giveFeedback(this, crashLogs)
+            SettingsAction.Feedback -> lifecycleScope.launch { FeedbackDialogs.giveFeedback(this@SettingActivity, crashLogs) }
         }
     }
 
@@ -234,7 +234,12 @@ class SettingActivity : AppCompatActivity() {
             .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, Settings.System.DEFAULT_NOTIFICATION_URI)
             // Empty selects 无.
             .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, if (existing.isEmpty()) null else existing.toUri())
-        ringtone.launch(intent)
+        try {
+            ringtone.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            // Some phones have no ringtone picker.
+            UIUtils.toast("没有找到选择提示音的应用")
+        }
     }
 
     private fun requestNotificationPermission() {

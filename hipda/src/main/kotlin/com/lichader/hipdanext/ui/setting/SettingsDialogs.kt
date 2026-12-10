@@ -11,8 +11,10 @@ import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.TimePicker
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -26,6 +28,10 @@ import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.net.URLDecoder
@@ -126,14 +132,14 @@ internal fun fontDestination(fontsDir: File, name: String): File? {
     }
 }
 
-/** Copies the TrueType or OpenType font at [uri] into the fonts directory; returns whether it did. */
-internal fun importFont(activity: Activity, uri: Uri?): Boolean {
+/** Copies the TrueType or OpenType font at [uri] into the fonts directory, off the main thread; returns whether it did. */
+internal suspend fun importFont(activity: Activity, uri: Uri?): Boolean {
     if (uri == null) return false
     val view = activity.contentView()
     try {
         val document = DocumentFile.fromSingleUri(activity, uri)
-        var filename = document?.name.orEmpty()
-        if (document?.name == null) {
+        var filename = withContext(Dispatchers.IO) { document?.name }.orEmpty()
+        if (filename.isEmpty()) {
             val address = uri.toString()
             if (address.startsWith("file://")) {
                 filename = address.substring(address.lastIndexOf("/") + 1)
@@ -154,12 +160,15 @@ internal fun importFont(activity: Activity, uri: Uri?): Boolean {
             UIUtils.errorSnack(view, "无法导入字体", "文件名 : $filename")
             return false
         }
-        if (document != null && document.length() > MAX_FONT_BYTES) {
-            UIUtils.errorSnack(view, "字体文件太大", Utils.toSizeText(document.length()))
+        val length = withContext(Dispatchers.IO) { document?.length() ?: 0 }
+        if (length > MAX_FONT_BYTES) {
+            UIUtils.errorSnack(view, "字体文件太大", Utils.toSizeText(length))
             return false
         }
-        Utils.copy(uri, destination)
+        withContext(Dispatchers.IO) { Utils.copy(uri, destination) }
         return true
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         UIUtils.errorSnack(view, "无法导入字体", e.message)
         Logger.e(e)
@@ -167,32 +176,50 @@ internal fun importFont(activity: Activity, uri: Uri?): Boolean {
     }
 }
 
-/** 应用错误日志: the crash logs, newest first; tapping one shows it, swiping one away deletes it. */
-internal fun showCrashLogsDialog(activity: Activity) {
-    val logs = try {
-        Utils.getLogsDir().listFiles().orEmpty().sortedByDescending { it.lastModified() }.toMutableList()
-    } catch (e: Exception) {
-        UIUtils.errorSnack(activity.contentView(), "发生错误", Utils.getStackTrace(e))
-        return
+/**
+ * 应用错误日志: the crash logs, newest first; tapping one shows it, swiping one away deletes it. The files are read
+ * off the main thread.
+ */
+internal fun showCrashLogsDialog(activity: AppCompatActivity) {
+    activity.lifecycleScope.launch {
+        val logs = try {
+            withContext(Dispatchers.IO) {
+                Utils.getLogsDir().listFiles().orEmpty().sortedByDescending { it.lastModified() }.toMutableList()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            UIUtils.errorSnack(activity.contentView(), "发生错误", Utils.getStackTrace(e))
+            return@launch
+        }
+        if (logs.isEmpty()) {
+            UIUtils.showMessageDialog(activity, "", "没有应用错误日志", false)
+            return@launch
+        }
+        showCrashLogs(activity, logs)
     }
-    if (logs.isEmpty()) {
-        UIUtils.showMessageDialog(activity, "", "没有应用错误日志", false)
-        return
-    }
+}
+
+private fun showCrashLogs(activity: AppCompatActivity, logs: MutableList<File>) {
     val view = LayoutInflater.from(activity).inflate(R.layout.dialog_crash_logs, null)
+    lateinit var adapter: LogsAdapter
     val itemClickListener = RecyclerItemClickListener(activity, object : RecyclerItemClickListener.SimpleOnItemClickListener() {
         override fun onItemClick(view: View, position: Int) {
             super.onItemClick(view, position)
-            try {
-                val log = logs[position]
-                showCrashLog(activity, log.name, Utils.readFileContent(log))
-            } catch (e: Exception) {
-                UIUtils.toast("不能打开文件 : " + e.message)
+            val log = adapter.getItem(position) ?: return
+            activity.lifecycleScope.launch {
+                try {
+                    val content = withContext(Dispatchers.IO) { Utils.readFileContent(log) }
+                    showCrashLog(activity, log.name, content)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    UIUtils.toast("不能打开文件 : " + e.message)
+                }
             }
         }
     })
-    val adapter = LogsAdapter(activity, itemClickListener)
-    adapter.datas = logs
+    adapter = LogsAdapter(activity, logs, itemClickListener)
     val recyclerView = view.findViewById<RecyclerView>(R.id.rv_logs).apply {
         layoutManager = LinearLayoutManager(activity)
         this.adapter = adapter
@@ -202,14 +229,15 @@ internal fun showCrashLogsDialog(activity: Activity) {
 
         override fun onSwiped(viewHolder: RecyclerView.ViewHolder, swipeDir: Int) {
             val position = viewHolder.adapterPosition
-            val log = logs[position]
+            val log = adapter.getItem(position) ?: return
             try {
                 if (log.delete()) {
                     UIUtils.toast(log.name + " 已经删除")
-                    logs.removeAt(position)
-                    adapter.notifyItemRemoved(position)
+                    adapter.removeAt(position)
                 } else {
                     UIUtils.toast(log.name + " 删除失败")
+                    // The swiped row comes back.
+                    adapter.notifyItemChanged(position)
                 }
             } catch (e: Exception) {
                 UIUtils.errorSnack(activity.contentView(), log.name + " 删除失败", e.message)
@@ -237,12 +265,28 @@ private fun showCrashLog(context: Context, name: String, content: String) {
         .show()
 }
 
-private class LogsAdapter(context: Context, itemClickListener: RecyclerItemClickListener) : BaseRvAdapter<File>() {
+/** The crash logs' rows, over [logs]. */
+internal class LogsAdapter(
+    context: Context,
+    private val logs: MutableList<File>,
+    itemClickListener: RecyclerItemClickListener?,
+) : BaseRvAdapter<File>() {
 
     private val inflater = LayoutInflater.from(context)
 
     init {
         mItemClickListener = itemClickListener
+        datas = logs
+    }
+
+    /**
+     * Takes the row at [position] away. The rows after it move up and are bound again, as a row's tag holds the place
+     * a tap opens.
+     */
+    fun removeAt(position: Int) {
+        logs.removeAt(position)
+        notifyItemRemoved(position)
+        notifyItemRangeChanged(position, logs.size - position)
     }
 
     override fun onCreateViewHolderImpl(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =

@@ -27,6 +27,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -103,6 +105,44 @@ class SettingsViewModelTest {
 
         assertEquals("https://img.invalid", settings.imageHost)
         assertEquals("the main screen still hears of it", HiApplication.RECREATE, HiApplication.getSettingStatus())
+    }
+
+    @Test
+    fun aSecondUpdateWhileOneIsUnderWayStartsNothing() = runTest(dispatcher) {
+        val answer = CompletableDeferred<Unit>()
+        server.answer = answer
+        val results = mutableListOf<ServerUpdated>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.serverResults.toList(results) }
+
+        assertTrue(viewModel.updateForumServer())
+        runCurrent()
+        assertFalse(viewModel.updateForumServer())
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(true), server.forced)
+        assertEquals(1, results.size)
+        assertTrue("another may start once it is done", viewModel.updateForumServer())
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun aSecondClearingWhileOneIsUnderWayStartsNothing() = runTest(dispatcher) {
+        val results = mutableListOf<CacheCleared>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.cacheResults.toList(results) }
+
+        assertTrue(viewModel.clearImageCache())
+        assertFalse(viewModel.clearImageCache())
+        // The files are cleared on the IO dispatcher.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (results.isEmpty()) {
+            check(System.currentTimeMillis() < deadline) { "no result" }
+            Thread.sleep(10)
+            advanceUntilIdle()
+        }
+
+        assertEquals("one clearing, one result", 1, results.size)
+        assertTrue("another may start once it is done", viewModel.clearImageCache())
     }
 
     /** Does what the real one does to the settings, without the site. */
