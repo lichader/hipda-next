@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -77,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
@@ -86,9 +88,11 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -163,6 +167,9 @@ internal fun EditorScreen(
             setOnFocusChangeListener { _, focused -> if (!focused) viewModel.saveDraft() }
         }
     }
+    // The post's images show in the text as 图片 N blocks.
+    val imageBlocks = ImageBlockStyle(state.imageNumbers, colors.secondaryContainer.toArgb(), colors.onSecondaryContainer.toArgb())
+    SideEffect { box.images = imageBlocks }
     // The editor changed the text: the box follows, with the cursor where the editor put it.
     LaunchedEffect(state.textVersion) {
         if (box.text.toString() != viewModel.content) box.setText(viewModel.content)
@@ -497,7 +504,7 @@ private fun Images(state: EditorState, onInsert: (String) -> Unit, onRetry: (Uri
             }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.images, key = EditorImage::id) { image -> Thumbnail(image) { onInsert(image.id) } }
+            items(state.images, key = EditorImage::id) { image -> Thumbnail(image, state.imageNumbers[image.id]) { onInsert(image.id) } }
             items(state.failedImages, key = { it.uri }) { image ->
                 FailedThumbnail(image, enabled = state.upload == null) { onRetry(image.uri) }
             }
@@ -555,15 +562,17 @@ private fun ImageSize(original: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+/** An uploaded image, captioned 图片 [number] as its block in the text is: a tap puts it in the text again. */
 @Composable
-private fun Thumbnail(image: EditorImage, onClick: () -> Unit) {
+private fun Thumbnail(image: EditorImage, number: Int?, onClick: () -> Unit) {
+    val name = number?.let { "图片 $it" }
     Box(
         Modifier
             .size(THUMBNAIL_SIZE)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable(onClickLabel = "插入", role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "图片 ${image.id}" },
+            .semantics { contentDescription = name ?: "图片" },
         contentAlignment = Alignment.Center,
     ) {
         val thumb = image.thumb
@@ -572,8 +581,28 @@ private fun Thumbnail(image: EditorImage, onClick: () -> Unit) {
         } else {
             Icon(painterResource(R.drawable.ic_add_photo), contentDescription = null)
         }
+        if (name != null) {
+            Text(
+                name,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(ThumbnailCaption)
+                    .heightIn(min = 20.dp)
+                    .wrapContentHeight()
+                    .padding(horizontal = 8.dp)
+                    .clearAndSetSemantics {},
+            )
+        }
     }
 }
+
+/** Behind a thumbnail's caption, which shows on any picture. */
+private val ThumbnailCaption = Color(0x99171C1F)
 
 /** Just above the keyboard: the smileys, or back to the keyboard while they show, and images to upload. */
 @Composable

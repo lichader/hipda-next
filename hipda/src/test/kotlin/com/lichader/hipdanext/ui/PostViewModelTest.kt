@@ -184,6 +184,20 @@ class PostViewModelTest {
     }
 
     @Test
+    fun anEditNumbersThePostsImagesAsItsTextHasThemAndSendsTheirCodesAsTheyWere() = runTest(dispatcher) {
+        val text = "看图\n[attachimg]8000002[/attachimg]\n[img]https://x/1.jpg[/img]\n[attachimg]8000001[/attachimg]\n再看一次[attachimg]8000002[/attachimg]"
+        repository.text = text
+        val viewModel = viewModel(
+            PostHelper.MODE_EDIT_POST, PostActivity.ARG_FID_KEY to 2, PostActivity.ARG_TID_KEY to "3000001", PostActivity.ARG_PID_KEY to "4000001",
+        )
+        advanceUntilIdle()
+        assertEquals(mapOf("8000002" to 1, "8000001" to 2), viewModel.state.value.imageNumbers)
+
+        viewModel.send()
+        assertEquals("the codes go as they came", text, sender.sent.single().post.content)
+    }
+
+    @Test
     fun aPostTheForumWouldRefuseIsNotSent() = runTest(dispatcher) {
         repository.types = mapOf("0" to "请选择", "7" to "数码")
         val viewModel = viewModel(PostHelper.MODE_NEW_THREAD, PostActivity.ARG_FID_KEY to 6)
@@ -323,6 +337,7 @@ class PostViewModelTest {
 
         assertEquals(listOf("9000001"), viewModel.state.value.images.map { it.id })
         assertEquals("看图\n[attachimg]9000001[/attachimg]\n", viewModel.content)
+        assertEquals("图片 1", mapOf("9000001" to 1), viewModel.state.value.imageNumbers)
         val failed = events.filterIsInstance<Event.UploadFailed>().single()
         assertEquals(listOf("图片上传失败：无效上传图片ID", "原图限制"), listOf(failed.message, failed.detail))
         assertEquals(listOf(uris[1]), viewModel.state.value.failedImages.map { it.uri })

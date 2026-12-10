@@ -19,7 +19,7 @@ import com.lichader.hipdanext.db.DraftImage
 import com.lichader.hipdanext.db.PollJson
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.post.PollFields
-import com.lichader.hipdanext.ui.smiley.SmileySpans
+import com.lichader.hipdanext.ui.post.imageIds
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Utils
 import com.vdurmont.emoji.EmojiParser
@@ -67,6 +67,11 @@ data class EditorState(
     val typeId: String? = "0",
     /** The images uploaded while writing, which can be put in the text again. */
     val images: List<EditorImage> = emptyList(),
+    /**
+     * The post's images by attachment ID, numbered from 1 in the order they came into it: uploaded, or already in the
+     * text. The text shows each image's code as 图片 N, and its thumbnail says the same.
+     */
+    val imageNumbers: Map<String, Int> = emptyMap(),
     /** The images whose upload failed, which a tap uploads again. */
     val failedImages: List<FailedImage> = emptyList(),
     /** While images upload: which one (from 1) is being sent, of how many. */
@@ -197,6 +202,7 @@ class PostViewModel @Inject constructor(
     val events: Flow<Event> = _events.receiveAsFlow()
 
     init {
+        number(imageIds(content))
         viewModelScope.launch { drafts.draft(draftKey)?.let(::restore) }
         // With the session expired, the forum's editor loads once the user has logged in again.
         if (!quick && !_state.value.sessionExpired) load()
@@ -387,7 +393,7 @@ class PostViewModel @Inject constructor(
         savedState.remove<String>(STATE_TYPE)
         savedState[STATE_SUBJECT] = ""
         removePoll()
-        _state.update { it.copy(subject = "", typeId = "0", images = emptyList()) }
+        _state.update { it.copy(subject = "", typeId = "0", images = emptyList(), imageNumbers = emptyMap()) }
         replaceContent("", -1)
         info?.let(::show)
     }
@@ -407,6 +413,8 @@ class PostViewModel @Inject constructor(
             return
         }
         if (changed) return
+        // Its images numbered as its text has them, then the rest as they were uploaded.
+        number(imageIds(draft.content))
         addImages(images)
         draft.typeId?.let { type ->
             savedState[STATE_TYPE] = type
@@ -433,10 +441,10 @@ class PostViewModel @Inject constructor(
         changedByUser()
     }
 
-    /** Images uploaded earlier: the text box draws them, and they go with the post. */
+    /** Images uploaded earlier: they show as they did, and they go with the post. */
     private fun addImages(images: List<EditorImage>) {
-        images.forEach { SmileySpans.addThumbnail(it.id, it.thumb) }
         _state.update { it.copy(images = it.images + images) }
+        number(images.map(EditorImage::id))
         info?.let { editor -> images.forEach { attach(editor, it.id) } }
     }
 
@@ -559,9 +567,8 @@ class PostViewModel @Inject constructor(
         }
         uploaded += uri
         _state.update { state -> state.copy(failedImages = state.failedImages.filter { it.uri != uri }) }
-        // The text box draws the image where its code is.
-        SmileySpans.addThumbnail(imgId, thumb)
         _state.update { it.copy(images = it.images + EditorImage(imgId, thumb, data)) }
+        number(listOf(imgId))
         insertImage(imgId)
     }
 
@@ -678,7 +685,18 @@ class PostViewModel @Inject constructor(
         content = text
         savedState[STATE_CONTENT] = text
         setCursor(if (cursor < 0) text.length else cursor)
+        // An edited post's images, a draft's, or those of a text put in: numbered as they come in it.
+        number(imageIds(text))
         _state.update { it.copy(textVersion = it.textVersion + 1) }
+    }
+
+    /** Gives the images [ids] that have no number yet the next ones, in order. */
+    private fun number(ids: List<String>) {
+        _state.update { state ->
+            val numbers = LinkedHashMap(state.imageNumbers)
+            ids.forEach { if (it !in numbers) numbers[it] = numbers.size + 1 }
+            if (numbers.size == state.imageNumbers.size) state else state.copy(imageNumbers = numbers)
+        }
     }
 
     private companion object {

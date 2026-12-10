@@ -11,7 +11,6 @@ import androidx.appcompat.app.AppCompatActivity
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.main.readAppearance
 import com.lichader.hipdanext.ui.post.EditorScreen
-import com.lichader.hipdanext.ui.smiley.SmileySpans
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.UIUtils
@@ -56,13 +55,6 @@ class PostActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         viewModel.saveDraft()
-    }
-
-    override fun onDestroy() {
-        // A configuration change recreates the screen, whose text still draws the uploaded images' thumbnails: they
-        // are freed when the editor goes.
-        if (!isChangingConfigurations) SmileySpans.recycleThumbnails()
-        super.onDestroy()
     }
 
     companion object {
