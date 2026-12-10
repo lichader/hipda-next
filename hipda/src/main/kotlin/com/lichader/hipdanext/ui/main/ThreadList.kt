@@ -119,7 +119,7 @@ internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, o
         val down = state.down
         when {
             state.loggedOut -> LoggedOut(bar, onAction)
-            down != null -> ForumDown(state.forum.name, down, bar, onAction)
+            down != null -> ForumDown(state, down, bar, onAction)
             else -> Threads(state, bar, onAction)
         }
     }
@@ -583,11 +583,11 @@ private fun ForumTitle(name: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * The forum can't be opened, for [reason]: under the forum's name, in the middle of the room above the navigation
- * bar, with 重试 and 清除网络缓存后重试. Pulling asks again too.
+ * The forum can't be opened, for [reason]: under the forum's name and its thread types, which stay to choose another,
+ * in the middle of the room above the navigation bar, with 重试 and 清除网络缓存后重试. Pulling asks again too.
  */
 @Composable
-private fun ForumDown(forum: String, reason: String, bar: Dp, onAction: (MainAction) -> Unit) {
+private fun ForumDown(state: MainScreenState, reason: String, bar: Dp, onAction: (MainAction) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         var title by remember { mutableIntStateOf(0) }
         val room = maxHeight - bar - with(LocalDensity.current) { title.toDp() }
@@ -597,7 +597,10 @@ private fun ForumDown(forum: String, reason: String, bar: Dp, onAction: (MainAct
                 .verticalScroll(rememberScrollState())
                 .padding(start = 12.dp, end = 12.dp, bottom = bar),
         ) {
-            ForumTitle(forum, Modifier.onSizeChanged { title = it.height })
+            Column(Modifier.onSizeChanged { title = it.height }) {
+                ForumTitle(state.forum.name)
+                if (state.types.isNotEmpty()) TypeButtons(state.types, state.typeId) { onAction(MainAction.SelectType(it)) }
+            }
             ForumDownMessage(
                 reason,
                 onRetry = { onAction(MainAction.Refresh) },

@@ -5,6 +5,7 @@ import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.thread.ReadingPosition
 import com.lichader.hipdanext.data.thread.ReadingPositions
+import com.lichader.hipdanext.data.thread.SavedThreadPage
 import com.lichader.hipdanext.data.thread.ThreadDrafts
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
@@ -48,6 +49,9 @@ class ThreadScreenViewModelTest {
     private val networkCache = FakeNetworkCache()
     private val blacklist = FakeBlacklist()
 
+    /** Whether the phone has a network. */
+    private var connected = true
+
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -56,7 +60,7 @@ class ThreadScreenViewModelTest {
 
     /** A view model whose screen is in front of the reader, unless [showing] says otherwise. */
     private fun viewModel(showing: Boolean = true) =
-        ThreadScreenViewModel(repository, ForumErrorFormatter { true }, updates, positions, drafts, blacklist, networkCache).also { it.showing(showing) }
+        ThreadScreenViewModel(repository, ForumErrorFormatter { connected }, updates, positions, drafts, blacklist, networkCache).also { it.showing(showing) }
 
     private val ThreadScreenViewModel.pages get() = state.value.pages.map { it.page }
     private val ThreadScreenViewModel.pids get() = state.value.posts.map { it.pid }
@@ -877,6 +881,140 @@ class ThreadScreenViewModelTest {
     }
 
     /** The thread opened at its last page, 3, which holds floor 5 alone, as at [time]. */
+    @Test
+    fun withoutANetworkASavedPageOpensWithoutAsking() = runTest(dispatcher) {
+        repository.saved[3] = 500
+        positions.floors["100"] = 5
+        connected = false
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), repository.calls)
+        assertEquals(listOf("3-1", "3-2"), vm.pids)
+        assertEquals(ScrollTarget.Floor(5), vm.state.value.scrollTo)
+        assertEquals("loaded when it was saved", 500L, vm.state.value.offline)
+        assertEquals("its last page says when it was saved", ThreadScreenViewModel.Check(500, 0), vm.state.value.checked)
+        assertNull(vm.state.value.down)
+    }
+
+    @Test
+    fun withoutANetworkAPageNeverSavedSaysSoWithoutAsking() = runTest(dispatcher) {
+        repository.saved[1] = 500
+        connected = false
+        val vm = viewModel()
+        vm.open("100", "标题", page = 2, atLastPost = false)
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), repository.calls)
+        assertTrue(vm.state.value.posts.isEmpty())
+        assertEquals(ForumErrorFormatter.NO_NETWORK, vm.state.value.down)
+
+        // 重试 still without a network asks nothing either.
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), repository.calls)
+        assertEquals(ForumErrorFormatter.NO_NETWORK, vm.state.value.down)
+    }
+
+    @Test
+    fun withoutANetworkTheLastPostAndALinkedPostOpenFromTheDevice() = runTest(dispatcher) {
+        repository.saved[1] = 500
+        repository.saved[2] = 600
+        connected = false
+        val vm = viewModel()
+        vm.open("100", "标题", page = 0, atLastPost = true)
+        advanceUntilIdle()
+        assertEquals("the latest page kept", listOf(2), vm.pages)
+        assertEquals(ScrollTarget.LastPost, vm.state.value.scrollTo)
+
+        vm.openPost("1-2", "100")
+        advanceUntilIdle()
+        assertEquals(listOf(1), vm.pages)
+        assertEquals(ScrollTarget.Post("1-2"), vm.state.value.scrollTo)
+        assertEquals(500L, vm.state.value.offline)
+        assertEquals(emptyList<String>(), repository.calls)
+    }
+
+    @Test
+    fun withoutANetworkThePageAfterComesFromTheDeviceOrSaysThereIsNone() = runTest(dispatcher) {
+        repository.saved[1] = 600
+        repository.saved[2] = 500
+        connected = false
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.scrolled()
+
+        vm.reading(1, lastInView = 2)
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2), vm.pages)
+        assertEquals("the older of the two", 500L, vm.state.value.offline)
+
+        vm.reading(3, lastInView = 4)
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2), vm.pages)
+        assertEquals(PageLoad.Failed("没有网络"), vm.state.value.next)
+        assertEquals(emptyList<String>(), repository.calls)
+    }
+
+    @Test
+    fun withoutANetworkAJumpToAPageNeverSavedLeavesThePagesShown() = runTest(dispatcher) {
+        repository.saved[1] = 500
+        connected = false
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+
+        vm.goTo(3)
+        advanceUntilIdle()
+        assertEquals(listOf(1), vm.pages)
+        assertEquals("没有网络", vm.state.value.error)
+        assertEquals(500L, vm.state.value.offline)
+        assertEquals(emptyList<String>(), repository.calls)
+    }
+
+    @Test
+    fun whenTheNetworkGoesAReloadOrACheckAsksNothingAndSaysWhenThePagesLoaded() = runTest(dispatcher) {
+        val vm = openedAtTheEnd(time = 1_000)
+        connected = false
+        vm.clock = { 2_000 }
+
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals(1_000L, vm.state.value.offline)
+        assertFalse(vm.state.value.loading)
+
+        vm.checkNew()
+        advanceUntilIdle()
+        assertEquals(ThreadScreenViewModel.Check(2_000, 0, failed = true, offline = true), vm.state.value.checked)
+        assertFalse(vm.state.value.checking)
+        assertEquals("only the first page", listOf("last 100"), repository.calls)
+    }
+
+    @Test
+    fun withTheNetworkBackRetryLoadsThePageTheReaderIsOnInPlace() = runTest(dispatcher) {
+        repository.saved[1] = 500
+        repository.saved[2] = 500
+        connected = false
+        val vm = viewModel()
+        vm.open("100", "标题", page = 1, atLastPost = false)
+        advanceUntilIdle()
+        vm.scrolled()
+        vm.reading(1, lastInView = 2)
+        advanceUntilIdle()
+        vm.reading(3, lastInView = 4)
+        advanceUntilIdle()
+
+        connected = true
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals("one request, for the page the reader is on", listOf(page(2)), repository.calls)
+        assertEquals(listOf(2), vm.pages)
+        assertEquals(ScrollTarget.Floor(3), vm.state.value.scrollTo)
+        assertNull(vm.state.value.offline)
+    }
+
     private suspend fun TestScope.openedAtTheEnd(time: Long = 1_000): ThreadScreenViewModel {
         repository.pages[3] = listOf("3-1" to 5)
         val vm = viewModel()
@@ -1347,5 +1485,16 @@ class ThreadScreenViewModelTest {
         override suspend fun read(html: String, tid: String?): ThreadPage = throw UnsupportedOperationException()
 
         override suspend fun warnings(tid: String, uid: String): Warnings = Warnings("警告", listOf("一次"), "说明")
+
+        /** Pages kept on the device, of everyone's posts, and when they were saved. */
+        val saved = mutableMapOf<Int, Long>()
+
+        override suspend fun savedPage(tid: String, page: Int, authorId: String?) =
+            saved[page]?.takeIf { authorId == null }?.let { SavedThreadPage(page(page), it) }
+
+        override suspend fun savedLastPage(tid: String) = saved.keys.maxOrNull()?.let { SavedThreadPage(page(it), saved.getValue(it)) }
+
+        override suspend fun savedPageOfPost(pid: String, tid: String?) =
+            pid.substringBefore('-').toInt().let { n -> saved[n]?.let { SavedThreadPage(page(n), it) } }
     }
 }

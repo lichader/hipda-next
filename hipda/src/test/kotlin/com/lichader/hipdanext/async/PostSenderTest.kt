@@ -417,6 +417,9 @@ class PostSenderTest {
         override suspend fun authorId(tid: String) = "200001"
         override suspend fun read(html: String, tid: String?) = page()
         override suspend fun warnings(tid: String, uid: String) = Warnings("t", listOf("r"), "n")
+        override suspend fun savedPage(tid: String, page: Int, authorId: String?) = null
+        override suspend fun savedLastPage(tid: String) = null
+        override suspend fun savedPageOfPost(pid: String, tid: String?) = null
     }
 
     @Test
