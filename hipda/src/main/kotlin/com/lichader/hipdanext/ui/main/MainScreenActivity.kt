@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,6 +73,9 @@ import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
 import com.lichader.hipdanext.ui.setting.BlacklistActivity
+import com.lichader.hipdanext.ui.post.UnsentPostCard
+import com.lichader.hipdanext.ui.post.UnsentPostViewModel
+import com.lichader.hipdanext.ui.post.alreadyPostedMessage
 import com.lichader.hipdanext.ui.thread.ThreadPane
 import com.lichader.hipdanext.ui.thread.ThreadRequest
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
@@ -128,11 +132,15 @@ class MainScreenActivity : AppCompatActivity() {
     private val favorites: FavoritesViewModel by viewModels()
     private val chores: ChoresViewModel by viewModels()
     private val outbox: OutboxViewModel by viewModels()
+    private val unsent: UnsentPostViewModel by viewModels()
 
     private var forumId by mutableIntStateOf(0)
     private var typeId by mutableStateOf("")
     private var reloading by mutableStateOf(false)
     private var loggedOut by mutableStateOf(false)
+
+    /** A new thread written from here is on its way: its own result tells the user, not the outbox's notice. */
+    private var posting = false
     private var account by mutableStateOf<AccountEntry?>(null)
     private var savedAccounts by mutableStateOf(emptyList<AccountEntry>())
     private var unreadMessages by mutableIntStateOf(0)
@@ -295,15 +303,28 @@ class MainScreenActivity : AppCompatActivity() {
                 val listPane = rememberListPaneState()
                 // Whether the list collapsed itself to make way for an editor beside the thread.
                 val listMadeWay = rememberSaveable { mutableStateOf(false) }
-                if (wide) {
-                    ListAndThread(state.copy(selected = openThread?.tid), layout, listPane, listMadeWay)
-                } else {
-                    // Narrowed, as when a foldable folds, with a thread beside the list: the thread goes on alone.
-                    LaunchedEffect(Unit) {
-                        openThread?.let { startActivity(ThreadScreenActivity.intent(this@MainScreenActivity, it)) }
-                        openThread = null
+                Box(Modifier.fillMaxSize()) {
+                    if (wide) {
+                        ListAndThread(state.copy(selected = openThread?.tid), layout, listPane, listMadeWay)
+                    } else {
+                        // Narrowed, as when a foldable folds, with a thread beside the list: the thread goes on alone.
+                        LaunchedEffect(Unit) {
+                            openThread?.let { startActivity(ThreadScreenActivity.intent(this@MainScreenActivity, it)) }
+                            openThread = null
+                        }
+                        MainScreen(state, snackbar, onAction = ::onAction)
                     }
-                    MainScreen(state, snackbar, onAction = ::onAction)
+                    // A new thread written from here that may not have gone out.
+                    val unsentCard by unsent.card.collectAsStateWithLifecycle()
+                    unsentCard?.let {
+                        UnsentPostCard(
+                            it, unsent::retry,
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 24.dp),
+                        )
+                    }
                 }
             }
         }
@@ -332,7 +353,8 @@ class MainScreenActivity : AppCompatActivity() {
                 launch { login.messages.collect(UIUtils::toast) }
                 launch { postSender.events.events.collect(::onPostEvent) }
                 // Posts that did not go out, or may not have: a notice, and nothing sent until the user says so.
-                launch { outbox.notices.collect(::showOutboxNotice) }
+                launch { outbox.notices.collect { if (!posting) showOutboxNotice(it) } }
+                launch { unsent.events.collect(::onUnsentEvent) }
                 launch {
                     threadUpdates.events.collect { event ->
                         val tid = event.mTid
@@ -911,6 +933,7 @@ class MainScreenActivity : AppCompatActivity() {
         }
         if (event.mSessionId != sessionId) return
         postSender.events.take(event)
+        posting = event.mStatus == Constants.STATUS_IN_PROGRESS
         when (event.mStatus) {
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
@@ -921,10 +944,31 @@ class MainScreenActivity : AppCompatActivity() {
             else -> {
                 // The session had expired: the new thread goes on in the editor, with the login sheet over it.
                 val draft = event.mDraft
-                if (event.mSessionExpired && draft != null) FragmentUtils.showNewPostActivity(this, draft.fid, sessionId, sessionExpired = true)
-                else showMessage(event.mMessage)
+                val unsentId = event.mMaybeSentId
+                when {
+                    event.mSessionExpired && draft != null -> FragmentUtils.showNewPostActivity(this, draft.fid, sessionId, sessionExpired = true)
+                    // It may have gone out: the card asks before anything is sent again.
+                    unsentId != null -> {
+                        // 正在发表... is over, and would cover the card's buttons.
+                        snackbar.currentSnackbarData?.dismiss()
+                        unsent.show(unsentId, event.mMode, event.mMaybeSentCause.orEmpty())
+                    }
+                    else -> showMessage(event.mMessage)
+                }
             }
         }
+    }
+
+    /** 重发 settled a new thread that may not have gone out: it says how, and the list shows it. */
+    private fun onUnsentEvent(event: UnsentPostViewModel.Event) {
+        showMessage(
+            when (event) {
+                is UnsentPostViewModel.Event.AlreadyPosted -> alreadyPostedMessage(event.mode)
+                is UnsentPostViewModel.Event.Sent -> "发表成功!"
+            },
+        )
+        outbox.refresh()
+        threadList.refresh()
     }
 
     /** "有 1 条帖子没有发出", with 查看, which opens the drafts' page, where they are. */
@@ -976,8 +1020,8 @@ class MainScreenActivity : AppCompatActivity() {
                 }
                 // A typed login left the account before it; what showed of that one goes.
                 if (event.manual && !login.isLoggedIn()) onAccountChanged() else updateAccount()
-                // A login typed into the sheet shows its error there.
-                if (!event.manual || login.form.value == null) showMessage(login.failureMessage(event.outcome))
+                // A login typed into a sheet shows its error there, whether this screen's or the editor's.
+                if (!event.manual) showMessage(login.failureMessage(event.outcome))
             }
         }
     }

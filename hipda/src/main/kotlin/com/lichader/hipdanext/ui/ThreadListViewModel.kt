@@ -100,8 +100,7 @@ class ThreadListViewModel @Inject constructor(
     }
 
     /**
-     * 清除网络缓存后重试: clears the forum's cookies and the HTTP cache, then loads the first page, with one request.
-     * Clearing the cookies ends the login session.
+     * 清除网络缓存后重试: clears the network cache, keeping the login, then loads the first page, with one request.
      */
     fun clearCacheAndRetry() {
         if (isLoading) return

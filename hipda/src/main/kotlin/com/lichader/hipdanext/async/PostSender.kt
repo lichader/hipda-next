@@ -4,11 +4,13 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.data.post.OutboxRepository
+import com.lichader.hipdanext.data.post.Outcome
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.di.ApplicationScope
+import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
@@ -113,6 +115,10 @@ class PostSender @Inject constructor(
         event.mMessage = post.message
         event.mSessionExpired = sending.sessionExpired
         event.mDraft = draft
+        sending.maybeSent?.let { cause ->
+            event.mMaybeSentId = draft?.let { outbox.idOf(it.key) }
+            event.mMaybeSentCause = cause
+        }
 
         delay(MIN_SEND_TIME_MS - (System.currentTimeMillis() - start))
         events.send(event)
@@ -141,6 +147,10 @@ class PostSender @Inject constructor(
 
         /** The forum answered logged out: the session had expired. */
         var sessionExpired = false
+            private set
+
+        /** Why the post may have gone out without the forum saying so, if it may have; only for a post from a draft. */
+        var maybeSent: String? = null
             private set
 
         suspend fun send() {
@@ -230,6 +240,7 @@ class PostSender @Inject constructor(
                     }
                     is PostResult.Refused -> {
                         status = Constants.STATUS_FAIL
+                        if (draft != null) maybeSent = (OutboxRepository.outcomeOf(answer) as? Outcome.Unknown)?.reason
                         "发表失败! " + (answer.message?.let { "\n" + it } ?: "")
                     }
                     PostResult.LoggedOut -> {
@@ -243,6 +254,7 @@ class PostSender @Inject constructor(
             } catch (e: Exception) {
                 Logger.e(e)
                 status = Constants.STATUS_FAIL
+                if (draft != null) maybeSent = (OutboxRepository.outcomeOf(e) as? Outcome.Unknown)?.let { if (e is ForumException.Http) "论坛返回 ${e.code}" else it.reason }
                 "发表失败 : " + errors.format(e)
             }
             if (delete) text = text.replace("发表", "删除")

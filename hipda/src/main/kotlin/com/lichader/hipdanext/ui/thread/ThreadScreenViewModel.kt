@@ -506,8 +506,7 @@ class ThreadScreenViewModel @Inject constructor(
     }
 
     /**
-     * 清除网络缓存后重试: clears the forum's cookies and the HTTP cache, then loads as [refresh] does, with one request.
-     * Clearing the cookies ends the login session.
+     * 清除网络缓存后重试: clears the network cache, keeping the login, then loads as [refresh] does, with one request.
      */
     fun clearCacheAndRetry() {
         if (clearJob?.isActive == true || loadJob?.isActive == true) return
