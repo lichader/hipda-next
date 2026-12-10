@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.net.CookieStore
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -46,6 +47,9 @@ sealed interface LoginOutcome {
 
     /** Sending the login failed; it was sent once, and may have reached the forum. */
     data class SubmitFailed(val error: ForumException) : LoginOutcome
+
+    /** The account was logged out or left while the login ran, so the session it brought was dropped. */
+    object Abandoned : LoginOutcome
 }
 
 /** What the screens hear of logins, typed in ([manual]) or automatic, such as the site adapter's session renewal. */
@@ -102,6 +106,12 @@ interface AccountRepository {
      */
     suspend fun login(manual: Boolean): LoginOutcome
 
+    /**
+     * Logs in, as typed in, with [credentials], which become the stored account's only once the forum takes them;
+     * nothing of them is kept otherwise. Otherwise as [login].
+     */
+    suspend fun login(credentials: Credentials): LoginOutcome
+
     /** Forgets the account: credentials, session cookies and the account's cached data. */
     fun logout()
 
@@ -114,7 +124,8 @@ interface AccountRepository {
     /**
      * Switches to saved account [username] with the session cookies put away for it, without a request: the current
      * account is left as by [leave], and a new generation starts. False if the account isn't saved or its session
-     * isn't kept; nothing changes then, and the user has to log in to it.
+     * isn't kept, or while a login runs, whose session would take the account's place; nothing changes then, and the
+     * user has to log in to it.
      */
     fun switchTo(username: String): Boolean
 
@@ -140,8 +151,7 @@ class DefaultAccountRepository @Inject constructor(
     override val loginEvents = StickyEvents<LoginEvent>()
 
     /** Whether the user was told that the session ended; told again only after a login or logout. */
-    @Volatile
-    private var sessionEndTold = false
+    private val sessionEndTold = AtomicBoolean(false)
 
     /** One login at a time: the jobs' relogin and the site adapter's session renewal can coincide. */
     private val loginLock = Mutex()
@@ -159,37 +169,43 @@ class DefaultAccountRepository @Inject constructor(
 
     override suspend fun login(manual: Boolean): LoginOutcome {
         if (!manual && !hasStoredCredentials()) {
-            if (hasAccount() && !sessionEndTold) {
-                sessionEndTold = true
-                loginEvents.send(LoginEvent.SessionEnded())
-            }
+            if (hasAccount() && sessionEndTold.compareAndSet(false, true)) loginEvents.send(LoginEvent.SessionEnded())
             return LoginOutcome.NoCredentials
         }
+        return login(manual, null)
+    }
+
+    override suspend fun login(credentials: Credentials): LoginOutcome = login(true, credentials)
+
+    /** A login with [typed] credentials, or with the stored ones. */
+    private suspend fun login(manual: Boolean, typed: Credentials?): LoginOutcome {
         loginEvents.send(LoginEvent.Started(manual))
         val seen = logins
         val outcome = loginLock.withLock {
             // Another login finished while this one waited; for an automatic login, its session will do.
-            if (!manual && logins != seen && isLoggedIn()) LoginOutcome.Success else submitLogin(manual)
+            if (!manual && logins != seen && isLoggedIn()) LoginOutcome.Success else submitLogin(manual, typed)
         }
-        if (outcome == LoginOutcome.Success) sessionEndTold = false
+        if (outcome == LoginOutcome.Success) sessionEndTold.set(false)
         loginEvents.send(LoginEvent.Ended(manual, outcome))
         return outcome
     }
 
-    private suspend fun submitLogin(manual: Boolean): LoginOutcome {
+    private suspend fun submitLogin(manual: Boolean, typed: Credentials?): LoginOutcome {
+        // Logging out or leaving the account starts a new generation, which this login then no longer belongs to.
+        val generation = _generation.value
         val token = try {
             api.loginToken()
         } catch (e: ForumException) {
             return LoginOutcome.FormUnavailable(e)
         }
-        if (!settings.isLoginInfoValid) return LoginOutcome.Incomplete
-
-        val credentials = Credentials(
+        val credentials = typed ?: Credentials(
             username = settings.username,
             password = settings.password,
             questionId = settings.secQuestion.orEmpty(),
             answer = settings.secAnswer.orEmpty(),
         )
+        if (credentials.username.isEmpty() || credentials.password.isEmpty()) return LoginOutcome.Incomplete
+
         // Sent once: a request that failed on the network may have reached the forum, so the user retries.
         val result = try {
             api.submit(token, credentials)
@@ -199,7 +215,19 @@ class DefaultAccountRepository @Inject constructor(
         // Used once (#4): the session cookie keeps the account logged in from here.
         settings.forgetSavedPassword()
         if (result != LoginResult.Success) return LoginOutcome.Refused(result)
+        if (_generation.value != generation) {
+            // Logged out meanwhile: the session cookies the login brought are no one's. (Switching to an account
+            // waits for the login: [switchTo].)
+            if (!hasAccount()) cookieStore.removeAll()
+            return LoginOutcome.Abandoned
+        }
         logins++
+        if (typed != null) {
+            // Only now that the forum took them are they the stored account's.
+            settings.username = typed.username
+            settings.secQuestion = typed.questionId
+            settings.uid = ""
+        }
         if (manual) {
             // Saved for switching back to it; its uid comes with the first page it loads (ThreadListRepository).
             if (settings.getProfile(settings.username) == null) settings.saveCurrentProfile()
@@ -217,24 +245,29 @@ class DefaultAccountRepository @Inject constructor(
         signOut()
     }
 
-    override fun leave() {
+    override fun leave() = leave(newGeneration = true)
+
+    /** [leave], starting a new generation only with [newGeneration]. */
+    private fun leave(newGeneration: Boolean) {
         if (!hasAccount()) return
         val uid = currentUid()
         if (uid.isNotEmpty()) jars.putAway(uid) else cookieStore.removeAll()
-        signOut()
+        signOut(newGeneration)
     }
 
     override fun switchTo(username: String): Boolean {
         if (isLoggedIn() && username.equals(settings.username, ignoreCase = true)) return true
+        // A login on its way would bring its session into the account switched to.
+        if (loginLock.isLocked) return false
         val profile = settings.getProfile(username) ?: return false
         val uid = profile.uid.orEmpty()
         if (uid.isEmpty() || jars.putAwayCookies(uid).none { it.name == AUTH_COOKIE }) return false
-        leave()
+        leave(newGeneration = false)
         jars.takeOut(uid)
         settings.username = profile.username.orEmpty()
         settings.uid = uid
         settings.secQuestion = profile.secQuestion.orEmpty()
-        // Again, now that the new account is current.
+        // Once, now that the new account is current: screens reload once, for it.
         _generation.update { it + 1 }
         return true
     }
@@ -248,11 +281,11 @@ class DefaultAccountRepository @Inject constructor(
     private fun currentUid(): String = settings.uid.ifEmpty { settings.getProfile(settings.username)?.uid.orEmpty() }
 
     /**
-     * Forgets the current account's credentials and cached data, its session cookies having gone, and starts a new
-     * generation.
+     * Forgets the current account's credentials and cached data, its session cookies having gone, and with
+     * [newGeneration] starts a new generation.
      */
-    private fun signOut() {
-        sessionEndTold = false
+    private fun signOut(newGeneration: Boolean = true) {
+        sessionEndTold.set(false)
         settings.username = ""
         settings.forgetSavedPassword()
         settings.secQuestion = ""
@@ -260,7 +293,7 @@ class DefaultAccountRepository @Inject constructor(
         notiHelper.clearNotification()
         favoritesCache.clear()
         settings.blacklists = ArrayList()
-        _generation.update { it + 1 }
+        if (newGeneration) _generation.update { it + 1 }
     }
 
     private companion object {

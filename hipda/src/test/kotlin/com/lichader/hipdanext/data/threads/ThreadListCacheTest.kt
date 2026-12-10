@@ -68,6 +68,24 @@ class ThreadListCacheTest {
     }
 
     @Test
+    fun anEmptyTypeIsAllTypes() = runBlocking {
+        cache.save(2, "", threads, types)
+
+        assertEquals(threads, cache.read(2, null)!!.threads)
+        assertEquals(threads, cache.read(2, "")!!.threads)
+    }
+
+    @Test
+    fun nothingIsKeptOrReadWithoutAUid() = runBlocking {
+        settings.uid = ""
+        cache.save(2, null, threads, types)
+        assertNull(cache.read(2, null))
+
+        settings.uid = "200001"
+        assertNull("nothing was saved", cache.read(2, null))
+    }
+
+    @Test
     fun anotherAccountDoesNotSeeIt() = runBlocking {
         cache.save(2, null, threads, types)
         settings.uid = "200002"

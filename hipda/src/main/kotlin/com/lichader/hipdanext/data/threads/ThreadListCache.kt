@@ -38,14 +38,16 @@ class FileThreadListCache @Inject constructor(
 
     private val dir = File(context.cacheDir, "thread-lists")
 
-    private fun file(forumId: Int, typeId: String?) = File(dir, "$forumId-${typeId ?: "default"}.json")
+    /** Null and empty both mean all types, so they share a file. */
+    private fun file(forumId: Int, typeId: String?) = File(dir, "$forumId-${typeId?.ifEmpty { null } ?: "default"}.json")
 
     override suspend fun read(forumId: Int, typeId: String?): SavedThreads? = withContext(Dispatchers.IO) {
         val file = file(forumId, typeId)
-        if (!file.isFile) return@withContext null
+        val uid = settings.uid
+        if (uid.isNullOrEmpty() || !file.isFile) return@withContext null
         try {
             val saved = JSONObject(file.readText())
-            if (saved.optInt("version") != VERSION || saved.optString("uid") != settings.uid.orEmpty()) return@withContext null
+            if (saved.optInt("version") != VERSION || saved.optString("uid") != uid) return@withContext null
             val threads = saved.getJSONArray("threads")
             val types = saved.optJSONArray("types") ?: JSONArray()
             SavedThreads(
@@ -61,11 +63,14 @@ class FileThreadListCache @Inject constructor(
     }
 
     override suspend fun save(forumId: Int, typeId: String?, threads: List<ThreadSummary>, types: List<ThreadType>) = withContext(Dispatchers.IO) {
+        // A list is kept only for an account known by its uid, so no other account can take it for its own.
+        val uid = settings.uid
+        if (uid.isNullOrEmpty()) return@withContext
         try {
             dir.mkdirs()
             val saved = JSONObject()
                 .put("version", VERSION)
-                .put("uid", settings.uid.orEmpty())
+                .put("uid", uid)
                 .put("savedAt", System.currentTimeMillis())
                 .put("threads", JSONArray(threads.map { it.toJson() }))
                 .put("types", JSONArray(types.map { JSONObject().put("id", it.id).put("name", it.name) }))

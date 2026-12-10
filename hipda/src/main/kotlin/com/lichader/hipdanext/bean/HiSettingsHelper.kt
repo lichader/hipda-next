@@ -60,7 +60,9 @@ class HiSettingsHelper {
     private var mFont = ""
     private var mForums: List<Int> = ArrayList()
 
-    private var mBlacklists: MutableList<String> = ArrayList()
+    /** Read on any thread; never changed, only replaced. */
+    @Volatile
+    private var mBlacklists: List<String> = emptyList()
 
     private var mMaxPostsInPage = 0
     private var mLastForumId = 0
@@ -471,11 +473,11 @@ class HiSettingsHelper {
         return mNotiTaskEnabled
     }
 
-    /** The list itself, not a copy: it is the one given to the setter, or the one read from the preferences. */
-    var blacklists: MutableList<String>
+    /** A copy of the list given to the setter, or the one read from the preferences, which never changes. */
+    var blacklists: List<String>
         get() = mBlacklists
         set(blacklists) {
-            mBlacklists = blacklists
+            mBlacklists = blacklists.toList()
             val sb = StringBuilder()
             for (username in blacklists) {
                 if (!TextUtils.isEmpty(username)) {
@@ -489,12 +491,13 @@ class HiSettingsHelper {
 
     private fun getBlacklistsFromPref(): List<String> {
         val usernames = mSharedPref.getString(PERF_BLACKLIST, "")!!.split("\n")
-        mBlacklists = ArrayList()
+        val blacklists = ArrayList<String>()
         for (username in usernames) {
-            if (!TextUtils.isEmpty(username) && !mBlacklists.contains(username))
-                mBlacklists.add(username)
+            if (!TextUtils.isEmpty(username) && !blacklists.contains(username))
+                blacklists.add(username)
         }
-        return mBlacklists
+        mBlacklists = blacklists
+        return blacklists
     }
 
     /** Whether a blacklisted user's posts fold to one row that opens, or are hidden as before. */
@@ -511,17 +514,17 @@ class HiSettingsHelper {
         return mBlacklists.contains(username)
     }
 
+    @Synchronized
     fun addToBlacklist(username: String?) {
         if (!username.isNullOrEmpty() && !mBlacklists.contains(username)) {
-            mBlacklists.add(username)
-            blacklists = mBlacklists
+            blacklists = mBlacklists + username
         }
     }
 
+    @Synchronized
     fun removeFromBlacklist(username: String?) {
         if (!username.isNullOrEmpty()) {
-            mBlacklists.remove(username)
-            blacklists = mBlacklists
+            blacklists = mBlacklists - username
         }
     }
 
