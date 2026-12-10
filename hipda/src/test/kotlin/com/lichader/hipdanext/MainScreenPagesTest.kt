@@ -181,11 +181,11 @@ class MainScreenPagesTest {
     fun theFavoritesShortcutOpensSavedOnItsFavorites() {
         ActivityScenario.launch<MainScreenActivity>(shortcut("favorite")).use { scenario ->
             waitForStart()
-            waitFor("收藏 71")
+            waitFor("全部 · 71")
             tab("收藏").assertIsSelected()
-            toggle("收藏").assertIsOn()
+            toggle("全部").assertIsOn()
             assertEquals("one request for the list", 1, requests("my.php?item=favorites"))
-            assertEquals("not 关注", 0, requests("my.php?item=attention"))
+            assertEquals("not 有提醒", 0, requests("my.php?item=attention"))
             backGoesToTheForum(scenario)
         }
     }
@@ -195,7 +195,7 @@ class MainScreenPagesTest {
     @Config(qualifiers = "w1000dp-h800dp")
     fun onAWideWindowTheFavoritesShortcutsThreadsOpenBesideTheList() {
         ActivityScenario.launch<MainScreenActivity>(shortcut("favorite")).use { scenario ->
-            waitFor("收藏 71")
+            waitFor("全部 · 71")
             compose.onNodeWithText("主题 1").performClick()
             waitFor("内容 1")
             scenario.onActivity { assertNull("no screen of its own", shadowOf(it).nextStartedActivity) }

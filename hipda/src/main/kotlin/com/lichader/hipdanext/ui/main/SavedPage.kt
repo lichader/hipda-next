@@ -1,35 +1,30 @@
 package com.lichader.hipdanext.ui.main
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.R
@@ -49,28 +45,26 @@ import com.lichader.hipdanext.forum.lists.ListItem as SavedThread
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.utils.Utils
 
-/** 收藏与关注: the list shown, its threads as far as they are loaded, and whether it is loading or whole. */
+/**
+ * 收藏: the list shown, 全部 (the forum's favorites) or 有提醒 (its attention list), its threads as far as they are
+ * loaded, and whether it is loading or whole.
+ */
 data class SavedPage(
     val list: SavedThreads = SavedThreads.FAVORITES,
     val items: List<SavedThread> = emptyList(),
     val loading: Boolean = false,
     /** All the list's pages are loaded, so its count is known. */
     val complete: Boolean = false,
-    /** The threads picked for 取消收藏 or 取消关注, by ID; null when the list isn't in selection mode. */
-    val selection: Set<String>? = null,
-    /** The thread whose 更多操作 sheet is open, by ID. */
+    /** The thread whose sheet is open, by ID. */
     val menu: String? = null,
+    /** The threads shown with 有新回复时提醒 on, by ID, as far as the device knows. */
+    val reminders: Set<String> = emptySet(),
+    /** Each list's count, where the whole list has been loaded since it last changed. */
+    val counts: Map<SavedThreads, Int> = emptyMap(),
 )
 
-/** Whether a thread is in 收藏 or 关注, as the device last knew. */
-fun interface SavedCheck {
-    fun isSaved(list: SavedThreads, tid: String): Boolean
-}
-
-internal val SavedThreads.label get() = if (this == SavedThreads.FAVORITES) "收藏" else "关注"
-
-/** The other of 收藏 and 关注. */
-internal val SavedThreads.other get() = if (this == SavedThreads.FAVORITES) SavedThreads.ATTENTION else SavedThreads.FAVORITES
+/** The button of each list: 全部 for the favorites, 有提醒 for the attention list. */
+internal val SavedThreads.label get() = if (this == SavedThreads.FAVORITES) "全部" else "有提醒"
 
 /**
  * The thread's latest post, as the saved lists give it: who wrote it, if the text names them, and when. The lists
@@ -92,10 +86,9 @@ internal fun filterSaved(items: List<SavedThread>, query: String): List<SavedThr
 }
 
 /**
- * 收藏与关注 in the list's place: its heading, buttons that switch between the two lists, with their counts when the
- * whole list is loaded, then the threads whose title, forum or latest poster has [query] in it. A long press starts
- * selection mode, for taking several off the list at once; with one picked, 更多操作 offers the thread's last page and
- * changes to the lists.
+ * 收藏 in the list's place: its heading, buttons that switch between 全部 and 有提醒, with their counts where they are
+ * known, then the threads whose title, forum or latest poster has [query] in it, a bell on those with reminders on. A
+ * long press opens the thread's sheet.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -104,9 +97,6 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
     val direction = LocalLayoutDirection.current
     val listState = rememberLazyListState()
     ScrollToTopEffect(listState)
-    val selection = saved.selection
-    // Back leaves selection mode first.
-    BackHandler(enabled = selection != null) { onAction(MainAction.EndSavedSelection) }
     // Pulling shows the indicator until that load ends.
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(saved.loading) { if (!saved.loading) pulled = false }
@@ -132,7 +122,7 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
         ) {
             item(key = "heading") {
                 Text(
-                    "收藏与关注",
+                    "收藏",
                     style = MaterialTheme.typography.displaySmallEmphasized,
                     modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
                 )
@@ -140,7 +130,7 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
             item(key = "lists") {
                 val lists = SavedThreads.entries
                 ConnectedButtons(
-                    lists.map { list -> list.label + if (list == saved.list && saved.complete) " ${saved.items.size}" else "" },
+                    lists.map { list -> list.label + (saved.counts[list]?.let { " · $it" } ?: "") },
                     lists.indexOf(saved.list),
                 ) { onAction(MainAction.SwitchSaved(lists[it])) }
             }
@@ -159,7 +149,11 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
             if (shown.isEmpty() && !saved.loading) {
                 item(key = "empty") {
                     Text(
-                        if (saved.items.isEmpty()) "还没有${saved.list.label}的帖子" else "没有找到符合的帖子",
+                        when {
+                            saved.items.isNotEmpty() -> "没有找到符合的帖子"
+                            saved.list == SavedThreads.FAVORITES -> "还没有收藏的帖子"
+                            else -> "还没有开了提醒的帖子"
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 8.dp, top = 16.dp),
@@ -182,17 +176,26 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
                         title = item.title.orEmpty(),
                         shape = shape,
                         avatars = null,
-                        onClick = {
-                            val tid = item.tid
-                            if (selection == null) onAction(MainAction.OpenSaved(item)) else if (tid != null) onAction(MainAction.ToggleSaved(tid))
-                        },
-                        onLongClick = { item.tid?.let { onAction(MainAction.ToggleSaved(it)) } },
-                        longClickLabel = if (selection == null) "选择" else null,
+                        onClick = { onAction(MainAction.OpenSaved(item)) },
+                        onLongClick = { item.tid?.let { onAction(MainAction.ShowSavedMenu(it)) } },
+                        longClickLabel = "更多操作",
                         modifier = modifier,
                         unread = "有新回复".takeIf { newReplies > 0 },
                         // Read with nothing new since: a shade darker, as in the thread list.
                         visited = progress != null && newReplies == 0,
-                        selected = if (selection != null) item.tid in selection else item.tid != null && item.tid == state.selected,
+                        selected = item.tid != null && item.tid == state.selected,
+                        marker = if (item.tid in saved.reminders) {
+                            {
+                                Icon(
+                                    painterResource(R.drawable.ic_notifications),
+                                    contentDescription = "有新回复时提醒",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
                     ) {
                         item.forum?.takeIf { it.isNotBlank() }?.let { Tag(it) }
                         progress?.let { ReadProgressText(it) }
@@ -216,22 +219,26 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
         onAction(MainAction.LoadMoreSaved)
     }
     saved.items.firstOrNull { it.tid != null && it.tid == saved.menu }?.let { item ->
-        SavedSheet(item, saved.list, state.savedCheck, onDismiss = { onAction(MainAction.ShowSavedMenu(null)) }, onAction = onAction)
+        SavedSheet(item, reminder = item.tid in saved.reminders, onDismiss = { onAction(MainAction.ShowSavedMenu(null)) }, onAction = onAction)
     }
 }
 
 /**
- * What a long press offers on a thread in [list]: its last page, adding it to or removing it from the other list,
- * and removing it from this one, as the old lists' menus did.
+ * What a long press offers on a saved thread: its last page, 有新回复时提醒, which turns the forum's attention for it on
+ * or off, and 取消收藏. The switch flips at once; the forum's answer follows as a message.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SavedSheet(item: SavedThread, list: SavedThreads, check: SavedCheck?, onDismiss: () -> Unit, onAction: (MainAction) -> Unit) {
+private fun SavedSheet(item: SavedThread, reminder: Boolean, onDismiss: () -> Unit, onAction: (MainAction) -> Unit) {
     val tid = item.tid ?: return
-    val inOther = remember(tid, list) { check?.isSaved(list.other, tid) == true }
+    var on by remember(tid) { mutableStateOf(reminder) }
     val choose = { action: MainAction ->
         onDismiss()
         onAction(action)
+    }
+    val toggle = {
+        on = !on
+        onAction(MainAction.SetReminder(tid, on))
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -248,16 +255,24 @@ private fun SavedSheet(item: SavedThread, list: SavedThreads, check: SavedCheck?
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
             )
             SheetItem("打开最后一页", R.drawable.ic_last_page) { choose(MainAction.OpenSaved(item, atLastPage = true)) }
-            if (inOther) {
-                SheetItem("取消${list.other.label}", if (list.other == SavedThreads.FAVORITES) R.drawable.ic_bookmark else R.drawable.ic_notifications) {
-                    choose(MainAction.ChangeSaved(list.other, tid, add = false))
-                }
-            } else {
-                SheetItem("加入${list.other.label}", if (list.other == SavedThreads.FAVORITES) R.drawable.ic_bookmark else R.drawable.ic_notifications) {
-                    choose(MainAction.ChangeSaved(list.other, tid, add = true))
-                }
-            }
-            SheetItem("取消${list.label}", R.drawable.ic_remove) { choose(MainAction.RemoveSaved(list, tid)) }
+            ListItem(
+                headlineContent = { Text("有新回复时提醒") },
+                supportingContent = { Text("在“消息 · 信息提醒”里通知") },
+                leadingContent = { Icon(painterResource(R.drawable.ic_visibility), contentDescription = null) },
+                trailingContent = { Switch(checked = on, onCheckedChange = null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.toggleable(value = on, role = Role.Switch, onValueChange = { toggle() }),
+            )
+            ListItem(
+                headlineContent = { Text("取消收藏") },
+                leadingContent = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = MaterialTheme.colorScheme.error,
+                    leadingIconColor = MaterialTheme.colorScheme.error,
+                ),
+                modifier = Modifier.clickable { choose(MainAction.RemoveSaved(tid, reminder = on)) },
+            )
         }
     }
 }
@@ -270,52 +285,4 @@ internal fun SheetItem(label: String, icon: Int, onClick: () -> Unit) {
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick),
     )
-}
-
-/**
- * The bar in the search bar's place while 收藏 or 关注 is in selection mode: a button that leaves it, how many threads
- * are picked, 全选, 更多操作 when exactly one is ([single]), and the button that takes the picked threads off the list,
- * after it asks to confirm.
- */
-@Composable
-internal fun SavedSelectionBar(list: SavedThreads, count: Int, single: String?, onAction: (MainAction) -> Unit, onSelectAll: () -> Unit) {
-    var confirming by remember { mutableStateOf(false) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .statusBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
-            .fillMaxWidth()
-            .height(56.dp),
-    ) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                IconButton(onClick = { onAction(MainAction.EndSavedSelection) }) {
-                    Icon(painterResource(R.drawable.ic_action_cancel), contentDescription = "退出选择")
-                }
-                Text("已选 $count", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = onSelectAll) { Text("全选") }
-                if (single != null) {
-                    IconButton(onClick = { onAction(MainAction.ShowSavedMenu(single)) }) {
-                        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "更多操作")
-                    }
-                }
-                TextButton(onClick = { confirming = true }, enabled = count > 0) { Text("取消${list.label}") }
-            }
-        }
-    }
-    if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text("取消${list.label}") },
-            text = { Text("要取消已选的 $count 个帖子的${list.label}吗？") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = false
-                    onAction(MainAction.RemoveSelectedSaved)
-                }) { Text("确定") }
-            },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("返回") } },
-        )
-    }
 }

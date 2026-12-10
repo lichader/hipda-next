@@ -157,7 +157,7 @@ class BottomBarScrollTopTest {
     @Test
     fun theFavoritesButtonScrollsToTheTop() {
         start().use {
-            open("收藏", "收藏 71")
+            open("收藏", "全部 · 71")
             assertTopOnRetap("收藏")
         }
     }
@@ -188,7 +188,7 @@ class BottomBarScrollTopTest {
         start().use {
             open("新帖", "今日新帖")
             val where = scrollDown()
-            open("收藏", "收藏 71")
+            open("收藏", "全部 · 71")
             open("新帖")
             waitScrolled(where)
         }
@@ -197,7 +197,7 @@ class BottomBarScrollTopTest {
     @Test
     fun favoritesOpensWhereItWasLeft() {
         start().use {
-            open("收藏", "收藏 71")
+            open("收藏", "全部 · 71")
             val where = scrollDown()
             open("论坛")
             open("收藏")
@@ -224,7 +224,7 @@ class BottomBarScrollTopTest {
     @Test
     fun theScrollSurvivesARecreation() {
         start().use { scenario ->
-            open("收藏", "收藏 71")
+            open("收藏", "全部 · 71")
             val where = scrollDown()
             scenario.recreate()
             compose.waitUntil(10_000) { compose.waitForIdle(); scrolled() == where }
