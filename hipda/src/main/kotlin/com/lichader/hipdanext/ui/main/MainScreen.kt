@@ -173,12 +173,10 @@ data class MainScreenState(
     val history: List<HistoryEntry>? = null,
     /** 全部浏览记录 is open from 我的, in the page's place. */
     val allHistory: Boolean = false,
-    /** 收藏与关注. */
+    /** 收藏. */
     val saved: SavedPage = SavedPage(),
-    /** How far the user has read each thread in 浏览记录, by ID, for the rows in 收藏与关注. */
+    /** How far the user has read each thread in 浏览记录, by ID, for the rows in 收藏. */
     val readProgress: Map<String, ReadProgress> = emptyMap(),
-    /** Which threads are in 收藏 and 关注, for the long-press menu there. */
-    val savedCheck: SavedCheck? = null,
     /** 消息. */
     val messages: MessagesPage = MessagesPage(),
     /** 写短消息, while it is open. */
@@ -251,25 +249,18 @@ sealed interface MainAction {
     data class DeleteHistory(val tid: String) : MainAction
     /** Empties 浏览记录, after the user confirmed. */
     data object ClearHistory : MainAction
-    /** Shows [list] on the 收藏与关注 page. */
+    /** Shows [list] on the 收藏 page: 全部 for the favorites, 有提醒 for the attention list. */
     data class SwitchSaved(val list: SavedThreads) : MainAction
     data object RefreshSaved : MainAction
     data object LoadMoreSaved : MainAction
-    /** Opens [item]'s thread from 收藏与关注, at its last reply if [atLastPage]. */
+    /** Opens [item]'s thread from 收藏, at its last reply if [atLastPage]. */
     data class OpenSaved(val item: SavedThread, val atLastPage: Boolean = false) : MainAction
-    /** Picks thread [tid] for 取消收藏/取消关注, or unpicks it; the first starts selection mode. */
-    data class ToggleSaved(val tid: String) : MainAction
-    /** Picks all of [tids]. */
-    data class SelectSaved(val tids: List<String>) : MainAction
-    data object EndSavedSelection : MainAction
-    /** Takes the picked threads off the list in one request, after the user confirmed. */
-    data object RemoveSelectedSaved : MainAction
-    /** Opens or, with null, closes the 更多操作 sheet of thread [tid]. */
+    /** Opens or, with null, closes the sheet of thread [tid]. */
     data class ShowSavedMenu(val tid: String?) : MainAction
-    /** Takes thread [tid] off [list], the one shown, as 取消收藏 and 取消关注 there do. */
-    data class RemoveSaved(val list: SavedThreads, val tid: String) : MainAction
-    /** Adds thread [tid] to [list], or with [add] false takes it off, as the thread's own menu does. */
-    data class ChangeSaved(val list: SavedThreads, val tid: String, val add: Boolean) : MainAction
+    /** Turns 有新回复时提醒 (the forum's attention) [on] or off for thread [tid]; on also saves it if it isn't. */
+    data class SetReminder(val tid: String, val on: Boolean) : MainAction
+    /** 取消收藏 of thread [tid]; with [reminder] on, its reminder goes too. */
+    data class RemoveSaved(val tid: String, val reminder: Boolean) : MainAction
     /** Shows [list] on the 消息 page. */
     data class SwitchMessages(val list: MessageList) : MainAction
     data object RefreshMessages : MainAction
@@ -443,12 +434,6 @@ fun MainScreen(
                                     }
                                     state.allHistory -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在浏览记录中搜索")
-                                    }
-                                    state.page == Destination.Favorites && state.saved.selection != null -> {
-                                        val picked = state.saved.selection
-                                        SavedSelectionBar(state.saved.list, picked.size, picked.singleOrNull(), onAction) {
-                                            onAction(MainAction.SelectSaved(filterSaved(state.saved.items, query).mapNotNull { it.tid }))
-                                        }
                                     }
                                     state.page == Destination.Favorites -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在收藏中搜索")

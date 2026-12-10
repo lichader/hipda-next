@@ -3,8 +3,11 @@ package com.lichader.hipdanext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,20 +29,18 @@ import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 
-/** 收藏's selection mode on a phone, against a forum serving the real favorites page. */
+/** 收藏's sheet on a phone, against a forum serving the real favorites and attention pages: what each choice sends. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h891dp")
-class SavedSelectionTest {
+class SavedSheetTest {
 
     @get:Rule
     val compose = createEmptyComposeRule()
@@ -49,12 +50,8 @@ class SavedSelectionTest {
     private val gbk = Charset.forName("GBK")
     private lateinit var forumServer: String
 
-    /** The forms posted to the favorites page, as the forum received them. */
-    private val posts = java.util.Collections.synchronizedList(mutableListOf<String>())
-
-    /** What the forum answers a posted form with. */
-    @Volatile
-    private var postResponse: () -> MockResponse = { page("lists/favorites-real.html") }
+    /** The changes the forum was asked for, in order: a method and the path without its address, with a form's fields. */
+    private val writes = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     @Before
     fun setUp() {
@@ -66,11 +63,15 @@ class SavedSelectionTest {
                 val path = request.path.orEmpty()
                 return when {
                     "forumdisplay.php" in path -> forum
-                    "my.php?item=favorites" in path && request.method == "POST" -> {
-                        posts += URLDecoder.decode(request.body.readString(gbk), "GBK")
-                        postResponse()
+                    // The forum's replies to adding and removing; the attention list answers the same way.
+                    "action=add" in path -> page("favorites/add-real.xml").also { writes += "GET " + path.substringAfter("/forum/") }
+                    "action=remove" in path -> page("favorites/remove-real.xml").also { writes += "GET " + path.substringAfter("/forum/") }
+                    request.method == "POST" -> {
+                        writes += "POST " + path.substringAfter("/forum/") + " " + URLDecoder.decode(request.body.readString(gbk), "GBK")
+                        page("lists/favorites-real.html")
                     }
                     "my.php?item=favorites" in path -> page("lists/favorites-real.html")
+                    "my.php?item=attention" in path -> page("lists/attention-real.html")
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -96,86 +97,85 @@ class SavedSelectionTest {
     private fun waitForNo(text: String) =
         compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }
 
+    private fun waitForWrites(count: Int) = compose.waitUntil(10_000) { compose.waitForIdle(); writes.size >= count }
+
     private fun tab(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    private fun reminder() = compose.onNode(hasText("有新回复时提醒") and isToggleable())
 
     private fun ActivityScenario<MainScreenActivity>.openFavorites() {
         waitFor("主题 3")
         tab("收藏").performClick()
-        waitFor("收藏 71")
-    }
-
-    private fun pickTheFirstTwo() {
-        compose.onNodeWithText("主题 1").performTouchInput { longClick() }
-        waitFor("已选 1")
-        compose.onNodeWithText("主题 2").performClick()
-        waitFor("已选 2")
-    }
-
-    private fun confirmCancelling() {
-        compose.onNodeWithText("取消收藏").performClick()
-        compose.onNodeWithText("要取消已选的 2 个帖子的收藏吗？").assertExists()
-        compose.onNodeWithText("确定").performClick()
+        waitFor("全部 · 71")
     }
 
     @Test
-    fun aLongPressStartsSelectionTapsPickAndBackLeavesWithoutOpeningOrAskingAnything() {
+    fun aReminderTurnedOnAndOffForASavedThreadIsOneRequestEach() {
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             scenario.openFavorites()
             val requests = server.requestCount
+            compose.onNodeWithText("主题 1").performTouchInput { longClick() }
+            waitFor("打开最后一页")
+            assertEquals("the sheet asks the forum for nothing", requests, server.requestCount)
 
-            pickTheFirstTwo()
-            scenario.onActivity { assertNull("a tap in selection mode opens nothing", shadowOf(it).nextStartedActivity) }
-            compose.onNodeWithText("主题 2").performClick()
-            waitFor("已选 1")
-            compose.onNodeWithText("全选").performClick()
-            waitFor("已选 71")
+            reminder().assertIsOff().performClick()
+            waitForWrites(1)
+            // Once the forum took it, the row has a bell.
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText("主题 1") and hasContentDescription("有新回复时提醒")).fetchSemanticsNodes().isNotEmpty()
+            }
+            reminder().assertIsOn().performClick()
+            waitForWrites(2)
+            compose.waitForIdle()
 
-            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            waitForNo("已选")
-            tab("收藏").assertIsSelected()
-            compose.onNodeWithText("收藏 71").assertExists()
-            assertEquals("selecting asks the forum for nothing", requests, server.requestCount)
-            assertTrue(posts.isEmpty())
+            assertEquals(
+                listOf(
+                    "GET my.php?item=attention&action=add&inajax=1&ajaxtarget=favorite_msg&tid=3101657",
+                    "GET my.php?item=attention&action=remove&inajax=1&ajaxtarget=favorite_msg&tid=3101657",
+                ),
+                writes,
+            )
+            assertEquals("nothing else", requests + 2, server.requestCount)
+            // 全部 stays as it was.
+            compose.onNodeWithText("全部 · 71").assertExists()
         }
     }
 
     @Test
-    fun cancellingSeveralIsOneRequestWithEveryThreadAndTheRowsLeave() {
+    fun unsavingIsTheFavoritesFormAndTheRowLeaves() {
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             scenario.openFavorites()
-            pickTheFirstTwo()
+            compose.onNodeWithText("主题 1").performTouchInput { longClick() }
+            waitFor("打开最后一页")
             ShadowToast.reset()
-
-            confirmCancelling()
+            compose.onNodeWithText("取消收藏").performClick()
 
             waitForNo("主题 1")
-            waitFor("收藏 69")
-            compose.onNodeWithText("主题 2").assertDoesNotExist()
-            waitForNo("已选")
-            assertEquals(1, posts.size)
-            val fields = posts.single().split("&")
-            assertEquals(listOf("favsubmit=true", "delete[]=3101657", "delete[]=3415113"), fields.take(3))
+            waitFor("全部 · 70")
+            assertEquals(1, writes.size)
+            assertTrue(writes.single().startsWith("POST my.php?item=favorites&type=thread favsubmit=true&delete[]=3101657&formhash="))
             assertEquals("已取消收藏", ShadowToast.getTextOfLatestToast().toString())
         }
     }
 
     @Test
-    fun aFailedCancelKeepsTheRowsAndTheSelectionAndSaysWhy() {
-        postResponse = { MockResponse().setResponseCode(500) }
+    fun onRemindersUnsavingTakesTheReminderToo() {
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             scenario.openFavorites()
-            pickTheFirstTwo()
-            ShadowToast.reset()
+            compose.onNode(hasText("有提醒") and isToggleable()).performClick()
+            waitFor("有提醒 · 5")
+            compose.onNodeWithText("主题 1").performTouchInput { longClick() }
+            waitFor("打开最后一页")
+            reminder().assertIsOn()
+            compose.onNodeWithText("取消收藏").performClick()
 
-            confirmCancelling()
-
-            compose.waitUntil(10_000) { compose.waitForIdle(); ShadowToast.getTextOfLatestToast() != null }
-            assertTrue(ShadowToast.getTextOfLatestToast().toString().startsWith("移除失败"))
-            assertEquals(1, posts.size)
-            compose.onNodeWithText("主题 1").assertExists()
-            compose.onNodeWithText("主题 2").assertExists()
-            compose.onNodeWithText("已选 2").assertExists()
-            compose.onNodeWithText("收藏 71").assertExists()
+            waitForWrites(2)
+            waitForNo("主题 1")
+            assertEquals(
+                setOf("POST", "GET my.php?item=attention&action=remove&inajax=1&ajaxtarget=favorite_msg&tid=2586115"),
+                writes.map { if (it.startsWith("POST")) "POST" else it }.toSet(),
+            )
+            assertTrue(writes.first { it.startsWith("POST") }.contains("favsubmit=true&delete[]=2586115"))
         }
     }
 }
