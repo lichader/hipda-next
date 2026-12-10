@@ -52,7 +52,7 @@ class SessionExpiredEditorTest {
     private val repository = FakePostRepository()
     private val sender = FakeSender()
     private val settings = SingletonEntryPoint.get().settings()
-    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext()), settings)
+    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings()), settings)
 
     private val reply = arrayOf<Pair<String, Any?>>(
         PostActivity.ARG_MODE_KEY to PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_FID_KEY to 2,

@@ -9,6 +9,7 @@ import com.lichader.hipdanext.db.OutboxDao
 import com.lichader.hipdanext.db.OutboxEntry
 import com.lichader.hipdanext.db.OutboxState
 import com.lichader.hipdanext.forum.ForumException
+import com.lichader.hipdanext.forum.post.EditorKind
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
@@ -117,19 +118,22 @@ class OutboxRepository internal constructor(
     suspend fun send(draft: Draft, target: PostTarget, form: PostForm): PostResult {
         val id = io { dao.add(settings.username, draft, target, form, System.currentTimeMillis()) }
         refresh()
-        val attempt = attempt(id, draft.key, target, form)
+        val attempt = attempt(id, draft.key) { posts.submit(target, form) }
         attempt.error?.let { throw it }
         return attempt.result!!
     }
 
     /**
-     * 重发: sends post [id] again, once, with the request that went before. Null if it isn't in the outbox, or is
-     * being sent.
+     * 重发: sends the current account's post [id] again, once, with the request that went before. Its form token is
+     * refused if it came from an editor loaded before a later login ([PostRepository.submit]); the post's editor is then
+     * loaded again for the current one, one more request. Null if it isn't the current account's post in the outbox,
+     * or is being sent.
      */
     suspend fun resend(id: Long): Outcome? {
-        val entry = io { if (dao.claim(id)) dao.entry(id) else null } ?: return null
+        val username = settings.username
+        val entry = io { if (dao.claim(id, username)) dao.entry(id, username) else null } ?: return null
         refresh()
-        val outcome = attempt(id, entry.draft.key, entry.target, entry.form).outcome
+        val outcome = attempt(id, entry.draft.key) { resubmit(entry.target, entry.form) }.outcome
         if (outcome == Outcome.Sent && (entry.target !is PostTarget.Edit || entry.form.delete)) PostHelper.markPosted()
         return outcome
     }
@@ -140,7 +144,7 @@ class OutboxRepository internal constructor(
      * it isn't in the outbox, or is being sent or checked.
      */
     suspend fun checkThenResend(id: Long): Retry? {
-        val entry = io { dao.entry(id) } ?: return null
+        val entry = io { dao.entry(id, settings.username) } ?: return null
         if (entry.state == OutboxState.UNKNOWN) {
             when (val checked = check(id) ?: return null) {
                 CheckResult.Found -> return Retry.AlreadyPosted
@@ -161,7 +165,8 @@ class OutboxRepository internal constructor(
      * [OutboxState.FAILED]. Null if the post isn't [OutboxState.UNKNOWN], or is being checked.
      */
     suspend fun check(id: Long): CheckResult? {
-        val entry = io { dao.entry(id) }?.takeIf { it.state == OutboxState.UNKNOWN } ?: return null
+        val username = settings.username
+        val entry = io { dao.entry(id, username) }?.takeIf { it.state == OutboxState.UNKNOWN } ?: return null
         if (!synchronized(checking) { checking.add(id) }) return null
         try {
             val found = try {
@@ -171,6 +176,8 @@ class OutboxRepository internal constructor(
             } catch (e: Exception) {
                 return CheckResult.Failed(e)
             }
+            // The page was read for another account than the post's, whose posts it can't tell.
+            if (settings.username != username) return CheckResult.Failed(AccountChangedException())
             if (found) {
                 record(id, entry.draft.key, Outcome.Sent)
             } else {
@@ -188,7 +195,7 @@ class OutboxRepository internal constructor(
      * is kept; else the post's goes in its place, its images without thumbnails. Null if the post isn't in the outbox.
      */
     suspend fun edit(id: Long): Draft? {
-        val entry = io { dao.entry(id) } ?: return null
+        val entry = io { dao.entry(id, settings.username) } ?: return null
         // The drafts are read and written in turn, so the editor finds this one.
         if (drafts.draft(entry.draft.key) == null) drafts.saveDraftInBackground(entry.draft)
         return entry.draft
@@ -196,7 +203,7 @@ class OutboxRepository internal constructor(
 
     /** 删除: post [id] leaves the outbox, and its draft too unless the user changed it since. */
     suspend fun delete(id: Long) {
-        val entry = io { dao.entry(id) } ?: return
+        val entry = io { dao.entry(id, settings.username) } ?: return
         io { dao.remove(id) }
         refresh()
         val draft = drafts.draft(entry.draft.key)
@@ -208,10 +215,10 @@ class OutboxRepository internal constructor(
     /** A request's answer or failure, and what that makes of the post. */
     private class Attempt(val result: PostResult?, val error: Exception?, val outcome: Outcome)
 
-    /** Sends post [id] once and records its [Outcome]. */
-    private suspend fun attempt(id: Long, key: String, target: PostTarget, form: PostForm): Attempt {
+    /** Sends post [id] once with [submit] and records its [Outcome]. */
+    private suspend fun attempt(id: Long, key: String, submit: suspend () -> PostResult): Attempt {
         val attempt = try {
-            val result = posts.submit(target, form)
+            val result = submit()
             Attempt(result, null, outcomeOf(result))
         } catch (e: CancellationException) {
             withContext(NonCancellable) { record(id, key, Outcome.Unknown(INTERRUPTED)) }
@@ -219,9 +226,36 @@ class OutboxRepository internal constructor(
         } catch (e: Exception) {
             Attempt(null, e, outcomeOf(e))
         }
-        record(id, key, attempt.outcome)
+        // Recorded even if the caller is cancelled meanwhile, so the post isn't left sending.
+        withContext(NonCancellable) { record(id, key, attempt.outcome) }
         return attempt
     }
+
+    /**
+     * [PostRepository.submit], and if it refused [form]'s token as an earlier login's, before anything went out, again
+     * with the token of the post's editor loaded now. A post with no editor, a vote, is refused.
+     */
+    private suspend fun resubmit(target: PostTarget, form: PostForm): PostResult = try {
+        posts.submit(target, form)
+    } catch (e: AccountChangedException) {
+        val kind = when (target) {
+            is PostTarget.Reply -> EditorKind.Reply(target.tid)
+            is PostTarget.NewThread -> EditorKind.NewThread(target.fid, poll = form.poll != null)
+            is PostTarget.Edit -> EditorKind.Edit(target.fid, target.tid, target.pid)
+            is PostTarget.Vote -> throw e
+        }
+        val token = try {
+            posts.editor(kind).formhash
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw NotSentException(e)
+        }
+        posts.submit(target, form.withFormhash(token))
+    }
+
+    /** Loading what a post needs before it is sent failed, so it was not sent. */
+    private class NotSentException(cause: Exception) : Exception(cause)
 
     private suspend fun record(id: Long, key: String, outcome: Outcome) {
         io {
@@ -296,11 +330,27 @@ class OutboxRepository internal constructor(
             e is ForumException.Timeout && !e.sent -> Outcome.Failed(NOT_SENT)
             // Refused before it was sent: the account changed since the editor loaded.
             e is AccountChangedException -> Outcome.Failed(NOT_SENT)
+            e is NotSentException -> Outcome.Failed(NOT_SENT)
             e is ForumException.Timeout -> Outcome.Unknown("等待论坛回答超时")
             e is ForumException.Network -> Outcome.Unknown("发出后连接中断")
             e is ForumException.Http -> Outcome.Unknown("论坛出错（HTTP ${e.code}）")
             else -> Outcome.Unknown("发出后出错")
         }
+
+        private fun PostForm.withFormhash(token: String) = PostForm(
+            formhash = token,
+            message = message,
+            subject = subject,
+            typeId = typeId,
+            delete = delete,
+            newAttachments = newAttachments,
+            deletedAttachments = deletedAttachments,
+            pollAnswers = pollAnswers,
+            noticeAuthor = noticeAuthor,
+            noticeAuthorMsg = noticeAuthorMsg,
+            noticeTrimStr = noticeTrimStr,
+            poll = poll,
+        )
 
         /** The letters and digits of [text], which are what a page shows of it whatever its tags, smileys and spaces. */
         private fun letters(text: String): String = text.filter(Char::isLetterOrDigit)
