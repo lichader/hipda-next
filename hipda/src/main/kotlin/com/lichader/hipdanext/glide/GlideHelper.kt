@@ -28,6 +28,8 @@ import java.io.FileOutputStream
 object GlideHelper {
 
     private var AVATAR_CACHE_DIR: File? = null
+        // Glide's own folder for it, which is there before Glide starts.
+        get() = field ?: Glide.getPhotoCacheDir(HiApplication.getAppContext(), "avatar").also { field = it }
 
     private var DEFAULT_USER_ICON: Drawable? = null
     private var CURRENT_USER_ICON: Drawable? = null
@@ -75,10 +77,19 @@ object GlideHelper {
         AvatarModel.markClearCache(url)
     }
 
+    /** Deletes the downloaded avatars, and the default one, which is drawn again when next needed. */
     @JvmStatic
-    @Throws(Exception::class)
+    @WorkerThread
     fun clearAvatarFiles() {
-        AVATAR_CACHE_DIR!!.delete()
+        AVATAR_CACHE_DIR?.listFiles()?.forEach { it.deleteRecursively() }
+    }
+
+    /** The default avatar's file, drawn now if it isn't there yet: Glide may need it before the start drew it, or after a clear. */
+    @WorkerThread
+    internal fun defaultAvatarFile(): File? {
+        val file = DEFAULT_AVATAR_FILE ?: return null
+        if (!file.exists()) writeDefaultFiles(file.parentFile)
+        return file.takeIf { it.exists() }
     }
 
     @JvmStatic

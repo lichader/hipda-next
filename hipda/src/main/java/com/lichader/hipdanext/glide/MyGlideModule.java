@@ -76,6 +76,16 @@ public class MyGlideModule extends AppGlideModule {
         GlideHelper.initDefaultFiles();
     }
 
+    /** A picture's download in percent. A response of unknown length, sent in chunks, reports only its end. */
+    static final ProgressListener PROGRESS = (url, bytesRead, contentLength, done) -> {
+        if (done) {
+            ImageEvents.send(new GlideImageEvent(url, 100, ImageInfo.IN_PROGRESS));
+        } else if (contentLength > 0) {
+            int progress = (int) Math.round((100.0 * bytesRead) / contentLength);
+            ImageEvents.send(new GlideImageEvent(url, progress, ImageInfo.IN_PROGRESS));
+        }
+    };
+
     @Override
     public void registerComponents(@NonNull Context context, @NonNull Glide glide, @NonNull Registry registry) {
         OkHttpClient.Builder builder = new OkHttpClient.Builder();
@@ -90,18 +100,6 @@ public class MyGlideModule extends AppGlideModule {
         }
         builder.addInterceptor(new RetryIntercepter());
 
-        final ProgressListener progressListener = new ProgressListener() {
-            @Override
-            public void update(String url, long bytesRead, long contentLength, boolean done) {
-                if (done) {
-                    ImageEvents.send(new GlideImageEvent(url, 100, ImageInfo.IN_PROGRESS));
-                } else {
-                    int progress = (int) Math.round((100.0 * bytesRead) / contentLength);
-                    ImageEvents.send(new GlideImageEvent(url, progress, ImageInfo.IN_PROGRESS));
-                }
-            }
-        };
-
         builder.addInterceptor(new Interceptor() {
             @Override
             public Response intercept(Chain chain) throws IOException {
@@ -112,7 +110,7 @@ public class MyGlideModule extends AppGlideModule {
                     return originalResponse;
                 }
                 return originalResponse.newBuilder()
-                        .body(new ProgressResponseBody(url, originalResponse.body(), progressListener))
+                        .body(new ProgressResponseBody(url, originalResponse.body(), PROGRESS))
                         .build();
             }
         });

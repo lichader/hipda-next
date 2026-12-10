@@ -115,7 +115,7 @@ class AvatarStreamFetcherTest {
         assertEquals(null, stream)
         val file = GlideHelper.getAvatarFile(url(2))!!
         assertFalse(file.exists())
-        assertFalse(java.io.File(file.path + ".part").exists())
+        assertEquals(emptyList<String>(), file.parentFile!!.list()!!.filter { it.startsWith(file.name) })
     }
 
     @Test
@@ -171,6 +171,39 @@ class AvatarStreamFetcherTest {
         GlideHelper.getAvatarFile(url(7))!!.setLastModified(System.currentTimeMillis() - DAY - 60_000)
         assertTrue(outcome(AvatarModel(url(7), false)) is java.io.FileNotFoundException)
         assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun anOldAvatarStaysUntilANewOneArrives() {
+        server.enqueue(MockResponse().setBody(Buffer().write(avatar)))
+        load(url(11)).first.cleanup()
+        val file = GlideHelper.getAvatarFile(url(11))!!
+        file.setLastModified(System.currentTimeMillis() - 3 * DAY - 60_000)
+
+        server.enqueue(MockResponse().setResponseCode(500))
+        val (fetcher, stream) = load(url(11))
+
+        assertEquals("asked again", 2, server.requestCount)
+        assertArrayEquals("the old one, rather than none", avatar, stream!!.readBytes())
+        fetcher.cleanup()
+        assertTrue(file.exists())
+    }
+
+    @Test
+    fun clearingTheCacheDeletesTheAvatarsAndTheDefaultIsDrawnAgain() {
+        server.enqueue(MockResponse().setBody(Buffer().write(avatar)))
+        load(url(12)).first.cleanup()
+        val file = GlideHelper.getAvatarFile(url(12))!!
+        assertTrue(file.exists())
+
+        GlideHelper.clearAvatarFiles()
+
+        assertFalse(file.exists())
+        assertFalse(GlideHelper.DEFAULT_AVATAR_FILE!!.exists())
+        server.enqueue(MockResponse().setResponseCode(404))
+        val (fetcher, stream) = load(url(13))
+        assertArrayEquals(GlideHelper.DEFAULT_AVATAR_FILE!!.readBytes(), stream!!.readBytes())
+        fetcher.cleanup()
     }
 
     @Test

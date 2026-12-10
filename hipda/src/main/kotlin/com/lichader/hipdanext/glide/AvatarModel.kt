@@ -1,5 +1,7 @@
 package com.lichader.hipdanext.glide
 
+import java.util.concurrent.ConcurrentHashMap
+
 class AvatarModel
 /**
  * With [defaultWhenMissing] false, a user without an avatar fails the load instead of getting the default
@@ -34,7 +36,8 @@ constructor(url: String, defaultWhenMissing: Boolean) {
     }
 
     companion object {
-        private val AVATAR_CACHE_KEYS: MutableMap<String, String> = HashMap()
+        // Read where a screen asks for an avatar, written where a cache is cleared.
+        private val AVATAR_CACHE_KEYS: MutableMap<String, String> = ConcurrentHashMap()
 
         internal fun markClearCache(url: String) {
             AVATAR_CACHE_KEYS[url] = System.currentTimeMillis().toString()
