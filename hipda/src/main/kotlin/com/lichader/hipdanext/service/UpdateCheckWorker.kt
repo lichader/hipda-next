@@ -1,8 +1,6 @@
 package com.lichader.hipdanext.service
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -56,7 +54,6 @@ class UpdateCheckWorker @AssistedInject constructor(
 
     companion object {
         private const val WORK_NAME = "update_check"
-        private const val CHANNEL_ID = "update"
         private const val NOTIFICATION_ID = 2
 
         /** Announce a newer build once: not again for the same build, nor for an older one found later. */
@@ -82,19 +79,15 @@ class UpdateCheckWorker @AssistedInject constructor(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val manager = context.getSystemService(NotificationManager::class.java)
-                if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-                    manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "应用更新", NotificationManager.IMPORTANCE_DEFAULT))
-                }
-            }
+            if (!NotifyCategory.allows(context, NotifyCategory.Updates)) return
+            NotifyCategory.createChannels(context)
             val intent = Intent(context, SettingActivity::class.java)
                 .putExtra(SettingActivity.EXTRA_CHECK_UPDATE, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val pendingIntent = PendingIntent.getActivity(
                 context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            val notification = NotificationCompat.Builder(context, NotifyCategory.Updates.channelId)
                 .setSmallIcon(R.drawable.ic_stat_hi)
                 .setColor(ContextCompat.getColor(context, R.color.icon_blue))
                 .setContentTitle("HiPDA Next 有新版本")
