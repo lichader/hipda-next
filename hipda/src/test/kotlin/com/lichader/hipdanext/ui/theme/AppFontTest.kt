@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.theme
 import android.app.Application
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.preference.PreferenceManager
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -16,7 +17,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.core.content.edit
-import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.HiSettingsHelper

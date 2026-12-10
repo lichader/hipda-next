@@ -3,7 +3,7 @@ package com.lichader.hipdanext
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
-import androidx.preference.PreferenceManager
+import android.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.ui.FragmentUtils

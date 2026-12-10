@@ -2,8 +2,8 @@ package com.lichader.hipdanext.data.transfer
 
 import android.content.Context
 import android.net.Uri
+import android.preference.PreferenceManager
 import androidx.core.content.edit
-import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.TestSetup

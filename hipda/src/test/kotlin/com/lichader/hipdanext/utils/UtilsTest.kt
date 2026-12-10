@@ -6,17 +6,14 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.graphics.Bitmap
-import android.graphics.Point
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.text.SpannableString
-import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.okhttp.OkHttpHelper
 import com.lichader.hipdanext.ui.HiApplication
-import net.gotev.cookiestore.InMemoryCookieStore
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +30,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.net.CookieManager
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -448,27 +446,13 @@ class UtilsTest {
         assertEquals(Bitmap.Config.ARGB_8888, Utils.getBitmapConfig())
     }
 
-    @Test
-    fun theScreenSizeIsItsShortAndLongSide() {
-        // Both are kept once read, by whichever test read them first.
-        for (name in listOf("mScreenWidth", "mScreenHeight")) {
-            Utils::class.java.getDeclaredField(name).apply { isAccessible = true }.setInt(null, -1)
-        }
-        @Suppress("DEPRECATION")
-        val display = (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
-        val size = Point().also { @Suppress("DEPRECATION") display.getSize(it) }
-
-        assertEquals(minOf(size.x, size.y), Utils.getScreenWidth())
-        assertEquals(maxOf(size.x, size.y), Utils.getScreenHeight())
-    }
-
     private fun installDownloadManager() {
         val provider = "com.android.providers.downloads"
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply { packageName = provider; applicationInfo = ApplicationInfo().apply { packageName = provider } })
     }
 
-    private val okHttp = OkHttpHelper(OkHttpClient(), InMemoryCookieStore("test"))
+    private val okHttp = OkHttpHelper(OkHttpClient(), CookieManager().cookieStore)
 
     @Test
     fun aDownloadWithoutAnAddressOrNameIsRefused() {

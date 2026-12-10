@@ -178,12 +178,11 @@ class PostSenderTest {
     }
 
     @Test
-    fun withoutAnEditorItIsLoadedUpToThreeTimes() {
-        posts.editorError = ForumException.Server("没有权限")
-
+    fun withoutAnEditorNothingIsSent() {
         val event = send(PostHelper.MODE_QUOTE_POST, info = null)
 
-        assertEquals(3, posts.editors.size)
+        // Only a quick delete loads its editor; every other post comes with the editor's.
+        assertTrue(posts.editors.isEmpty())
         assertEquals(listOf(Constants.STATUS_FAIL, "发表失败，无法获取必要信息 ！"), listOf(event.mStatus, event.mMessage))
         assertTrue(posts.sent.isEmpty())
     }

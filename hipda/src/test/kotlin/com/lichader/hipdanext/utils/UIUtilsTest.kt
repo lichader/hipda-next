@@ -56,7 +56,7 @@ class UIUtilsTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     private val controller: ActivityController<FragmentActivity> = Robolectric.buildActivity(FragmentActivity::class.java)
-        .also { it.get().setTheme(R.style.ThemeLight) }
+        .also { it.get().setTheme(R.style.Theme_HiPda_Compose) }
         .setup()
     private val activity get() = controller.get()
     private val view: View get() = activity.findViewById(android.R.id.content)

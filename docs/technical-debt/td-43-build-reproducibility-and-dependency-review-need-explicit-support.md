@@ -14,6 +14,8 @@ Source: [.gitignore](../../.gitignore), [build.gradle:12](../../build.gradle#L12
 - JitPack is limited to the one group that needs it, `com.github.MasayukiSuda` (BubbleLayout), so no other dependency can be served from it. Glide's `com.github.bumptech` artifacts come from Maven Central.
 - The wrapper pins `distributionSha256Sum` to the checksum Gradle publishes for 9.6.0, so a different download is refused.
 
+**Update 2026-12-11:** BubbleLayout is no longer used, so the JitPack repository is gone: every dependency comes from Maven Central or Google's repository.
+
 Still open: dependency locking and verification metadata (`gradle/verification-metadata.xml`). Both make every dependency update regenerate a file, so they wait for the owner's decision. No CVE or licence audit was run.
 
 [Review context, evidence definitions, and priorities](README.md).
