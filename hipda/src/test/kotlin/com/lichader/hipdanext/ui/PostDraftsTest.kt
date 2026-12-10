@@ -81,7 +81,7 @@ class PostDraftsTest {
     private val repository = FakePostRepository()
     private val sender = FakeSender()
     private val settings = SingletonEntryPoint.get().settings()
-    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext()), settings)
+    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings()), settings)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -477,7 +477,7 @@ class PostDraftsTest {
         assertTrue(Event.DraftRestored in reopenedEvents)
     }
 
-    private fun outbox() = OutboxRepository(OutboxDao(ContentDBHelper(ApplicationProvider.getApplicationContext())), repository, NoForumPages, NoForumPages, drafts, settings, dispatcher)
+    private fun outbox() = OutboxRepository(OutboxDao(ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings())), repository, NoForumPages, NoForumPages, drafts, settings, dispatcher)
 
     private data class Sent(val mode: Int, val info: PrePostInfoBean, val post: PostBean, val draft: Draft?)
 

@@ -20,7 +20,6 @@ import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.main.readAppearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
-import com.lichader.hipdanext.ui.widget.HiProgressDialog
 import com.lichader.hipdanext.utils.UIUtils
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -41,7 +40,6 @@ class SmsActivity : AppCompatActivity() {
 
     private var uid by mutableStateOf("")
     private var author by mutableStateOf("")
-    private var clearing: HiProgressDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -52,7 +50,6 @@ class SmsActivity : AppCompatActivity() {
             onBack = ::finish,
             onUser = { uid, name -> FragmentUtils.showUserInfoActivity(this, false, uid, name) },
             onLink = ::openLink,
-            onClear = { clearing = HiProgressDialog.show(this, "正在处理...") },
             onCleared = ::cleared,
         )
         setContent {
@@ -77,12 +74,6 @@ class SmsActivity : AppCompatActivity() {
         show(intent)
     }
 
-    override fun onDestroy() {
-        // The progress is a View dialog, which would leak its window.
-        clearing?.dismiss()
-        super.onDestroy()
-    }
-
     private fun show(intent: Intent) {
         uid = intent.getStringExtra(ARG_UID).orEmpty()
         author = intent.getStringExtra(ARG_AUTHOR).orEmpty()
@@ -94,9 +85,8 @@ class SmsActivity : AppCompatActivity() {
         if (link != null) FragmentUtils.show(this, link) else UIUtils.openUrlInApp(this, url)
     }
 
-    /** 清空短消息 finished: the result, then the message list loads again and this screen closes, as before. */
-    private fun cleared(message: String, failed: Boolean) {
-        clearing?.let { if (failed) it.dismissError(message) else it.dismiss(message) }
+    /** 清空短消息 is done: the message list loads again and this screen closes. */
+    private fun cleared() {
         conversationsChanged.send(Unit)
         finish()
     }

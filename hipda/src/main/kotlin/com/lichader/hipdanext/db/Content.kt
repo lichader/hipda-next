@@ -5,8 +5,8 @@ import com.lichader.hipdanext.utils.Utils
 import java.util.Date
 
 /**
- * A saved draft. [content] is never empty, as [ContentDao] reads only drafts with text; [username] is null for a
- * draft saved before drafts kept their author.
+ * A saved draft. [content] is never empty, as [ContentDao] reads only drafts with text; [username] is empty for a
+ * draft saved without an account.
  */
 class Content(
     var sessionId: String?,
