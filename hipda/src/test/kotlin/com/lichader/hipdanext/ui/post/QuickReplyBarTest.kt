@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -168,6 +169,13 @@ class QuickReplyBarTest {
 
     private fun box(activity: Activity): PostTextBox? = find(activity.window.decorView)
 
+    /** The editors whose view models the thread keeps. */
+    private fun openings(scenario: ActivityScenario<ThreadScreenActivity>): Set<String> {
+        var openings = emptySet<String>()
+        scenario.onActivity { openings = ViewModelProvider(it)[EditorStores::class.java].openings.toSet() }
+        return openings
+    }
+
     private fun find(view: View): PostTextBox? = when (view) {
         is PostTextBox -> view
         is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { find(view.getChildAt(it)) }
@@ -241,14 +249,20 @@ class QuickReplyBarTest {
         openThread { scenario ->
             onFloor(2, "回复")
             type(scenario, "本来想回复二楼的话")
+            val floor = openings(scenario)
             compose.onNodeWithContentDescription("改为回复楼主").performClick()
             compose.waitForIdle()
             compose.onNodeWithText("回复楼主").assertIsDisplayed()
             compose.onNodeWithText("回复 #2 · user_2").assertDoesNotExist()
             assertEquals("本来想回复二楼的话", text(scenario))
+            val thread = openings(scenario)
+            assertEquals("only the thread's reply is kept, not the floor's", 1, thread.size)
+            assertTrue(floor.single() !in thread)
 
             // It is the thread's draft now, and no longer the floor's: the reply button goes on with it.
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            assertEquals("the closed bar's view model is gone", emptySet<String>(), openings(scenario))
             compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("继续写草稿：回复楼主").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("继续写草稿：回复楼主").performClick()
             waitForBar()
@@ -582,6 +596,7 @@ class QuickReplyBarTest {
             compose.waitUntil(10_000) { compose.waitForIdle(); barShows() }
             compose.onNodeWithText("引用 #2 · user_2").assertIsDisplayed()
             compose.waitUntil(5000) { text(scenario) == "转过来再写" }
+            assertEquals("the same post, kept over the rotation", 1, openings(scenario).size)
         }
         assertTrue("nothing is sent", posts.isEmpty())
     }

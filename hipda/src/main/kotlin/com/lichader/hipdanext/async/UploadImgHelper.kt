@@ -20,7 +20,9 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import id.zelory.compressor.Compressor
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -80,13 +82,17 @@ open class UploadImgHelper @AssistedInject constructor(
         fun itemComplete(uri: Uri, total: Int, current: Int, message: String?, detail: String?, imgId: String?, thumbtail: Bitmap?)
     }
 
-    /** Prepares and sends each image in turn; blocks, so call it on a worker thread. */
+    /**
+     * Prepares and sends each image in turn; reads and compresses them blocking, so call it on a worker thread.
+     * Cancelling it stops the request going on, and no further image is sent.
+     */
     @WorkerThread
-    open fun upload() {
+    open suspend fun upload() {
         total = uris.size
 
         var i = 0
         for (uri in uris) {
+            currentCoroutineContext().ensureActive()
             current = i++
             listener.updateProgress(total, current, -1)
             val imgId = uploadImage(uri)
@@ -94,9 +100,10 @@ open class UploadImgHelper @AssistedInject constructor(
         }
     }
 
-    private fun uploadImage(uri: Uri): String? {
+    private suspend fun uploadImage(uri: Uri): String? {
         thumb = null
         message = ""
+        detail = ""
         compressedFile = null
         // Every file this image needs goes in its own directory, removed however the upload ends (TD-17).
         workDir = File(Utils.getUploadDir(), getRandonTempFilename(uri))
@@ -108,7 +115,7 @@ open class UploadImgHelper @AssistedInject constructor(
         }
     }
 
-    private fun prepareAndPost(uri: Uri): String? {
+    private suspend fun prepareAndPost(uri: Uri): String? {
         try {
             if (!workDir.mkdirs())
                 throw IOException("Can't create $workDir")
@@ -175,6 +182,8 @@ open class UploadImgHelper @AssistedInject constructor(
         var imgId: String? = null
         try {
             imgId = postImage(mime, bytes)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.e(e)
             message = errors.format(e)
@@ -185,12 +194,12 @@ open class UploadImgHelper @AssistedInject constructor(
         return imgId
     }
 
-    /** Uploads the prepared bytes, which are in the format [mime], blocking until the forum answers. */
-    private fun postImage(mime: String, bytes: ByteArray): String? {
+    /** Uploads the prepared bytes, which are in the format [mime], and waits for the forum's answer. */
+    private suspend fun postImage(mime: String, bytes: ByteArray): String? {
         val formatter = SimpleDateFormat("yyMMdd_HHmmss", Locale.US)
         val fileName = "Hi" + (if (compressedFile != null) "_" else "-") + formatter.format(Date()) + "." + Utils.getImageFileSuffix(mime)
         // As before, an editor page without these fails the upload, with no request.
-        val response = when (val upload = runBlocking { repository.uploadImage(uid!!, hash!!, fileName, mime, bytes) }) {
+        val response = when (val upload = repository.uploadImage(uid!!, hash!!, fileName, mime, bytes)) {
             is ImageUpload.Uploaded -> return upload.imageId
             is ImageUpload.NoImageId -> {
                 message = "无效上传图片ID"
