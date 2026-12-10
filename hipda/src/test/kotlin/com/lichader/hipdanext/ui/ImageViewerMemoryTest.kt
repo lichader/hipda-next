@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bumptech.glide.Glide
@@ -26,6 +27,7 @@ import com.bumptech.glide.load.model.ModelLoader
 import com.bumptech.glide.load.model.ModelLoaderFactory
 import com.bumptech.glide.load.model.MultiModelLoaderFactory
 import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
+import com.bumptech.glide.load.resource.gif.GifDrawable
 import com.bumptech.glide.signature.ObjectKey
 import com.lichader.hipdanext.bean.ContentImg
 import com.lichader.hipdanext.cache.ImageContainer
@@ -134,7 +136,7 @@ class ImageViewerMemoryTest {
         return ContentImg(url, bytes.size.toLong(), "")
     }
 
-    /** A GIF of two frames, red then blue. The viewer shows its first, still: its request says `dontAnimate`. */
+    /** A GIF of two frames, red then blue. */
     private fun animatedGif(width: Int, height: Int): ByteArray {
         val out = ByteArrayOutputStream()
         val writer = ImageIO.getImageWritersByFormatName("gif").next()
@@ -222,15 +224,29 @@ class ImageViewerMemoryTest {
         assertEquals(200 to 100, bitmap.width to bitmap.height)
     }
 
+    private fun shownGif(): GifDrawable = shownImage()!!.drawable as GifDrawable
+
+    @Test
+    fun aGifMoves() {
+        val image = download("${TEST}moving.gif", 200, 100, "gif")
+        compose.setContent { GifPicture(image.content, 200, 100) }
+        waitFor("the gif") { shownImage()?.drawable != null }
+
+        val gif = shownImage()!!.drawable
+        assertTrue("an animation, not its first frame alone: $gif", gif is GifDrawable)
+        assertEquals(2, (gif as GifDrawable).frameCount)
+        assertTrue(gif.isRunning)
+    }
+
     @Test
     fun aGifIsDecodedAtTheScreensSizeAtMost() {
         val image = download("${TEST}big.gif", 4000, 3000, "gif")
         compose.setContent { GifPicture(image.content, 4000, 3000) }
-        waitFor("the gif") { shownImage()?.drawable is BitmapDrawable }
+        waitFor("the gif") { shownImage()?.drawable is GifDrawable }
 
         val ask = loads.single()
         assertTrue("asked for ${ask.width} x ${ask.height}", ask.width <= screenWidth && ask.height <= screenHeight)
-        val frame = (shownImage()!!.drawable as BitmapDrawable).bitmap
+        val frame = shownGif().firstFrame
         assertTrue("${frame.width} x ${frame.height}", frame.width <= screenWidth && frame.height <= screenHeight)
         // 4000 x 3000 whole is 48 MB a frame.
         assertTrue("${frame.allocationByteCount} bytes", frame.allocationByteCount * 10 < 4000 * 3000 * 4)
@@ -240,9 +256,9 @@ class ImageViewerMemoryTest {
     fun aTallGifIsBoundedToo() {
         val image = download("${TEST}tall.gif", 1080, 12_000, "gif")
         compose.setContent { GifPicture(image.content, 1080, 12_000) }
-        waitFor("the gif") { shownImage()?.drawable is BitmapDrawable }
+        waitFor("the gif") { shownImage()?.drawable is GifDrawable }
 
-        val frame = (shownImage()!!.drawable as BitmapDrawable).bitmap
+        val frame = shownGif().firstFrame
         assertTrue("${frame.width} x ${frame.height}", frame.height <= screenHeight && frame.width <= screenWidth)
         assertTrue("${frame.allocationByteCount} bytes", frame.allocationByteCount <= screenWidth * screenHeight * 4)
     }
@@ -251,10 +267,10 @@ class ImageViewerMemoryTest {
     fun aSmallGifIsNotEnlarged() {
         val image = download("${TEST}small.gif", 200, 100, "gif")
         compose.setContent { GifPicture(image.content, 200, 100) }
-        waitFor("the gif") { shownImage()?.drawable is BitmapDrawable }
+        waitFor("the gif") { shownImage()?.drawable is GifDrawable }
 
         assertEquals(200 to 100, loads.single().let { it.width to it.height })
-        val frame = (shownImage()!!.drawable as BitmapDrawable).bitmap
+        val frame = shownGif().firstFrame
         assertEquals(200 to 100, frame.width to frame.height)
     }
 
@@ -276,6 +292,22 @@ class ImageViewerMemoryTest {
         compose.waitForIdle()
         assertTrue("both released, their drawables cleared", views.all { it.drawable == null })
         assertNull(shownImage())
+    }
+
+    @Test
+    @Config(sdk = [24])
+    fun closingTheViewerBeforeAndroid10DoesNotCrash() {
+        // There the activity is marked destroyed before the pictures are released, and Glide refuses a destroyed one.
+        val gif = download("${TEST}close.gif", 200, 100, "gif")
+        val png = download("${TEST}close.png", 200, 100, "png")
+        compose.setContent {
+            GifPicture(gif.content, 200, 100)
+            Thumbnail(png)
+        }
+        waitFor("both") { imageViews(compose.activity.window.decorView).let { v -> v.size == 2 && v.all { it.drawable != null } } }
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     companion object {
