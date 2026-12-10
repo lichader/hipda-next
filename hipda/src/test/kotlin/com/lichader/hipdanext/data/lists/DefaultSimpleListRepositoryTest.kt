@@ -9,6 +9,7 @@ import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.data.blacklist.DefaultBlockedKeywords
+import com.lichader.hipdanext.data.history.FakeHistoryRepository
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.ListPage
@@ -36,8 +37,9 @@ class DefaultSimpleListRepositoryTest {
     private val account = FakeAccount()
     private val api = FakeListsApi()
     private val keywords = DefaultBlockedKeywords(ApplicationProvider.getApplicationContext(), entry.settings())
+    private val history = FakeHistoryRepository()
     private val repository = DefaultSimpleListRepository(
-        ApplicationProvider.getApplicationContext(), api, account, notiHelper, favorites, keywords,
+        ApplicationProvider.getApplicationContext(), api, account, notiHelper, favorites, keywords, history,
     )
 
     @Before
@@ -57,6 +59,18 @@ class DefaultSimpleListRepositoryTest {
         repository.page(SimpleListTypes.TYPE_ATTENTION, 1, null)
         assertTrue(favorites.contains(SavedThreads.ATTENTION, "12"))
         assertEquals(listOf(SavedThreads.FAVORITES, SavedThreads.ATTENTION), api.savedLists)
+    }
+
+    @Test
+    fun savedThreadsReplyCountsGoToTheHistory() = runBlocking {
+        api.items = listOf(ListItem(tid = "11", replies = 30), ListItem(tid = "12"))
+
+        repository.page(SimpleListTypes.TYPE_FAVORITES, 1, null)
+        api.items = listOf(ListItem(tid = "13", replies = 4))
+        repository.page(SimpleListTypes.TYPE_ATTENTION, 1, null)
+        repository.page(SimpleListTypes.TYPE_MYPOST, 1, null)
+
+        assertEquals(listOf(mapOf("11" to 30), mapOf("13" to 4)), history.savedReplies)
     }
 
     @Test

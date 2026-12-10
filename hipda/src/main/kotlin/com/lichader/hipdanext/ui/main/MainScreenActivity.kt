@@ -45,6 +45,8 @@ import com.lichader.hipdanext.bean.SearchBean
 import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.data.history.HistoryEntry
+import com.lichader.hipdanext.data.history.HistoryRepository
+import com.lichader.hipdanext.data.history.ReadProgress
 import com.lichader.hipdanext.data.messages.ConversationsChanged
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.db.HistoryDao
@@ -107,6 +109,7 @@ class MainScreenActivity : AppCompatActivity() {
     @Inject lateinit var endpoints: HiPdaEndpoints
     @Inject lateinit var startup: MainScreenStartup
     @Inject lateinit var history: HistoryDao
+    @Inject lateinit var historyRepository: HistoryRepository
     @Inject lateinit var threadServices: ThreadServices
     @Inject lateinit var conversationsChanged: ConversationsChanged
 
@@ -148,6 +151,7 @@ class MainScreenActivity : AppCompatActivity() {
     private var showSticky by mutableStateOf(true)
     private var visited by mutableStateOf(emptySet<String>())
     private var seenReplies by mutableStateOf(emptyMap<String, Int>())
+    private var readProgress by mutableStateOf(emptyMap<String, ReadProgress>())
     private var urlDialog by mutableStateOf<UrlDialog?>(null)
     /** The thread open beside the list, on a wide window. */
     private var openThread by mutableStateOf<ThreadRequest?>(null)
@@ -266,6 +270,7 @@ class MainScreenActivity : AppCompatActivity() {
                 showSticky = showSticky,
                 visited = visited,
                 seenReplies = seenReplies,
+                readProgress = readProgress,
                 urlDialog = urlDialog,
                 page = page,
                 history = history,
@@ -451,6 +456,7 @@ class MainScreenActivity : AppCompatActivity() {
             visited = seen.keys
             seenReplies = seen.mapNotNull { (tid, replies) -> replies?.let { tid to it } }.toMap()
         }
+        lifecycleScope.launch { readProgress = historyRepository.readProgress() }
         avatars = AvatarSource(endpoints::avatar)
         outbox.refresh()
         // A thread read meanwhile moved up in 浏览记录, on 我的 too.
@@ -550,6 +556,8 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.LoadMore -> threadList.loadMore()
             is MainAction.OpenThread -> openThread(action.thread, action.atLastPage)
             is MainAction.OpenHistory -> openThread(action.entry, action.atLastPage)
+            is MainAction.DeleteHistory -> historyPage.delete(action.tid)
+            MainAction.ClearHistory -> historyPage.clear()
             is MainAction.SwitchSaved -> if (action.list != savedList) {
                 savedSelection = null
                 savedList = action.list
@@ -764,6 +772,8 @@ class MainScreenActivity : AppCompatActivity() {
     private fun showSaved() {
         savedThreads.init(savedList.type)
         savedThreads.start()
+        // How far the threads are read, which reading one beside the list or 浏览记录 changed.
+        lifecycleScope.launch { readProgress = historyRepository.readProgress() }
     }
 
     private val SavedThreads.type get() = if (this == SavedThreads.FAVORITES) SimpleListTypes.TYPE_FAVORITES else SimpleListTypes.TYPE_ATTENTION
