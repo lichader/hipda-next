@@ -30,12 +30,11 @@ import okhttp3.OkHttpClient
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.FileReader
-import java.io.FileWriter
 import java.io.FilenameFilter
 import java.io.IOException
-import java.io.InputStreamReader
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.io.UnsupportedEncodingException
@@ -55,15 +54,30 @@ object Utils {
     private var mScreenWidth = -1
     private var mScreenHeight = -1
 
-    private var THIS_YEAR: String? = null
-    private var TODAY: String? = null
-    private var YESTERDAY: String? = null
-    private var UPDATE_TIME: Long = 0
+    /**
+     * Today's and yesterday's dates and this year, as [shortyTime] finds them in a time: each a whole date, so today's
+     * `2026-1-1` is not found in `2026-1-12`. Made anew every ten minutes, and read and replaced whole, from any thread.
+     */
+    private class Days(val madeAt: Long) {
+        private val now = Date(madeAt)
+        val today = whole(SimpleDateFormat("yyyy-M-d", Locale.US).format(now))
+        val yesterday = whole(SimpleDateFormat("yyyy-M-d", Locale.US).format(Date(madeAt - 24 * 60 * 60 * 1000)))
+        val thisYear = Regex("(?<!\\d)" + SimpleDateFormat("yyyy", Locale.US).format(now) + "-(?=\\d)")
+
+        private fun whole(day: String) = Regex("(?<!\\d)" + Regex.escape(day) + "(?!\\d)")
+    }
+
+    @Volatile
+    private var days: Days? = null
 
     const val URL_REGEX = "[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)"
     const val REPLACE_URL_REGEX = "(" + URL_REGEX + ")"
 
     private const val SHARE_DIR = "share"
+
+    private val WIDE_CHARACTER = Regex("[^\\x00-\\xff]")
+    private val BARE_LINK = Regex("(\\A|\\s)((http|https):\\S+)(\\s|\\z)")
+    private val URL_PATTERN = Regex(REPLACE_URL_REGEX)
 
     @JvmStatic
     fun nullToText(text: CharSequence?): String {
@@ -75,33 +89,24 @@ object Utils {
 
     @JvmStatic
     fun getWordCount(s: String?): Int {
-        return s!!.replace(Regex("[^\\x00-\\xff]"), "**").length
+        return s!!.replace(WIDE_CHARACTER, "**").length
     }
 
     @JvmStatic
-    fun shortyTime(time: String?): String {
+    fun shortyTime(time: String?): String = shortyTime(time, System.currentTimeMillis())
+
+    /** [shortyTime] at [now]. */
+    internal fun shortyTime(time: String?, now: Long): String {
         if (time.isNullOrEmpty())
             return ""
 
-        if (System.currentTimeMillis() - UPDATE_TIME > 10 * 60 * 1000 || THIS_YEAR == null) {
-            val dayFormatter = SimpleDateFormat("yyyy-M-d", Locale.US)
-            val yearFormatter = SimpleDateFormat("yyyy", Locale.US)
-            val now = Date()
-            THIS_YEAR = yearFormatter.format(now) + "-"
-            TODAY = dayFormatter.format(now)
-            YESTERDAY = dayFormatter.format(Date(now.time - 24 * 60 * 60 * 1000))
-            UPDATE_TIME = System.currentTimeMillis()
-        }
-
-        val today = TODAY!!
-        val yesterday = YESTERDAY!!
-        val thisYear = THIS_YEAR!!
-        return if (time.contains(today)) {
-            time.replace(today, "今天")
-        } else if (time.contains(yesterday)) {
-            time.replace(yesterday, "昨天")
-        } else if (time.contains(thisYear)) {
-            time.replace(thisYear, "")
+        val days = days?.takeIf { now - it.madeAt in 0 until 10 * 60 * 1000 } ?: Days(now).also { days = it }
+        return if (days.today.containsMatchIn(time)) {
+            time.replace(days.today, "今天")
+        } else if (days.yesterday.containsMatchIn(time)) {
+            time.replace(days.yesterday, "昨天")
+        } else if (days.thisYear.containsMatchIn(time)) {
+            time.replace(days.thisYear, "")
         } else {
             time
         }
@@ -136,16 +141,9 @@ object Utils {
     @JvmStatic
     @Throws(IOException::class)
     fun copy(src: Uri, dst: File) {
-        val res = HiApplication.getAppContext().contentResolver
-        res.openInputStream(src).use { input ->
-            FileOutputStream(dst).use { out ->
-                val buf = ByteArray(1024)
-                var len: Int
-                while (input!!.read(buf).also { len = it } > 0) {
-                    out.write(buf, 0, len)
-                }
-            }
-        }
+        val input = HiApplication.getAppContext().contentResolver.openInputStream(src)
+            ?: throw FileNotFoundException("Cannot open $src")
+        input.use { FileOutputStream(dst).use { out -> it.copyTo(out) } }
     }
 
     @JvmStatic
@@ -227,7 +225,7 @@ object Utils {
     @JvmStatic
     fun textToHtmlConvertingURLsToLinks(text: String?): String {
         return nullToText(text).replace(
-            Regex("(\\A|\\s)((http|https):\\S+)(\\s|\\z)"),
+            BARE_LINK,
             "\$1<a href=\"\$2\">\$2</a>\$4",
         )
     }
@@ -301,7 +299,7 @@ object Utils {
     fun cleanTempUploadFiles() {
         try {
             val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
-            for (f in getUploadDir().listFiles()!!) {
+            for (f in getUploadDir().listFiles().orEmpty()) {
                 if (f.lastModified() < cutoff)
                     deleteDir(f)
             }
@@ -314,7 +312,7 @@ object Utils {
         try {
             val destFile = HiApplication.getAppContext().getExternalFilesDir("Pictures")
             if (destFile != null && destFile.exists() && destFile.isDirectory) {
-                for (f in destFile.listFiles()!!) {
+                for (f in destFile.listFiles().orEmpty()) {
                     f.delete()
                 }
             }
@@ -324,21 +322,7 @@ object Utils {
     }
 
     @JvmStatic
-    fun deleteDir(file: File?): Boolean {
-        if (file != null) {
-            if (file.isDirectory) {
-                val children = file.list()!!
-                for (aChildren in children) {
-                    val success = deleteDir(File(file, aChildren))
-                    if (!success) {
-                        return false
-                    }
-                }
-            }
-            return file.delete()
-        }
-        return false
-    }
+    fun deleteDir(file: File?): Boolean = file != null && file.exists() && file.deleteRecursively()
 
     /**
      * Empties `client`'s HTTP cache through the cache itself, which stays usable; deleting its
@@ -395,7 +379,7 @@ object Utils {
         if (countText.length > 5 &&
             countText.isDigitsOnly()
         ) {
-            val count = countText.toLong()
+            val count = countText.toLongOrNull() ?: return countText
             if (count > 99999) {
                 val df = DecimalFormat("#.#")
                 return df.format(count * 1.0 / 10000) + "万"
@@ -407,7 +391,7 @@ object Utils {
     @JvmStatic
     fun replaceUrlWithTag(content: String?): String? {
         if (!content.isNullOrEmpty() && !content.contains("[/")) {
-            return content.replace(Regex(REPLACE_URL_REGEX), "[url]\$1[/url]")
+            return content.replace(URL_PATTERN, "[url]\$1[/url]")
         }
         return content
     }
@@ -481,16 +465,9 @@ object Utils {
     @JvmStatic
     @Throws(IOException::class)
     fun readFromAssets(context: Context, filename: String): String {
-        val reader = BufferedReader(InputStreamReader(context.assets.open(filename)))
-
-        val sb = StringBuilder()
-        var line = reader.readLine()
-        while (line != null) {
-            sb.append(line).append("\n")
-            line = reader.readLine()
+        return buildString {
+            context.assets.open(filename).bufferedReader().forEachLine { append(it).append("\n") }
         }
-        reader.close()
-        return sb.toString()
     }
 
     @JvmStatic
@@ -649,15 +626,13 @@ object Utils {
         try {
             val dateTime = formatDate(Date(), "yyyyMMdd-HHmmss")
             val logFile = File(getLogsDir(), "crash-$dateTime.log")
-            val writer = FileWriter(logFile)
             // CrashReport.parse reads these header lines back to fill in the crash form (docs/feedback.md).
-            writer.write(
+            logFile.writeText(
                 getDeviceInfo() +
                     "构建号 : " + BuildConfig.VERSION_CODE + "\n" +
                     "渠道 : " + BuildConfig.CHANNEL + "\n" +
-                    System.lineSeparator() + getStackTrace(t!!),
+                    System.lineSeparator() + (t?.let(::getStackTrace) ?: ""),
             )
-            writer.close()
         } catch (e: Exception) {
             Logger.e(e)
         }
