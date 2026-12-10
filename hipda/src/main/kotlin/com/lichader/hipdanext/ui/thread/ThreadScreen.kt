@@ -715,6 +715,7 @@ private fun Posts(
                                 modifier,
                                 foldQuote = foldQuote,
                                 onFold = if (blocked) ({ opened = opened - post.pid }) else null,
+                                pollVote = state.pollVote,
                             )
                         }
                     }
@@ -928,6 +929,8 @@ private fun PostCard(
     foldQuote: (Part.Quote) -> String? = { null },
     /** For a blacklisted user's opened post: folds it again. It shows a shade darker, with 收起 and 移出黑名单. */
     onFold: (() -> Unit)? = null,
+    /** The places, from 0, of the options of the post's poll the account voted for in this app. */
+    pollVote: List<Int> = emptyList(),
 ) {
     val colors = MaterialTheme.colorScheme
     var showActions by remember { mutableStateOf(false) }
@@ -1028,7 +1031,7 @@ private fun PostCard(
             PostBody(post.parts, extras.postStyle, markedQuote, foldQuote = foldQuote) { tap ->
                 onAction(if (tap is PostTap.Quote) ThreadAction.PeekQuote(tap.pid, tap.tid, from = post.pid) else ThreadAction.Tap(tap))
             }
-            post.poll?.let { poll -> PollView(poll) { onAction(ThreadAction.Vote(it)) } }
+            post.poll?.let { poll -> PollView(poll, pollVote) { onAction(ThreadAction.Vote(it)) } }
             post.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
             if (onFold != null) {
                 // Text buttons in line with the post's words.

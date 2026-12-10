@@ -20,6 +20,10 @@ internal object ThreadParser {
     private const val SMILIES = "4d4y.com/forum/images/smilies/"
     private const val FORUM_IMAGES = "4d4y.com/forum/images/"
     private val PERCENT = Regex("""(\d+(?:\.\d+)?)\s*%""")
+    private val MAX_ANSWER = Regex("""最多可选\s*(\d+)\s*项""")
+    private val VOTERS = Regex("""共有\s*(\d+)\s*人参与投票""")
+    /** An option's number, as in "1. 看都不看". */
+    private val NUMBERING = Regex("""^\d+\.[\s\u00a0]*""")
     private val URL = Regex("[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)")
     private val QUOTE_TAGS: Safelist = Safelist()
         .addTags("a", "br", "p", "b", "i", "strike", "strong", "u", "font")
@@ -158,14 +162,13 @@ internal object ThreadParser {
     private fun poll(doc: Document): Poll? {
         val form = doc.selectFirst("form#poll") ?: return null
         return try {
-            val info = form.selectFirst("div.pollinfo")!!
-            info.select("a").remove()
-            var title = info.html()
+            // "单选投票 , 投票后结果可见, 共有 84 人参与投票" or "多选投票: ( 最多可选 9 项 ) , …".
+            val info = form.selectFirst("div.pollinfo")!!.text()
             val formhash = form.selectFirst("input[name=formhash]")?.`val`()
-            form.selectFirst("p.polltimer")?.let { title += "<br>" + it.html() }
-            val maxAnswer = if (info.text().trim().startsWith("多选投票")) {
-                number(info.text().between("最多可选", "项")).takeIf { it > 1 }
-            } else null
+            // "距结束还有: 8 天22 小时49 分钟", "投票已经结束", or none for a poll with no end.
+            val timer = form.selectFirst("p.polltimer")?.text()?.trim().orEmpty()
+            val ended = timer.contains("已经结束")
+            val timeLeft = timer.substringAfter(":", "").trim().takeIf { it.isNotEmpty() && !ended }
 
             val options = mutableListOf<PollOption>()
             val rows = form.select("div.pollchart > table > tbody > tr")
@@ -173,7 +176,7 @@ internal object ThreadParser {
                 val check = row.selectFirst("td.selector input")
                 val text = row.selectFirst("td.polloption label")
                 if (text != null) {
-                    options += PollOption(check?.attr("value"), text.text())
+                    options += PollOption(check?.attr("value"), text.text().replace(NUMBERING, ""))
                 } else {
                     // The option's result, on the row after it: "25.00% <em>(3)</em>".
                     val rates = row.select("td").lastOrNull()
@@ -184,11 +187,16 @@ internal object ThreadParser {
                     }
                 }
             }
-            val footer = rows.lastOrNull()?.takeIf { it.select("td").isNotEmpty() }?.select("td")?.lastOrNull()?.let {
-                it.select("button").remove()
-                it.text()
-            }
-            Poll(title, formhash, maxAnswer, options, footer).also { form.remove() }
+            val multiple = info.startsWith("多选投票") || form.selectFirst("td.selector input[type=checkbox]") != null
+            Poll(
+                formhash = formhash,
+                multiple = multiple,
+                maxAnswer = if (multiple) MAX_ANSWER.find(info)?.groupValues?.get(1)?.toInt() else null,
+                voters = VOTERS.find(info)?.groupValues?.get(1)?.toInt(),
+                timeLeft = timeLeft,
+                ended = ended,
+                options = options,
+            ).also { form.remove() }
         } catch (e: Exception) {
             null
         }

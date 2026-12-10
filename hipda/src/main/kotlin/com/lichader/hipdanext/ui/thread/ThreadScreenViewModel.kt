@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
+import com.lichader.hipdanext.data.thread.PollVotes
 import com.lichader.hipdanext.data.thread.ReadingPositions
 import com.lichader.hipdanext.data.thread.SavedThreadPage
 import com.lichader.hipdanext.data.thread.ThreadDrafts
@@ -47,6 +48,7 @@ class ThreadScreenViewModel @Inject constructor(
     private val drafts: ThreadDrafts,
     private val blacklist: BlacklistRepository,
     private val networkCache: NetworkCache,
+    private val pollVotes: PollVotes,
 ) : ViewModel() {
 
     data class UiState(
@@ -100,6 +102,8 @@ class ThreadScreenViewModel @Inject constructor(
          * milliseconds since the epoch, from the device or from the forum before the network went; null otherwise.
          */
         val offline: Long? = null,
+        /** The places, from 0, of the poll's options the account voted for in this app; empty if it didn't, or not here. */
+        val pollVote: List<Int> = emptyList(),
     ) {
         /** The loaded posts, in order. */
         val posts: List<Post> = pages.flatMap { it.posts }
@@ -258,6 +262,7 @@ class ThreadScreenViewModel @Inject constructor(
         readBlacklist()
         loadSeenFloor(tid)
         loadDraft()
+        loadPollVote(tid)
         when {
             pid != null -> load(ScrollTarget.Post(pid)) { pageOfPost(pid, tid) }
             atLastPost || page < 1 -> load(if (atLastPost) ScrollTarget.LastPost else ScrollTarget.Top) {
@@ -326,6 +331,29 @@ class ThreadScreenViewModel @Inject constructor(
             val draft = drafts.latestReply(tid)
             _state.update { if (it.tid == tid) it.copy(draft = draft) else it }
         }
+    }
+
+    /** Reads which options of thread [tid]'s poll the account voted for in this app; on the device, so no request. */
+    private fun loadPollVote(tid: String) {
+        if (tid.isEmpty()) return
+        viewModelScope.launch {
+            val ids = pollVotes.choices(tid)
+            _state.update { if (it.tid == tid) it.copy(pollVote = ids) else it }
+        }
+    }
+
+    /**
+     * The forum took the account's vote for the options with [ids] in thread [tid]'s poll, which is loaded: the choice
+     * is kept, to be marked.
+     */
+    fun voted(tid: String, ids: List<String>) {
+        val state = _state.value
+        if (tid.isEmpty() || state.tid != tid) return
+        val options = state.posts.firstNotNullOfOrNull { it.poll }?.options ?: return
+        val positions = options.indices.filter { options[it].id in ids }
+        if (positions.isEmpty()) return
+        _state.update { it.copy(pollVote = positions) }
+        viewModelScope.launch { pollVotes.save(tid, positions) }
     }
 
     /** The draft of [key], which the drafts' page opened the thread to go on with; null if it is gone. */

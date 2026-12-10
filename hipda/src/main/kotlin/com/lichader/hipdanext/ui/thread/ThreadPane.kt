@@ -629,7 +629,10 @@ private class ThreadActions(
                 // A vote shows its result on the first page, an edit or deletion on its page; a reply is on the last.
                 val post = event.mPostResult
                 when (event.mMode) {
-                    PostHelper.MODE_VOTE_POLL -> viewModel.reload(1)
+                    PostHelper.MODE_VOTE_POLL -> {
+                        viewModel.voted(post?.tid.orEmpty(), post?.pollAnswers.orEmpty())
+                        viewModel.reload(1)
+                    }
                     PostHelper.MODE_EDIT_POST, PostHelper.MODE_QUICK_DELETE ->
                         if (post?.isDelete == true && post.floor == 1) onClose()
                         else post?.pid?.let { viewModel.state.value.pageOf(it) }?.let(viewModel::reload) ?: viewModel.refresh()

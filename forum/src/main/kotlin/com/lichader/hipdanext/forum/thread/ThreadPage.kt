@@ -105,17 +105,29 @@ sealed interface Part {
     object Empty : Part
 }
 
+/** The thread's poll, as the first page shows it. */
 data class Poll(
-    /** The poll's description and, if any, its timer, as HTML. */
-    val titleHtml: String,
     val formhash: String?,
-    /** How many options may be chosen, for a multiple-choice poll; null otherwise. */
+    /** More than one option may be chosen. */
+    val multiple: Boolean,
+    /** How many options a vote may pick, if the forum says, for a multiple-choice poll; null otherwise. */
     val maxAnswer: Int?,
+    /** How many people have voted; null if the page doesn't say. */
+    val voters: Int?,
+    /** The time left as the forum puts it, such as "8 天22 小时49 分钟"; null for a poll with no end, or one that ended. */
+    val timeLeft: String?,
+    /** The poll is over. */
+    val ended: Boolean,
     val options: List<PollOption>,
-    val footer: String?,
-)
+) {
+    /** The account can vote: the options can be chosen. */
+    val canVote: Boolean get() = formhash != null && options.any { it.id != null }
 
-/** An option; [votes] and [percent] (0–100) are null while the forum hides the results. */
+    /** The page shows how many votes each option has; before voting, a poll can hide them. */
+    val showsResults: Boolean get() = options.any { it.votes != null }
+}
+
+/** An option, without the forum's numbering; [votes] and [percent] (0–100) are null while the forum hides the results. */
 data class PollOption(val id: String?, val text: String, val votes: Int? = null, val percent: Float? = null)
 
 /** A user's warnings in a thread: the box's title, one line per warning, and its notes. */

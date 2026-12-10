@@ -19,8 +19,10 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -85,10 +87,11 @@ class ThreadScreenTest {
         lastPage: Int = 3,
         warnings: ThreadScreenViewModel.WarningsText? = null,
         draft: Draft? = null,
+        pollVote: List<Int> = emptyList(),
     ) {
         val state = ThreadScreenViewModel.UiState(
             tid = "100", title = "周末去哪里骑车？", fid = 2, page = page, lastPage = lastPage, pages = listOf(LoadedPage(page, posts)), warnings = warnings,
-            draft = draft,
+            draft = draft, pollVote = pollVote,
         )
         compose.setContent {
             HiPdaTheme {
@@ -532,54 +535,63 @@ class ThreadScreenTest {
 
     private fun pollPost(poll: Poll) = post("10", 1, "1", "绿皮怪兽", Part.Text("大家用什么系统？", RunStyle())).copy(poll = poll)
 
+    /** The 投票 button, not the card's heading. */
+    private val voteButton = hasText("投票") and hasClickAction()
+
+    private fun poll(
+        options: List<PollOption>,
+        multiple: Boolean = false,
+        maxAnswer: Int? = null,
+        timeLeft: String? = null,
+        ended: Boolean = false,
+    ) = Poll("abc", multiple, maxAnswer, voters = 146, timeLeft = timeLeft, ended = ended, options = options)
+
     @Test
     @Config(qualifiers = PHONE)
-    fun aSingleChoiceVote() {
-        show(
-            listOf(
-                pollPost(
-                    Poll(
-                        titleHtml = "", formhash = "abc", maxAnswer = null, footer = null,
-                        options = listOf(PollOption("1", "Android", 91, 58f), PollOption("2", "iOS", 55, 35f)),
-                    ),
-                ),
-            ),
-        )
-        compose.onNodeWithText("单选投票").assertIsDisplayed()
-        compose.onNodeWithText("58% · 91 票").assertIsDisplayed()
-        compose.onNodeWithText("投票").assertIsNotEnabled()
+    fun aSingleChoiceVoteWithTheResultsShown() {
+        val options = listOf(PollOption("1", "Android", 91, 58.33f), PollOption("2", "iOS", 55, 35.26f))
+        show(listOf(pollPost(poll(options, timeLeft = "3 天4 小时10 分钟"))))
+        compose.onNodeWithText("单选 · 还剩 3 天 · 146 人已投").assertIsDisplayed()
+        compose.onNodeWithText("91 票 · 58%").assertIsDisplayed()
+        compose.onNodeWithText("投票后才能看结果").assertDoesNotExist()
+        compose.onNode(voteButton).assertIsNotEnabled()
         compose.onNodeWithText("Android").performClick()
         compose.onNodeWithText("iOS").performClick()
-        compose.onNodeWithText("投票").performClick()
+        compose.onNode(voteButton).performClick()
         assertEquals("one choice: the last tapped", listOf(ThreadAction.Vote(listOf("2"))), actions)
     }
 
     @Test
     @Config(qualifiers = PHONE)
-    fun aMultipleChoiceVoteUpToItsMaximum() {
-        show(
-            listOf(
-                pollPost(
-                    Poll(
-                        titleHtml = "", formhash = "abc", maxAnswer = 2, footer = "投票后结果可见",
-                        options = listOf(PollOption("1", "甲"), PollOption("2", "乙"), PollOption("3", "丙")),
-                    ),
-                ),
-            ),
-        )
-        compose.onNodeWithText("多选投票，最多 2 项").assertIsDisplayed()
-        compose.onNodeWithText("投票后结果可见").assertIsDisplayed()
+    fun aMultipleChoiceVoteBeforeTheResultsUpToItsMaximum() {
+        show(listOf(pollPost(poll(listOf(PollOption("1", "甲"), PollOption("2", "乙"), PollOption("3", "丙")), multiple = true, maxAnswer = 2))))
+        compose.onNodeWithText("多选 · 最多选 2 项 · 146 人已投").assertIsDisplayed()
+        compose.onNodeWithText("投票后才能看结果").assertIsDisplayed()
         listOf("甲", "乙", "丙").forEach { compose.onNodeWithText(it).performClick() }
-        compose.onNodeWithText("投票").performClick()
+        compose.onNode(voteButton).performClick()
         assertEquals(listOf(ThreadAction.Vote(listOf("1", "2"))), actions)
     }
 
     @Test
     @Config(qualifiers = PHONE)
-    fun aPollTheUserCannotVoteInShowsResultsOnly() {
-        show(listOf(pollPost(Poll("", null, null, listOf(PollOption(null, "Android", 27, 17.65f)), null))))
-        compose.onNodeWithText("17.6% · 27 票").assertIsDisplayed()
-        compose.onNodeWithText("投票").assertDoesNotExist()
+    fun anEndedPollShowsResultsAndTheChoiceMadeHere() {
+        val options = listOf(PollOption(null, "Android", 91, 58.33f), PollOption(null, "iOS", 55, 35.26f))
+        show(listOf(pollPost(poll(options, ended = true))), pollVote = listOf(1))
+        compose.onNodeWithText("单选 · 已结束 · 146 人已投").assertIsDisplayed()
+        compose.onNodeWithText("55 票 · 35%").assertIsDisplayed()
+        compose.onNodeWithText("你投了“iOS”").assertIsDisplayed()
+        compose.onNodeWithContentDescription("你投的").assertIsDisplayed()
+        compose.onNode(voteButton).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aVoteCastElsewhereIsNotMarked() {
+        show(listOf(pollPost(poll(listOf(PollOption(null, "Android", 91, 58.33f))))))
+        compose.onNodeWithText("单选 · 146 人已投").assertIsDisplayed()
+        compose.onNodeWithText("91 票 · 58%").assertIsDisplayed()
+        compose.onNodeWithText("你投了", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("你投的").assertDoesNotExist()
     }
 
     @Test
