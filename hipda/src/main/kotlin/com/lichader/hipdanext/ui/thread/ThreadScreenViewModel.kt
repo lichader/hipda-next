@@ -6,6 +6,7 @@ import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.thread.ReadingPositions
+import com.lichader.hipdanext.data.thread.SavedThreadPage
 import com.lichader.hipdanext.data.thread.ThreadDrafts
 import com.lichader.hipdanext.data.thread.ThreadRepository
 import com.lichader.hipdanext.data.thread.ThreadUpdates
@@ -27,13 +28,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 /**
  * The redesigned thread screen: a thread as one list, drawn from the structured posts. It holds a run of pages one
  * after another. The page after them loads when the reader comes near their end, and the page before them when the
  * reader scrolls up to their start. Each page loads once, one at a time on each side and only while the screen
- * shows; a page that failed loads again only when the reader asks.
+ * shows; a page that failed loads again only when the reader asks. Without a network it asks nothing: the pages loaded
+ * before come from the device, and the screen says so.
  */
 @HiltViewModel
 class ThreadScreenViewModel @Inject constructor(
@@ -92,6 +95,11 @@ class ThreadScreenViewModel @Inject constructor(
         val checking: Boolean = false,
         /** The quoted floor shown over the thread, while it shows. */
         val peek: Peek? = null,
+        /**
+         * The phone has no network, so nothing was asked: the pages shown are the ones loaded at this time, in
+         * milliseconds since the epoch, from the device or from the forum before the network went; null otherwise.
+         */
+        val offline: Long? = null,
     ) {
         /** The loaded posts, in order. */
         val posts: List<Post> = pages.flatMap { it.posts }
@@ -128,9 +136,9 @@ class ThreadScreenViewModel @Inject constructor(
 
     /**
      * The thread's last page came from the forum at [time], with [added] posts the screen didn't have before; or, when
-     * [failed], the reader's check at [time] got no answer.
+     * [failed], the reader's check at [time] got no answer, or, when [offline], wasn't asked as there was no network.
      */
-    data class Check(val time: Long, val added: Int, val failed: Boolean = false)
+    data class Check(val time: Long, val added: Int, val failed: Boolean = false, val offline: Boolean = false)
 
     /**
      * A quoted floor, post [pid] of thread [tid], shown over the thread without moving the reader. [from] is the post
@@ -202,7 +210,8 @@ class ThreadScreenViewModel @Inject constructor(
     /** A page the reader jumped to while it was loading beside the loaded ones, and what comes into view once it is in. */
     private var jumpTo: Pair<Int, ScrollTarget>? = null
 
-    /** The floor of the last post on the screen. */
+    /** The floors of the posts at the top and at the bottom of the screen. */
+    private var topFloor = 0
     private var lastInView = 0
 
     /** Whether the screen is in front of the reader; no page loads beside the loaded ones while it isn't. */
@@ -218,7 +227,13 @@ class ThreadScreenViewModel @Inject constructor(
     private var seenFloorOf: String? = null
 
     /** Pages loaded only to show a quoted floor, the newest last: going back to one of their posts asks nothing. */
-    private val peekPages = ArrayDeque<ThreadPage>()
+    private val peekPages = ArrayDeque<Got>()
+
+    /** When the pages shown were loaded, from the forum or, as it was saved, from the device; for [UiState.offline]. */
+    private var loadedAt = 0L
+
+    /** A thread page, and when it was saved if it came from the device for want of a network; null if from the forum. */
+    private class Got(val page: ThreadPage, val savedAt: Long? = null)
 
     /** Loads the page of the quoted floor shown. */
     private var peekJob: Job? = null
@@ -244,11 +259,11 @@ class ThreadScreenViewModel @Inject constructor(
         loadSeenFloor(tid)
         loadDraft()
         when {
-            pid != null -> load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
+            pid != null -> load(ScrollTarget.Post(pid)) { pageOfPost(pid, tid) }
             atLastPost || page < 1 -> load(if (atLastPost) ScrollTarget.LastPost else ScrollTarget.Top) {
-                if (page < 1) repository.lastPage(tid) else repository.page(tid, page, null)
+                if (page < 1) lastPage(tid) else page(tid, page, null)
             }
-            page > 1 -> load(ScrollTarget.Top) { repository.page(tid, page, null) }
+            page > 1 -> load(ScrollTarget.Top) { page(tid, page, null) }
             else -> loadAt {
                 val left = positions.lastRead(tid)
                 val seen = positions.furthestSeen(tid)
@@ -256,9 +271,9 @@ class ThreadScreenViewModel @Inject constructor(
                 // often no saved top floor: they open at the divider, so the jump and the divider agree.
                 val atDivider = seen != null && seen > 1 && (left == null || seen - left.floor > DIVIDER_FAR)
                 when {
-                    atDivider -> ScrollTarget.Floor(seen!!) to repository.page(tid, positions.pageOf(seen), null)
-                    left == null -> ScrollTarget.Top to repository.page(tid, 1, null)
-                    else -> ScrollTarget.Floor(left.floor) to repository.page(tid, left.page, null)
+                    atDivider -> ScrollTarget.Floor(seen!!) to page(tid, positions.pageOf(seen), null)
+                    left == null -> ScrollTarget.Top to page(tid, 1, null)
+                    else -> ScrollTarget.Floor(left.floor) to page(tid, left.page, null)
                 }
             }
         }
@@ -278,6 +293,7 @@ class ThreadScreenViewModel @Inject constructor(
             furthest = maxOf(furthest, lastInView)
         }
         if (page != state.page) _state.update { it.copy(page = page) }
+        topFloor = floor
         this.lastInView = lastInView
         loadNextIfNear()
     }
@@ -353,7 +369,7 @@ class ThreadScreenViewModel @Inject constructor(
             _state.update { it.copy(scrollTo = ScrollTarget.Post(pid)) }
             return
         }
-        load(ScrollTarget.Post(pid)) { repository.pageOfPost(pid, tid) }
+        load(ScrollTarget.Post(pid)) { pageOfPost(pid, tid) }
     }
 
     /**
@@ -370,7 +386,7 @@ class ThreadScreenViewModel @Inject constructor(
         val loaded = state.pages.firstNotNullOfOrNull { page -> page.posts.firstOrNull { it.pid == pid }?.let { it to page.page } }
         // In 只看楼主 the loaded pages are the author's, whose numbers aren't the thread's.
         val found = loaded?.let { (post, page) -> post to if (state.authorOnly == null) page else 0 }
-            ?: peekPages.lastOrNull { page -> page.posts.any { it.pid == pid } }?.let { page -> page.posts.first { it.pid == pid } to page.page }
+            ?: peekPages.lastOrNull { got -> got.page.posts.any { it.pid == pid } }?.page?.let { page -> page.posts.first { it.pid == pid } to page.page }
         _state.update { it.copy(peek = Peek(pid, tid, origin.first, origin.second, found?.first, found?.second ?: 0)) }
         if (found == null) loadPeek()
     }
@@ -399,7 +415,7 @@ class ThreadScreenViewModel @Inject constructor(
             _state.update { it.copy(scrollTo = ScrollTarget.Post(peek.pid)) }
             return
         }
-        val page = peekPages.lastOrNull { page -> page.posts.any { it.pid == peek.pid } } ?: return openPost(peek.pid, peek.tid)
+        val page = peekPages.lastOrNull { got -> got.page.posts.any { it.pid == peek.pid } } ?: return openPost(peek.pid, peek.tid)
         // The page is everyone's posts.
         _state.update { it.copy(authorOnly = null) }
         load(ScrollTarget.Post(peek.pid)) { page }
@@ -409,16 +425,17 @@ class ThreadScreenViewModel @Inject constructor(
         val peek = _state.value.peek ?: return
         _state.update { it.copy(peek = peek.copy(error = null)) }
         peekJob = viewModelScope.launch {
-            val page = try {
-                repository.pageOfPost(peek.pid, peek.tid.ifEmpty { null })
+            val got = try {
+                pageOfPost(peek.pid, peek.tid.ifEmpty { null })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _state.update { if (it.peek?.pid == peek.pid) it.copy(peek = it.peek.copy(error = message(e))) else it }
                 return@launch
             }
-            peekPages.removeAll { it.tid == page.tid && it.page == page.page }
-            peekPages.addLast(page)
+            val page = got.page
+            peekPages.removeAll { it.page.tid == page.tid && it.page.page == page.page }
+            peekPages.addLast(got)
             while (peekPages.size > PEEK_PAGES) peekPages.removeFirst()
             val post = page.posts.firstOrNull { it.pid == peek.pid }
             _state.update {
@@ -456,7 +473,7 @@ class ThreadScreenViewModel @Inject constructor(
             }
             state.authorOnly != null -> {
                 _state.update { it.copy(authorOnly = null) }
-                load(target) { repository.page(state.tid, positions.pageOf(floor), null) }
+                load(target) { page(state.tid, positions.pageOf(floor), null) }
             }
             else -> jump(positions.pageOf(floor).coerceAtMost(state.lastPage), target)
         }
@@ -479,7 +496,7 @@ class ThreadScreenViewModel @Inject constructor(
                 ) -> jumpTo = page to target
             else -> loadAt(jump = page) {
                 // Alone, the page starts at the top.
-                (if (target is ScrollTarget.Page) ScrollTarget.Top else target) to repository.page(state.tid, page, state.authorOnly)
+                (if (target is ScrollTarget.Page) ScrollTarget.Top else target) to page(state.tid, page, state.authorOnly)
             }
         }
     }
@@ -489,12 +506,13 @@ class ThreadScreenViewModel @Inject constructor(
         val state = _state.value
         if (state.tid.isEmpty()) return
         _state.update { it.copy(authorOnly = null) }
-        load(ScrollTarget.LastPost) { repository.lastPage(state.tid) }
+        load(ScrollTarget.LastPost) { lastPage(state.tid) }
     }
 
     /**
      * Loads the last loaded page again in place, so new replies show at the end; with none loaded, asks again for what
-     * failed to load.
+     * failed to load. Pages shown for want of a network, with the network back, give way to the page the reader is
+     * on, from the forum, at the floor they are at: one request.
      */
     fun refresh() {
         val state = _state.value
@@ -503,16 +521,23 @@ class ThreadScreenViewModel @Inject constructor(
         when {
             last == null && again != null && loadJob?.isActive != true -> again()
             state.tid.isEmpty() -> Unit
-            last == null -> load(ScrollTarget.Top) { repository.page(state.tid, state.page.coerceAtLeast(1), state.authorOnly) }
+            last == null -> load(ScrollTarget.Top) { page(state.tid, state.page.coerceAtLeast(1), state.authorOnly) }
+            state.offline != null && !errors.offline -> {
+                val floor = topFloor.takeIf { floor -> state.posts.any { it.floor == floor } }
+                load(floor?.let { ScrollTarget.Floor(it) } ?: ScrollTarget.Top) { page(state.tid, state.page, state.authorOnly) }
+            }
             else -> reload(last.page)
         }
     }
 
     /**
      * 清除网络缓存后重试: clears the network cache, keeping the login, then loads as [refresh] does, with one request.
+     * Without a network it only does what [refresh] does.
      */
     fun clearCacheAndRetry() {
         if (clearJob?.isActive == true || loadJob?.isActive == true) return
+        // Without a network, clearing wouldn't help: nothing could be asked.
+        if (errors.offline) return refresh()
         _state.update { it.copy(loading = true, error = null, down = null) }
         clearJob = viewModelScope.launch {
             try {
@@ -535,6 +560,10 @@ class ThreadScreenViewModel @Inject constructor(
         val state = _state.value
         val last = state.pages.lastOrNull() ?: return
         if (!state.atEnd || state.checking || state.loading || loadJob?.isActive == true || reloadJob?.isActive == true) return
+        if (errors.offline) {
+            _state.update { it.copy(checked = Check(clock(), 0, failed = true, offline = true), offline = loadedAt) }
+            return
+        }
         val lastFloor = last.posts.lastOrNull()?.floor
         // In 只看楼主 the floors don't tell the page.
         val full = state.authorOnly == null && lastFloor != null && positions.pageOf(lastFloor + 1) > last.page
@@ -549,11 +578,16 @@ class ThreadScreenViewModel @Inject constructor(
         val state = _state.value
         if (state.tid.isEmpty()) return
         if (state.pages.none { it.page == page }) {
-            load(ScrollTarget.Top) { repository.page(state.tid, page, state.authorOnly) }
+            load(ScrollTarget.Top) { page(state.tid, page, state.authorOnly) }
             return
         }
         // One at a time, and not for pages on their way out.
         if (reloadJob?.isActive == true || loadJob?.isActive == true) return
+        // Without a network the pages stay as they are, and say when they were loaded.
+        if (errors.offline) {
+            _state.update { it.copy(offline = loadedAt) }
+            return
+        }
         _state.update { if (check) it.copy(checking = true, error = null, down = null) else it.copy(loading = true, error = null, down = null) }
         reloadJob = viewModelScope.launch {
             val loaded = try {
@@ -593,9 +627,9 @@ class ThreadScreenViewModel @Inject constructor(
         _state.update { it.copy(checking = false, checked = Check(clock(), 0, failed = true)) }
     }
 
-    /** A [Check] now, if [page] is the thread's last page. */
-    private fun checked(page: ThreadPage, added: Int): Check? =
-        if (page.page >= page.lastPage) Check(clock(), added) else null
+    /** A [Check] now, or when [page] was saved if it came from the device, if it is the thread's last page. */
+    private fun checked(page: ThreadPage, added: Int, savedAt: Long? = null): Check? =
+        if (page.page >= page.lastPage) Check(savedAt ?: clock(), added) else null
 
     /** Shows only the thread author's posts, from their first page, or everyone's again while one author's show. */
     fun toggleAuthorOnly() {
@@ -603,12 +637,13 @@ class ThreadScreenViewModel @Inject constructor(
         if (state.tid.isEmpty()) return
         if (state.authorOnly != null) {
             _state.update { it.copy(authorOnly = null) }
-            load(ScrollTarget.Top) { repository.page(state.tid, 1, null) }
+            load(ScrollTarget.Top) { page(state.tid, 1, null) }
         } else {
             load(ScrollTarget.Top) {
+                if (errors.offline) throw noNetwork()
                 val author = repository.authorId(state.tid)
                 _state.update { it.copy(authorOnly = author, authorOnlyName = null) }
-                repository.page(state.tid, 1, author)
+                page(state.tid, 1, author)
             }
         }
     }
@@ -622,7 +657,7 @@ class ThreadScreenViewModel @Inject constructor(
         if (state.tid.isEmpty() || uid.isEmpty() || state.authorOnly == uid) return
         load(ScrollTarget.Top) {
             _state.update { it.copy(authorOnly = uid, authorOnlyName = name) }
-            repository.page(state.tid, 1, uid)
+            page(state.tid, 1, uid)
         }
     }
 
@@ -702,15 +737,18 @@ class ThreadScreenViewModel @Inject constructor(
         val state = _state.value
         if (check) _state.update { it.copy(checking = true) } else setLoad(before, PageLoad.Loading)
         val job = viewModelScope.launch {
-            val loaded = try {
-                repository.page(state.tid, number, state.authorOnly)
+            val got = try {
+                page(state.tid, number, state.authorOnly)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (jumpTo?.first == number) jumpTo = null
                 if (check) checkFailed() else setLoad(before, PageLoad.Failed(message(e)))
+                if (errors.offline) _state.update { it.copy(offline = loadedAt) }
                 return@launch
             }
+            val loaded = got.page
+            got.savedAt?.let { loadedAt = minOf(loadedAt, it) }
             val jump = jumpTo?.takeIf { it.first == number }?.second
             if (jump != null) jumpTo = null
             _state.update {
@@ -732,11 +770,12 @@ class ThreadScreenViewModel @Inject constructor(
                     previous = if (before) done else it.previous,
                     next = if (before) it.next else done,
                     scrollTo = if (jump != null && added) jump else it.scrollTo,
-                    checked = if (before) it.checked else checked(loaded, if (check) new else 0) ?: it.checked,
+                    checked = if (before) it.checked else checked(loaded, if (check) new else 0, got.savedAt) ?: it.checked,
                     checking = if (check) false else it.checking,
+                    offline = if (got.savedAt != null) loadedAt else it.offline,
                 )
             }
-            if (state.authorOnly == null) announceUpdate(loaded)
+            if (state.authorOnly == null && got.savedAt == null) announceUpdate(loaded)
         }
         if (before) previousJob = job else nextJob = job
     }
@@ -745,10 +784,10 @@ class ThreadScreenViewModel @Inject constructor(
         _state.update { if (before) it.copy(previous = load) else it.copy(next = load) }
     }
 
-    private fun load(target: ScrollTarget, fetch: suspend () -> ThreadPage) = loadAt { target to fetch() }
+    private fun load(target: ScrollTarget, fetch: suspend () -> Got) = loadAt { target to fetch() }
 
     /** Loads the page [fetch] gives, with what to bring into view on it, in place of the loaded pages. */
-    private fun loadAt(jump: Int? = null, fetch: suspend () -> Pair<ScrollTarget, ThreadPage>) {
+    private fun loadAt(jump: Int? = null, fetch: suspend () -> Pair<ScrollTarget, Got>) {
         // What was loading belongs to the pages this replaces.
         loadJob?.cancel()
         reloadJob?.cancel()
@@ -760,7 +799,9 @@ class ThreadScreenViewModel @Inject constructor(
         _state.update { it.copy(loading = true, error = null, down = null, previous = PageLoad.Idle, next = PageLoad.Idle, checking = false) }
         loadJob = viewModelScope.launch {
             try {
-                val (target, page) = fetch()
+                val (target, got) = fetch()
+                val page = got.page
+                loadedAt = got.savedAt ?: clock()
                 lastInView = 0
                 page.tid?.let { loadSeenFloor(it) } // A link to a post comes without its thread.
                 _state.update {
@@ -774,10 +815,11 @@ class ThreadScreenViewModel @Inject constructor(
                         loading = false,
                         loggedOut = false,
                         scrollTo = target,
-                        checked = checked(page, 0),
+                        checked = checked(page, 0, got.savedAt),
+                        offline = got.savedAt,
                     )
                 }
-                if (_state.value.authorOnly == null) announceUpdate(page)
+                if (_state.value.authorOnly == null && got.savedAt == null) announceUpdate(page)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -788,10 +830,35 @@ class ThreadScreenViewModel @Inject constructor(
 
     private fun failed(e: Exception) {
         if (e is ForumException.NotLoggedIn) _state.update { it.copy(loading = false, loggedOut = true) }
-        else _state.update { it.copy(loading = false, error = message(e), down = errors.forumDown(e)) }
+        else _state.update {
+            // Without a network, the pages shown stay, and say when they were loaded.
+            val offline = if (errors.offline && it.posts.isNotEmpty()) loadedAt else it.offline
+            it.copy(loading = false, error = message(e), down = errors.forumDown(e), offline = offline)
+        }
     }
 
-    private fun message(e: Exception) = if (e is ForumException.Parse) "页面加载失败" else errors.format(e)
+    private fun message(e: Exception) = when {
+        e is ForumException.Parse -> "页面加载失败"
+        errors.offline -> "没有网络"
+        else -> errors.format(e)
+    }
+
+    /** Page [page] of thread [tid] from the forum or, without a network, as kept on the device; see [saved]. */
+    private suspend fun page(tid: String, page: Int, authorId: String?): Got =
+        if (errors.offline) saved(repository.savedPage(tid, page, authorId)) else Got(repository.page(tid, page, authorId))
+
+    /** The thread's last page, as [page] gives a page. */
+    private suspend fun lastPage(tid: String): Got =
+        if (errors.offline) saved(repository.savedLastPage(tid)) else Got(repository.lastPage(tid))
+
+    /** The page holding post [pid], as [page] gives a page. */
+    private suspend fun pageOfPost(pid: String, tid: String?): Got =
+        if (errors.offline) saved(repository.savedPageOfPost(pid, tid)) else Got(repository.pageOfPost(pid, tid))
+
+    /** A page kept on the device; when none is, the failure that no network is, without asking. */
+    private fun saved(page: SavedThreadPage?): Got = page?.let { Got(it.page, it.savedAt) } ?: throw noNetwork()
+
+    private fun noNetwork() = ForumException.Network(IOException("No network"))
 
     /** Tells the thread list the thread's title and reply count, read from its last page. */
 

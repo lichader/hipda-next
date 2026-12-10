@@ -136,6 +136,7 @@ import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.AvatarSource
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.widget.ForumDownMessage
+import com.lichader.hipdanext.ui.widget.OfflineBanner
 import com.lichader.hipdanext.ui.widget.PageAction
 import com.lichader.hipdanext.ui.widget.PageMessage
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
@@ -390,7 +391,17 @@ fun ThreadScreen(
                     state.posts.isEmpty() && state.error != null ->
                         PageMessage("加载失败", state.error, PageAction("重试") { onAction(ThreadAction.Retry) }, Modifier.fillMaxSize())
                     state.posts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() }
-                    else -> Posts(state, rows, extras, listState, atTop, pastEnd, onAction)
+                    else -> Column(Modifier.fillMaxSize()) {
+                        // Without a network, over the posts wherever the reader is in them.
+                        state.offline?.let { loadedAt ->
+                            OfflineBanner(
+                                loadedAt,
+                                onRetry = { onAction(ThreadAction.Refresh) },
+                                Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                            )
+                        }
+                        Box(Modifier.weight(1f)) { Posts(state, rows, extras, listState, atTop, pastEnd, onAction) }
+                    }
                 }
                 if ((state.loading || state.previous == PageLoad.Loading) && state.posts.isNotEmpty()) {
                     LoadingIndicator(
@@ -800,6 +811,7 @@ private fun EndRow(checked: ThreadScreenViewModel.Check?, checking: Boolean, onC
         val said = when {
             checking -> "正在检查…"
             checked == null -> "没有新回复"
+            checked.offline -> "没查到，没有网络 · " + checkedTime(checked.time)
             checked.failed -> "没查到，网络出错 · " + checkedTime(checked.time)
             checked.added > 0 -> "新增 ${checked.added} 条 · " + checkedTime(checked.time) + " 检查过"
             else -> "没有新回复 · " + checkedTime(checked.time) + " 检查过"

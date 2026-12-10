@@ -55,6 +55,14 @@ class HiPdaThreadApiTest {
     }
 
     @Test
+    fun aFetchedPageKeepsItsHtmlWhichReadsToTheSamePage() {
+        val (_, page) = request("thread/thread-real.html") { api.page("3000001", 1, null) }
+
+        assertEquals(fixture("thread/thread-real.html"), page.html)
+        assertEquals(page, runBlocking { api.read(page.html, "3000001") })
+    }
+
+    @Test
     fun theThreadAuthor() {
         val (path, uid) = request { api.authorId("3000001") }
 

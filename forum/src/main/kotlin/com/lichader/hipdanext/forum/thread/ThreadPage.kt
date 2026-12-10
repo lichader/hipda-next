@@ -18,6 +18,8 @@ data class ThreadPage(
      */
     val postsPerPage: Int?,
     val header: PageHeader,
+    /** The page's HTML as the forum sent it, which [ThreadApi.read] reads again, as to keep it on the device; empty if not known. */
+    val html: String = "",
 )
 
 data class Post(

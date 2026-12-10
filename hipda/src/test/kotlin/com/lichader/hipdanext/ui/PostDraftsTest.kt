@@ -502,5 +502,8 @@ class PostDraftsTest {
         override suspend fun authorId(tid: String) = throw UnsupportedOperationException()
         override suspend fun read(html: String, tid: String?) = throw UnsupportedOperationException()
         override suspend fun warnings(tid: String, uid: String) = throw UnsupportedOperationException()
+        override suspend fun savedPage(tid: String, page: Int, authorId: String?) = throw UnsupportedOperationException()
+        override suspend fun savedLastPage(tid: String) = throw UnsupportedOperationException()
+        override suspend fun savedPageOfPost(pid: String, tid: String?) = throw UnsupportedOperationException()
     }
 }
