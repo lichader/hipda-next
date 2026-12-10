@@ -752,8 +752,8 @@ class ThreadScreenTest {
             }
         }
         compose.onNodeWithText("一").assertIsDisplayed()
-        compose.onNodeWithText("黑名单用户的帖子已隐藏").assertIsDisplayed()
-        compose.onNodeWithText("#2").assertIsDisplayed()
+        compose.onNodeWithText("黑名单用户的帖子已隐藏").assertDoesNotExist()
+        compose.onNodeWithText("#2").assertDoesNotExist()
         compose.onNodeWithText("mosquito").assertDoesNotExist()
         compose.onNodeWithText("三").assertDoesNotExist()
     }

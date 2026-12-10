@@ -91,6 +91,25 @@ class SimpleListViewModelTest {
     }
 
     @Test
+    fun aPageWhoseThreadsKeywordsAllLeftOutDoesNotEndTheList() = runTest(dispatcher) {
+        repository.pages = mapOf(1 to listOf("1"), 3 to listOf("3"))
+        repository.leftOut = setOf(2)
+        repository.maxPage = 3
+        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
+
+        viewModel.start()
+        advanceUntilIdle()
+        assertTrue(viewModel.loadMore())
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.complete)
+        assertTrue(viewModel.loadMore())
+        advanceUntilIdle()
+
+        assertEquals(listOf("1", "3"), viewModel.tids())
+        assertTrue(viewModel.state.value.complete)
+    }
+
+    @Test
     fun anEmptyFirstPageEmptiesTheList() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1"))
         val viewModel = createViewModel()
@@ -304,6 +323,8 @@ class SimpleListViewModelTest {
     private class FakeSimpleListRepository : SimpleListRepository {
         var pages = emptyMap<Int, List<String>>()
         var maxPage = 1
+        /** Pages that had threads, all left out by the user's keywords. */
+        var leftOut = emptySet<Int>()
         var searchId: String? = null
         var error: Exception? = null
         val requested = mutableListOf<Triple<Int, Int, String?>>()
@@ -313,7 +334,8 @@ class SimpleListViewModelTest {
             requested += Triple(type, page, searchId)
             searches += search?.query
             error?.let { throw it }
-            return SimpleListResult(pages[page].orEmpty().map { ListItem(tid = it) }, maxPage, this.searchId)
+            val items = pages[page].orEmpty().map { ListItem(tid = it) }
+            return SimpleListResult(items, maxPage, this.searchId, forumEmpty = items.isEmpty() && page !in leftOut)
         }
     }
 }

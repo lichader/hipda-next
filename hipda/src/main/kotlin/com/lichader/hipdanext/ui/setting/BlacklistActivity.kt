@@ -20,7 +20,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
-/** The blacklist screen, opened from 设置 → 论坛选项 and drawn in Compose by [BlacklistScreen]. */
+/** 屏蔽, the blocked users and keywords, opened from the drawer and drawn in Compose by [BlacklistScreen]. */
 @AndroidEntryPoint
 class BlacklistActivity : AppCompatActivity() {
 
@@ -54,6 +54,8 @@ class BlacklistActivity : AppCompatActivity() {
             BlacklistAction.Refresh -> viewModel.refresh()
             is BlacklistAction.Remove -> viewModel.remove(action.username)
             is BlacklistAction.FoldPosts -> viewModel.setFoldPosts(action.fold)
+            is BlacklistAction.AddKeyword -> viewModel.addKeyword(action.word)
+            is BlacklistAction.RemoveKeyword -> viewModel.removeKeyword(action.word)
         }
     }
 }

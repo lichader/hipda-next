@@ -5,6 +5,8 @@ import com.lichader.hipdanext.async.PostSender
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.DefaultAccountRepository
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
+import com.lichader.hipdanext.data.blacklist.BlockedKeywords
+import com.lichader.hipdanext.data.blacklist.DefaultBlockedKeywords
 import com.lichader.hipdanext.data.blacklist.DefaultBlacklistRepository
 import com.lichader.hipdanext.data.drafts.DefaultDraftsRepository
 import com.lichader.hipdanext.data.drafts.DraftsRepository
@@ -50,6 +52,9 @@ abstract class RepositoryModule {
 
     @Binds
     abstract fun bindBlacklistRepository(impl: DefaultBlacklistRepository): BlacklistRepository
+
+    @Binds
+    abstract fun bindBlockedKeywords(impl: DefaultBlockedKeywords): BlockedKeywords
 
     @Binds
     abstract fun bindFavoritesRepository(impl: DefaultFavoritesRepository): FavoritesRepository

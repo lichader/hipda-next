@@ -8,6 +8,7 @@ import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
+import com.lichader.hipdanext.data.blacklist.DefaultBlockedKeywords
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.ListPage
@@ -34,8 +35,9 @@ class DefaultSimpleListRepositoryTest {
     private val favorites = entry.favoritesCache()
     private val account = FakeAccount()
     private val api = FakeListsApi()
+    private val keywords = DefaultBlockedKeywords(ApplicationProvider.getApplicationContext(), entry.settings())
     private val repository = DefaultSimpleListRepository(
-        ApplicationProvider.getApplicationContext(), api, account, notiHelper, favorites,
+        ApplicationProvider.getApplicationContext(), api, account, notiHelper, favorites, keywords,
     )
 
     @Before
@@ -69,6 +71,29 @@ class DefaultSimpleListRepositoryTest {
 
         repository.page(SimpleListTypes.TYPE_THREAD_NOTIFY, 1, null)
         assertEquals(0, notiHelper.currentNotification.threadCount)
+    }
+
+    @Test
+    fun newPostsAndSearchResultsLeaveOutTitlesWithABlockedKeyword() = runBlocking {
+        keywords.add("代购")
+        api.items = listOf(ListItem(tid = "1", title = "代购 AirPods"), ListItem(tid = "2", title = "求助"))
+
+        assertEquals(listOf("2"), repository.page(SimpleListTypes.TYPE_NEW_POSTS, 1, null).items.map { it.tid })
+        assertEquals(listOf("2"), repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, SearchBean()).items.map { it.tid })
+        assertEquals("the user's own threads keep them", listOf("1", "2"), repository.page(SimpleListTypes.TYPE_MYPOST, 1, null).items.map { it.tid })
+    }
+
+    @Test
+    fun aPageWhoseItemsWereAllLeftOutIsNotTheForumsEmptyPage() = runBlocking {
+        keywords.add("代购")
+        api.items = listOf(ListItem(tid = "1", title = "代购"))
+
+        val result = repository.page(SimpleListTypes.TYPE_NEW_POSTS, 1, null)
+        assertEquals(emptyList<ListItem>(), result.items)
+        assertFalse(result.forumEmpty)
+
+        api.items = emptyList()
+        assertTrue(repository.page(SimpleListTypes.TYPE_NEW_POSTS, 1, null).forumEmpty)
     }
 
     @Test
