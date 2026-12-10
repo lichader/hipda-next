@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -103,6 +104,13 @@ class EditorPaneTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithText("主题 1").fetchSemanticsNodes().isNotEmpty() }
         }
 
+    /** The editors whose view models the thread keeps. */
+    private fun openings(scenario: ActivityScenario<ThreadScreenActivity>): Set<String> {
+        var openings = emptySet<String>()
+        scenario.onActivity { openings = ViewModelProvider(it)[EditorStores::class.java].openings.toSet() }
+        return openings
+    }
+
     private fun find(view: View): PostTextBox? = when (view) {
         is PostTextBox -> view
         is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { find(view.getChildAt(it)) }
@@ -139,11 +147,13 @@ class EditorPaneTest {
             scenario.recreate()
             compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
             scenario.onActivity { assertEquals("边看边回复", find(it.window.decorView)!!.text.toString()) }
+            assertEquals("the same editor, kept over the rotation", 1, openings(scenario).size)
 
             // With text, Back leaves without asking; it closes the editor, not the thread.
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("保存草稿？").assertDoesNotExist()
             compose.onNodeWithText("回复帖子").assertDoesNotExist()
+            assertEquals("the closed editor's view model is gone", emptySet<String>(), openings(scenario))
             compose.onAllNodesWithText("主题 1")[0].assertIsDisplayed()
             scenario.onActivity { assertTrue("the thread stays", !it.isFinishing) }
         }
