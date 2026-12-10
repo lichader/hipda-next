@@ -57,7 +57,11 @@ class ImageInfo(val url: String?) {
 
     /** Downloaded, and its file is still in the disk cache, which may have evicted or cleared it (TD-31). */
     val isSuccess: Boolean
-        get() = mStatus == SUCCESS && mPath != null && File(mPath!!).isFile
+        get() = isDownloaded && File(mPath!!).isFile
+
+    /** Downloaded, as far as is known without reading the disk: its file may have gone since ([isSuccess]). */
+    val isDownloaded: Boolean
+        get() = mStatus == SUCCESS && mPath != null
 
     val isFail: Boolean
         get() = mStatus == FAIL

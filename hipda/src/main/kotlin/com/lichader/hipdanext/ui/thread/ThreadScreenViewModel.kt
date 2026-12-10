@@ -105,8 +105,8 @@ class ThreadScreenViewModel @Inject constructor(
         /** The places, from 0, of the poll's options the account voted for in this app; empty if it didn't, or not here. */
         val pollVote: List<Int> = emptyList(),
     ) {
-        /** The loaded posts, in order. */
-        val posts: List<Post> = pages.flatMap { it.posts }
+        /** The loaded posts, in order; put together when first asked for, not at each copy of the state. */
+        val posts: List<Post> by lazy(LazyThreadSafetyMode.PUBLICATION) { pages.flatMap { it.posts } }
 
         /** The loaded pages end with the thread's last page, and nothing is loading after them. */
         val atEnd: Boolean get() = pages.isNotEmpty() && next == PageLoad.Idle && pages.last().page >= lastPage

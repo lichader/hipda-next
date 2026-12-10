@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,7 +57,7 @@ internal fun PollView(poll: Poll, voted: List<Int>, onVote: (List<String>) -> Un
             .padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 12.dp),
     ) {
         Text("投票", style = MaterialTheme.typography.titleMediumEmphasized, color = colors.onSurface)
-        Text(pollSubtitle(poll), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        Text(remember(poll) { pollSubtitle(poll) }, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         if (poll.canVote) Choices(poll, onVote) else Results(poll, voted)
     }
 }
@@ -185,7 +186,7 @@ private fun Results(poll: Poll, voted: List<Int>) {
             }
         }
     }
-    val names = poll.options.filterIndexed { i, _ -> i in voted }.map { "“${it.text}”" }
+    val names = remember(poll, voted) { poll.options.filterIndexed { i, _ -> i in voted }.map { "“${it.text}”" } }
     if (names.isNotEmpty()) {
         Text(
             "你投了" + names.joinToString("、"),

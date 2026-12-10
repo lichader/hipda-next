@@ -131,8 +131,7 @@ internal fun ThreadList(state: MainScreenState, contentPadding: PaddingValues, o
 private fun Threads(state: MainScreenState, bar: Dp, onAction: (MainAction) -> Unit) {
     val listState = rememberLazyListState()
     ScrollToTopEffect(listState)
-    val sticky = state.threads.filter { it.sticky }
-    val latest = state.threads.filterNot { it.sticky }
+    val (sticky, latest) = remember(state.threads) { state.threads.partition { it.sticky } }
     LazyColumn(
         state = listState,
         // Room at the end for the navigation bar and the FAB above it, so neither covers the last thread.
