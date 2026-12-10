@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -149,8 +150,13 @@ class SettingsScreenTest {
             // The notification check is scheduled at once.
             val checks = WorkManager.getInstance(context).getWorkInfosForUniqueWork("noti_work").get()
             assertEquals(WorkInfo.State.ENQUEUED, checks.single().state)
+            // The hours matter only while 免打扰时段 is on.
+            row("开始").assertIsNotEnabled()
+            row("结束").assertIsNotEnabled()
             row("免打扰时段").performClick()
             assertTrue(prefs.getBoolean(HiSettingsHelper.PERF_NOTI_SILENT_MODE, false))
+            row("开始").assertIsEnabled()
+            row("结束").assertIsEnabled()
             back(scenario)
 
             open("其它")

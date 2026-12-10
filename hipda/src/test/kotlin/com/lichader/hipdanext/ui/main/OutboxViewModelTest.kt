@@ -36,7 +36,7 @@ class OutboxViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val settings = SingletonEntryPoint.get().settings()
-    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext())
+    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings())
     private val dao = OutboxDao(helper)
 
     /** The posts sent: none, unless the user taps 重发. */

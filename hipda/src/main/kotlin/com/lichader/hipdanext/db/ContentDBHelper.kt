@@ -3,13 +3,17 @@ package com.lichader.hipdanext.db
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.lichader.hipdanext.bean.HiSettingsHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) :
-    SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+class ContentDBHelper @Inject constructor(
+    @ApplicationContext context: Context,
+    /** Whose the drafts are that were saved without their account, when the database is upgraded to version 7. */
+    private val settings: HiSettingsHelper,
+) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
     override fun onCreate(sqLiteDatabase: SQLiteDatabase) {
         sqLiteDatabase.execSQL(CONTENTS_TABLE_CREATE)
@@ -40,10 +44,32 @@ class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) 
             db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN thread_title TEXT")
             db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN forum_name TEXT")
         }
+        if (oldVersion < 7) {
+            // Each account has its own drafts, kept by account and post, so two accounts writing the same post don't
+            // replace each other's. A draft saved without its account is the current account's.
+            val current = arrayOf<Any>(settings.username)
+            db.execSQL("ALTER TABLE $TABLE_NAME RENAME TO ${TABLE_NAME}_6")
+            db.execSQL("ALTER TABLE $IMAGES_TABLE_NAME RENAME TO ${IMAGES_TABLE_NAME}_6")
+            db.execSQL(CONTENTS_TABLE_CREATE)
+            db.execSQL(IMAGES_TABLE_CREATE)
+            val columns = CONTENTS_COLUMNS.filter { it != "username" }.joinToString()
+            db.execSQL(
+                "INSERT INTO $TABLE_NAME (username, $columns) SELECT ifnull(nullif(username,''),?), $columns FROM ${TABLE_NAME}_6",
+                current,
+            )
+            db.execSQL(
+                "INSERT INTO $IMAGES_TABLE_NAME (username, session_id, position, image_id, thumbnail) " +
+                    "SELECT ifnull((SELECT nullif(c.username,'') FROM ${TABLE_NAME}_6 c WHERE c.session_id=i.session_id),?), " +
+                    "i.session_id, i.position, i.image_id, i.thumbnail FROM ${IMAGES_TABLE_NAME}_6 i",
+                current,
+            )
+            db.execSQL("DROP TABLE ${TABLE_NAME}_6")
+            db.execSQL("DROP TABLE ${IMAGES_TABLE_NAME}_6")
+        }
     }
 
     companion object {
-        private const val DATABASE_VERSION = 6
+        private const val DATABASE_VERSION = 7
         private const val DATABASE_NAME = "content.db"
         const val TABLE_NAME = "Contents"
 
@@ -59,24 +85,31 @@ class ContentDBHelper @Inject constructor(@ApplicationContext context: Context) 
             "floor_author TEXT", "quote TEXT", "type_id TEXT",
         )
 
+        /** A draft is kept by its account's username, "" when no one was logged in, and its post ([Draft.key]). */
         private val CONTENTS_TABLE_CREATE =
             "CREATE TABLE " + TABLE_NAME + " (" +
-                "session_id TEXT PRIMARY KEY, " +
-                "username TEXT," +
+                "session_id TEXT NOT NULL, " +
+                "username TEXT NOT NULL DEFAULT ''," +
                 "time NUMERIC, " +
                 "content TEXT, " +
                 DRAFT_COLUMNS.joinToString() + ", " +
                 "poll TEXT, " +
                 "thread_title TEXT, " +
-                "forum_name TEXT);"
+                "forum_name TEXT, " +
+                "PRIMARY KEY (username, session_id));"
+
+        /** The columns of [TABLE_NAME] in version 6, which version 7 copies. */
+        private val CONTENTS_COLUMNS = listOf("session_id", "username", "time", "content") +
+            DRAFT_COLUMNS.map { it.substringBefore(' ') } + listOf("poll", "thread_title", "forum_name")
 
         private const val IMAGES_TABLE_CREATE =
             "CREATE TABLE " + IMAGES_TABLE_NAME + " (" +
+                "username TEXT NOT NULL DEFAULT '', " +
                 "session_id TEXT NOT NULL, " +
                 "position INTEGER NOT NULL, " +
                 "image_id TEXT NOT NULL, " +
                 "thumbnail BLOB, " +
-                "PRIMARY KEY (session_id, image_id));"
+                "PRIMARY KEY (username, session_id, image_id));"
 
         /**
          * One row a post: its draft's key ([Draft.key]), the account that sent it, when it was first sent, its

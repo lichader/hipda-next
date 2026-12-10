@@ -34,10 +34,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,9 +76,6 @@ private val ContentWidth = 600.dp
 fun BlacklistScreen(state: BlacklistViewModel.UiState, onAction: (BlacklistAction) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var keywordsTab by rememberSaveable { mutableStateOf(false) }
-    // Pulling shows the indicator until that load ends; the first load shows its own in the middle.
-    var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(state.refreshing) { if (!state.refreshing) pulled = false }
     Scaffold(
         containerColor = colors.surfaceContainer,
         topBar = {
@@ -113,12 +108,11 @@ fun BlacklistScreen(state: BlacklistViewModel.UiState, onAction: (BlacklistActio
             if (keywordsTab) {
                 BlockList(bottom) { keywords(state, onAction) }
             } else {
+                // The indicator shows while a load is under way, and goes as it ends, however fast; the first load
+                // shows its own in the middle.
                 PullToRefreshBox(
-                    isRefreshing = pulled,
-                    onRefresh = {
-                        pulled = true
-                        onAction(BlacklistAction.Refresh)
-                    },
+                    isRefreshing = state.loaded && state.refreshing,
+                    onRefresh = { onAction(BlacklistAction.Refresh) },
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     BlockList(bottom) { users(state, onAction) }
