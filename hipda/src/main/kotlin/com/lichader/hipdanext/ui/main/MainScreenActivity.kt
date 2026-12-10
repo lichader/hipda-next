@@ -213,15 +213,18 @@ class MainScreenActivity : AppCompatActivity() {
         typeId = savedInstanceState?.getString(STATE_TYPE) ?: settings.getThreadTypeId(forumId)
         page = savedInstanceState?.getString(STATE_PAGE)?.let(Destination::valueOf) ?: Destination.Forums
         savedList = savedInstanceState?.getString(STATE_SAVED)?.let(SavedThreads::valueOf) ?: SavedThreads.FAVORITES
+        // Logged out, the screen made again, as after a rotation, asks the forum nothing: the user logs in first.
+        loggedOut = savedInstanceState?.getBoolean(STATE_LOGGED_OUT) == true
+        val load = !loggedOut
         // A page shown before the activity was recreated loads again, if its list was lost with the process.
-        if (page == Destination.Favorites) showSaved()
+        if (page == Destination.Favorites) showSaved(load)
         messageList = savedInstanceState?.getString(STATE_MESSAGES)?.let(MessageList::valueOf) ?: MessageList.Sms
         if (page == Destination.Messages) {
             messages.init(messageList.type)
-            messages.start()
+            if (load) messages.start()
         }
         myPosts = savedInstanceState?.getString(STATE_MY_POSTS)?.let(MyPosts::valueOf)
-        myPosts?.let(::showMyPosts)
+        myPosts?.let { showMyPosts(it, load) }
         allHistory = savedInstanceState?.getBoolean(STATE_ALL_HISTORY) == true
         smsDialog = savedInstanceState?.getString(STATE_SMS_TEXT)?.let { SmsDialog(savedInstanceState.getString(STATE_SMS_TO).orEmpty(), it) }
         searching = savedInstanceState?.getBoolean(STATE_SEARCHING) == true
@@ -230,7 +233,7 @@ class MainScreenActivity : AppCompatActivity() {
             savedInstanceState?.getBoolean(STATE_SEARCH_FULLTEXT) == true,
             savedInstanceState?.getBoolean(STATE_SEARCH_ALL_FORUMS) == true,
         )
-        if (page == Destination.NewPosts) showNewPosts()
+        if (page == Destination.NewPosts) showNewPosts(load)
         openThread = savedInstanceState?.getString(STATE_THREAD)?.let { tid ->
             ThreadRequest(
                 tid,
@@ -241,7 +244,7 @@ class MainScreenActivity : AppCompatActivity() {
         }
         threadList.setForum(forumId)
         threadList.setType(typeId)
-        threadList.start()
+        if (load) threadList.start()
         startup.onCreate(this, firstStart = savedInstanceState == null)
         if (savedInstanceState == null) chores.onStart()
         if (link != null && link.type != FragmentArgs.TYPE_FORUM) open(link)
@@ -258,6 +261,7 @@ class MainScreenActivity : AppCompatActivity() {
             val myReplyItems by myReplies.state.collectAsStateWithLifecycle()
             val draftCounts by outbox.counts.collectAsStateWithLifecycle()
             val transferState by transfer.state.collectAsStateWithLifecycle()
+            val smsInFlight by smsSending.sending.collectAsStateWithLifecycle()
             val forums = forums()
             val state = MainScreenState(
                 forums = forums,
@@ -298,7 +302,7 @@ class MainScreenActivity : AppCompatActivity() {
                     counts = savedCounts,
                 ),
                 messages = MessagesPage(messageList, messageItems.items, messageItems.loading, messageItems.complete, newNotices),
-                smsDialog = smsDialog,
+                smsDialog = smsDialog?.copy(sending = smsInFlight),
                 login = loginForm,
                 importError = transferState.error,
                 searching = searching,
@@ -396,17 +400,16 @@ class MainScreenActivity : AppCompatActivity() {
                 launch {
                     threadUpdates.events.collect { event ->
                         val tid = event.mTid
-                        // A null title throws here, as it did when the title was a platform type.
-                        if (event.mFid == forumId && tid != null) threadList.updateThread(tid, event.mTitle!!, event.mReplyCount)
+                        if (event.mFid == forumId && tid != null) threadList.updateThread(tid, event.mTitle, event.mReplyCount)
                         // The thread's last page showed, as beside the list: the user has seen its replies.
                         tid?.let { sawReplies(it, event.mReplyCount) }
                     }
                 }
                 launch {
                     networkReady.events.collect {
-                        // Not when the list says the forum can't be opened: that waits for the user to ask again.
+                        // Not when the list says the forum can't be opened, or logged out: those wait for the user.
                         val list = threadList.state.value
-                        if (list.threads.isEmpty() && !threadList.isLoading && list.down == null) threadList.refresh()
+                        if (list.threads.isEmpty() && !threadList.isLoading && list.down == null && !loggedOut) threadList.refresh()
                     }
                 }
                 launch {
@@ -500,6 +503,7 @@ class MainScreenActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_SESSION, sessionId)
+        outState.putBoolean(STATE_LOGGED_OUT, loggedOut)
         outState.putInt(STATE_FORUM, forumId)
         outState.putString(STATE_TYPE, typeId)
         outState.putString(STATE_PAGE, page.name)
@@ -721,7 +725,13 @@ class MainScreenActivity : AppCompatActivity() {
         appearance = new
     }
 
+    /** Shows forum [fid]'s threads, from another page too, as its tab does. */
     private fun selectForum(fid: Int) {
+        searching = false
+        myPosts = null
+        allHistory = false
+        savedMenu = null
+        page = Destination.Forums
         if (fid == forumId) return
         forumId = fid
         typeId = settings.getThreadTypeId(fid)
@@ -776,19 +786,25 @@ class MainScreenActivity : AppCompatActivity() {
 
     private fun myList(list: MyPosts) = if (list == MyPosts.Threads) myThreads else myReplies
 
-    /** Opens 我的帖子 on [list]; a list loads the first time it shows, and later shows what it loaded. */
-    private fun showMyPosts(list: MyPosts) {
+    /**
+     * Opens 我的帖子 on [list]; a list loads the first time it shows, and later shows what it loaded. Without [load] it
+     * only shows what it has.
+     */
+    private fun showMyPosts(list: MyPosts, load: Boolean = true) {
         searching = false
         myPosts = list
         val viewModel = myList(list)
         viewModel.init(if (list == MyPosts.Threads) SimpleListTypes.TYPE_MYPOST else SimpleListTypes.TYPE_MYREPLY)
-        viewModel.start()
+        if (load) viewModel.start()
     }
 
-    /** Loads 收藏's list the first time the page shows; later it shows what it loaded, until pulled to refresh. */
-    private fun showSaved() {
+    /**
+     * Loads 收藏's list the first time the page shows; later it shows what it loaded, until pulled to refresh. Without
+     * [load] it only shows what it has.
+     */
+    private fun showSaved(load: Boolean = true) {
         savedThreads.init(savedList.type)
-        savedThreads.start()
+        if (load) savedThreads.start()
         // How far the threads are read, which reading one beside the list or 浏览记录 changed.
         lifecycleScope.launch { readProgress = historyRepository.readProgress() }
     }
@@ -852,20 +868,18 @@ class MainScreenActivity : AppCompatActivity() {
         val uid = item.uid
         when {
             messageList == MessageList.Sms -> if (uid != null) FragmentUtils.showSmsActivity(this, false, uid, item.author)
-            HiUtils.isValidId(pid) -> FragmentUtils.showThreadActivity(this, false, tid, item.title, -1, -1, pid)
-            HiUtils.isValidId(tid) -> {
-                val page = if (atLastPage) ThreadScreenActivity.LAST_PAGE else -1
-                val floor = if (atLastPage) ThreadScreenActivity.LAST_FLOOR_OF_PAGE else -1
-                FragmentUtils.showThreadActivity(this, false, tid, item.title, page, floor, null)
-            }
+            HiUtils.isValidId(pid) -> showThread(ThreadRequest(tid.orEmpty(), item.title.orEmpty(), pid = pid))
+            HiUtils.isValidId(tid) -> showThread(ThreadRequest(tid.orEmpty(), item.title.orEmpty(), page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
             HiUtils.isValidId(uid) -> FragmentUtils.showUserInfoActivity(this, false, uid, item.author)
         }
     }
 
-    /** Sends 写短消息 as the old list did; it closes once sent, and the conversations load again. */
+    /**
+     * Sends 写短消息 as the old list did; it closes once sent, and the conversations load again. While it is on its way
+     * the dialog says so, after a rotation too.
+     */
     private fun sendSms() {
-        val dialog = smsDialog?.takeIf { !it.sending } ?: return
-        smsDialog = dialog.copy(sending = true)
+        val dialog = smsDialog ?: return
         smsSending.send(dialog.recipient.trim(), dialog.content.trim())
     }
 
@@ -873,8 +887,6 @@ class MainScreenActivity : AppCompatActivity() {
         if (outcome.sent) {
             smsDialog = null
             if (messages.type == SimpleListTypes.TYPE_SMS) messages.refresh()
-        } else {
-            smsDialog = smsDialog?.copy(sending = false)
         }
         showMessage(outcome.message)
     }
@@ -891,10 +903,13 @@ class MainScreenActivity : AppCompatActivity() {
         }
     }
 
-    /** Loads 今日新帖 the first time the page shows; later it shows what it loaded, until pulled to refresh. */
-    private fun showNewPosts() {
+    /**
+     * Loads 今日新帖 the first time the page shows; later it shows what it loaded, until pulled to refresh. Without
+     * [load] it only shows what it has.
+     */
+    private fun showNewPosts(load: Boolean = true) {
         newPosts.init(SimpleListTypes.TYPE_NEW_POSTS)
-        newPosts.start()
+        if (load) newPosts.start()
     }
 
     /** Sends a search, as the old search screen did: one request now, and more pages as the user scrolls. */
@@ -969,7 +984,8 @@ class MainScreenActivity : AppCompatActivity() {
     /** Results of posts sent from this screen, and deletions that change this forum's list. */
     private fun onPostEvent(event: PostEvent) {
         val post = event.mPostResult
-        if (post != null && post.isDelete && post.fid == forumId && post.floor == 1) {
+        // A thread deleted from its page, beside the list or on its own screen: once, and only if the forum deleted it.
+        if (post != null && post.isDelete && post.fid == forumId && post.floor == 1 && event.mStatus == Constants.STATUS_SUCCESS) {
             postSender.events.take(event)
             threadList.refresh()
         }
@@ -979,7 +995,7 @@ class MainScreenActivity : AppCompatActivity() {
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
                 showMessage(event.mMessage)
-                if (post != null) FragmentUtils.showThreadActivity(this, true, post.tid, post.subject, -1, -1, null)
+                if (post != null) showThread(ThreadRequest(post.tid.orEmpty(), post.subject.orEmpty(), post.fid))
                 threadList.refresh()
             }
             else -> {
@@ -1143,6 +1159,7 @@ class MainScreenActivity : AppCompatActivity() {
 
     private companion object {
         const val STATE_SESSION = "session"
+        const val STATE_LOGGED_OUT = "logged_out"
         const val STATE_FORUM = "forum"
         const val STATE_TYPE = "type"
         const val STATE_PAGE = "page"

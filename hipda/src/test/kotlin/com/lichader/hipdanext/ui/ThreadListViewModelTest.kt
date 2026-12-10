@@ -220,6 +220,10 @@ class ThreadListViewModelTest {
 
         val thread = viewModel.state.value.threads[2]
         assertEquals("new title" to "7", thread.title to thread.replyCount)
+
+        // A page whose title wasn't found keeps the one shown.
+        viewModel.updateThread("3", null, 8)
+        assertEquals("new title" to "8", viewModel.state.value.threads[2].let { it.title to it.replyCount })
     }
 
     @Test

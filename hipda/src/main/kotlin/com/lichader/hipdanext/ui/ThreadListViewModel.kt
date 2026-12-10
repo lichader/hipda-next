@@ -137,10 +137,10 @@ class ThreadListViewModel @Inject constructor(
         }
     }
 
-    /** Shows a thread's new title and reply count, after it was read or replied to. */
-    fun updateThread(tid: String, title: String, replyCount: Int) {
+    /** Shows a thread's new title, if known, and reply count, after it was read or replied to. */
+    fun updateThread(tid: String, title: String?, replyCount: Int) {
         _state.update { state ->
-            state.copy(threads = state.threads.map { if (it.tid == tid) it.copy(title = title, replyCount = replyCount.toString()) else it })
+            state.copy(threads = state.threads.map { if (it.tid == tid) it.copy(title = title ?: it.title, replyCount = replyCount.toString()) else it })
         }
     }
 
