@@ -10,6 +10,7 @@ import com.lichader.hipdanext.forum.session.SessionGuard
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jsoup.Jsoup
 
 /** Adding threads to and removing them from favorites and attention. Main-safe; throws [ForumException] on failure. */
 interface FavoritesApi {
@@ -25,6 +26,7 @@ interface FavoritesApi {
      * for all of them, one `delete[]` field each. Does nothing for no threads.
      *
      * @throws ForumException.Parse if the form token can't be found
+     * @throws ForumException.Server if the forum refuses, saying why
      */
     suspend fun delete(list: SavedThreads, tids: Collection<String>)
 }
@@ -47,16 +49,19 @@ class HiPdaFavoritesApi(
         if (tids.isEmpty()) return
         val token = formhash.get() ?: fetchFormhash(list)
         val submit = if (list == SavedThreads.FAVORITES) "favsubmit" else "attentionsubmit"
-        // The reply is the list page again; as before, it isn't read.
+        // The reply is the list page again, or the forum's message if it refused.
         val form = listOf(submit to "true") + tids.map { "delete[]" to it } + ("formhash" to token)
-        transport.send(endpoints.savedThreads(list.item, 1), form)
+        val reply = transport.send(endpoints.savedThreads(list.item, 1), form).body
+        withContext(parseDispatcher) { Pages.errorMessage(Jsoup.parse(reply)) }?.let { throw ForumException.Server(it) }
     }
 
     private suspend fun message(reply: String): String = withContext(parseDispatcher) { Pages.ajaxMessage(reply) }
 
     private suspend fun fetchFormhash(list: SavedThreads): String {
+        val key = formhash.sessionKey()
         val doc = session.page(endpoints.savedThreads(list.item, 1))
-        withContext(parseDispatcher) { formhash.put(Pages.formhash(doc)) }
-        return formhash.get() ?: throw ForumException.Parse("No formhash on the ${list.item} page")
+        val token = withContext(parseDispatcher) { Pages.formhash(doc) }
+        formhash.put(key, token)
+        return token?.takeIf { it.isNotEmpty() } ?: throw ForumException.Parse("No formhash on the ${list.item} page")
     }
 }

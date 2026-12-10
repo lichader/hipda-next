@@ -41,10 +41,19 @@ interface MessagesApi {
     /** The messages exchanged with user [uid], oldest first. */
     suspend fun conversation(uid: String): Conversation
 
-    /** @throws ForumException.Parse if the form token can't be found */
+    /**
+     * Sends [content] to [to]: one request, never repeated. A [ForumException.Network] or [ForumException.Timeout]
+     * with `sent` true may have reached the forum.
+     *
+     * @throws ForumException.Parse if the form token can't be found
+     */
     suspend fun send(to: Recipient, content: String): SendResult
 
-    /** Deletes the conversation with user [uid]. */
+    /**
+     * Deletes the conversation with user [uid].
+     *
+     * @throws ForumException.Server if the forum refuses, saying why
+     */
     suspend fun clear(uid: String)
 }
 
@@ -63,7 +72,7 @@ class HiPdaMessagesApi(
 
     override suspend fun send(to: Recipient, content: String): SendResult {
         val token = formhash.get() ?: fetchFormhash(if (to is Recipient.Uid) to.uid else "")
-        val form = linkedMapOf(
+        val form = mutableListOf(
             "formhash" to token,
             "lastdaterange" to System.currentTimeMillis().toString(),
             "handlekey" to "pmreply",
@@ -71,20 +80,24 @@ class HiPdaMessagesApi(
         )
         val url = when (to) {
             is Recipient.Uid -> endpoints.sendMessage(to.uid)
-            is Recipient.Username -> endpoints.sendMessage(null).also { form["msgto"] = to.username }
+            is Recipient.Username -> endpoints.sendMessage(null).also { form += "msgto" to to.username }
         }
-        val reply = transport.post(url, form)
+        // Sent once: OkHttp must not send it again by itself, which would deliver the message twice.
+        val reply = transport.sendOnce(url, form).body
         return withContext(parseDispatcher) { MessageParser.sendResult(reply) }
     }
 
     override suspend fun clear(uid: String) {
-        session.page(endpoints.clearConversation(uid))
+        val doc = session.page(endpoints.clearConversation(uid))
+        withContext(parseDispatcher) { Pages.errorMessage(doc) }?.let { throw ForumException.Server(it) }
     }
 
     /** The token from the message form, as the old send did when it had none. */
     private suspend fun fetchFormhash(uid: String): String {
+        val key = formhash.sessionKey()
         val doc = session.page(endpoints.messageForm(uid))
-        withContext(parseDispatcher) { formhash.put(Pages.formhash(doc)) }
-        return formhash.get() ?: throw ForumException.Parse("No formhash on the message form")
+        val token = withContext(parseDispatcher) { Pages.formhash(doc) }
+        formhash.put(key, token)
+        return token?.takeIf { it.isNotEmpty() } ?: throw ForumException.Parse("No formhash on the message form")
     }
 }
