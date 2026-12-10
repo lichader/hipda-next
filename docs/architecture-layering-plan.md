@@ -35,9 +35,9 @@ ViewModel     @HiltViewModel per screen: screen state, error → user text
 Repository    app module, data/<feature>: combines the site adapter with local storage
                 │ (settings, DB, caches) and app policy (blacklist filtering, account scope)
 Site adapter  :forum module: the only code that knows about HTML, XML, JSON, URLs and form tokens
-                ├ ForumConfig      server, charset, user agent, session key (supplied by the app)
+                ├ ForumConfig      server, user agent, session key (supplied by the app)
                 ├ HiPdaEndpoints   URLs built from ForumConfig (replaces the HiUtils statics)
-                ├ ForumTransport   OkHttp; charset; cancellable suspend calls; typed errors
+                ├ ForumTransport   OkHttp; each response's charset; cancellable suspend calls; typed errors
                 ├ FormhashCache    the forum's form token, scoped to the login session
                 ├ parsers          pure: Document → model
                 └ <Feature>Api     interface + HiPda implementation per feature

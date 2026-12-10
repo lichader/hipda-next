@@ -4,7 +4,6 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.forum.ForumConfig
 import com.lichader.hipdanext.utils.HiUtils
 import java.net.CookieStore
-import java.nio.charset.Charset
 
 /** Supplies the site adapter with the user's settings and the current login cookie. */
 class SettingsForumConfig(
@@ -17,9 +16,6 @@ class SettingsForumConfig(
 
     override val imageHost: String
         get() = settings.imageHost ?: HiUtils.ImageHost
-
-    override val charset: Charset
-        get() = Charset.forName(settings.encode)
 
     override val userAgent: String
         get() = HiUtils.getUserAgent()

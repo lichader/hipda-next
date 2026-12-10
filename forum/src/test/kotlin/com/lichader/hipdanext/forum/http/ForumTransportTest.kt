@@ -2,6 +2,7 @@ package com.lichader.hipdanext.forum.http
 
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.TestForumConfig
+import com.lichader.hipdanext.forum.fixture
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -25,7 +26,7 @@ class ForumTransportTest {
 
     private val gbk = Charset.forName("GBK")
     private val server = MockWebServer()
-    private val config = TestForumConfig(charset = gbk)
+    private val config = TestForumConfig()
     private var client = OkHttpClient()
     private val transport get() = ForumTransport(client, config)
 
@@ -54,16 +55,50 @@ class ForumTransportTest {
         throw AssertionError()
     }
 
+    /** A real page: a fixture, which is kept in UTF-8, as the forum sends it, in GBK. */
+    private fun forumPage(path: String, contentType: String) = MockResponse().setHeader("Content-Type", contentType)
+        .setBody(Buffer().write(fixture(path).toByteArray(gbk)))
+
     @Test
-    fun decodesWithTheConfiguredCharsetWhenTheResponseNamesNone() = runBlocking {
-        server.enqueue(body("黑名单", gbk, "text/html"))
+    fun charsetInContentTypeComesFirst() = runBlocking {
+        val page = "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=gbk\" />黑名单"
+        server.enqueue(body("黑名单", gbk, "text/html; charset=GBK"))
+        // Even over what the page itself says.
+        server.enqueue(body(page, Charsets.UTF_8, "text/html; charset=utf-8"))
         assertEquals("黑名单", transport.get(url()))
+        assertEquals(page, transport.get(url()))
     }
 
     @Test
-    fun charsetInContentTypeOverridesTheConfiguredOne() = runBlocking {
-        server.enqueue(body("黑名单", Charsets.UTF_8, "text/html; charset=utf-8"))
-        assertEquals("黑名单", transport.get(url()))
+    fun withoutACharsetInContentTypeThePageSaysWhichItIs() = runBlocking {
+        // Real pages, each declaring GBK its own way: a meta http-equiv, in two spellings, and an XML declaration.
+        val pages = listOf("lists/notices-empty-real.html", "blacklist/viewblack-real.html", "auth/login-success-real.xml")
+        for (page in pages) server.enqueue(forumPage(page, "text/html"))
+        for (page in pages) assertEquals(page, fixture(page), transport.get(url()))
+    }
+
+    @Test
+    fun whatThePageDeclaresComesBeforeItsBytes() = runBlocking {
+        // Valid UTF-8, but the page says GBK, so it is read as GBK.
+        val bytes = "<meta charset=\"gbk\"><p>黑名单</p>".toByteArray(Charsets.UTF_8)
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody(Buffer().write(bytes)))
+        assertEquals(String(bytes, gbk), transport.get(url()))
+    }
+
+    @Test
+    fun aPageThatSaysNothingIsUtf8IfItsBytesAreElseGbk() = runBlocking {
+        server.enqueue(body("<p>黑名单</p>", Charsets.UTF_8, "text/html"))
+        server.enqueue(body("<p>黑名单</p>", gbk, "text/html"))
+        server.enqueue(MockResponse().setBody(Buffer().write("<p>黑名单</p>".toByteArray(gbk))))
+        assertEquals("<p>黑名单</p>", transport.get(url()))
+        assertEquals("<p>黑名单</p>", transport.get(url()))
+        assertEquals("without any Content-Type", "<p>黑名单</p>", transport.get(url()))
+    }
+
+    @Test
+    fun anUnknownDeclaredCharsetLeavesItToTheBytes() = runBlocking {
+        server.enqueue(body("<meta charset=\"x-unknown\"><p>黑名单</p>", gbk, "text/html"))
+        assertEquals("<meta charset=\"x-unknown\"><p>黑名单</p>", transport.get(url()))
     }
 
     @Test
