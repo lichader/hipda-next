@@ -184,6 +184,62 @@ class PostViewModelTest {
     }
 
     @Test
+    fun deletingAnEditedPostNeedsNoChecksOfItsText() = runTest(dispatcher) {
+        repository.text = "内容 1"
+        repository.subject = "主题 1"
+        repository.deletable = true
+        val viewModel = viewModel(
+            PostHelper.MODE_EDIT_POST, PostActivity.ARG_FID_KEY to 2, PostActivity.ARG_TID_KEY to "3000001", PostActivity.ARG_PID_KEY to "4000001",
+            PostActivity.ARG_PAGE_KEY to 1, PostActivity.ARG_FLOOR_KEY to 1,
+        )
+        val events = events(viewModel)
+        advanceUntilIdle()
+        viewModel.setSubject("")
+        viewModel.setContent("")
+
+        viewModel.send(delete = true)
+
+        assertTrue(sender.sent.single().post.isDelete)
+        advanceUntilIdle()
+        assertEquals(listOf(Event.Sent), events)
+    }
+
+    @Test
+    fun aPostIsSentOnceHoweverOftenSendIsTapped() = runTest(dispatcher) {
+        val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001")
+        advanceUntilIdle()
+        viewModel.setContent("这是一条回复")
+        viewModel.send()
+        viewModel.send()
+        assertEquals(1, sender.sent.size)
+
+        // The same for the choice about images the text left out.
+        repository.images = listOf("9000001")
+        val withImages = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000002")
+        advanceUntilIdle()
+        withImages.setContent("这是一条回复")
+        withImages.send()
+        withImages.keepUnusedImages()
+        withImages.keepUnusedImages()
+        withImages.discardUnusedImages()
+        withImages.send()
+        assertEquals(2, sender.sent.size)
+    }
+
+    @Test
+    fun anEditorWithoutTheIdsToUploadWithUploadsNothing() = runTest(dispatcher) {
+        repository.uid = null
+        val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001", uploaders = { _, _, _, _, _ -> error("no upload") })
+        val events = events(viewModel)
+        advanceUntilIdle()
+
+        viewModel.uploadImages(listOf(Uri.parse("content://media/1")))
+
+        assertEquals("论坛没有给出上传图片所需的信息，无法上传", (events.last() as Event.Message).text)
+        assertNull(viewModel.state.value.upload)
+    }
+
+    @Test
     fun anEditNumbersThePostsImagesAsItsTextHasThemAndSendsTheirCodesAsTheyWere() = runTest(dispatcher) {
         val text = "看图\n[attachimg]8000002[/attachimg]\n[img]https://x/1.jpg[/img]\n[attachimg]8000001[/attachimg]\n再看一次[attachimg]8000002[/attachimg]"
         repository.text = text
@@ -313,7 +369,7 @@ class PostViewModelTest {
             assertEquals("压缩 by default", listOf("100001", "h", files.toList(), false), listOf(uid, hash, uris, original))
             val entry = SingletonEntryPoint.get()
             object : UploadImgHelper(ApplicationProvider.getApplicationContext(), entry.settings(), repository, ForumErrorFormatter { true }, listener, uid, hash, files, original) {
-                override fun upload() {
+                override suspend fun upload() {
                     listener.updateProgress(2, 0, -1)
                     listener.itemComplete(files[0], 2, 0, "", "", "9000001", null)
                     listener.updateProgress(2, 1, -1)
@@ -439,12 +495,15 @@ class PostViewModelTest {
         var images = emptyList<String>()
         var types = emptyMap<String, String>()
 
+        /** The account's ID that the editor gives to upload images with. */
+        var uid: String? = "100001"
+
         override suspend fun editor(kind: EditorKind): EditorPage {
             kinds += kind
             error?.let { throw it }
             val quoting = kind is EditorKind.Quote || kind is EditorKind.ReplyToPost
             return EditorPage(
-                "f", if (quoting) "[quote]q[/quote]" else text, "100001", "h", subject, deletable, null, null, null, null,
+                "f", if (quoting) "[quote]q[/quote]" else text, uid, "h", subject, deletable, null, null, null, null,
                 images, emptyList(), types, types.keys.firstOrNull(),
             )
         }

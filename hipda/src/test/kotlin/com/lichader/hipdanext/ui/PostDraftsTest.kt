@@ -294,7 +294,7 @@ class PostDraftsTest {
         val uploaded = CompletableFuture<Unit>()
         val uploaders = UploadImgHelper.Factory { listener, uid, hash, files, original ->
             object : UploadImgHelper(ApplicationProvider.getApplicationContext(), settings, repository, ForumErrorFormatter { true }, listener, uid, hash, files, original) {
-                override fun upload() {
+                override suspend fun upload() {
                     listener.itemComplete(files[0], 1, 0, "", "", "9000001", red)
                     uploaded.complete(Unit)
                 }
@@ -352,6 +352,28 @@ class PostDraftsTest {
         viewModel.setContent("重新写")
         settle()
         assertEquals("重新写", stored(viewModel.draftKey)?.content)
+
+        // The draft's image no longer goes with the post, and the editor doesn't ask about it.
+        viewModel.setContent("重新写好了的内容")
+        viewModel.send()
+        assertEquals(emptyList<String>(), viewModel.state.value.unusedImages)
+        assertEquals(emptyList<String>(), sender.sent.single().info.newAttaches)
+    }
+
+    @Test
+    fun clearingADraftKeepsAskingAboutTheImagesTheForumLists() = runTest(dispatcher) {
+        repository.images = listOf("9000001")
+        drafts.saveDraftInBackground(
+            Draft(PostHelper.MODE_REPLY_THREAD, 2, "3000001", null, 3, 0, null, null, "", "看图\n[attachimg]9000001[/attachimg]\n", null, listOf(DraftImage("9000001", null))),
+        )
+        val viewModel = editor(reply)
+        settle()
+        viewModel.clearDraft()
+        viewModel.setContent("重新写好了的内容")
+        viewModel.send()
+
+        assertEquals("as a fresh editor would", listOf("9000001"), viewModel.state.value.unusedImages)
+        assertTrue(sender.sent.isEmpty())
     }
 
     @Test
