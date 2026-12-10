@@ -5,38 +5,26 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -95,7 +83,6 @@ internal fun filterPosts(items: List<Post>, query: String): List<Post> {
  * A tap opens the thread or the post; a long press the thread's last page, as in the forum's list. [onRefresh], if
  * given, reloads when pulled; more pages load near the end, but not while [filter] is on.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PostItems(
     state: MainScreenState,
@@ -109,57 +96,19 @@ internal fun PostItems(
     onLoadMore: () -> Unit,
     header: @Composable () -> Unit = {},
 ) {
-    val direction = LocalLayoutDirection.current
     val listState = rememberLazyListState()
-    ScrollToTopEffect(listState)
-    var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(list.loading) { if (!list.loading) pulled = false }
     val shown = remember(list.items, filter) { filterPosts(list.items, filter) }
-    val modifier = Modifier
-        .fillMaxSize()
-        .padding(
-            start = contentPadding.calculateStartPadding(direction),
-            top = contentPadding.calculateTopPadding(),
-            end = contentPadding.calculateEndPadding(direction),
-        )
     // Without a refresh, as for search results, pulling does nothing, so it shows nothing either.
-    val content: @Composable BoxScope.() -> Unit = {
-        LazyColumn(
-            state = listState,
-            // Room at the end for the navigation bar, so it never covers the last item.
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (heading != null) {
-                item(key = "heading") {
-                    Text(
-                        heading,
-                        style = MaterialTheme.typography.displaySmallEmphasized,
-                        modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
-                    )
-                }
-            }
+    RefreshFrame(list.loading, contentPadding, onRefresh) {
+        PageList(listState, contentPadding.calculateBottomPadding()) {
+            if (heading != null) headingItem(heading)
             item(key = "header") { header() }
             if (list.items.isEmpty() && list.loading) {
-                item(key = "loading") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 64.dp),
-                        Alignment.Center,
-                    ) { LoadingIndicator() }
-                }
-                return@LazyColumn
+                loadingItem("loading")
+                return@PageList
             }
             if (shown.isEmpty() && !list.loading && emptyText.isNotEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        if (list.items.isEmpty()) emptyText else "没有找到符合的帖子",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp, top = 16.dp),
-                    )
-                }
+                emptyItem(if (list.items.isEmpty()) emptyText else "没有找到符合的帖子")
             }
             if (shown.isNotEmpty()) {
                 // A full-text search's posts have no thread ID, and a thread may come up more than once.
@@ -194,30 +143,8 @@ internal fun PostItems(
                     )
                 })
             }
-            if (list.loading && list.items.isNotEmpty()) {
-                item(key = "loading-more") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        Alignment.Center,
-                    ) { LoadingIndicator() }
-                }
-            }
+            if (list.loading && list.items.isNotEmpty()) loadingItem("loading-more", more = true)
         }
-    }
-    if (onRefresh != null) {
-        PullToRefreshBox(
-            isRefreshing = pulled,
-            onRefresh = {
-                pulled = true
-                onRefresh()
-            },
-            modifier = modifier,
-            content = content,
-        )
-    } else {
-        Box(modifier, content = content)
     }
     // A filter only narrows what is loaded: no more pages are asked for while it is on.
     LoadMoreNearTheEnd(listState, list.loading, list.items.size, enabled = !list.complete && filter.isBlank(), onLoadMore = onLoadMore)
