@@ -265,6 +265,8 @@ sealed interface MainAction {
     data class SwitchMessages(val list: MessageList) : MainAction
     data object RefreshMessages : MainAction
     data object LoadMoreMessages : MainAction
+    /** 全部标为已读 on 信息提醒. */
+    data object MarkNoticesRead : MainAction
     /** Opens a conversation, or what a notice is about; for a notice, [atLastPage] opens the thread's last page. */
     data class OpenMessage(val item: Message, val atLastPage: Boolean = false) : MainAction
     /** 写短消息: open its dialog, edit it, send it, close it. */
