@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui.post
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.net.Uri
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
@@ -99,7 +100,9 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.db.Content
 import com.lichader.hipdanext.ui.EditorImage
 import com.lichader.hipdanext.ui.EditorState
+import com.lichader.hipdanext.ui.FailedImage
 import com.lichader.hipdanext.ui.PostViewModel
+import com.lichader.hipdanext.ui.main.ConnectedButtons
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
 import kotlinx.coroutines.launch
@@ -109,6 +112,8 @@ internal const val POLL_SWITCH_TAG = "poll_switch"
 
 /** The test tag of the smiley panel. */
 internal const val EMOJI_PANEL_TAG = "emoji_panel"
+
+private val THUMBNAIL_SIZE = 88.dp
 
 /**
  * The post editor, full screen: 发表 at the top right, which counts down while the forum makes the user wait; the
@@ -298,8 +303,9 @@ internal fun EditorScreen(
                         )
                     }
                 }
-                if (state.images.isNotEmpty() || state.upload != null) {
-                    Images(state, onInsert = viewModel::insertImage)
+                if (state.images.isNotEmpty() || state.failedImages.isNotEmpty() || state.upload != null) {
+                    Images(state, onInsert = viewModel::insertImage, onRetry = viewModel::retryImage)
+                    ImageSize(original = state.originalImages, onChange = viewModel::setOriginalImages)
                 }
                 Toolbar(
                     panel = panel,
@@ -472,9 +478,12 @@ private fun QuoteCard(state: EditorState, quote: String, onClick: () -> Unit) {
     }
 }
 
-/** The images uploaded while writing, which a tap puts in the text again, and how the upload is going. */
+/**
+ * The images uploaded while writing, which a tap puts in the text again; those whose upload failed, which a tap
+ * uploads again; and how the upload is going.
+ */
 @Composable
-private fun Images(state: EditorState, onInsert: (String) -> Unit) {
+private fun Images(state: EditorState, onInsert: (String) -> Unit, onRetry: (Uri) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -489,7 +498,60 @@ private fun Images(state: EditorState, onInsert: (String) -> Unit) {
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.images, key = EditorImage::id) { image -> Thumbnail(image) { onInsert(image.id) } }
+            items(state.failedImages, key = { it.uri }) { image ->
+                FailedThumbnail(image, enabled = state.upload == null) { onRetry(image.uri) }
+            }
         }
+    }
+}
+
+/** An image whose upload failed, covered in the error colour: a tap uploads it again. */
+@Composable
+private fun FailedThumbnail(image: FailedImage, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .size(THUMBNAIL_SIZE)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surfaceContainerHighest)
+            .clickable(enabled = enabled, onClickLabel = "重试", role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "图片上传失败，点一下重试" },
+        contentAlignment = Alignment.Center,
+    ) {
+        val thumb = image.thumb
+        if (thumb != null && !thumb.isRecycled) {
+            Image(thumb.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.error.copy(alpha = 0.78f)),
+        ) {
+            Icon(painterResource(R.drawable.ic_refresh), contentDescription = null, tint = colors.onError)
+            Text("失败 · 重试", style = MaterialTheme.typography.labelMedium, color = colors.onError, maxLines = 1)
+        }
+    }
+}
+
+/** 压缩 or 原图 for the images added from now on, and what each means. */
+@Composable
+private fun ImageSize(original: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+    ) {
+        ConnectedButtons(listOf("压缩", "原图"), if (original) 1 else 0, modifier = Modifier) { onChange(it == 1) }
+        Text(
+            "压缩后上传更快、更省流量；原图超过论坛的大小限制时仍会压缩",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -497,8 +559,8 @@ private fun Images(state: EditorState, onInsert: (String) -> Unit) {
 private fun Thumbnail(image: EditorImage, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(THUMBNAIL_SIZE)
+            .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable(onClickLabel = "插入", role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "图片 ${image.id}" },

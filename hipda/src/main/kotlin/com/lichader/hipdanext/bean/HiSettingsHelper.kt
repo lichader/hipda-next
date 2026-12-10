@@ -520,6 +520,11 @@ class HiSettingsHelper {
         get() = getBooleanValue(PERF_FOLD_BLOCKED_POSTS, true)
         set(fold) = setBooleanValue(PERF_FOLD_BLOCKED_POSTS, fold)
 
+    /** The editor's 原图: images are uploaded as they are where the forum allows, instead of compressed (压缩). */
+    var isUploadOriginal: Boolean
+        get() = getBooleanValue(PERF_UPLOAD_ORIGINAL, false)
+        set(original) = setBooleanValue(PERF_UPLOAD_ORIGINAL, original)
+
     fun isInBlacklist(username: String?): Boolean {
         return mBlacklists.contains(username)
     }
@@ -759,6 +764,7 @@ class HiSettingsHelper {
         const val PERF_BLACKLIST = "PERF_BLACKLIST"
         const val PERF_BLACKLIST_SYNC_TIME = "PERF_BLACKLIST_SYNC_TIME"
         const val PERF_FOLD_BLOCKED_POSTS = "PERF_FOLD_BLOCKED_POSTS"
+        const val PERF_UPLOAD_ORIGINAL = "PERF_UPLOAD_ORIGINAL"
 
         const val THEME_MODE_AUTO = "auto"
         const val THEME_MODE_LIGHT = "light"

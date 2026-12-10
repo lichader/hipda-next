@@ -46,6 +46,9 @@ import org.json.JSONObject
  */
 class EditorImage(val id: String, val thumb: Bitmap?, val data: ByteArray? = null)
 
+/** An image whose upload failed: a tap on it uploads it again, once. Its [thumb], if the app could make one. */
+class FailedImage(val uri: Uri, val thumb: Bitmap?)
+
 /** What the post editor shows. The post's text is [PostViewModel.content]; [textVersion] changes when the editor changes it. */
 data class EditorState(
     val mode: Int,
@@ -64,8 +67,12 @@ data class EditorState(
     val typeId: String? = "0",
     /** The images uploaded while writing, which can be put in the text again. */
     val images: List<EditorImage> = emptyList(),
+    /** The images whose upload failed, which a tap uploads again. */
+    val failedImages: List<FailedImage> = emptyList(),
     /** While images upload: which one (from 1) is being sent, of how many. */
     val upload: Pair<Int, Int>? = null,
+    /** 原图: images added from now on go as they are where the forum allows; else (压缩) they are compressed. */
+    val originalImages: Boolean = false,
     /** Seconds until the forum takes another post. */
     val waitSeconds: Int = 0,
     /** For an edit: whether the forum lets the post be deleted. */
@@ -181,6 +188,7 @@ class PostViewModel @Inject constructor(
             typeId = savedState[STATE_TYPE] ?: "0",
             poll = savedState.get<String>(STATE_POLL)?.let { PollJson.input(JSONObject(it)) },
             sessionExpired = savedState[PostActivity.ARG_SESSION_EXPIRED] ?: false,
+            originalImages = settings.isUploadOriginal,
         ),
     )
     val state: StateFlow<EditorState> = _state.asStateFlow()
@@ -488,6 +496,18 @@ class PostViewModel @Inject constructor(
         return false
     }
 
+    /** 压缩 or 原图, for the images added from now on; the choice is kept for the next post too. */
+    fun setOriginalImages(original: Boolean) {
+        settings.isUploadOriginal = original
+        _state.update { it.copy(originalImages = original) }
+    }
+
+    /** Uploads the image whose upload failed again, once. */
+    fun retryImage(uri: Uri) {
+        if (_state.value.upload != null || _state.value.failedImages.none { it.uri == uri }) return
+        uploadImages(listOf(uri))
+    }
+
     /** Uploads [uris] one at a time; each uploaded image goes into the text at the cursor. */
     fun uploadImages(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -518,19 +538,27 @@ class PostViewModel @Inject constructor(
                 viewModelScope.launch { imageDone(uri, imgId, thumbtail, data, message, detail) }
             }
         }
-        // UploadImgHelper reads files, compresses and sends, blocking. Images are sent unchanged where the forum allows.
+        // UploadImgHelper reads files, compresses and sends, blocking. 原图 sends images unchanged where the forum allows.
+        val original = _state.value.originalImages
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { uploaders.create(listener, editor.uid, editor.hash, fresh.toTypedArray(), true).upload() }
+            withContext(Dispatchers.IO) { uploaders.create(listener, editor.uid, editor.hash, fresh.toTypedArray(), original).upload() }
             _state.update { it.copy(upload = null) }
         }
     }
 
     private fun imageDone(uri: Uri, imgId: String?, thumb: Bitmap?, data: ByteArray?, message: String?, detail: String?) {
         if (imgId.isNullOrEmpty() || imgId.length < 2 || !imgId.all(Char::isDigit)) {
+            // It stays where it was in the row, or joins its end.
+            _state.update { state ->
+                val failed = FailedImage(uri, thumb)
+                val at = state.failedImages.indexOfFirst { it.uri == uri }
+                state.copy(failedImages = if (at < 0) state.failedImages + failed else state.failedImages.toMutableList().apply { set(at, failed) })
+            }
             _events.trySend(Event.UploadFailed("图片上传失败：" + Utils.nullToText(message), detail))
             return
         }
         uploaded += uri
+        _state.update { state -> state.copy(failedImages = state.failedImages.filter { it.uri != uri }) }
         // The text box draws the image where its code is.
         SmileySpans.addThumbnail(imgId, thumb)
         _state.update { it.copy(images = it.images + EditorImage(imgId, thumb, data)) }

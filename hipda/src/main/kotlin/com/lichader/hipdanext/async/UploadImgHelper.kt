@@ -228,12 +228,19 @@ open class UploadImgHelper @AssistedInject constructor(
         return null
     }
 
+    /**
+     * Whether the image goes as it is: it must fit the forum's limit, need no rotation and be of a format the forum
+     * takes. With [original] (原图) that is enough; otherwise (压缩) only GIFs, very long images and small files go as
+     * they are, as compressing them would spoil them or gain little.
+     */
     private fun isDirectUploadable(imageFileInfo: ImageFileInfo): Boolean {
         val w = imageFileInfo.width
         val h = imageFileInfo.height
 
-        //原图/gif/超长图
-        return (original || imageFileInfo.isGif || (maxOf(w, h) * 1.0 / minOf(w, h) >= 3)) &&
+        return (
+            original || imageFileInfo.isGif || (maxOf(w, h) * 1.0 / minOf(w, h) >= 3) ||
+                imageFileInfo.fileSize <= SMALL_IMAGE_SIZE
+            ) &&
             imageFileInfo.orientation <= 0 &&
             isMimeSupported(imageFileInfo.mime) &&
             imageFileInfo.fileSize <= maxUploadSize
@@ -255,6 +262,9 @@ open class UploadImgHelper @AssistedInject constructor(
         private const val MAX_DIMENSION = 2560
         private const val THUMB_SIZE = 256
         private const val COMPRESSED_MIME = "image/jpeg"
+
+        /** 压缩 leaves an image file this small as it is: compressing it would gain little. */
+        internal const val SMALL_IMAGE_SIZE = 300 * 1024
 
         private fun getRandonTempFilename(uri: Uri): String {
             return try {
