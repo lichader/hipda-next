@@ -126,8 +126,11 @@ class ThreadScreenViewModel @Inject constructor(
         data class Message(val text: String) : Notice
     }
 
-    /** The thread's last page came from the forum at [time], with [added] posts the screen didn't have before. */
-    data class Check(val time: Long, val added: Int)
+    /**
+     * The thread's last page came from the forum at [time], with [added] posts the screen didn't have before; or, when
+     * [failed], the reader's check at [time] got no answer.
+     */
+    data class Check(val time: Long, val added: Int, val failed: Boolean = false)
 
     /**
      * A quoted floor, post [pid] of thread [tid], shown over the thread without moving the reader. [from] is the post
@@ -535,7 +538,7 @@ class ThreadScreenViewModel @Inject constructor(
         val lastFloor = last.posts.lastOrNull()?.floor
         // In 只看楼主 the floors don't tell the page.
         val full = state.authorOnly == null && lastFloor != null && positions.pageOf(lastFloor + 1) > last.page
-        if (full) loadBeside(last.page + 1, before = false) else reload(last.page, check = true)
+        if (full) loadBeside(last.page + 1, before = false, check = true) else reload(last.page, check = true)
     }
 
     /**
@@ -558,8 +561,10 @@ class ThreadScreenViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(checking = false) }
-                failed(e)
+                if (check && e !is ForumException.NotLoggedIn) checkFailed() else {
+                    _state.update { it.copy(checking = false) }
+                    failed(e)
+                }
                 return@launch
             }
             _state.update {
@@ -581,6 +586,11 @@ class ThreadScreenViewModel @Inject constructor(
             }
             if (state.authorOnly == null) announceUpdate(loaded)
         }
+    }
+
+    /** The reader's check for new replies got no answer: the end of the thread says so, with 重试. */
+    private fun checkFailed() {
+        _state.update { it.copy(checking = false, checked = Check(clock(), 0, failed = true)) }
     }
 
     /** A [Check] now, if [page] is the thread's last page. */
@@ -684,10 +694,13 @@ class ThreadScreenViewModel @Inject constructor(
         loadBeside(last.page + 1, before = false)
     }
 
-    /** Loads page [number], just [before] the loaded pages or just after them, and adds it to them. */
-    private fun loadBeside(number: Int, before: Boolean) {
+    /**
+     * Loads page [number], just [before] the loaded pages or just after them, and adds it to them. A [check] for new
+     * replies shows as [UiState.checking], and a failed one at the end of the thread.
+     */
+    private fun loadBeside(number: Int, before: Boolean, check: Boolean = false) {
         val state = _state.value
-        setLoad(before, PageLoad.Loading)
+        if (check) _state.update { it.copy(checking = true) } else setLoad(before, PageLoad.Loading)
         val job = viewModelScope.launch {
             val loaded = try {
                 repository.page(state.tid, number, state.authorOnly)
@@ -695,7 +708,7 @@ class ThreadScreenViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 if (jumpTo?.first == number) jumpTo = null
-                setLoad(before, PageLoad.Failed(message(e)))
+                if (check) checkFailed() else setLoad(before, PageLoad.Failed(message(e)))
                 return@launch
             }
             val jump = jumpTo?.takeIf { it.first == number }?.second
@@ -719,7 +732,8 @@ class ThreadScreenViewModel @Inject constructor(
                     previous = if (before) done else it.previous,
                     next = if (before) it.next else done,
                     scrollTo = if (jump != null && added) jump else it.scrollTo,
-                    checked = if (before) it.checked else checked(loaded, new) ?: it.checked,
+                    checked = if (before) it.checked else checked(loaded, if (check) new else 0) ?: it.checked,
+                    checking = if (check) false else it.checking,
                 )
             }
             if (state.authorOnly == null) announceUpdate(loaded)
@@ -743,7 +757,7 @@ class ThreadScreenViewModel @Inject constructor(
         jumping = jump
         jumpTo = null
         retry = { loadAt(jump, fetch) }
-        _state.update { it.copy(loading = true, error = null, down = null, previous = PageLoad.Idle, next = PageLoad.Idle) }
+        _state.update { it.copy(loading = true, error = null, down = null, previous = PageLoad.Idle, next = PageLoad.Idle, checking = false) }
         loadJob = viewModelScope.launch {
             try {
                 val (target, page) = fetch()
