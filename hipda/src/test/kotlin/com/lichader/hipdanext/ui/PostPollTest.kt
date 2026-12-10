@@ -297,7 +297,7 @@ class PostPollTest {
             // A test that would load the editor over and over ends here.
             check(kinds.size <= 10) { "the editor is loaded again and again" }
             val poll = kind is EditorKind.NewThread && kind.poll
-            if (poll && !polls) throw ForumException.Server("这个版块不能发起投票")
+            if (poll && !polls) throw ForumException.PollsNotAllowed()
             return EditorPage(
                 if (poll) "poll-hash" else "f", null, "100001", "h", null, false, null, null, null, null,
                 emptyList(), emptyList(), emptyMap(), null, if (poll && pollForm) PollFields(maxOptions = 8) else null,

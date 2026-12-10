@@ -242,15 +242,11 @@ class PostViewModel @Inject constructor(
                 throw e
             } catch (e: ForumException.NotLoggedIn) {
                 sessionExpired()
-            } catch (e: ForumException.Server) {
-                if (_state.value.poll != null && e.message == POLL_NOT_ALLOWED) {
-                    // This forum takes no polls: the poll goes, and the editor loads again without it.
-                    removePoll()
-                    _events.send(Event.Message(POLL_NOT_ALLOWED))
-                    loaded = true
-                } else {
-                    _events.send(Event.LoadFailed(errors.format(e)))
-                }
+            } catch (e: ForumException.PollsNotAllowed) {
+                // This forum takes no polls: the poll goes, and the editor loads again without it.
+                removePoll()
+                _events.send(Event.Message(errors.format(e)))
+                loaded = true
             } catch (e: Exception) {
                 _events.send(Event.LoadFailed(errors.format(e)))
             } finally {
@@ -738,9 +734,6 @@ class PostViewModel @Inject constructor(
         const val STATE_TYPE = "editor_type"
         const val STATE_CHANGED = "editor_changed"
         const val STATE_POLL = "editor_poll"
-
-        /** The forum's answer to a poll form in a forum without polls (`EditorParser`). */
-        const val POLL_NOT_ALLOWED = "这个版块不能发起投票"
 
         /** The draft is saved once the user pauses this long. */
         const val DRAFT_DELAY_MS = 1000L
