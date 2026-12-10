@@ -294,7 +294,7 @@ class MainScreenActivity : AppCompatActivity() {
                 searching = searching,
                 // Both are read each time, so a search sent or answered shows. After the process went, its results went
                 // too: the search shows as not sent.
-                search = searchQuery.copy(list = PostsList(results.items, results.loading, results.complete))
+                search = searchQuery.copy(list = PostsList(results.items, results.loading, results.complete), wait = results.searchWait)
                     .takeIf { searchList.search != null } ?: SearchResults(),
                 newPosts = PostsList(newPostItems.items, newPostItems.loading, newPostItems.complete),
                 myPosts = myPosts,
@@ -609,6 +609,7 @@ class MainScreenActivity : AppCompatActivity() {
             is MainAction.SubmitSearch -> search(action.query, action.fullText, action.allForums)
             MainAction.CloseSearch -> searching = false
             MainAction.LoadMoreSearch -> searchList.loadMore()
+            MainAction.RetrySearch -> searchList.refresh()
             is MainAction.OpenPost -> openPost(action.item, action.atLastPage)
             MainAction.RefreshNewPosts -> newPosts.refresh()
             MainAction.LoadMoreNewPosts -> newPosts.loadMore()
