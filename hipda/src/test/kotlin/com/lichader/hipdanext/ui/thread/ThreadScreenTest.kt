@@ -402,12 +402,12 @@ class ThreadScreenTest {
     fun atTheEndTheThreadSaysItIsTheLatestAndChecksOnlyWhenTapped() {
         val time = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 11); set(java.util.Calendar.MINUTE, 32) }.timeInMillis
         showEnd(ThreadScreenViewModel.Check(time, 0))
-        compose.onNodeWithText("已经是最新回复").assertIsDisplayed()
-        compose.onNodeWithText("11:32 检查过，没有新回复").assertIsDisplayed()
-        compose.onNodeWithText("继续往上拉也可以检查").assertIsDisplayed()
+        compose.onNodeWithText("没有新回复 · 11:32 检查过").assertIsDisplayed()
+        compose.onNodeWithText("已经是最新回复").assertDoesNotExist()
+        compose.onNodeWithText("继续往上拉也可以检查").assertDoesNotExist()
         compose.runOnIdle { assertEquals("nothing is asked by itself", emptyList<ThreadAction>(), actions) }
 
-        compose.onNodeWithText("检查新回复").performClick()
+        compose.onNodeWithText("检查").performClick()
         compose.runOnIdle { assertEquals(listOf(ThreadAction.CheckNew), actions) }
     }
 
@@ -421,15 +421,25 @@ class ThreadScreenTest {
     @Test
     fun aCheckOnItsWaySaysSoAndTakesNoSecondTap() {
         showEnd(ThreadScreenViewModel.Check(0, 0), checking = true)
-        compose.onNodeWithText("正在检查新回复…").assertIsDisplayed()
-        compose.onNodeWithText("检查新回复").assertIsNotEnabled()
+        compose.onNodeWithText("正在检查…").assertIsDisplayed()
+        compose.onNodeWithText("检查").assertDoesNotExist()
     }
 
     @Test
     fun newRepliesACheckFoundAreCounted() {
         val time = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 9); set(java.util.Calendar.MINUTE, 5) }.timeInMillis
         showEnd(ThreadScreenViewModel.Check(time, 3))
-        compose.onNodeWithText("09:05 检查过，新增 3 条回复").assertIsDisplayed()
+        compose.onNodeWithText("新增 3 条 · 09:05 检查过").assertIsDisplayed()
+    }
+
+    @Test
+    fun aFailedCheckSaysSoWithRetry() {
+        val time = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 11); set(java.util.Calendar.MINUTE, 45) }.timeInMillis
+        showEnd(ThreadScreenViewModel.Check(time, 0, failed = true))
+        compose.onNodeWithText("没查到，网络出错 · 11:45").assertIsDisplayed()
+        compose.runOnIdle { assertEquals("no retry by itself", emptyList<ThreadAction>(), actions) }
+        compose.onNodeWithText("重试").performClick()
+        compose.runOnIdle { assertEquals(listOf(ThreadAction.CheckNew), actions) }
     }
 
     @Test
@@ -445,7 +455,7 @@ class ThreadScreenTest {
     @Test
     fun beforeTheEndThereIsNoCheck() {
         show(listOf(post("10", 1, "1", "骑行老张", Part.Text("一", RunStyle()))), page = 1, lastPage = 3)
-        compose.onNodeWithText("已经是最新回复").assertDoesNotExist()
+        compose.onNodeWithText("没有新回复").assertDoesNotExist()
         compose.onNodeWithContentDescription("跳到最新回复").assertIsDisplayed()
     }
 
