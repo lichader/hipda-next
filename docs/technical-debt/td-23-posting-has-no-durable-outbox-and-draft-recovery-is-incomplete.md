@@ -20,6 +20,8 @@ Still open (step 2, the outbox): a post in flight when the process ends is lost 
 
 **Update 2026-12-09: the drafts' page.** The outbox's sheet is gone: its posts head the drafts' page (`DraftsActivity`, `DraftsViewModel`, opened from the drawer's 草稿 and from the main screen's notice), with the same 检查, 重发, 编辑 and 删除, above the account's drafts (`DraftsRepository`, read from `content.db` only). 编辑, and a reply or edit draft tapped in the list, open the thread at the draft's post or page and go on there with the draft; a new thread's draft opens the editor. `MainScreenOutboxTest` became `DraftsPageTest`.
 
+**Update 2026-12-10: 我的.** The main screen's notice is gone. The drafts' page opens from 草稿 on the 我的 tab, which counts the posts that did not go out (or may not have) and the drafts; the posts that did not go out also show as a red badge on 我的 in the navigation bar. The drawer no longer has 草稿.
+
 Still to check on a device, by the owner: kill the app while a post is sending and see it come back as 不确定是否发出; 检查 and 重发 against the real forum.
 
 [Review context, evidence definitions, and priorities](README.md).

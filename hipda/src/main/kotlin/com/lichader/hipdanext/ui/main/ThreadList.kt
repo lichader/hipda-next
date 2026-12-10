@@ -230,15 +230,21 @@ private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (St
 
 /**
  * Choices as a connected button group: one at a time, the chosen one, [selected], round and filled. It scrolls
- * sideways when they don't fit.
+ * sideways when they don't fit, or with [fill] shares the width equally.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ConnectedButtons(labels: List<String>, selected: Int, modifier: Modifier = Modifier.fillMaxWidth(), onSelect: (Int) -> Unit) {
+internal fun ConnectedButtons(
+    labels: List<String>,
+    selected: Int,
+    fill: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    onSelect: (Int) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier
-            .horizontalScroll(rememberScrollState())
+            .then(if (fill) Modifier else Modifier.horizontalScroll(rememberScrollState()))
             .selectableGroup()
             .padding(top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -259,7 +265,9 @@ internal fun ConnectedButtons(labels: List<String>, selected: Int, modifier: Mod
                     checkedContainerColor = colors.primary,
                     checkedContentColor = colors.onPrimary,
                 ),
-                modifier = Modifier.semantics { role = Role.RadioButton },
+                modifier = Modifier
+                    .then(if (fill) Modifier.weight(1f) else Modifier)
+                    .semantics { role = Role.RadioButton },
             ) {
                 if (checked) {
                     Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp))

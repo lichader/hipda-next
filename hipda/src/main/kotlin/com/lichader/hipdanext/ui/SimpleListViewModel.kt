@@ -158,7 +158,7 @@ class SimpleListViewModel @Inject constructor(
             val result = repository.page(type, page, searchId, search)
             this.page = page
             val old = _state.value.items
-            if (result.items.isEmpty()) {
+            if (result.forumEmpty) {
                 _state.value = UiState(if (page == 1) emptyList() else old, complete = true)
                 _events.send(Event.Loaded(empty = true))
                 return

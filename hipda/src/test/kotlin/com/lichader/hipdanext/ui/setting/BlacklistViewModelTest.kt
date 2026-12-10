@@ -1,6 +1,8 @@
 package com.lichader.hipdanext.ui.setting
 
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
+import com.lichader.hipdanext.data.blacklist.BlockedKeyword
+import com.lichader.hipdanext.data.blacklist.BlockedKeywords
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.setting.BlacklistViewModel.UiState
@@ -27,6 +29,7 @@ class BlacklistViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakeBlacklistRepository()
+    private val keywords = FakeBlockedKeywords()
     private val messages = mutableListOf<String>()
 
     @Before
@@ -36,7 +39,7 @@ class BlacklistViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.createViewModel(): BlacklistViewModel {
-        val viewModel = BlacklistViewModel(repository, ForumErrorFormatter { true })
+        val viewModel = BlacklistViewModel(repository, keywords, ForumErrorFormatter { true })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.messages.toList(messages) }
         return viewModel
     }
@@ -140,6 +143,40 @@ class BlacklistViewModelTest {
         advanceUntilIdle()
 
         assertEquals(2, repository.syncCalls)
+    }
+
+    @Test
+    fun keywordsAreAddedAndRemovedOnTheDeviceWithoutARequest() = runTest(dispatcher) {
+        keywords.words += BlockedKeyword("代购", 3)
+        val viewModel = createViewModel()
+        assertEquals(listOf(BlockedKeyword("代购", 3)), viewModel.state.value.keywords)
+
+        viewModel.addKeyword("抽奖")
+        viewModel.addKeyword("抽奖")
+        assertEquals(listOf(BlockedKeyword("抽奖"), BlockedKeyword("代购", 3)), viewModel.state.value.keywords)
+
+        viewModel.removeKeyword("代购")
+        assertEquals(listOf(BlockedKeyword("抽奖")), viewModel.state.value.keywords)
+        advanceUntilIdle()
+        assertEquals("only the list's own load", 1, repository.syncCalls)
+    }
+
+    private class FakeBlockedKeywords : BlockedKeywords {
+        var words = listOf<BlockedKeyword>()
+
+        override fun keywords() = words
+
+        override fun add(word: String): Boolean {
+            if (words.any { it.word == word }) return false
+            words = listOf(BlockedKeyword(word)) + words
+            return true
+        }
+
+        override fun remove(word: String) {
+            words = words.filter { it.word != word }
+        }
+
+        override fun <T> filter(items: List<T>, tid: (T) -> String?, title: (T) -> String?) = items
     }
 
     private class FakeBlacklistRepository : BlacklistRepository {
