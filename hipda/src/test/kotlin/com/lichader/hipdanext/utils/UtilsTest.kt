@@ -89,6 +89,22 @@ class UtilsTest {
         assertEquals("", Utils.shortyTime(null as String?))
     }
 
+    private fun at(year: Int, month: Int, day: Int) = date(year, month, day, 12, 0, 0).time
+
+    @Test
+    fun onlyAWholeDateIsTodayOrYesterday() {
+        // On the 1st, today's 2026-1-1 is the start of 2026-1-12 too.
+        val newYear = at(2026, 1, 1)
+        assertEquals("1-12 10:00", Utils.shortyTime("2026-1-12 10:00", newYear))
+        assertEquals("今天 10:00", Utils.shortyTime("2026-1-1 10:00", newYear))
+        assertEquals("今天", Utils.shortyTime("2026-1-1", newYear))
+        assertEquals("昨天 23:00", Utils.shortyTime("2025-12-31 23:00", newYear))
+        assertEquals("2025-12-3 23:00", Utils.shortyTime("2025-12-3 23:00", newYear))
+        assertEquals("发表于 昨天 08:01", Utils.shortyTime("发表于 2026-1-1 08:01", at(2026, 1, 2)))
+        assertEquals("1-21 10:00", Utils.shortyTime("2026-1-21 10:00", at(2026, 1, 2)))
+        assertEquals("12026-1-1", Utils.shortyTime("12026-1-1", newYear))
+    }
+
     @Test
     fun aDateIsShortenedTheSameWay() {
         val now = Date()
@@ -197,7 +213,8 @@ class UtilsTest {
         assertEquals("0000001", Utils.toCountText("0000001"))
         assertEquals("12345a7", Utils.toCountText("12345a7"))
         assertEquals("", Utils.toCountText(""))
-        assertThrows(NumberFormatException::class.java) { Utils.toCountText("99999999999999999999") }
+        // Too large for a Long: shown as it is.
+        assertEquals("99999999999999999999", Utils.toCountText("99999999999999999999"))
     }
 
     @Test
@@ -313,6 +330,30 @@ class UtilsTest {
         assertFalse(dir.exists())
         assertFalse(Utils.deleteDir(null))
         assertFalse(Utils.deleteDir(File(folder.root, "missing")))
+    }
+
+    @Test
+    fun aDirectoryThatCannotBeListedIsNotDeletedAndDoesNotThrow() {
+        val dir = folder.newFolder()
+        File(dir, "a.txt").writeText("a")
+        assertTrue(dir.setReadable(false))
+        try {
+            assertFalse(Utils.deleteDir(dir))
+            assertTrue(dir.exists())
+        } finally {
+            dir.setReadable(true)
+        }
+    }
+
+    @Test
+    fun aCrashWithoutAnExceptionIsLoggedToo() {
+        val before = Utils.getLogsDir().list().orEmpty().toSet()
+
+        Utils.saveCrashLog(null)
+
+        val log = Utils.getLogsDir().listFiles().orEmpty().single { it.name !in before }
+        assertTrue(log.readText().contains("构建号 : "))
+        log.delete()
     }
 
     @Test
