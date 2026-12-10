@@ -8,6 +8,7 @@ import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.data.blacklist.DefaultBlockedKeywords
+import com.lichader.hipdanext.data.history.FakeHistoryRepository
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.threads.ThreadListApi
@@ -32,8 +33,9 @@ class DefaultThreadListRepositoryTest {
     private val notiHelper = SingletonEntryPoint.get().notiHelper()
     private val account = FakeAccount()
     private val api = FakeThreadListApi()
+    private val history = FakeHistoryRepository()
     private val keywords = DefaultBlockedKeywords(ApplicationProvider.getApplicationContext(), settings)
-    private val repository = DefaultThreadListRepository(ApplicationProvider.getApplicationContext(), api, settings, account, notiHelper, keywords)
+    private val repository = DefaultThreadListRepository(ApplicationProvider.getApplicationContext(), api, settings, account, notiHelper, keywords, history)
 
     @Before
     fun setUp() {
@@ -61,6 +63,14 @@ class DefaultThreadListRepositoryTest {
 
         assertEquals(listOf("3"), repository.page(2, 1).threads.map { it.tid })
         assertEquals(listOf(1, 1), keywords.keywords().map { it.filteredToday })
+    }
+
+    @Test
+    fun thePagesReplyCountsGoToTheHistory() = runBlocking {
+        api.threads = listOf(summary("1", "user_1", replies = "12"), summary("2", "user_2", replies = "-"))
+
+        repository.page(2, 1)
+        assertEquals("only counts that are numbers", listOf(mapOf("1" to 12)), history.savedReplies)
     }
 
     @Test
@@ -118,9 +128,9 @@ class DefaultThreadListRepositoryTest {
         assertEquals(api.types, repository.page(2, 1, "").types)
     }
 
-    private fun summary(tid: String, author: String, sticky: Boolean = false, title: String = "T") = ThreadSummary(
+    private fun summary(tid: String, author: String, sticky: Boolean = false, title: String = "T", replies: String = "0") = ThreadSummary(
         tid = tid, title = title, titleColor = null, type = null, isNew = false, sticky = sticky, poll = false,
-        author = author, authorId = "200001", timeCreate = "2026-1-1", timeUpdate = null, replyCount = "0",
+        author = author, authorId = "200001", timeCreate = "2026-1-1", timeUpdate = null, replyCount = replies,
         viewCount = "0", lastPost = author, withPictures = false, maxPage = 1,
     )
 
