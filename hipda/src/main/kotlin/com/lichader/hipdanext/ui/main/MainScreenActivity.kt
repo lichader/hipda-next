@@ -137,6 +137,9 @@ class MainScreenActivity : AppCompatActivity() {
     private var forumId by mutableIntStateOf(0)
     private var typeId by mutableStateOf("")
     private var reloading by mutableStateOf(false)
+
+    /** How many times the thread list found no network and asked nothing; see [MainScreenState.offlineTries]. */
+    private var offlineTries by mutableIntStateOf(0)
     private var loggedOut by mutableStateOf(false)
 
     /** A new thread written from here is on its way: its own result tells the user, not the outbox's notice. */
@@ -253,6 +256,8 @@ class MainScreenActivity : AppCompatActivity() {
                 reloading = reloading,
                 refreshingSaved = list.refreshingSaved,
                 down = list.down,
+                offline = list.offline,
+                offlineTries = offlineTries,
                 loggedOut = loggedOut,
                 account = account,
                 savedAccounts = savedAccounts,
@@ -921,6 +926,10 @@ class MainScreenActivity : AppCompatActivity() {
                 settings.setThreadTypeId(forumId, "")
             }
             ThreadListViewModel.Event.FirstPageEmpty -> showMessage("置顶贴较多，请在网页版论坛 个人中心 将 论坛个性化设定 - 每页主题 设为 默认")
+            ThreadListViewModel.Event.Offline -> {
+                reloading = false
+                offlineTries++
+            }
         }
     }
 

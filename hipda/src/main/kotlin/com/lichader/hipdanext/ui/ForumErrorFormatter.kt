@@ -10,6 +10,9 @@ import java.net.UnknownHostException
  */
 class ForumErrorFormatter(private val isConnected: () -> Boolean) {
 
+    /** The phone has no network, so a request can't reach the forum; screens with something to show don't send it. */
+    val offline: Boolean get() = !isConnected()
+
     fun format(error: Throwable): String = when (error) {
         is ForumException.Server -> error.message
         is ForumException.Parse -> "页面解析错误"
@@ -33,11 +36,16 @@ class ForumErrorFormatter(private val isConnected: () -> Boolean) {
         val down = error is ForumException.Network || error is ForumException.Timeout || (error is ForumException.Http && error.code >= 500)
         return when {
             !down -> null
-            !isConnected() -> "手机没有连上网络，请检查网络连接。"
+            !isConnected() -> NO_NETWORK
             error is ForumException.Http -> "论坛服务器返回 ${error.code}，通常过一会儿就好。"
             error is ForumException.Timeout -> "论坛服务器没有及时回应，通常过一会儿就好。"
             error.cause is UnknownHostException -> "找不到论坛服务器，请检查网络连接。"
             else -> "连不上论坛服务器，请检查网络连接。"
         }
+    }
+
+    companion object {
+        /** Why the forum can't be opened when the phone has no network. */
+        const val NO_NETWORK = "手机没有连上网络，请检查网络连接。"
     }
 }
