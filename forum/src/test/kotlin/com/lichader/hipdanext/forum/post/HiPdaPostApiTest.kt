@@ -57,9 +57,7 @@ class HiPdaPostApiTest {
     fun aForumWithoutPollsRefusesAPollEditor() {
         server.enqueue(page("editor-new-thread.html"))
 
-        val error = assertThrows(ForumException.Server::class.java) { runBlocking { api.editor(EditorKind.NewThread(2, poll = true)) } }
-
-        assertEquals("这个版块不能发起投票", error.message)
+        assertThrows(ForumException.PollsNotAllowed::class.java) { runBlocking { api.editor(EditorKind.NewThread(2, poll = true)) } }
     }
 
     @Test
