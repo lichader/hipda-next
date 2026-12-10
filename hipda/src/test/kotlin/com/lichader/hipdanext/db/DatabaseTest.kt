@@ -26,7 +26,7 @@ class DatabaseTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val history = HistoryDao(HistoryDBHelper(context))
-    private val drafts = ContentDao(ContentDBHelper(context), SingletonEntryPoint.get().settings())
+    private val drafts = ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), SingletonEntryPoint.get().settings())
 
     /** A reply to thread [tid] with [content]. */
     private fun reply(tid: String, content: String) =
@@ -227,7 +227,7 @@ class DatabaseTest {
             db.version = 1
         }
 
-        val upgraded = ContentDao(ContentDBHelper(context), SingletonEntryPoint.get().settings())
+        val upgraded = ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), SingletonEntryPoint.get().settings())
 
         assertEquals(listOf("旧草稿"), upgraded.getSavedContents("other")!!.map { it.content })
         upgraded.saveDraftInBackground(reply("3000001", "新草稿")).get(5, TimeUnit.SECONDS)
@@ -249,7 +249,7 @@ class DatabaseTest {
             db.version = 2
         }
 
-        val helper = ContentDBHelper(context)
+        val helper = ContentDBHelper(context, SingletonEntryPoint.get().settings())
         val upgraded = ContentDao(helper, SingletonEntryPoint.get().settings())
 
         // 恢复输入内容 still offers its text, which it adds to the post.
@@ -285,7 +285,7 @@ class DatabaseTest {
             db.version = 3
         }
 
-        val helper = ContentDBHelper(context)
+        val helper = ContentDBHelper(context, SingletonEntryPoint.get().settings())
         val upgraded = ContentDao(helper, SingletonEntryPoint.get().settings())
         val outbox = OutboxDao(helper)
 
@@ -318,7 +318,7 @@ class DatabaseTest {
             db.version = 4
         }
 
-        val helper = ContentDBHelper(context)
+        val helper = ContentDBHelper(context, SingletonEntryPoint.get().settings())
         val upgraded = ContentDao(helper, SingletonEntryPoint.get().settings())
 
         assertEquals(listOf("草稿", null), runBlocking { upgraded.draft("reply:3000001") }!!.let { listOf(it.content, it.poll) })
@@ -355,7 +355,7 @@ class DatabaseTest {
             db.version = 5
         }
 
-        val helper = ContentDBHelper(context)
+        val helper = ContentDBHelper(context, SingletonEntryPoint.get().settings())
         val upgraded = ContentDao(helper, SingletonEntryPoint.get().settings())
 
         // The old draft is kept, without a title or forum, and is still the thread's unsent reply.
@@ -368,6 +368,58 @@ class DatabaseTest {
         SQLiteDatabase.create(null).use { fresh ->
             helper.onCreate(fresh)
             for (table in listOf("Contents", "DraftImages", "Outbox")) assertEquals(table, columns(fresh, table), columns(helper.readableDatabase, table))
+        }
+    }
+
+    @Test
+    fun aVersion6DraftsDatabaseKeepsEveryDraftEachForItsAccount() {
+        // The drafts as version 6 left them: one per post, whatever the account, with the account if it was recorded.
+        val file = context.getDatabasePath("content.db").apply { parentFile!!.mkdirs(); delete() }
+        val now = System.currentTimeMillis()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL(
+                "CREATE TABLE Contents (session_id TEXT PRIMARY KEY, username TEXT,time NUMERIC, content TEXT, subject TEXT, " +
+                    "mode INTEGER, fid INTEGER, tid TEXT, pid TEXT, page INTEGER, floor INTEGER, floor_author TEXT, quote TEXT, type_id TEXT, " +
+                    "poll TEXT, thread_title TEXT, forum_name TEXT);",
+            )
+            db.execSQL("CREATE TABLE DraftImages (session_id TEXT NOT NULL, position INTEGER NOT NULL, image_id TEXT NOT NULL, thumbnail BLOB, PRIMARY KEY (session_id, image_id));")
+            db.execSQL(
+                "CREATE TABLE Outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, username TEXT, time INTEGER NOT NULL, " +
+                    "state TEXT NOT NULL, reason TEXT, draft TEXT NOT NULL, request TEXT NOT NULL);",
+            )
+            for ((key, username) in listOf("reply:3000001" to "'作者甲'", "reply:3000002" to "NULL", "reply:3000003" to "''")) {
+                db.execSQL(
+                    "INSERT INTO Contents VALUES ('$key', $username, $now, '草稿 $key', '', ${PostHelper.MODE_REPLY_THREAD}, 2, " +
+                        "'${key.substringAfter(':')}', NULL, 1, 0, NULL, NULL, NULL, NULL, '主题', 'Discovery')",
+                )
+                db.execSQL("INSERT INTO DraftImages VALUES ('$key', 0, '9${key.substringAfter(':')}', NULL)")
+            }
+            db.version = 6
+        }
+        val settings = SingletonEntryPoint.get().settings()
+        val before = settings.username
+        try {
+            settings.username = "作者乙"
+            val helper = ContentDBHelper(context, settings)
+            val upgraded = ContentDao(helper, settings)
+
+            // Those saved without their account are the current account's, with their images.
+            assertEquals(
+                listOf("草稿 reply:3000003" to "93000003", "草稿 reply:3000002" to "93000002"),
+                runBlocking { upgraded.drafts() }.sortedByDescending { it.tid }.map { it.content to it.images.single().id },
+            )
+            settings.username = "作者甲"
+            assertEquals(listOf("草稿 reply:3000001", "93000001"), runBlocking { upgraded.draft("reply:3000001") }!!.let { listOf(it.content, it.images.single().id) })
+            // Each account now has its own draft of a post.
+            upgraded.saveDraftInBackground(reply("3000002", "甲的")).get(5, TimeUnit.SECONDS)
+            settings.username = "作者乙"
+            assertEquals("草稿 reply:3000002", runBlocking { upgraded.draft("reply:3000002") }!!.content)
+            SQLiteDatabase.create(null).use { fresh ->
+                helper.onCreate(fresh)
+                for (table in listOf("Contents", "DraftImages", "Outbox")) assertEquals(table, columns(fresh, table), columns(helper.readableDatabase, table))
+            }
+        } finally {
+            settings.username = before
         }
     }
 }
