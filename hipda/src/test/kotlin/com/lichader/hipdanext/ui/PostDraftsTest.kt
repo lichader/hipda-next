@@ -39,7 +39,6 @@ import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_QUOTE_TEXT_KEY
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_TID_KEY
 import com.lichader.hipdanext.ui.PostViewModel.Event
 import com.lichader.hipdanext.testing.NoForumPages
-import com.lichader.hipdanext.ui.smiley.SmileySpans
 import com.lichader.hipdanext.utils.HiUtils
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -93,7 +92,6 @@ class PostDraftsTest {
         drained()
         Dispatchers.resetMain()
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
-        SmileySpans.recycleThumbnails()
     }
 
     // Each kind of post, as the thread and main screens open its editor.
@@ -322,6 +320,7 @@ class PostDraftsTest {
         val image = again.state.value.images.single()
         assertEquals("9000001", image.id)
         assertEquals(Color.RED, image.thumb!!.getPixel(16, 16))
+        assertEquals("图片 1", mapOf("9000001" to 1), again.state.value.imageNumbers)
         assertArrayEquals("saved again as it was", saved.images.single().data, image.data)
 
         // It goes with the post, as when it was uploaded.
@@ -441,6 +440,7 @@ class PostDraftsTest {
         assertEquals("九成新，自提\n[attachimg]9000001[/attachimg]\n再写一句", again.content)
         assertEquals(listOf("出一台九成新的相机", "7"), listOf(again.state.value.subject, again.state.value.typeId))
         assertEquals(Color.BLUE, again.state.value.images.single().thumb!!.getPixel(16, 16))
+        assertEquals("图片 1", mapOf("9000001" to 1), again.state.value.imageNumbers)
         assertFalse("nothing to tell: the editor is as the user left it", Event.DraftRestored in events)
         again.send()
         assertEquals(listOf("9000001"), sender.sent.single().info.newAttaches)

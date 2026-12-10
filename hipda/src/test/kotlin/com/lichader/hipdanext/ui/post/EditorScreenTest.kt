@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.text.style.ImageSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -383,11 +382,18 @@ class EditorScreenTest {
         saveDraft(reply(text, images = listOf(DraftImage("9000001", DraftImage.encode(thumb)))))
         launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
             waitForText(scenario, text)
-            compose.onNodeWithContentDescription("图片 9000001").assertIsDisplayed()
-            scenario.onActivity {
+            // The thumbnail and the block in the text both say 图片 1; the text keeps the code.
+            compose.onNodeWithContentDescription("图片 1").assertIsDisplayed()
+            fun block(scenario: ActivityScenario<PostActivity>) = scenario.onActivity {
                 val shown = textBox(it).text!!
-                assertEquals("the text box draws the thumbnail in the image's place", 1, shown.getSpans(0, shown.length, ImageSpan::class.java).size)
+                val block = shown.getSpans(0, shown.length, ImageBlockSpan::class.java).single()
+                assertEquals(listOf(3, 33, 1), listOf(shown.getSpanStart(block), shown.getSpanEnd(block), block.number))
             }
+            block(scenario)
+            // A rotation or a dark mode switch keeps it.
+            scenario.recreate()
+            waitForText(scenario, text)
+            block(scenario)
         }
     }
 

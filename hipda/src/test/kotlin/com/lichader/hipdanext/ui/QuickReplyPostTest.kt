@@ -36,7 +36,6 @@ import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_QUOTE_TEXT_KEY
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_TEXT_KEY
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_TID_KEY
 import com.lichader.hipdanext.ui.PostViewModel.Event
-import com.lichader.hipdanext.ui.smiley.SmileySpans
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +83,6 @@ class QuickReplyPostTest {
         drained()
         Dispatchers.resetMain()
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
-        SmileySpans.recycleThumbnails()
     }
 
     // The three replies the thread starts, as the thread's actions make their arguments.
