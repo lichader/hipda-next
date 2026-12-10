@@ -17,9 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -141,9 +139,6 @@ class MainScreenActivity : AppCompatActivity() {
     private var typeId by mutableStateOf("")
     private var reloading by mutableStateOf(false)
     private var loggedOut by mutableStateOf(false)
-
-    /** A new thread written from here is on its way: its own result tells the user, not the outbox's notice. */
-    private var posting = false
     private var account by mutableStateOf<AccountEntry?>(null)
     private var savedAccounts by mutableStateOf(emptyList<AccountEntry>())
     private var unreadMessages by mutableIntStateOf(0)
@@ -172,6 +167,8 @@ class MainScreenActivity : AppCompatActivity() {
     private var smsDialog by mutableStateOf<SmsDialog?>(null)
     /** 我的帖子 or 我的回复 is open, in the page's place. */
     private var myPosts by mutableStateOf<MyPosts?>(null)
+    /** 全部浏览记录 is open, in the page's place. */
+    private var allHistory by mutableStateOf(false)
     /** 论坛's search is open. */
     private var searching by mutableStateOf(false)
     /** The last search sent: its words, and whether in the full text and all forums. */
@@ -212,6 +209,7 @@ class MainScreenActivity : AppCompatActivity() {
         }
         myPosts = savedInstanceState?.getString(STATE_MY_POSTS)?.let(MyPosts::valueOf)
         myPosts?.let(::showMyPosts)
+        allHistory = savedInstanceState?.getBoolean(STATE_ALL_HISTORY) == true
         smsDialog = savedInstanceState?.getString(STATE_SMS_TEXT)?.let { SmsDialog(savedInstanceState.getString(STATE_SMS_TO).orEmpty(), it) }
         searching = savedInstanceState?.getBoolean(STATE_SEARCHING) == true
         searchQuery = SearchResults(
@@ -271,6 +269,7 @@ class MainScreenActivity : AppCompatActivity() {
                 urlDialog = urlDialog,
                 page = page,
                 history = history,
+                allHistory = allHistory,
                 saved = SavedPage(
                     savedList,
                     saved.items,
@@ -304,6 +303,7 @@ class MainScreenActivity : AppCompatActivity() {
                 BackHandler(enabled = page != Destination.Forums) { page = Destination.Forums }
                 BackHandler(enabled = searching) { searching = false }
                 BackHandler(enabled = myPosts != null) { myPosts = null }
+                BackHandler(enabled = allHistory) { allHistory = false }
                 // Kept here, so a list dragged or collapsed beside the thread stays so while the window is narrow.
                 val listPane = rememberListPaneState()
                 // Whether the list collapsed itself to make way for an editor beside the thread.
@@ -357,8 +357,6 @@ class MainScreenActivity : AppCompatActivity() {
                 launch { login.loginEvents.collect(::onLoginEvent) }
                 launch { login.messages.collect(UIUtils::toast) }
                 launch { postSender.events.events.collect(::onPostEvent) }
-                // Posts that did not go out, or may not have: a notice, and nothing sent until the user says so.
-                launch { outbox.notices.collect { if (!posting) showOutboxNotice(it) } }
                 launch { unsent.events.collect(::onUnsentEvent) }
                 launch {
                     threadUpdates.events.collect { event ->
@@ -410,6 +408,7 @@ class MainScreenActivity : AppCompatActivity() {
             FragmentArgs.TYPE_NEW_POSTS -> onAction(MainAction.Open(Destination.NewPosts))
             FragmentArgs.TYPE_SEARCH -> {
                 myPosts = null
+                allHistory = false
                 onAction(MainAction.Search)
             }
             else -> {
@@ -455,8 +454,8 @@ class MainScreenActivity : AppCompatActivity() {
         lifecycleScope.launch { readProgress = historyRepository.readProgress() }
         avatars = AvatarSource(endpoints::avatar)
         outbox.refresh()
-        // A thread read meanwhile moved up in 浏览记录.
-        if (page == Destination.History) historyPage.load()
+        // A thread read meanwhile moved up in 浏览记录, on 我的 too.
+        if (page == Destination.Me) historyPage.load()
     }
 
     override fun onDestroy() {
@@ -473,6 +472,7 @@ class MainScreenActivity : AppCompatActivity() {
         outState.putString(STATE_MESSAGES, messageList.name)
         outState.putBoolean(STATE_SEARCHING, searching)
         myPosts?.let { outState.putString(STATE_MY_POSTS, it.name) }
+        outState.putBoolean(STATE_ALL_HISTORY, allHistory)
         outState.putString(STATE_SEARCH_QUERY, searchQuery.query)
         outState.putBoolean(STATE_SEARCH_FULLTEXT, searchQuery.fullText)
         outState.putBoolean(STATE_SEARCH_ALL_FORUMS, searchQuery.allForums)
@@ -634,9 +634,10 @@ class MainScreenActivity : AppCompatActivity() {
                 searching = true
             }
             is MainAction.Open -> {
-                // Another page closes 论坛's search, and 我的帖子.
+                // Another page closes 论坛's search, and 我的's pages.
                 searching = false
                 myPosts = null
+                allHistory = false
                 savedSelection = null
                 savedMenu = null
                 page = action.destination
@@ -645,8 +646,12 @@ class MainScreenActivity : AppCompatActivity() {
                     Destination.NewPosts -> showNewPosts()
                     Destination.Messages -> showMessages()
                     Destination.Favorites -> showSaved()
-                    Destination.History -> historyPage.load()
+                    Destination.Me -> historyPage.load()
                 }
+            }
+            MainAction.AllHistory -> {
+                allHistory = true
+                historyPage.load()
             }
             MainAction.MyThreads -> showMyPosts(MyPosts.Threads)
             MainAction.MyReplies -> showMyPosts(MyPosts.Replies)
@@ -803,6 +808,7 @@ class MainScreenActivity : AppCompatActivity() {
     private fun openMessages(list: MessageList) {
         searching = false
         myPosts = null
+        allHistory = false
         page = Destination.Messages
         messageList = list
         messages.init(list.type)
@@ -943,7 +949,6 @@ class MainScreenActivity : AppCompatActivity() {
         }
         if (event.mSessionId != sessionId) return
         postSender.events.take(event)
-        posting = event.mStatus == Constants.STATUS_IN_PROGRESS
         when (event.mStatus) {
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
@@ -979,15 +984,6 @@ class MainScreenActivity : AppCompatActivity() {
         )
         outbox.refresh()
         threadList.refresh()
-    }
-
-    /** "有 1 条帖子没有发出", with 查看, which opens the drafts' page, where they are. */
-    private fun showOutboxNotice(text: String) {
-        lifecycleScope.launch {
-            if (snackbar.showSnackbar(text, actionLabel = "查看", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                startActivity(Intent(this@MainScreenActivity, DraftsActivity::class.java))
-            }
-        }
     }
 
     /** The login sheet, with the account last used filled in. */
@@ -1115,6 +1111,7 @@ class MainScreenActivity : AppCompatActivity() {
         const val STATE_SMS_TEXT = "sms_text"
         const val STATE_SEARCHING = "searching"
         const val STATE_MY_POSTS = "my_posts"
+        const val STATE_ALL_HISTORY = "all_history"
         const val STATE_SEARCH_QUERY = "search_query"
         const val STATE_SEARCH_FULLTEXT = "search_fulltext"
         const val STATE_SEARCH_ALL_FORUMS = "search_all_forums"

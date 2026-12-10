@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -157,34 +158,7 @@ internal fun HistoryList(state: MainScreenState, query: String, contentPadding: 
         }
         groupHistory(shown).forEach { (group, inGroup) ->
             segment(group.label, inGroup, { it.tid }, { entry, shape, modifier ->
-                val progress = entry.progress
-                CardRow(
-                    uid = entry.uid,
-                    author = entry.author,
-                    time = Utils.shortyTime(entry.postTime),
-                    title = entry.title,
-                    shape = shape,
-                    avatars = state.avatars,
-                    onClick = { onAction(MainAction.OpenHistory(entry)) },
-                    onLongClick = { menu = entry.tid },
-                    longClickLabel = "更多操作",
-                    modifier = modifier,
-                    unread = "有新回复".takeIf { progress != null && progress.newReplies > 0 },
-                    selected = entry.tid == state.selected,
-                ) {
-                    if (entry.forum.isNotEmpty()) Tag(entry.forum)
-                    // Where the user is in the thread, or, if that isn't known, when they last opened it.
-                    if (progress != null) {
-                        ReadProgressText(progress)
-                    } else {
-                        Text(
-                            visitLabel(entry.visitTime, group),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                HistoryRow(state, entry, group, shape, modifier, onAction, onMenu = { menu = entry.tid })
             })
         }
     }
@@ -231,6 +205,50 @@ private fun HistorySheet(entry: HistoryEntry, onDismiss: () -> Unit, onAction: (
             )
             SheetItem("打开最后一页", R.drawable.ic_last_page) { choose(MainAction.OpenHistory(entry, atLastPage = true)) }
             SheetItem("删除这条记录", R.drawable.ic_delete) { choose(MainAction.DeleteHistory(entry.tid)) }
+        }
+    }
+}
+
+/**
+ * A thread in 浏览记录, in the thread list's row: who started it and when, its title, its forum and how far the user
+ * has read it, or, if that isn't known, when they last opened it, [group] being when that was. A tap opens it; a long
+ * press opens [onMenu], or without one the thread's last page.
+ */
+@Composable
+internal fun HistoryRow(
+    state: MainScreenState,
+    entry: HistoryEntry,
+    group: HistoryGroup,
+    shape: Shape,
+    modifier: Modifier,
+    onAction: (MainAction) -> Unit,
+    onMenu: (() -> Unit)? = null,
+) {
+    val progress = entry.progress
+    CardRow(
+        uid = entry.uid,
+        author = entry.author,
+        time = Utils.shortyTime(entry.postTime),
+        title = entry.title,
+        shape = shape,
+        avatars = state.avatars,
+        onClick = { onAction(MainAction.OpenHistory(entry)) },
+        onLongClick = onMenu ?: { onAction(MainAction.OpenHistory(entry, atLastPage = true)) },
+        longClickLabel = if (onMenu != null) "更多操作" else "打开最后一页",
+        modifier = modifier,
+        unread = "有新回复".takeIf { progress != null && progress.newReplies > 0 },
+        selected = entry.tid == state.selected,
+    ) {
+        if (entry.forum.isNotEmpty()) Tag(entry.forum)
+        if (progress != null) {
+            ReadProgressText(progress)
+        } else {
+            Text(
+                visitLabel(entry.visitTime, group),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
 }

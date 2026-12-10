@@ -121,7 +121,7 @@ class ListAndThreadTest {
 
     /** The navigation bar and 发帖 are at the bottom of the list, [width] wide, not across the window. */
     private fun assertInTheList(width: Dp) {
-        val bar = compose.onNode(hasText("历史") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertIsDisplayed().getBoundsInRoot()
+        val bar = compose.onNode(hasText("我的") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertIsDisplayed().getBoundsInRoot()
         val button = compose.onNodeWithContentDescription("发帖").assertIsDisplayed().getBoundsInRoot()
         assertTrue("the bar ends near the list's edge", bar.right <= width && bar.right > width - 40.dp)
         assertTrue("发帖 is in the list", button.right <= width)
@@ -217,20 +217,21 @@ class ListAndThreadTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun onAPhoneHistoryOpensItsThreadsAndBackGoesToTheForum() {
+    fun onAPhoneAllHistoryOpensFromMeWithItsThreadsAndBackGoesToMeThenTheForum() {
         saveHistory("3000001", "看过的帖子")
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
-            tab("历史").performClick()
+            tab("我的").performClick()
             waitFor("看过的帖子")
-            tab("历史").assertIsSelected()
+            compose.onNodeWithText("全部浏览记录").performClick()
+            tab("我的").assertIsSelected()
             compose.onNodeWithText("浏览记录").assertIsDisplayed()
 
             // The page and its search last through recreation.
             compose.onNode(hasSetTextAction()).performTextInput("看过")
             scenario.recreate()
             waitFor("看过的帖子")
-            tab("历史").assertIsSelected()
+            tab("我的").assertIsSelected()
             compose.onNode(hasSetTextAction() and hasText("看过")).assertExists()
 
             compose.onNodeWithText("看过的帖子").performClick()
@@ -241,6 +242,9 @@ class ListAndThreadTest {
             }
 
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithText("最近看过").assertIsDisplayed()
+            tab("我的").assertIsSelected()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             tab("论坛").assertIsSelected()
             compose.onNodeWithText("主题 3").assertIsDisplayed()
         }
@@ -248,11 +252,11 @@ class ListAndThreadTest {
 
     @Test
     @Config(qualifiers = "w1000dp-h800dp")
-    fun onAWideWindowHistoryOpensItsThreadBesideTheList() {
+    fun onAWideWindowMesRecentThreadsOpenBesideTheList() {
         saveHistory("3000001", "看过的帖子")
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
-            tab("历史").performClick()
+            tab("我的").performClick()
             waitFor("看过的帖子")
             compose.onNodeWithText("看过的帖子").performClick()
             waitFor("内容 1")
@@ -261,7 +265,7 @@ class ListAndThreadTest {
             // Back closes the thread first, then goes to 论坛.
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("选择一个帖子").assertIsDisplayed()
-            tab("历史").assertIsSelected()
+            tab("我的").assertIsSelected()
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             tab("论坛").assertIsSelected()
         }
@@ -374,15 +378,16 @@ class ListAndThreadTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun onAPhoneMyPostsOpensFromTheDrawerOnItsTabAndSwitchesToMyReplies() {
+    fun onAPhoneMyPostsOpensFromMeOnItsTabAndSwitchesToMyReplies() {
         signIn()
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
-            compose.onNodeWithContentDescription("论坛列表").performClick()
+            tab("我的").performClick()
+            assertEquals("我的 asks the forum nothing", 0, requested.count { "my.php" in it })
             compose.onNodeWithText("我的帖子").performClick()
             waitFor("历史遗迹")
             compose.onNodeWithText("在我的帖子中搜索").assertIsDisplayed()
-            listOf("论坛", "新帖", "收藏", "消息", "历史").forEach { tab(it).assertIsNotSelected() }
+            tab("我的").assertIsSelected()
             assertEquals("one request for the page", 1, requested.count { "my.php?item=threads" in it })
 
             compose.onNode(hasText("我的回复") and isToggleable()).performClick()
@@ -405,7 +410,9 @@ class ListAndThreadTest {
                 assertEquals("2980736", started.getStringExtra("tid"))
             }
 
-            // Back closes the page, back to 论坛.
+            // Back closes the page, back to 我的, then to 论坛.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithText("最近看过").assertIsDisplayed()
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             tab("论坛").assertIsSelected()
             compose.onNodeWithContentDescription("发帖").assertIsDisplayed()
@@ -418,7 +425,7 @@ class ListAndThreadTest {
         signIn()
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
-            compose.onNodeWithContentDescription("论坛列表").performClick()
+            tab("我的").performClick()
             compose.onNodeWithText("我的回复").performClick()
             waitFor("回复 1")
             compose.onNode(hasText("我的回复") and isToggleable()).assertIsOn()
