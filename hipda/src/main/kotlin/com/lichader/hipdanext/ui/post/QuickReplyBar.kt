@@ -80,7 +80,6 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.EditorState
 import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.PostViewModel
-import com.lichader.hipdanext.ui.smiley.SmileySpans
 import com.lichader.hipdanext.utils.UIUtils
 
 /** The test tag of the quick-reply bar. */
@@ -146,8 +145,6 @@ fun QuickReplyBar(
 
     var panel by rememberSaveable { mutableStateOf(false) }
     var blank by remember { mutableStateOf(viewModel.content.isBlank()) }
-    // The post went on in the full editor, whose text may draw the same thumbnails.
-    val handedOver = remember { object { var value = false } }
 
     val textColor = colors.onSurface.toArgb()
     val hintColor = colors.onSurfaceVariant.toArgb()
@@ -171,6 +168,9 @@ fun QuickReplyBar(
             setOnClickListener { panel = false }
         }
     }
+    // The post's images show in the text as 图片 N blocks, as in the editor.
+    val imageBlocks = ImageBlockStyle(state.imageNumbers, colors.secondaryContainer.toArgb(), colors.onSecondaryContainer.toArgb())
+    SideEffect { box.images = imageBlocks }
     // The post's text changed, or the bar's post did: the box follows, with the cursor where the editor put it.
     LaunchedEffect(viewModel, state.textVersion) {
         if (box.text.toString() != viewModel.content) box.setText(viewModel.content)
@@ -199,10 +199,7 @@ fun QuickReplyBar(
     DisposableEffect(Unit) {
         onDispose {
             // A configuration change keeps the bar, and the keyboard.
-            if (!activity.isChangingConfigurations) {
-                activity.hideKeyboard()
-                if (!handedOver.value) SmileySpans.recycleThumbnails()
-            }
+            if (!activity.isChangingConfigurations) activity.hideKeyboard()
         }
     }
 
@@ -238,7 +235,6 @@ fun QuickReplyBar(
         onRetarget(next)
     }
     val expand = {
-        handedOver.value = true
         viewModel.handOver()
         onExpand(expandedArgs(args, viewModel.content))
     }

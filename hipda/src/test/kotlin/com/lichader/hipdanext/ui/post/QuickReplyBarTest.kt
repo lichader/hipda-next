@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Looper
-import android.text.style.ImageSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -545,7 +544,7 @@ class QuickReplyBarTest {
             compose.waitUntil(5000) { text(scenario) == text }
             scenario.onActivity {
                 val shown = box(it)!!.text!!
-                assertEquals("the picture is back in the text", 1, shown.getSpans(0, shown.length, ImageSpan::class.java).size)
+                assertEquals("the picture is back in the text, as 图片 1", 1, shown.getSpans(0, shown.length, ImageBlockSpan::class.java).single().number)
             }
             noScreenStarted(scenario)
             assertEquals("the draft is on the phone: nothing is asked of the forum", emptyList<String>(), requestsSince(before))

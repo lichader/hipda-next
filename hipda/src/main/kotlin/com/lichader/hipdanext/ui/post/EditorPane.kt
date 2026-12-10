@@ -25,7 +25,6 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.PostViewModel
-import com.lichader.hipdanext.ui.smiley.SmileySpans
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.utils.UIUtils
 import java.util.UUID
@@ -83,12 +82,8 @@ fun EditorPane(args: Bundle, settings: HiSettingsHelper, onClose: () -> Unit, mo
     DisposableEffect(viewModel) {
         onDispose {
             viewModel.saveDraft()
-            // A configuration change keeps the editor, whose text still draws the uploaded images' thumbnails.
-            if (!activity.isChangingConfigurations) {
-                SmileySpans.recycleThumbnails()
-                // However it closes, the keyboard its text box opened goes too, instead of staying over the thread.
-                activity.hideKeyboard()
-            }
+            // However it closes, the keyboard its text box opened goes too, instead of staying over the thread.
+            if (!activity.isChangingConfigurations) activity.hideKeyboard()
         }
     }
     Box(modifier) {
