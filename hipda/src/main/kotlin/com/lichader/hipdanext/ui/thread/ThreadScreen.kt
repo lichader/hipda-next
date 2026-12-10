@@ -146,6 +146,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.sign
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -273,12 +274,19 @@ fun ThreadScreen(
         }
     }
 
-    // Folds the toolbar while scrolling down, opens it again on the way up.
-    LaunchedEffect(listState) {
-        var last = 0
-        snapshotFlow { listState.firstVisibleItemIndex * 10_000 + listState.firstVisibleItemScrollOffset }.collect {
-            if (it > last + 24) expanded = false else if (it < last - 24) expanded = true
-            last = it
+    // Folds the toolbar while scrolling down, opens it again on the way up: what the list scrolled one way, added up,
+    // so a slow scroll counts as much as a quick one, and a post of any height.
+    val fold = remember {
+        object : NestedScrollConnection {
+            var moved = 0f
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val y = consumed.y
+                if (y == 0f) return Offset.Zero
+                moved = if (moved != 0f && sign(y) != sign(moved)) y else moved + y
+                if (moved < -FOLD_DISTANCE) expanded = false else if (moved > FOLD_DISTANCE) expanded = true
+                return Offset.Zero
+            }
         }
     }
     // Brings what the pages were opened for into view: their top, a page, the last post or one a link pointed at.
@@ -400,7 +408,11 @@ fun ThreadScreen(
                                 Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
                             )
                         }
-                        Box(Modifier.weight(1f)) { Posts(state, rows, extras, listState, atTop, pastEnd, onAction) }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .nestedScroll(fold),
+                        ) { Posts(state, rows, extras, listState, atTop, pastEnd, onAction) }
                     }
                 }
                 if ((state.loading || state.previous == PageLoad.Loading) && state.posts.isNotEmpty()) {
@@ -1134,11 +1146,15 @@ private fun PostActions(
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    // The sheet slides away before what was chosen happens.
+    var chosen by remember { mutableStateOf(false) }
+    // The sheet slides away before what was chosen happens, once: a second tap while it slides away does nothing.
     val choose = { then: () -> Unit ->
-        scope.launch { sheet.hide() }.invokeOnCompletion {
-            onDismiss()
-            then()
+        if (!chosen) {
+            chosen = true
+            scope.launch { sheet.hide() }.invokeOnCompletion {
+                onDismiss()
+                then()
+            }
         }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
@@ -1329,7 +1345,8 @@ internal fun FloatingRow(
         val natural = subcompose("natural") { Box(Modifier.clearAndSetSemantics {}) { page() } }.map { it.measure(loose) }
         // Each placeable is zero wide once folded away; a gap goes with each shown one.
         fun used(vararg widths: Int) = widths.filter { it > 0 }.sumOf { it + gap }
-        val labelsWidth = if (expanded) withLabels.maxOfOrNull { it.width } ?: 0 else 0
+        // Folding away, the group stays as it was shown.
+        val labelsWidth = withLabels.maxOfOrNull { it.width } ?: 0
         val pageWidth = natural.maxOfOrNull { it.width } ?: 0
         val iconOnly = used(labelsWidth, pageWidth) > room
         val groups = subcompose("group") { Visible(expanded) { group(iconOnly) } }.map { it.measure(loose) }
@@ -1352,6 +1369,9 @@ private fun Visible(visible: Boolean, content: @Composable () -> Unit) {
         content()
     }
 }
+
+/** How far the list scrolls one way before the toolbar folds or opens, in pixels. */
+private const val FOLD_DISTANCE = 24f
 
 /** The shadow of the floating buttons. */
 private val FLOATING_ELEVATION = 6.dp
@@ -1404,16 +1424,23 @@ private const val PAGE_NUMBERS = 20
 private fun JumpSheet(page: Int, lastPage: Int, onDismiss: () -> Unit, onAction: (ThreadAction) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    // The sheet slides away before the jump.
+    var chosen by remember { mutableStateOf(false) }
+    // The sheet slides away before the jump, once: a second tap while it slides away does nothing.
     val choose = { action: ThreadAction ->
-        scope.launch { sheet.hide() }.invokeOnCompletion {
-            onDismiss()
-            onAction(action)
+        if (!chosen) {
+            chosen = true
+            scope.launch { sheet.hide() }.invokeOnCompletion {
+                onDismiss()
+                onAction(action)
+            }
         }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        // Scrolls when the keyboard, which the sheet stays above, leaves too little room, as in landscape.
         Column(
-            Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text("跳转", style = MaterialTheme.typography.titleLargeEmphasized)

@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -565,13 +566,17 @@ class MainScreenActivity : AppCompatActivity() {
                         Text("选择一个帖子", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    ThreadPane(
-                        request, threadServices, appearance,
-                        onAppearance = ::changeAppearance,
-                        onClose = { openThread = null },
-                        showBack = false,
-                        onEditorShown = editorShown,
-                    )
+                    // Each thread opened beside the list starts afresh: its own posts' results, editor, quick reply
+                    // and place in the list, none of the thread shown before.
+                    key(request) {
+                        ThreadPane(
+                            request, threadServices, appearance,
+                            onAppearance = ::changeAppearance,
+                            onClose = { openThread = null },
+                            showBack = false,
+                            onEditorShown = editorShown,
+                        )
+                    }
                 }
             }
         })

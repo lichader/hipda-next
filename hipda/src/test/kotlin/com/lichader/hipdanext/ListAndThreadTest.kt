@@ -60,6 +60,10 @@ class ListAndThreadTest {
     private val server = MockWebServer()
     /** The paths the screen asked the forum for, in order. */
     private val requested = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+    /** The forum fails to add to favorites, as when it is down. */
+    @Volatile
+    private var addFails = false
     private lateinit var forumServer: String
 
     @Before
@@ -75,7 +79,7 @@ class ListAndThreadTest {
                 return when {
                     "forumdisplay.php" in path -> list
                     "viewthread.php" in path -> thread
-                    "action=add" in path -> xml("favorites/add-real.xml")
+                    "action=add" in path -> if (addFails) MockResponse().setResponseCode(500) else xml("favorites/add-real.xml")
                     "my.php?item=favorites" in path -> page("lists/favorites-real.html")
                     "my.php?item=attention" in path -> page("lists/attention-real.html")
                     "pm.php?filter=privatepm" in path -> page("lists/messages-real.html")
@@ -212,6 +216,44 @@ class ListAndThreadTest {
             assertEquals("one request", 1, requested.count { "my.php?item=favorites&action=add" in it })
             compose.onNodeWithContentDescription("更多").performClick()
             compose.onNodeWithText("取消收藏").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun aFavoriteTheForumDidntTakeShowsAsNotSavedAgain() {
+        addFails = true
+        ActivityScenario.launch(MainScreenActivity::class.java).use {
+            waitFor("主题 3")
+            compose.onNodeWithText("主题 3").performClick()
+            waitFor("内容 1")
+
+            ShadowToast.reset()
+            compose.onNodeWithContentDescription("更多").performClick()
+            compose.onNodeWithText("添加收藏").performClick()
+            compose.waitUntil(10_000) { compose.waitForIdle(); ShadowToast.getTextOfLatestToast() != null }
+
+            assertTrue(ShadowToast.getTextOfLatestToast().toString().startsWith("添加失败"))
+            compose.onNodeWithContentDescription("更多").performClick()
+            compose.onNodeWithText("添加收藏").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1300dp-h900dp")
+    fun anotherThreadBesideTheListDoesntKeepTheEditorOfTheOneBefore() {
+        ActivityScenario.launch(MainScreenActivity::class.java).use {
+            waitFor("主题 3")
+            compose.onNodeWithText("主题 3").performClick()
+            waitFor("内容 1")
+            compose.onNodeWithContentDescription("回复").performClick()
+            waitFor("回复帖子")
+
+            // The list made way for the editor; brought back, another thread opens from it.
+            compose.onNodeWithContentDescription("展开列表").performClick()
+            compose.onNodeWithText("主题 4").performClick()
+            waitFor("内容 1")
+            compose.onNodeWithText("回复帖子").assertDoesNotExist()
         }
     }
 
