@@ -8,8 +8,5 @@ open class BaseEvent {
     var mMessage: String? = null
 
     @JvmField
-    var mDetail: String? = null
-
-    @JvmField
     var mSessionId: String? = null
 }

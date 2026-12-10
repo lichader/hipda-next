@@ -55,7 +55,6 @@ class DefaultThreadListRepository @Inject constructor(
         if (account.generation.value != generation) throw AccountChangedException()
 
         notiHelper.fetchNotificationAsync(context, result.header.noticeCount)
-        HiSettingsHelper.updateMobileNetworkStatus(context)
         val learnedUid = learnUid(result.header)
         // 浏览记录 shows the threads' latest counts.
         history.saveReplies(result.threads.mapNotNull { thread -> thread.replyCount.toIntOrNull()?.let { thread.tid to it } }.toMap())

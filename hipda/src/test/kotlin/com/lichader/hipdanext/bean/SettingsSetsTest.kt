@@ -3,7 +3,7 @@ package com.lichader.hipdanext.bean
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
-import androidx.preference.PreferenceManager
+import android.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals

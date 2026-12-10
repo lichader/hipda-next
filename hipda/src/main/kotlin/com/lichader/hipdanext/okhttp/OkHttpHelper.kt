@@ -23,16 +23,6 @@ class OkHttpHelper @Inject constructor(
         mCookiestore.removeAll()
     }
 
-    fun hasAuthCookie(): Boolean {
-        val cookies = mCookiestore.cookies
-        for (cookie in cookies) {
-            if ("cdb_auth" == cookie.name) {
-                return true
-            }
-        }
-        return false
-    }
-
     /** The forum's login cookie as the store would send it to `url`, by its host; null if none. */
     fun getAuthCookie(url: String): String? {
         val parsed = url.toHttpUrlOrNull() ?: return null

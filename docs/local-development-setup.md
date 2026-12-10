@@ -153,5 +153,4 @@ The repository does not track `.idea/`; Android Studio rebuilds it from the Grad
 | `SDK location not found` | Create `local.properties` with `sdk.dir`, or set `ANDROID_HOME`. |
 | `Failed to find target` for API 37.1, or missing build tools | Install `platforms/android-37.1` (see step 2) so its license is accepted and Gradle can install build tools. |
 | `adb server version (...) doesn't match this client` | Two different `adb` binaries are on your `PATH`, such as a system package and the SDK's `platform-tools`. Keep one first on your `PATH`. |
-| Dependency resolution fails for `com.github.*` artifacts | JitPack (`jitpack.io`) is unreachable; check network or proxy settings. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | A differently signed copy of the app is installed. Uninstall it, then reinstall. |

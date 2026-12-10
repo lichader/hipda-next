@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.ui.main
 
 import android.os.Build
+import android.preference.PreferenceManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -52,7 +53,6 @@ import com.lichader.hipdanext.ui.theme.AppFont
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
-import androidx.preference.PreferenceManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

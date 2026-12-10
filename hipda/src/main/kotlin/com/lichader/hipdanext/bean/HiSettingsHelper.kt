@@ -14,7 +14,6 @@ import com.lichader.hipdanext.R
 import com.lichader.hipdanext.service.NotiHelper
 import com.lichader.hipdanext.ui.theme.AppFont
 import com.lichader.hipdanext.ui.theme.TextScale
-import com.lichader.hipdanext.utils.Connectivity
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils
@@ -132,8 +131,6 @@ class HiSettingsHelper {
         getForumServerFromPref()
         getImageHostFromPref()
         getBlacklistsFromPref()
-
-        updateMobileNetworkStatus(mCtx)
     }
 
     /** Whether a username and password are at hand for a login. */
@@ -757,16 +754,6 @@ class HiSettingsHelper {
         const val THEME_DARK = "dark"
         const val THEME_BLACK = "black"
         const val MAX_TAIL_TEXT_LENGTH = 12
-
-        // --------------- THIS IS NOT IN PERF -----------
-        @JvmStatic
-        var isMobileNetwork = false
-
-        @JvmStatic
-        fun updateMobileNetworkStatus(context: Context?) {
-            if (context != null && Connectivity.isConnected(context))
-                isMobileNetwork = !Connectivity.isConnectedWifi(context)
-        }
 
         /**
          * The encrypted preferences that hold the credentials, or null if they can't be opened, for

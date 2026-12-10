@@ -96,7 +96,6 @@ public class MyGlideModule extends AppGlideModule {
 
         if (Logger.isDebug()) {
             //builder.addInterceptor(new LoggingInterceptor());
-            //builder.eventListener(new PrintingEventListener());
         }
         builder.addInterceptor(new RetryIntercepter());
 

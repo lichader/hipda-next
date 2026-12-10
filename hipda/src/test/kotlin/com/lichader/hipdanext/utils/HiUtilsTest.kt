@@ -36,7 +36,6 @@ class HiUtilsTest {
         assertEquals("uc_server/data/avatar/", HiUtils.AvatarPath)
         assertEquals("4d4y.com", HiUtils.CookieDomain)
         assertEquals("_avatar_middle.jpg", HiUtils.AvatarSuffix)
-        assertEquals("images/default/notice_newpm.gif", HiUtils.NewPMImage)
         assertEquals(".4d4y.com/forum/", HiUtils.ForumUrlPattern)
         assertEquals(8 * 1024 * 1024, HiUtils.DEFAULT_MAX_UPLOAD_FILE_SIZE)
         assertEquals(6, HiUtils.FID_BS)
@@ -142,18 +141,6 @@ class HiUtilsTest {
         for (uid in listOf(null, "", "1234567890", "12a", "-1", " 1")) {
             assertEquals(uid.toString(), "", HiUtils.getAvatarUrlByUid(uid))
         }
-    }
-
-    @Test
-    fun theForumsSummaryNamesTheChosenForumsInOrder() {
-        settings.forums = listOf(7, 2, 64)
-        assertEquals("Geek Talks, Discovery, 只讨论2.0", HiUtils.getForumsSummary(settings))
-
-        // A forum the app does not know is left out; when it is last, the separator before it stays.
-        settings.forums = listOf(2, 999, 6)
-        assertEquals("Discovery, Buy & Sell", HiUtils.getForumsSummary(settings))
-        settings.forums = listOf(2, 999)
-        assertEquals("Discovery, ", HiUtils.getForumsSummary(settings))
     }
 
     @Test

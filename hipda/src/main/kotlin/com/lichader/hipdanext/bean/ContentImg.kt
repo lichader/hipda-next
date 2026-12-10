@@ -4,7 +4,7 @@ import android.os.Parcel
 import android.os.Parcelable
 import com.lichader.hipdanext.utils.Utils
 
-class ContentImg : ContentAbs, Parcelable {
+class ContentImg : Parcelable {
     private val mUrl: String
     val thumbUrl: String
     var author: String? = null
@@ -28,7 +28,7 @@ class ContentImg : ContentAbs, Parcelable {
         fileSize = parcel.readLong()
     }
 
-    override val content: String
+    val content: String
         get() = mUrl
 
     override fun describeContents(): Int {

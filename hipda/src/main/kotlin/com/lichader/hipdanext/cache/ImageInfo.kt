@@ -1,6 +1,5 @@
 package com.lichader.hipdanext.cache
 
-import com.lichader.hipdanext.utils.Utils
 import java.io.File
 
 /**
@@ -80,12 +79,6 @@ class ImageInfo(val url: String?) {
         mOrientation = orientation
     }
 
-    val bitmapHeight: Int
-        get() = Math.round(height * maxBitmapScaleRate)
-
-    val bitmapWidth: Int
-        get() = Math.round(width * maxBitmapScaleRate)
-
     val progress: Int
         get() = mProgress
 
@@ -113,36 +106,10 @@ class ImageInfo(val url: String?) {
         mMessage = message
     }
 
-    private val maxBitmapScaleRate: Float
-        get() {
-            val scaleW = MAX_WIDTH.toFloat() / width
-            val scaleH = MAX_HEIGHT.toFloat() / height
-            var scale = Math.round(Math.min(scaleH, scaleW) * 10).toFloat() / 10
-            if (scale > 1)
-                scale = 1f
-            if (scale < 0.1)
-                scale = 0.1f
-            return scale
-        }
-
     companion object {
-
-        private val MAX_WIDTH = Math.min(getMaxBitmapWidth(), (Utils.getScreenWidth() * 0.8).toInt())
-        private val MAX_HEIGHT = Utils.getScreenHeight()
-
         const val IDLE = 0
         const val IN_PROGRESS = 1
         const val FAIL = 2
         const val SUCCESS = 3
-
-        private fun getMaxBitmapWidth(): Int {
-            val maxMemory = Runtime.getRuntime().maxMemory()
-            if (maxMemory <= 128 * 1024 * 1024) {
-                return 560
-            } else if (maxMemory <= 256 * 1024 * 1024) {
-                return 720
-            }
-            return 800
-        }
     }
 }
