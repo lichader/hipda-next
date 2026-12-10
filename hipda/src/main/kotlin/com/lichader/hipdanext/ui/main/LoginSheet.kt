@@ -70,6 +70,8 @@ internal fun LoginSheet(form: LoginForm, importError: String?, onAction: (MainAc
         onEdit = { username, password, question, answer -> onAction(MainAction.EditLogin(username, password, question, answer)) },
         onSubmit = { onAction(MainAction.SubmitLogin) },
         onClose = { onAction(MainAction.CloseLogin) },
+        title = "登录 HiPDA",
+        note = "登录后才能看帖和发帖。密码只用来登录论坛，不保存在手机上。",
         onImport = { onAction(MainAction.ImportSettings) },
         importError = importError,
     )
@@ -88,7 +90,7 @@ internal fun LoginSheet(
     onEdit: (username: String, password: String, question: String, answer: String) -> Unit,
     onSubmit: () -> Unit,
     onClose: () -> Unit,
-    title: String = "用户登录",
+    title: String,
     note: String? = null,
     submitLabel: String = "登录",
     onImport: (() -> Unit)? = null,
