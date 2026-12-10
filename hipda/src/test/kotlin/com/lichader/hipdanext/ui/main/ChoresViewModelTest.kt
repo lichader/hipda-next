@@ -57,7 +57,7 @@ class ChoresViewModelTest {
             initializer {
                 ChoresViewModel(
                     settings, account, blacklist, server,
-                    ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext()), settings), entry.historyDao(),
+                    ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings()), settings), entry.historyDao(),
                 )
             }
         },

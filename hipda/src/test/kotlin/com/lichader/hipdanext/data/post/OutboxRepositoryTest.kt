@@ -17,7 +17,14 @@ import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumConfig
 import com.lichader.hipdanext.forum.HiPdaEndpoints
 import com.lichader.hipdanext.forum.http.ForumTransport
+import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.forum.post.EditorKind
+import com.lichader.hipdanext.forum.post.EditorPage
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.RecordedRequest
 import com.lichader.hipdanext.forum.post.HiPdaPostApi
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
@@ -66,13 +73,29 @@ class OutboxRepositoryTest {
     private val session = SessionGuard(transport, SessionRenewer { false })
     private val postApi = HiPdaPostApi(endpoints, transport, session)
 
-    /** The forum's posting, without the editor, which the outbox never loads. */
+    /** Form tokens that [PostRepository.submit] refuses as an earlier login's, as [DefaultPostRepository] does. */
+    private var staleTokens = emptySet<String>()
+
+    /** The caller is cancelled as the forum's answer comes, before the outbox records it. */
+    private var cancelAfterSubmit = false
+
+    /** The editors loaded; only to replace a stale token. */
+    private val editors = mutableListOf<EditorKind>()
+
+    /** The forum's posting; the editor is loaded only for a token from an earlier login, and gives `b2c3d4e5`. */
     private val posts = object : PostRepository {
-        override suspend fun editor(kind: EditorKind) = error("not loaded")
+        override suspend fun editor(kind: EditorKind): EditorPage {
+            check(staleTokens.isNotEmpty()) { "not loaded" }
+            editors += kind
+            return EditorPage("b2c3d4e5", null, "200003", "h", null, false, null, null, null, null, emptyList(), emptyList(), emptyMap(), null, null)
+        }
         override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray) = error("not loaded")
-        override suspend fun submit(target: PostTarget, form: PostForm) = postApi.submit(target, form)
+        override suspend fun submit(target: PostTarget, form: PostForm): PostResult {
+            if (form.formhash in staleTokens) throw AccountChangedException()
+            return postApi.submit(target, form).also { if (cancelAfterSubmit) currentCoroutineContext().cancel() }
+        }
     }
-    private val helper = ContentDBHelper(context)
+    private val helper = ContentDBHelper(context, SingletonEntryPoint.get().settings())
     private val drafts = ContentDao(helper, settings)
     private val dao = OutboxDao(helper)
     private val outbox = repository(dao)
@@ -480,5 +503,67 @@ class OutboxRepositoryTest {
             fields(request.body.readString(gbk)).dropWhile { it.first != "special" },
         )
         assertEquals("one post, and the forum's redirect to the thread", 2, server.requestCount)
+    }
+
+    @Test
+    fun anotherAccountsPostIsNotSentCheckedEditedOrDeleted() {
+        val id = inOutbox(OutboxState.UNKNOWN)
+        settings.username = "user_5"
+
+        runBlocking {
+            assertNull(outbox.resend(id))
+            assertNull(outbox.checkThenResend(id))
+            assertNull(outbox.check(id))
+            assertNull(outbox.edit(id))
+            outbox.delete(id)
+        }
+
+        assertEquals(0, server.requestCount)
+        settings.username = "user_3"
+        assertEquals(listOf(OutboxState.UNKNOWN), entries().map { it.state })
+    }
+
+    @Test
+    fun aCheckWhileTheAccountChangesLeavesThePostAsItWas() {
+        val id = inOutbox(OutboxState.UNKNOWN, reply.copy(content = "内容 8"))
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                // The user switches accounts while the page is on its way.
+                settings.username = "user_5"
+                return page("thread/thread-real.html")
+            }
+        }
+
+        val result = runBlocking { outbox.check(id) }
+
+        assertTrue((result as CheckResult.Failed).error is AccountChangedException)
+        settings.username = "user_3"
+        assertEquals(OutboxState.UNKNOWN, entries().single().state)
+    }
+
+    @Test
+    fun resendWithATokenFromAnEarlierLoginLoadsTheEditorOnceForTheCurrentOne() {
+        staleTokens = setOf("a1b2c3d4")
+        val id = inOutbox(OutboxState.FAILED)
+        taken()
+
+        assertEquals(Outcome.Sent, runBlocking { outbox.resend(id) })
+
+        assertEquals(listOf<EditorKind>(EditorKind.Reply("3000001")), editors)
+        val fields = fields(server.takeRequest().body.readString(gbk))
+        assertTrue(("formhash" to "b2c3d4e5") in fields)
+        assertEquals("one post, and the forum's redirect to the thread", 2, server.requestCount)
+    }
+
+    @Test
+    fun aResendCancelledAsTheForumAnswersIsStillRecorded() {
+        val id = inOutbox(OutboxState.FAILED)
+        server.enqueue(html("""<div class="alert_info"><p>您的请求来路不正确</p></div>"""))
+        cancelAfterSubmit = true
+
+        runBlocking { launch { outbox.resend(id) }.join() }
+
+        // Not left sending, which no 重发 could take again until the app restarts.
+        assertEquals(listOf(OutboxState.FAILED, "您的请求来路不正确"), entries().single().let { listOf(it.state, it.reason) })
     }
 }

@@ -53,7 +53,7 @@ class PostPollTest {
     private val repository = FakePostRepository()
     private val sender = FakeSender()
     private val settings = SingletonEntryPoint.get().settings()
-    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext()), settings)
+    private val drafts = ContentDao(ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings()), settings)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)

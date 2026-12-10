@@ -526,7 +526,7 @@ class QuickReplyBarTest {
         // Left last time: a reply to floor 2 with a picture.
         val thumb = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
         val text = "还没写完\n[attachimg]9000001[/attachimg]\n"
-        ContentDao(ContentDBHelper(context), settings).saveDraftInBackground(
+        ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings).saveDraftInBackground(
             Draft(
                 PostHelper.MODE_REPLY_POST, 2, TID, "74973481", 1, 2, "user_2", "内容 2", "", text, null,
                 listOf(DraftImage("9000001", DraftImage.encode(thumb))),
@@ -561,7 +561,7 @@ class QuickReplyBarTest {
             compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("继续写草稿：回复楼主").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("草稿").assertDoesNotExist()
 
-            val draft = runBlocking { ContentDao(ContentDBHelper(context), settings).latestReply(TID) }!!
+            val draft = runBlocking { ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings).latestReply(TID) }!!
             assertEquals(listOf("写给楼主的", "主题 1"), listOf(draft.content, draft.threadTitle))
             assertEquals(HiUtils.getForumByFid(draft.fid)?.name, draft.forumName)
 

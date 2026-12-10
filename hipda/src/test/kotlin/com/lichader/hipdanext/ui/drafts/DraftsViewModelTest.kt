@@ -46,7 +46,7 @@ class DraftsViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val settings = SingletonEntryPoint.get().settings()
-    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext())
+    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings())
     private val dao = OutboxDao(helper)
 
     /** What went to the forum: posts sent and pages read. */
