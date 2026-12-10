@@ -143,10 +143,8 @@ HiPDA·NG 发布帖 https://www.4d4y.com/forum/viewthread.php?tid=1579403
 
 ## Credits
 - HiPDA简洁版 - https://bitbucket.org/jejer/hipda/
-- Android Cookie Store - https://github.com/gotev/android-cookie-store
 - Android Iconics - https://github.com/mikepenz/Android-Iconics
 - Compressor - https://github.com/zetbaitsu/Compressor
-- Emoji - https://github.com/vanniktech/Emoji
 - Emoji Java - https://github.com/vdurmont/emoji-java
 - Glide - https://github.com/bumptech/glide
 - Jsoup - http://jsoup.org/

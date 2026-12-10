@@ -2,9 +2,6 @@
 <resources>
 
     <item name="textColorPrimary" type="color">#AAAAAA</item>
-    <item name="textColorSecondary" type="color">#666666</item>
-
-    <item name="window_background" type="color">#1C1D1E</item>
     <color name="compose_window_background">#1B2023</color>
 
 </resources>

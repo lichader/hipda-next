@@ -5,7 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bumptech.glide.Glide
 import com.lichader.hipdanext.okhttp.OkHttpHelper
-import net.gotev.cookiestore.okhttp.JavaNetCookieJar
+import okhttp3.JavaNetCookieJar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue

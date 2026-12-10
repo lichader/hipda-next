@@ -15,7 +15,6 @@ object HiUtils {
     const val AvatarPath = "uc_server/data/avatar/"
     const val CookieDomain = "4d4y.com"
     const val AvatarSuffix = "_avatar_middle.jpg"
-    const val NewPMImage = "images/default/notice_newpm.gif"
     const val ForumUrlPattern = "." + CookieDomain + "/forum/"
 
     @JvmField
@@ -145,22 +144,6 @@ object HiUtils {
     @JvmStatic
     fun getUserAgent(): String {
         return UserAgentPrefix
-    }
-
-    @JvmStatic
-    fun getForumsSummary(settings: HiSettingsHelper): String {
-        val fids = settings.forums
-        val sb = StringBuilder()
-        for (i in fids.indices) {
-            val fid = fids[i]
-            val forum = getForumByFid(fid)
-            if (forum != null) {
-                sb.append(forum.name)
-                if (i != fids.size - 1)
-                    sb.append(", ")
-            }
-        }
-        return sb.toString()
     }
 
     @JvmStatic

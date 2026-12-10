@@ -203,13 +203,11 @@ class FragmentUtilsTest {
 
     @Test
     fun aReplyOpensTheEditorWithItsArguments() {
-        FragmentUtils.showPostActivity(
-            activity, PostHelper.MODE_QUOTE_POST, "session", 2, "3000001", 4, "5000001", 7, "someone", "text", "quote",
-        )
+        val expected = PostActivity.args(PostHelper.MODE_QUOTE_POST, "session", 2, "3000001", 4, "5000001", 7, "someone", "text", "quote")
+        FragmentUtils.showPostActivity(activity, expected)
 
         val started = shadowOf(activity).nextStartedActivity
         assertEquals(PostActivity::class.java.name, started.component?.className)
-        val expected = PostActivity.args(PostHelper.MODE_QUOTE_POST, "session", 2, "3000001", 4, "5000001", 7, "someone", "text", "quote")
         assertEquals(expected.keySet(), started.extras!!.keySet())
         for (key in expected.keySet()) {
             @Suppress("DEPRECATION")

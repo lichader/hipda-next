@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.annotation.VisibleForTesting
 import androidx.annotation.WorkerThread
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -29,7 +30,6 @@ import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.runBlocking
-import org.jsoup.nodes.Document
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -57,41 +57,26 @@ class NotiHelper @Inject constructor(
     /** New threads or messages were found; the thread list shows them. */
     val newNotifications = StickyEvents<Unit>()
 
-    fun fetchNotification(doc: Document?) = fetchNotification(doc, -1)
-
     /**
-     * @param pageNoticeCount the notice count already read from a page's header by the site
-     *                        adapter, with a null doc; -1 to read it from doc
+     * Reads the counts: [pageNoticeCount] is the notice count already read from a page's header by the site adapter, or
+     * -1 to read the new-messages page, whose header counts the notices too.
      */
-    private fun fetchNotification(doc: Document?, pageNoticeCount: Int) {
+    @VisibleForTesting
+    internal fun fetchNotification(pageNoticeCount: Int = -1) {
         val started = startRead()
-        var page = doc
         var smsCount = -1
         var threadCount = pageNoticeCount
         var smsItem: ListItem? = null
 
         try {
             //check new sms
-            if ((page == null && pageNoticeCount < 0) || settings.isCheckSms) {
+            if (pageNoticeCount < 0 || settings.isCheckSms) {
                 settings.lastCheckSmsTime = System.currentTimeMillis()
 
                 val newMessages = newMessages()
                 smsCount = newMessages.items.size
                 smsItem = newMessages.items.singleOrNull()
-                // The new-messages page's header counts the notices, as a page passed in would.
-                page = null
                 threadCount = newMessages.header.noticeCount
-            }
-
-            if (page != null) {
-                threadCount = 0
-                val prompts = arrayOf("prompt_threads", "prompt_systempm", "prompt_friend")
-                for (prompt in prompts) {
-                    val promptES = page.select("div.promptcontent a#$prompt")
-                    if (promptES.size > 0) {
-                        threadCount += Utils.parseInt(Utils.getMiddleString(promptES.first()!!.text(), "(", ")"))
-                    }
-                }
             }
         } catch (e: Exception) {
             Logger.e(e)
@@ -197,26 +182,13 @@ class NotiHelper @Inject constructor(
     }
 
     /**
-     * Reads the notification counts from a page the app has just loaded, and shows a
-     * notification if the app is in the background. Runs on a new thread.
-     */
-    fun fetchNotificationAsync(context: Context, doc: Document?) {
-        Thread {
-            if (System.currentTimeMillis() > holdFetchUntil) {
-                fetchNotification(doc)
-                showNotification(context)
-            }
-        }.start()
-    }
-
-    /**
-     * [fetchNotificationAsync] for a page the site adapter has parsed:
-     * takes the header's notice count instead of the page.
+     * Takes the notice count a page the site adapter has parsed read from its header, and shows a notification if the
+     * app is in the background. Runs on a new thread.
      */
     fun fetchNotificationAsync(context: Context, pageNoticeCount: Int) {
         Thread {
             if (System.currentTimeMillis() > holdFetchUntil) {
-                fetchNotification(null, pageNoticeCount)
+                fetchNotification(pageNoticeCount)
                 showNotification(context)
             }
         }.start()

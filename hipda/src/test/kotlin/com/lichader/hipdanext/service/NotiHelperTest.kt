@@ -43,7 +43,7 @@ class NotiHelperTest {
         api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
         api.noticeCount = 2
 
-        noti.fetchNotification(null)
+        noti.fetchNotification()
 
         val bean = noti.currentNotification
         assertEquals(1, bean.smsCount)
@@ -55,7 +55,7 @@ class NotiHelperTest {
     fun severalNewMessagesAreOnlyCounted() {
         api.items = listOf(ListItem(uid = "200001"), ListItem(uid = "200002"))
 
-        noti.fetchNotification(null)
+        noti.fetchNotification()
 
         assertEquals(2, noti.currentNotification.smsCount)
         assertEquals("", noti.currentNotification.username)
@@ -66,7 +66,7 @@ class NotiHelperTest {
         noti.currentNotification.smsCount = 3
         api.items = emptyList()
 
-        noti.fetchNotification(null)
+        noti.fetchNotification()
 
         assertEquals(0, noti.currentNotification.smsCount)
     }
@@ -80,7 +80,7 @@ class NotiHelperTest {
         api.noticeCount = 2
         api.meanwhile = { settings.username = "user_b" }
         try {
-            noti.fetchNotification(null)
+            noti.fetchNotification()
         } finally {
             settings.username = before
         }
@@ -94,7 +94,7 @@ class NotiHelperTest {
         // The user opens the messages while the counts are on their way.
         api.meanwhile = { noti.clearSmsCount() }
 
-        noti.fetchNotification(null)
+        noti.fetchNotification()
 
         assertEquals(0, noti.currentNotification.smsCount)
     }
@@ -105,7 +105,7 @@ class NotiHelperTest {
         noti.currentNotification.threadCount = 4
         api.error = RuntimeException("network")
 
-        noti.fetchNotification(null)
+        noti.fetchNotification()
 
         assertEquals(3, noti.currentNotification.smsCount)
         assertEquals(4, noti.currentNotification.threadCount)
