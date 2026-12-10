@@ -45,9 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -128,7 +126,6 @@ fun UserInfoScreen(
     var threadsShown by rememberSaveable { mutableStateOf(false) }
     // 加入黑名单 (true) or 移出黑名单 (false), while the user is asked to confirm it.
     var confirm by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    var avatarLoads by remember { mutableIntStateOf(0) }
     // Each list keeps its place when the window folds or unfolds.
     val listState = rememberLazyListState()
     val profileState = rememberLazyListState()
@@ -137,10 +134,7 @@ fun UserInfoScreen(
     val wide = layout == WindowLayout.Expanded || layout == WindowLayout.Large
 
     val header: @Composable () -> Unit = {
-        Header(uid, state, avatarLoads) {
-            onAction(UserInfoAction.RefreshAvatar)
-            avatarLoads++
-        }
+        Header(uid, state) { onAction(UserInfoAction.RefreshAvatar) }
     }
     val topBar: @Composable () -> Unit = {
         TopAppBar(
@@ -277,11 +271,11 @@ fun UserInfoScreen(
 /** The avatar, which loads again when tapped, the name, the user ID and whether the user is online. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Header(uid: String, state: UserInfoViewModel.UiState, avatarLoads: Int, onAvatarClick: () -> Unit) {
+private fun Header(uid: String, state: UserInfoViewModel.UiState, onAvatarClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val source = state.avatarUrl?.takeIf { it.isNotEmpty() }?.let { url -> AvatarSource { url } }
-        key(avatarLoads) {
+        key(state.avatarRefreshes) {
             Avatar(
                 uid,
                 state.username,
@@ -392,7 +386,8 @@ private fun LazyListScope.profileRows(state: UserInfoViewModel.UiState) {
     }
     val details = state.details
     if (details.isNotEmpty()) {
-        segment("资料", details, { it.first + it.second }, { (label, value), shape, modifier ->
+        // Two lines can read the same, so they go by their place.
+        segment("资料", details, null, { (label, value), shape, modifier ->
             Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     if (label.isNotEmpty()) {

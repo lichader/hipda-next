@@ -1,6 +1,5 @@
 package com.lichader.hipdanext.ui.setting
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,6 +56,8 @@ import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.ui.theme.font
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Utils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 论坛选项: the forums in the drawer, and the tail added to posts. */
 @Composable
@@ -114,10 +116,9 @@ internal fun AppearancePage(
  */
 @Composable
 private fun PreviewPost(percent: Int) {
-    val context = LocalContext.current
-    val density = remember(context, percent) {
-        Density(context.createConfigurationContext(Configuration().apply { fontScale = TextScale.scale(percent) }))
-    }
+    // The screen's density with the size's font scale; Compose scales large sizes non-linearly, as Android does.
+    val screen = LocalDensity.current.density
+    val density = remember(screen, percent) { Density(screen, TextScale.scale(percent)) }
     CompositionLocalProvider(LocalDensity provides density) { PreviewPostCard() }
 }
 
@@ -206,8 +207,10 @@ internal fun NotificationsPage(state: SettingsState, onBack: (() -> Unit)?, onAc
             SwitchRow("免打扰时段", state.silentMode, enabled = state.notifications) {
                 onAction(SettingsAction.Switch(SettingSwitch.SilentMode, it))
             }
-            ActionRow("开始", state.silentBegin, enabled = state.notifications) { onAction(SettingsAction.ChooseSilentBegin) }
-            ActionRow("结束", state.silentEnd, enabled = state.notifications) { onAction(SettingsAction.ChooseSilentEnd) }
+            // The hours matter only while 免打扰时段 is on.
+            val hours = state.notifications && state.silentMode
+            ActionRow("开始", state.silentBegin, enabled = hours) { onAction(SettingsAction.ChooseSilentBegin) }
+            ActionRow("结束", state.silentEnd, enabled = hours) { onAction(SettingsAction.ChooseSilentEnd) }
         }
     }
 }
@@ -300,11 +303,14 @@ internal fun AboutPage(onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val text = remember(tab) {
-        try {
-            Utils.readFromAssets(context, AboutTabs[tab].second)
-        } catch (e: Exception) {
-            e.message.orEmpty()
+    // Read off the main thread; empty until it is.
+    val text by produceState("", tab) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                Utils.readFromAssets(context, AboutTabs[tab].second)
+            } catch (e: Exception) {
+                e.message.orEmpty()
+            }
         }
     }
     val channel = when (BuildConfig.CHANNEL) {

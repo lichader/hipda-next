@@ -25,7 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +41,8 @@ import com.lichader.hipdanext.data.fonts.FontDownloadException
 import com.lichader.hipdanext.data.fonts.LibraryFont
 import com.lichader.hipdanext.ui.theme.AppFont
 import com.lichader.hipdanext.utils.Utils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 自定义字体: the system's font and the fonts on the phone, each in its own face, then the 字体库's other fonts to
@@ -54,8 +56,10 @@ internal fun FontsPage(fonts: FontsState, onBack: (() -> Unit)?, onAction: (Sett
             FontRow(NO_FONT, FontFamily.Default, null, chosen = fonts.chosen.isEmpty(), onChoose = { onAction(SettingsAction.ChooseFont("")) })
             for (font in fonts.installed) {
                 key(font.file.name) {
-                    // Read again only once the file changed.
-                    val family = remember(font) { AppFont.family(font.file) }
+                    // Read off the main thread, and again only once the file changed; the system's font until then.
+                    val family by produceState<FontFamily?>(null, font) {
+                        value = withContext(Dispatchers.IO) { AppFont.family(font.file) }
+                    }
                     FontRow(
                         font.name,
                         family,

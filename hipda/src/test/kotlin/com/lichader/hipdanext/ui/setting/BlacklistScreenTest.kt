@@ -1,10 +1,15 @@
 package com.lichader.hipdanext.ui.setting
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -12,6 +17,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -74,6 +81,24 @@ class BlacklistScreenTest {
         show(UiState(refreshing = true))
         compose.onAllNodesWithText("没有屏蔽的用户").assertCountEquals(0)
         compose.onNodeWithText("用户").assertIsDisplayed()
+    }
+
+    @Test
+    fun pullingAsksForTheListAndTheIndicatorFollowsTheLoad() {
+        var state by mutableStateOf(UiState(usernames = listOf("alice"), loaded = true))
+        compose.setContent { HiPdaTheme { BlacklistScreen(state) { actions += it } } }
+        val indicator = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
+
+        compose.onNodeWithText("alice").performTouchInput { swipeDown(startY = top, endY = top + 1200f, durationMillis = 500) }
+        compose.waitForIdle()
+        assertEquals(listOf<BlacklistAction>(BlacklistAction.Refresh), actions)
+        // The load ended before the screen saw it start, as when it fails at once: no indicator is left spinning.
+        compose.onAllNodes(indicator).assertCountEquals(0)
+
+        state = state.copy(refreshing = true)
+        compose.onAllNodes(indicator).assertCountEquals(1)
+        state = state.copy(refreshing = false)
+        compose.onAllNodes(indicator).assertCountEquals(0)
     }
 
     @Test
