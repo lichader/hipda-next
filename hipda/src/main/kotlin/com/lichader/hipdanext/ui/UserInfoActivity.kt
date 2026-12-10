@@ -101,11 +101,14 @@ class UserInfoActivity : AppCompatActivity() {
 
     private fun refreshAvatar() {
         val url = viewModel.state.value.avatarUrl
-        if (!url.isNullOrEmpty()) {
-            GlideHelper.clearAvatarCache(url)
-            UIUtils.toast("头像已经刷新")
-        } else {
+        if (url.isNullOrEmpty()) {
             UIUtils.toast("用户未设置头像")
+            return
+        }
+        lifecycleScope.launch {
+            GlideHelper.clearAvatarCache(url)
+            viewModel.avatarRefreshed()
+            UIUtils.toast("头像已经刷新")
         }
     }
 
