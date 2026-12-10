@@ -31,6 +31,7 @@ import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.fonts.LibraryFont
 import com.lichader.hipdanext.data.update.UpdateChannel
+import com.lichader.hipdanext.service.NotifyCategory
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.theme.TextScale
@@ -85,6 +86,14 @@ sealed interface SettingsAction {
     data object ChooseSound : SettingsAction
     data object ChooseSilentBegin : SettingsAction
     data object ChooseSilentEnd : SettingsAction
+
+    /** From Android 8: the system's settings of [category]. */
+    data class OpenNotifyCategory(val category: NotifyCategory) : SettingsAction
+
+    /** Before Android 8: the app's own switch of [category]. */
+    data class SwitchNotifyCategory(val category: NotifyCategory, val on: Boolean) : SettingsAction
+    data object OpenAutostart : SettingsAction
+    data object HideAutostartCard : SettingsAction
 
     // 图片与缓存
     data class CacheSize(val megabytes: String) : SettingsAction

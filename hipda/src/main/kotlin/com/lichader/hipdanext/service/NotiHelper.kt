@@ -1,14 +1,12 @@
 package com.lichader.hipdanext.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.Build
 import androidx.annotation.WorkerThread
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -176,7 +174,8 @@ class NotiHelper @Inject constructor(
     private fun cancelNotification(context: Context) {
         if (HiApplication.isNotified()) {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.cancel(0)
+            notificationManager.cancel(MESSAGES_ID)
+            notificationManager.cancel(THREADS_ID)
             HiApplication.setNotified(false)
         }
     }
@@ -218,6 +217,7 @@ class NotiHelper @Inject constructor(
         }
     }
 
+    /** Posts 短消息 and 帖子提醒 each as its own notification, in its own category, as there are new ones of each. */
     private fun sendNotificationInBackground(
         context: Context,
         threadCount: Int,
@@ -226,37 +226,52 @@ class NotiHelper @Inject constructor(
         uid: String?,
         smsContent: String?,
     ) {
+        if (smsCount > 0 && NotifyCategory.allows(context, NotifyCategory.Messages)) {
+            var title = "HiPDA论坛提醒"
+            var content: String? = "您有 $smsCount 条新的短消息"
+            var icon: Bitmap? = null
+            if (smsCount == 1) {
+                title = "$username 的短消息"
+                content = smsContent
+                val avatarFile = GlideHelper.getAvatarFile(context, HiUtils.getAvatarUrlByUid(uid))
+                if (avatarFile != null && avatarFile.exists()) {
+                    val options = BitmapFactory.Options()
+                    options.inPreferredConfig = Bitmap.Config.ARGB_8888
+                    icon = Utils.getCircleBitmap(BitmapFactory.decodeFile(avatarFile.path, options))
+                }
+            }
+            val intent = notificationIntent(context, smsCount, 0)
+            if (!username.isNullOrEmpty())
+                intent.putExtra(Constants.EXTRA_USERNAME, username)
+            if (HiUtils.isValidId(uid))
+                intent.putExtra(Constants.EXTRA_UID, uid)
+            post(context, NotifyCategory.Messages, MESSAGES_ID, intent, title, content, icon)
+        }
+        if (threadCount > 0 && NotifyCategory.allows(context, NotifyCategory.Threads)) {
+            post(
+                context, NotifyCategory.Threads, THREADS_ID, notificationIntent(context, 0, threadCount),
+                "HiPDA论坛提醒", "您有 $threadCount 条新的帖子通知", null,
+            )
+        }
+    }
+
+    private fun notificationIntent(context: Context, smsCount: Int, threadCount: Int): Intent {
         val intent = Intent(context, IntentActivity::class.java)
         intent.action = Constants.INTENT_NOTIFICATION
         intent.putExtra(Constants.EXTRA_SMS_COUNT, smsCount)
         intent.putExtra(Constants.EXTRA_THREAD_COUNT, threadCount)
-        if (!username.isNullOrEmpty())
-            intent.putExtra(Constants.EXTRA_USERNAME, username)
-        if (HiUtils.isValidId(uid))
-            intent.putExtra(Constants.EXTRA_UID, uid)
+        return intent
+    }
+
+    /** Posts notification [id] in [category]; a tap opens [intent]. */
+    private fun post(context: Context, category: NotifyCategory, id: Int, intent: Intent, title: String, content: String?, largeIcon: Bitmap?) {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val pendingIntent = PendingIntent.getActivity(context, 0, intent, flags)
-
-        var title = "HiPDA论坛提醒"
-        var content: String? = getContentText(threadCount, smsCount)
-        var icon: Bitmap? = null
-
-        if (smsCount == 1 && threadCount == 0) {
-            title = "$username 的短消息"
-            content = smsContent
-            val avatarFile = GlideHelper.getAvatarFile(context, HiUtils.getAvatarUrlByUid(uid))
-            if (avatarFile != null && avatarFile.exists()) {
-                val options = BitmapFactory.Options()
-                options.inPreferredConfig = Bitmap.Config.ARGB_8888
-                icon = Utils.getCircleBitmap(BitmapFactory.decodeFile(avatarFile.path, options))
-            }
-        }
-
-        if (icon == null)
-            icon = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+        // Each notification its own request code, so one's extras don't replace the other's.
+        val pendingIntent = PendingIntent.getActivity(context, id, intent, flags)
+        val icon = largeIcon ?: BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
 
         val color = ContextCompat.getColor(context, R.color.icon_blue)
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, category.channelId)
             .setContentTitle(title)
             .setContentText(content)
             .setContentIntent(pendingIntent)
@@ -275,23 +290,10 @@ class NotiHelper @Inject constructor(
             .setVibrate(LongArray(0))
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(0, builder.build())
+        notificationManager.notify(id, builder.build())
     }
 
-    fun initNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (notificationManager.getNotificationChannel(CHANNEL_ID) == null) {
-                val color = ContextCompat.getColor(context, R.color.icon_blue)
-                val notificationChannel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH)
-                notificationChannel.enableLights(true)
-                notificationChannel.lightColor = color
-                notificationChannel.enableVibration(false)
-                notificationChannel.setBypassDnd(false)
-                notificationManager.createNotificationChannel(notificationChannel)
-            }
-        }
-    }
+    fun initNotificationChannel() = NotifyCategory.createChannels(context)
 
     fun clearNotification() {
         currentNotification.clearSmsCount()
@@ -301,19 +303,10 @@ class NotiHelper @Inject constructor(
     companion object {
         const val DEFAUL_SLIENT_BEGIN = "22:00"
         const val DEFAUL_SLIENT_END = "08:00"
-        const val CHANNEL_ID = "HIPDA_NOTI"
-        const val CHANNEL_NAME = "论坛通知"
+        /** The notifications of new messages and of new notices; the update notification is 2. */
+        private const val MESSAGES_ID = 0
+        private const val THREADS_ID = 1
 
         private const val HOLD_FETCH_MILLIS = 10 * 1000L
-
-        private fun getContentText(threadCount: Int, smsCount: Int): String {
-            val sb = StringBuilder()
-            sb.append("您有 ")
-            sb.append(if (smsCount > 0) "$smsCount 条新的短消息" else "")
-            if (smsCount > 0 && threadCount > 0)
-                sb.append("， ")
-            sb.append(if (threadCount > 0) "$threadCount 条新的帖子通知" else "")
-            return sb.toString()
-        }
     }
 }

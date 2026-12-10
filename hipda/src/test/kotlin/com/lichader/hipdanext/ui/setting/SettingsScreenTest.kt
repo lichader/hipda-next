@@ -1,7 +1,10 @@
 package com.lichader.hipdanext.ui.setting
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.lifecycle.Lifecycle
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -30,6 +34,8 @@ import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.update.UpdateSettings
+import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.service.NotifyCategory
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.SettingActivity
 import com.lichader.hipdanext.ui.theme.TextScale
@@ -42,7 +48,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 
 /** The settings in Compose: their pages, what each option saves, and the layouts by window size. */
 @RunWith(AndroidJUnit4::class)
@@ -94,7 +102,10 @@ class SettingsScreenTest {
                     "预览", "帖子文字预览。\n调整下面的字体大小，这里会跟着变化。", "字体大小", "自定义", "字体", "系统默认", "更多字体…",
                     "浅色", "深色主题", "黑色", "字体库", "下载或导入字体，管理已有的字体",
                 ),
-                "消息通知" to listOf("接收通知", "需要允许应用自启动", "通知声音", "免打扰", "免打扰时段", "开始", "结束"),
+                "消息通知" to listOf(
+                    "接收通知", "通知声音", "通知类别", "短消息", "帖子提醒", "应用更新", "点一项打开系统里这个类别的设置，在那里开关、改声音。",
+                    "免打扰", "免打扰时段", "开始", "结束",
+                ),
                 "图片与缓存" to listOf("图片缓存大小", "清除缓存", "清除图片缓存"),
                 "其它" to listOf("调试功能", "论坛服务器", "排错调试模式", "应用错误日志", "使用UTF8编码"),
                 "关于 HiPDA Next" to listOf("维护者 ：lichader\n原作者 ：绿皮怪兽", "更新记录", "感谢"),
@@ -146,6 +157,63 @@ class SettingsScreenTest {
 
             row("自动检查更新").assertIsOn().performClick()
             assertFalse(prefs.getBoolean(UpdateSettings.KEY_AUTO_CHECK, true))
+        }
+    }
+
+    @Test
+    fun eachNotificationCategoryShowsWhetherItIsOnAndOpensItsSystemSettings() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(NotifyCategory.Updates.channelId, "应用更新", NotificationManager.IMPORTANCE_NONE))
+        launch().use { scenario ->
+            open("消息通知")
+            shows("开", "回复、引用我，收藏的帖子有新回复 · 开", "关")
+
+            row("短消息").performClick()
+            val opened = shadowOf(context).nextStartedActivity
+            assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, opened.action)
+            assertEquals(NotifyCategory.Messages.channelId, opened.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+            assertEquals(context.packageName, opened.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+
+            // Back from the system's settings, with the app's notifications turned off there: each shows 关.
+            shadowOf(manager).setNotificationsEnabled(false)
+            scenario.moveToState(Lifecycle.State.STARTED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.waitForIdle()
+            shows("回复、引用我，收藏的帖子有新回复 · 关")
+            compose.onNodeWithText("开").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun theAutostartCardShowsOnlyOnPhonesThatNeedItUntilHidden() {
+        SingletonEntryPoint.get().settings().isNotiTaskEnabled = true
+        launch().use {
+            open("消息通知")
+            compose.onNodeWithText("关掉应用后可能收不到通知").assertDoesNotExist()
+        }
+        ShadowBuild.setManufacturer("Xiaomi")
+        launch().use {
+            open("消息通知")
+            shows("关掉应用后可能收不到通知", "这台手机要允许 HiPDA Next 自启动，才能在后台检查新消息。", "去系统设置")
+            compose.onNodeWithText("不再提示").performScrollTo().performClick()
+            compose.onNodeWithText("关掉应用后可能收不到通知").assertDoesNotExist()
+            assertTrue(prefs.getBoolean(HiSettingsHelper.PERF_AUTOSTART_CARD_HIDDEN, false))
+        }
+        launch().use {
+            open("消息通知")
+            compose.onNodeWithText("关掉应用后可能收不到通知").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @Config(sdk = [24])
+    fun beforeAndroid8TheCategoriesAreTheAppsOwnSwitches() {
+        launch().use {
+            open("消息通知")
+            row("帖子提醒").assertIsOn().performClick().assertIsOff()
+            assertFalse(prefs.getBoolean(NotifyCategory.Threads.pref, true))
+            row("短消息").assertIsOn()
+            compose.onNodeWithText("点一项打开系统里这个类别的设置，在那里开关、改声音。").assertDoesNotExist()
         }
     }
 

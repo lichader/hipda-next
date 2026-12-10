@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.service
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -15,12 +16,15 @@ import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.lists.SearchQuery
 import com.lichader.hipdanext.forum.parser.PageHeader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 import java.io.IOException
 
 /** The background check of new messages and notices (W11). */
@@ -111,6 +115,73 @@ class NotiHelperTest {
         assertEquals(Notification.PRIORITY_HIGH, notification.priority)
         assertTrue("its intent can't be changed by others", shadowOf(notification.contentIntent).isImmutable)
         assertEquals("user_1 的短消息", shadowOf(notification).contentTitle)
+    }
+
+    @Test
+    fun newMessagesAndNoticesAreEachTheirOwnNotificationInTheirOwnCategory() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        noti.initNotificationChannel()
+        api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
+        api.noticeCount = 2
+
+        noti.checkNow(context)
+
+        val posted = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications
+            .associate { it.channelId to shadowOf(it).contentText.toString() }
+        assertEquals(mapOf(NotifyCategory.Messages.channelId to "消息 1", NotifyCategory.Threads.channelId to "您有 2 条新的帖子通知"), posted)
+    }
+
+    @Test
+    fun thePostNoticesCategoryStartsAsTheOldSingleCategoryWasLeft() {
+        val manager = ApplicationProvider.getApplicationContext<Context>().getSystemService(NotificationManager::class.java)
+        // The one channel of earlier versions, which the user had turned off.
+        manager.createNotificationChannel(NotificationChannel(NotifyCategory.Messages.channelId, "论坛通知", NotificationManager.IMPORTANCE_NONE))
+
+        noti.initNotificationChannel()
+
+        val messages = manager.getNotificationChannel(NotifyCategory.Messages.channelId)
+        assertEquals("短消息", messages.name)
+        assertEquals(NotificationManager.IMPORTANCE_NONE, messages.importance)
+        val threads = manager.getNotificationChannel(NotifyCategory.Threads.channelId)
+        assertEquals(listOf("帖子提醒", "回复、引用我，收藏的帖子有新回复"), listOf(threads.name, threads.description))
+        assertEquals(NotificationManager.IMPORTANCE_NONE, threads.importance)
+        assertEquals("应用更新", manager.getNotificationChannel(NotifyCategory.Updates.channelId).name)
+        assertFalse(NotifyCategory.isOn(ApplicationProvider.getApplicationContext(), NotifyCategory.Threads))
+    }
+
+    @Test
+    fun aNewInstallHasEachCategoryOn() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        noti.initNotificationChannel()
+
+        assertTrue(NotifyCategory.entries.all { NotifyCategory.isOn(context, it) })
+        shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        assertTrue("the app's notifications are off", NotifyCategory.entries.none { NotifyCategory.isOn(context, it) })
+    }
+
+    @Test
+    @Config(sdk = [24])
+    fun beforeAndroid8ACategorySwitchedOffInTheAppIsNotPosted() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        NotifyCategory.setOn(context, NotifyCategory.Threads, false)
+        api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
+        api.noticeCount = 2
+
+        noti.checkNow(context)
+
+        val posted = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications
+        assertEquals(listOf("user_1 的短消息"), posted.map { shadowOf(it).contentTitle.toString() })
+        assertFalse(NotifyCategory.isOn(context, NotifyCategory.Threads))
+    }
+
+    @Test
+    fun onlyPhonesWhoseMakersAskForItNeedAutostart() {
+        assertFalse(Autostart.needed())
+        ShadowBuild.setManufacturer("Xiaomi")
+        assertTrue(Autostart.needed())
+        ShadowBuild.setManufacturer("Google")
+        ShadowBuild.setBrand("HONOR")
+        assertTrue(Autostart.needed())
     }
 
     private class FakeListsApi : ListsApi {
