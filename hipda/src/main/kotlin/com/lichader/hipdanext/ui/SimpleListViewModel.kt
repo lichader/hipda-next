@@ -84,6 +84,9 @@ class SimpleListViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var countdown: Job? = null
 
+    /** The page 1 being loaded is to show every item as read. */
+    private var allRead = false
+
     /** The search the list shows, for `TYPE_SEARCH` and `TYPE_SEARCH_USER_THREADS`. */
     var search: SearchBean? = null
         private set
@@ -122,13 +125,28 @@ class SimpleListViewModel @Inject constructor(
     }
 
     /** Loads page 1 again; new posts start a new search, so they show posts made since (S6). */
-    fun refresh() {
+    fun refresh() = refresh(allRead = false)
+
+    private fun refresh(allRead: Boolean) {
         loadJob?.cancel()
         countdown?.cancel()
         maxPage = 0
         searchId = null
         stale.value = false
+        this.allRead = allRead
         load(1)
+    }
+
+    /**
+     * Shows every item as read, without a request. With [reload], loads page 1 again first, one request, for items
+     * the list hasn't shown yet, and shows those read too.
+     */
+    fun markAllRead(reload: Boolean) {
+        if (reload) {
+            refresh(allRead = true)
+        } else {
+            _state.update { state -> state.copy(items = state.items.map { if (it.isNew) it.copy(isNew = false) else it }) }
+        }
     }
 
     /** Loads the next page; false if the list is on its last page. */
@@ -165,7 +183,9 @@ class SimpleListViewModel @Inject constructor(
 
     private suspend fun fetch(page: Int) {
         try {
-            val result = repository.page(type, page, searchId, search)
+            val loaded = repository.page(type, page, searchId, search)
+            val result = if (allRead) loaded.copy(items = loaded.items.map { it.copy(isNew = false) }) else loaded
+            allRead = false
             this.page = page
             val old = _state.value.items
             if (result.forumEmpty) {

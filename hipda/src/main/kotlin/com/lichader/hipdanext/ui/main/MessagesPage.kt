@@ -42,6 +42,8 @@ data class MessagesPage(
     val items: List<Message> = emptyList(),
     val loading: Boolean = false,
     val complete: Boolean = false,
+    /** New notices the forum counts that the list hasn't shown yet. */
+    val newNotices: Int = 0,
 )
 
 /** 写短消息, while it is open: the recipient's username and the message as typed, and whether it is being sent. */
@@ -101,6 +103,16 @@ internal fun MessagesList(state: MainScreenState, query: String, contentPadding:
             item(key = "lists") {
                 val lists = MessageList.entries
                 ConnectedButtons(lists.map { it.label }, lists.indexOf(page.list)) { onAction(MainAction.SwitchMessages(lists[it])) }
+            }
+            if (page.list == MessageList.Notices && page.items.isNotEmpty()) {
+                item(key = "all-read") {
+                    Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) {
+                        TextButton(
+                            onClick = { onAction(MainAction.MarkNoticesRead) },
+                            enabled = page.newNotices > 0 || page.items.any { it.isNew },
+                        ) { Text("全部标为已读") }
+                    }
+                }
             }
             if (page.items.isEmpty() && page.loading) {
                 item(key = "loading") {

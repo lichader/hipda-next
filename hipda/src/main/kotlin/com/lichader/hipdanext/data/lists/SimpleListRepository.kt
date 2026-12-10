@@ -97,7 +97,9 @@ class DefaultSimpleListRepository @Inject constructor(
         }
         if (account.generation.value != generation) throw AccountChangedException()
 
-        notiHelper.fetchNotificationAsync(context, result.header.noticeCount)
+        // The notices page marks every notice read, but its header still counts the ones it found new.
+        val noticeCount = if (type == SimpleListTypes.TYPE_THREAD_NOTIFY) 0 else result.header.noticeCount
+        notiHelper.fetchNotificationAsync(context, noticeCount)
         if (result.items.isNotEmpty()) {
             when (type) {
                 SimpleListTypes.TYPE_FAVORITES -> {
