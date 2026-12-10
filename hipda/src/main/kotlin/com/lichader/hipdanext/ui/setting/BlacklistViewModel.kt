@@ -3,6 +3,8 @@ package com.lichader.hipdanext.ui.setting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
+import com.lichader.hipdanext.data.blacklist.BlockedKeyword
+import com.lichader.hipdanext.data.blacklist.BlockedKeywords
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,12 +22,13 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * The blacklist screen: loads the forum's blacklist and removes users from it, and sets whether a thread folds the
- * blacklisted users' posts or hides them.
+ * 屏蔽: loads the forum's blacklist and removes users from it, adds and removes the keywords kept on the device, and
+ * sets whether a thread folds the blacklisted users' posts or hides them.
  */
 @HiltViewModel
 class BlacklistViewModel @Inject constructor(
     private val repository: BlacklistRepository,
+    private val keywords: BlockedKeywords,
     private val errors: ForumErrorFormatter,
 ) : ViewModel() {
 
@@ -39,9 +42,11 @@ class BlacklistViewModel @Inject constructor(
         val loaded: Boolean = false,
         /** A thread folds a blacklisted user's posts to one row that opens; false hides them. */
         val foldPosts: Boolean = true,
+        /** The blocked keywords, the latest first. */
+        val keywords: List<BlockedKeyword> = emptyList(),
     )
 
-    private val _state = MutableStateFlow(UiState(foldPosts = repository.foldPosts))
+    private val _state = MutableStateFlow(UiState(foldPosts = repository.foldPosts, keywords = keywords.keywords()))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val _messages = Channel<String>(Channel.BUFFERED)
@@ -81,6 +86,16 @@ class BlacklistViewModel @Inject constructor(
     fun setFoldPosts(fold: Boolean) {
         repository.foldPosts = fold
         _state.update { it.copy(foldPosts = fold) }
+    }
+
+    /** Adds a keyword, on the device only. */
+    fun addKeyword(word: String) {
+        if (keywords.add(word)) _state.update { it.copy(keywords = keywords.keywords()) }
+    }
+
+    fun removeKeyword(word: String) {
+        keywords.remove(word)
+        _state.update { it.copy(keywords = keywords.keywords()) }
     }
 
     fun remove(username: String) {

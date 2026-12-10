@@ -4,6 +4,7 @@ import android.content.Context
 import com.lichader.hipdanext.bean.SearchBean
 import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
+import com.lichader.hipdanext.data.blacklist.BlockedKeywords
 import com.lichader.hipdanext.data.favorites.FavoritesCache
 import com.lichader.hipdanext.data.history.HistoryRepository
 import com.lichader.hipdanext.forum.ForumException
@@ -22,6 +23,8 @@ data class SimpleListResult(
     val maxPage: Int,
     /** New posts' search, for the following pages. */
     val searchId: String?,
+    /** The forum's page had nothing, before the user's blocked keywords left any out. */
+    val forumEmpty: Boolean = items.isEmpty(),
 )
 
 /**
@@ -48,6 +51,7 @@ class DefaultSimpleListRepository @Inject constructor(
     private val account: AccountRepository,
     private val notiHelper: NotiHelper,
     private val favoritesCache: FavoritesCache,
+    private val keywords: BlockedKeywords,
     private val history: HistoryRepository,
 ) : SimpleListRepository {
 
@@ -85,7 +89,11 @@ class DefaultSimpleListRepository @Inject constructor(
                 SimpleListTypes.TYPE_THREAD_NOTIFY -> notiHelper.currentNotification.threadCount = 0
             }
         }
-        return SimpleListResult(result.items, result.maxPage, result.searchId)
+        val items = when (type) {
+            SimpleListTypes.TYPE_NEW_POSTS, SimpleListTypes.TYPE_SEARCH -> keywords.filter(result.items, { it.tid }, { it.title })
+            else -> result.items
+        }
+        return SimpleListResult(items, result.maxPage, result.searchId, forumEmpty = result.items.isEmpty())
     }
 
     private fun tids(items: List<ListItem>): Set<String> = items.mapNotNullTo(HashSet()) { it.tid }
