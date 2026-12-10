@@ -623,7 +623,11 @@ private class ThreadActions(
      */
     fun onPostEvent(event: PostEvent, onClose: () -> Unit) {
         if (event.mSessionId != sessionId) return
-        services.postSender.events.take(event)
+        val post = event.mPostResult
+        // A thread deleted is left for the main screen too, which is stopped behind this one on a phone: its list
+        // loads again when it comes back, and takes the event then.
+        val threadDeleted = event.mStatus == Constants.STATUS_SUCCESS && post?.isDelete == true && post.floor == 1
+        if (!threadDeleted) services.postSender.events.take(event)
         when (event.mStatus) {
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
@@ -631,7 +635,6 @@ private class ThreadActions(
                 // The forum took the post, whose draft is gone now.
                 viewModel.loadDraft()
                 // A vote shows its result on the first page, an edit or deletion on its page; a reply is on the last.
-                val post = event.mPostResult
                 when (event.mMode) {
                     PostHelper.MODE_VOTE_POLL -> {
                         viewModel.voted(post?.tid.orEmpty(), post?.pollAnswers.orEmpty())

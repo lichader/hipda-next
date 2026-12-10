@@ -48,6 +48,18 @@ class PersistentCookieStoreTest {
     }
 
     @Test
+    fun aCookieWithUnderASecondLeftIsStillSentAfterARestart() {
+        store().receive("cdb_auth=abc; max-age=60; path=/")
+        time += 59_500
+
+        val restarted = store()
+
+        // A max-age of 0 would be the cookie deleted, and it isn't sent then.
+        assertEquals(1L, restarted.cookies.single().maxAge)
+        assertEquals("abc", restarted.sentAuth())
+    }
+
+    @Test
     fun anExpiredCookieIsDropped() {
         val store = store()
         store.receive("cdb_auth=abc; max-age=60; path=/")

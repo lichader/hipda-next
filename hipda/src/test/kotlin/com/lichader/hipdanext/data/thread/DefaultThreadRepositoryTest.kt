@@ -115,6 +115,7 @@ class DefaultThreadRepositoryTest {
         override fun hasAccount() = true
         override fun hasStoredCredentials() = true
         override suspend fun login(manual: Boolean) = LoginOutcome.Success
+        override suspend fun login(credentials: com.lichader.hipdanext.forum.auth.Credentials): LoginOutcome = error("unused")
         override fun logout() {}
         override fun leave() {}
         override fun switchTo(username: String) = false

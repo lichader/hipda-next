@@ -110,8 +110,8 @@ class DefaultSimpleListRepository @Inject constructor(
                     favoritesCache.addAll(SavedThreads.ATTENTION, tids(result.items))
                     history.saveReplies(replies(result.items))
                 }
-                SimpleListTypes.TYPE_SMS -> notiHelper.currentNotification.clearSmsCount()
-                SimpleListTypes.TYPE_THREAD_NOTIFY -> notiHelper.currentNotification.threadCount = 0
+                SimpleListTypes.TYPE_SMS -> notiHelper.clearSmsCount()
+                SimpleListTypes.TYPE_THREAD_NOTIFY -> notiHelper.clearThreadCount()
             }
         }
         val items = when (type) {
