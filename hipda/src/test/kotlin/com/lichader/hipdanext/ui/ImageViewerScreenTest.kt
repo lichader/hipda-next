@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -109,10 +110,12 @@ class ImageViewerScreenTest {
     fun aTapHidesTheBarsAndAnotherShowsThem() {
         show(startIndex = 2)
         compose.onNodeWithText("保存").assertIsDisplayed()
-        compose.onRoot().performClick()
+        // Above the middle, where 重试 is.
+        val blank = { compose.onRoot().performTouchInput { click(percentOffset(0.5f, 0.3f)) } }
+        blank()
         compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("保存") == 0 }
         compose.onNodeWithText("3 / 5").assertDoesNotExist()
-        compose.onRoot().performClick()
+        blank()
         compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("保存") == 1 }
         compose.onNodeWithText("3 / 5").assertIsDisplayed()
     }
@@ -141,6 +144,16 @@ class ImageViewerScreenTest {
         // The neighbours are composed too: the one shown is in the middle.
         compose.onAllNodesWithText("图片加载失败")[1].assertIsDisplayed()
         assertTrue(loads.isEmpty())
+    }
+
+    @Test
+    fun aTapOnRetryAsksForTheFailedPictureOnce() {
+        show(startIndex = 2)
+        // The neighbours are composed too: the one shown is in the middle.
+        compose.onAllNodesWithText("重试")[1].assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(images[2].content), loads)
+        assertEquals("the neighbours still say it failed", 2, compose.onAllNodesWithTextCount("图片加载失败"))
     }
 
     @Test
