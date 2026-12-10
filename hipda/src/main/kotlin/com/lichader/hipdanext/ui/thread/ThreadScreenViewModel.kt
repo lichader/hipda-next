@@ -197,8 +197,8 @@ class ThreadScreenViewModel @Inject constructor(
     /** What [open] was last asked for. */
     private var opened: List<Any?>? = null
 
-    /** The page [loadJob] jumps to, if it is a jump to a page. */
-    private var jumping: Int? = null
+    /** The page [loadJob] jumps to, if it is a jump to a page, and what comes into view on it. */
+    private var jumping: Pair<Int, ScrollTarget>? = null
 
     /** Loads a loaded page again, in place. */
     private var reloadJob: Job? = null
@@ -242,6 +242,18 @@ class ThreadScreenViewModel @Inject constructor(
     /** Loads the page of the quoted floor shown. */
     private var peekJob: Job? = null
 
+    /** Reads how far the reader got in the thread last time; see [loadSeenFloor]. */
+    private var seenFloorJob: Job? = null
+
+    /** Loads a user's warnings in the thread; see [showWarnings]. */
+    private var warningsJob: Job? = null
+
+    /** Whose posts pages loaded in place of the loaded ones show: [uid]'s, or everyone's for null. */
+    private data class Author(val uid: String?, val name: String? = null)
+
+    /** Pages of everyone's posts, for [load]. */
+    private val everyone = { Author(null) }
+
     /**
      * Opens thread [tid] at [page], at its last post if [atLastPost], or at post [pid] when one is given, as a link
      * or a notification can ask; [title] shows until the page tells it. Asked for its first page, the thread opens
@@ -257,6 +269,9 @@ class ThreadScreenViewModel @Inject constructor(
         furthest = 0
         seenFloorOf = null
         peekJob?.cancel()
+        // What was on its way belongs to the thread shown before.
+        seenFloorJob?.cancel()
+        warningsJob?.cancel()
         peekPages.clear()
         _state.value = UiState(tid = tid, title = title)
         readBlacklist()
@@ -314,7 +329,7 @@ class ThreadScreenViewModel @Inject constructor(
     private fun loadSeenFloor(tid: String) {
         if (tid.isEmpty() || seenFloorOf == tid) return
         seenFloorOf = tid
-        viewModelScope.launch {
+        seenFloorJob = viewModelScope.launch {
             val seen = positions.furthestSeen(tid)
             _state.update { if (it.tid == tid || it.tid.isEmpty()) it.copy(seenFloor = seen) else it }
         }
@@ -397,7 +412,8 @@ class ThreadScreenViewModel @Inject constructor(
             _state.update { it.copy(scrollTo = ScrollTarget.Post(pid)) }
             return
         }
-        load(ScrollTarget.Post(pid)) { pageOfPost(pid, tid) }
+        // Its page is everyone's posts.
+        load(ScrollTarget.Post(pid), everyone) { pageOfPost(pid, tid) }
     }
 
     /**
@@ -445,8 +461,7 @@ class ThreadScreenViewModel @Inject constructor(
         }
         val page = peekPages.lastOrNull { got -> got.page.posts.any { it.pid == peek.pid } } ?: return openPost(peek.pid, peek.tid)
         // The page is everyone's posts.
-        _state.update { it.copy(authorOnly = null) }
-        load(ScrollTarget.Post(peek.pid)) { page }
+        load(ScrollTarget.Post(peek.pid), everyone) { page }
     }
 
     private fun loadPeek() {
@@ -499,10 +514,7 @@ class ThreadScreenViewModel @Inject constructor(
                 jumpTo = null
                 _state.update { it.copy(scrollTo = target) }
             }
-            state.authorOnly != null -> {
-                _state.update { it.copy(authorOnly = null) }
-                load(target) { page(state.tid, positions.pageOf(floor), null) }
-            }
+            state.authorOnly != null -> load(target, everyone) { page(state.tid, positions.pageOf(floor), null) }
             else -> jump(positions.pageOf(floor).coerceAtMost(state.lastPage), target)
         }
     }
@@ -513,7 +525,8 @@ class ThreadScreenViewModel @Inject constructor(
         if (page < 1 || page > state.lastPage || state.tid.isEmpty()) return
         val jumpingAway = loadJob?.isActive == true
         when {
-            jumpingAway && jumping == page -> Unit // Already on its way.
+            // Already on its way: what comes into view is the latest asked for.
+            jumpingAway && jumping?.first == page -> jumping = page to target
             !jumpingAway && state.pages.any { it.page == page } -> {
                 jumpTo = null
                 _state.update { it.copy(scrollTo = target) }
@@ -522,9 +535,11 @@ class ThreadScreenViewModel @Inject constructor(
                 (state.next == PageLoad.Loading && page == state.pages.last().page + 1) ||
                     (state.previous == PageLoad.Loading && page == state.pages.first().page - 1)
                 ) -> jumpTo = page to target
-            else -> loadAt(jump = page) {
+            else -> loadAt(jump = page to target) {
+                val got = page(state.tid, page, state.authorOnly)
+                val shown = jumping?.takeIf { it.first == page }?.second ?: target
                 // Alone, the page starts at the top.
-                (if (target is ScrollTarget.Page) ScrollTarget.Top else target) to page(state.tid, page, state.authorOnly)
+                (if (shown is ScrollTarget.Page) ScrollTarget.Top else shown) to got
             }
         }
     }
@@ -533,8 +548,7 @@ class ThreadScreenViewModel @Inject constructor(
     fun openLatest() {
         val state = _state.value
         if (state.tid.isEmpty()) return
-        _state.update { it.copy(authorOnly = null) }
-        load(ScrollTarget.LastPost) { lastPage(state.tid) }
+        load(ScrollTarget.LastPost, everyone) { lastPage(state.tid) }
     }
 
     /**
@@ -664,13 +678,12 @@ class ThreadScreenViewModel @Inject constructor(
         val state = _state.value
         if (state.tid.isEmpty()) return
         if (state.authorOnly != null) {
-            _state.update { it.copy(authorOnly = null) }
-            load(ScrollTarget.Top) { page(state.tid, 1, null) }
+            load(ScrollTarget.Top, everyone) { page(state.tid, 1, null) }
         } else {
-            load(ScrollTarget.Top) {
+            var author: String? = null
+            load(ScrollTarget.Top, { Author(author) }) {
                 if (errors.offline) throw noNetwork()
-                val author = repository.authorId(state.tid)
-                _state.update { it.copy(authorOnly = author, authorOnlyName = null) }
+                author = repository.authorId(state.tid)
                 page(state.tid, 1, author)
             }
         }
@@ -683,10 +696,7 @@ class ThreadScreenViewModel @Inject constructor(
     fun showOnly(uid: String, name: String) {
         val state = _state.value
         if (state.tid.isEmpty() || uid.isEmpty() || state.authorOnly == uid) return
-        load(ScrollTarget.Top) {
-            _state.update { it.copy(authorOnly = uid, authorOnlyName = name) }
-            page(state.tid, 1, uid)
-        }
+        load(ScrollTarget.Top, { Author(uid, name) }) { page(state.tid, 1, uid) }
     }
 
     /** Puts [username] on the blacklist, one request, and tells the reader, who can take it back with [unblock]. */
@@ -721,17 +731,18 @@ class ThreadScreenViewModel @Inject constructor(
     /** Reads the warnings user [uid] got in this thread, to show them; a failure is a message. */
     fun showWarnings(uid: String) {
         val tid = _state.value.tid
-        viewModelScope.launch {
+        warningsJob?.cancel()
+        warningsJob = viewModelScope.launch {
             val shown = try {
                 val warnings = repository.warnings(tid, uid)
                 WarningsText(warnings.title, warnings.rows.joinToString("") { it + "\n" } + "\n\n" + warnings.notes)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = errors.format(e)) }
+                _state.update { if (it.tid == tid) it.copy(error = errors.format(e)) else it }
                 return@launch
             }
-            _state.update { it.copy(warnings = shown) }
+            _state.update { if (it.tid == tid) it.copy(warnings = shown) else it }
         }
     }
 
@@ -788,7 +799,8 @@ class ThreadScreenViewModel @Inject constructor(
                     val page = LoadedPage(number, loaded.posts.filter { post -> post.pid !in shown })
                     if (before) listOf(page) + it.pages else it.pages + page
                 }
-                val done = if (added || pages.last().page >= loaded.lastPage) PageLoad.Idle else PageLoad.Failed("页面加载失败")
+                // A page after them that isn't there is the end; a page before them always is there, so it failed.
+                val done = if (added || (!before && pages.last().page >= loaded.lastPage)) PageLoad.Idle else PageLoad.Failed("页面加载失败")
                 val new = if (added) pages.first { p -> p.page == number }.posts.size else 0
                 it.copy(
                     title = loaded.title ?: it.title,
@@ -812,10 +824,13 @@ class ThreadScreenViewModel @Inject constructor(
         _state.update { if (before) it.copy(previous = load) else it.copy(next = load) }
     }
 
-    private fun load(target: ScrollTarget, fetch: suspend () -> Got) = loadAt { target to fetch() }
+    private fun load(target: ScrollTarget, author: (() -> Author)? = null, fetch: suspend () -> Got) = loadAt(author = author) { target to fetch() }
 
-    /** Loads the page [fetch] gives, with what to bring into view on it, in place of the loaded pages. */
-    private fun loadAt(jump: Int? = null, fetch: suspend () -> Pair<ScrollTarget, Got>) {
+    /**
+     * Loads the page [fetch] gives, with what to bring into view on it, in place of the loaded pages. Pages of another
+     * [author] than the loaded ones' show theirs only once they are in, so a failure leaves the loaded pages as they were.
+     */
+    private fun loadAt(jump: Pair<Int, ScrollTarget>? = null, author: (() -> Author)? = null, fetch: suspend () -> Pair<ScrollTarget, Got>) {
         // What was loading belongs to the pages this replaces.
         loadJob?.cancel()
         reloadJob?.cancel()
@@ -823,11 +838,12 @@ class ThreadScreenViewModel @Inject constructor(
         nextJob?.cancel()
         jumping = jump
         jumpTo = null
-        retry = { loadAt(jump, fetch) }
+        retry = { loadAt(jump, author, fetch) }
         _state.update { it.copy(loading = true, error = null, down = null, previous = PageLoad.Idle, next = PageLoad.Idle, checking = false) }
         loadJob = viewModelScope.launch {
             try {
                 val (target, got) = fetch()
+                val whose = author?.invoke()
                 val page = got.page
                 loadedAt = got.savedAt ?: clock()
                 lastInView = 0
@@ -845,6 +861,8 @@ class ThreadScreenViewModel @Inject constructor(
                         scrollTo = target,
                         checked = checked(page, 0, got.savedAt),
                         offline = got.savedAt,
+                        authorOnly = if (whose != null) whose.uid else it.authorOnly,
+                        authorOnlyName = if (whose != null) whose.name else it.authorOnlyName,
                     )
                 }
                 if (_state.value.authorOnly == null && got.savedAt == null) announceUpdate(page)
