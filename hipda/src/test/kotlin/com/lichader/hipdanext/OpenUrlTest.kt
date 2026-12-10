@@ -78,7 +78,7 @@ class OpenUrlTest {
         compose.onNodeWithContentDescription("论坛列表").performClick()
         // 信息提醒 is a tab of 消息, not a drawer item.
         compose.onNodeWithText("信息提醒").assertDoesNotExist()
-        compose.onNodeWithText("黑名单").performClick()
+        compose.onNodeWithText("屏蔽").performClick()
 
         val started = shadowOf(compose.activity).nextStartedActivity
         assertEquals(BlacklistActivity::class.java.name, started.component?.className)

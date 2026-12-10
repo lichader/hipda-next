@@ -112,7 +112,7 @@ fun interface AvatarSource {
 /** 打开站内地址: the address typed so far, and whether the app can open it. */
 data class UrlDialog(val text: String, val valid: Boolean)
 
-/** The drawer's 草稿 counts: the posts that did not go out or may not have, and the drafts. */
+/** 草稿's counts on 我的: the posts that did not go out or may not have, and the drafts. */
 data class DraftCounts(val unsent: Int = 0, val drafts: Int = 0)
 
 /** The navigation bar's destinations: pages of this screen, which show in the list's place. */
@@ -121,7 +121,7 @@ enum class Destination(val label: String, @param:DrawableRes val icon: Int) {
     NewPosts("新帖", R.drawable.ic_bolt),
     Messages("消息", R.drawable.ic_mail),
     Favorites("收藏", R.drawable.ic_bookmark),
-    History("历史", R.drawable.ic_history),
+    Me("我的", R.drawable.ic_person),
 }
 
 /** What the main screen shows. */
@@ -170,6 +170,8 @@ data class MainScreenState(
     val page: Destination = Destination.Forums,
     /** 浏览记录, the last opened first; null until it is read. */
     val history: List<HistoryEntry>? = null,
+    /** 全部浏览记录 is open from 我的, in the page's place. */
+    val allHistory: Boolean = false,
     /** 收藏与关注. */
     val saved: SavedPage = SavedPage(),
     /** Which threads are in 收藏 and 关注, for the long-press menu there. */
@@ -186,12 +188,12 @@ data class MainScreenState(
     val search: SearchResults = SearchResults(),
     /** 今日新帖. */
     val newPosts: PostsList = PostsList(),
-    /** 我的帖子 or 我的回复, in the page's place while it is open; no bar destination is then selected. */
+    /** 我的帖子 or 我的回复, opened from 我的, in the page's place while it is open. */
     val myPosts: MyPosts? = null,
     /** The user's threads, and their replies. */
     val myThreads: PostsList = PostsList(),
     val myReplies: PostsList = PostsList(),
-    /** The drawer's 草稿 counts. */
+    /** 草稿's counts, on 我的; the posts that did not go out also badge its button in the bar. */
     val drafts: DraftCounts = DraftCounts(),
 )
 
@@ -293,6 +295,8 @@ sealed interface MainAction {
     data class Open(val destination: Destination) : MainAction
     data object MyThreads : MainAction
     data object MyReplies : MainAction
+    /** 全部浏览记录, from 我的. */
+    data object AllHistory : MainAction
     /** 草稿: the drafts' page, with the posts that did not go out. */
     data object Drafts : MainAction
     data object Blacklist : MainAction
@@ -375,7 +379,7 @@ fun MainScreen(
     val pageStates = rememberSaveableStateHolder()
     val scrollToTop = remember { ScrollToTopRequests() }
     // What the page is filtered by; it starts empty each time a page opens.
-    var query by rememberSaveable(state.page, state.myPosts) { mutableStateOf("") }
+    var query by rememberSaveable(state.page, state.myPosts, state.allHistory) { mutableStateOf("") }
     // The search being written, and its choices, from the last one sent each time the search opens.
     var searchText by rememberSaveable(state.searching) { mutableStateOf(state.search.query) }
     var fullText by rememberSaveable(state.searching) { mutableStateOf(state.search.fullText) }
@@ -430,7 +434,7 @@ fun MainScreen(
                                     state.page == Destination.NewPosts -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在新帖中搜索")
                                     }
-                                    state.page == Destination.History -> SearchAppBar(state, openDrawer, onAction) {
+                                    state.allHistory -> SearchAppBar(state, openDrawer, onAction) {
                                         SearchField(query, { query = it }, "在浏览记录中搜索")
                                     }
                                     state.page == Destination.Favorites && state.saved.selection != null -> {
@@ -458,10 +462,12 @@ fun MainScreen(
                                 }
                             },
                             bottomBar = {
-                                FloatingNavigationBar(state.page.takeIf { state.myPosts == null }, state.unreadMessages) { destination ->
+                                // 我的帖子 and 全部浏览记录 are 我的's: its button stays selected, and brings 我的 back.
+                                val subPage = state.myPosts != null || state.allHistory
+                                FloatingNavigationBar(state.page, state.unreadMessages, state.drafts.unsent) { destination ->
                                     // The current page's button scrolls its list to the top; another page's opens it
                                     // where it was left.
-                                    if (destination == state.page && state.myPosts == null) {
+                                    if (destination == state.page && !subPage) {
                                         scrollToTop.request()
                                     } else {
                                         onAction(MainAction.Open(destination))
@@ -471,7 +477,7 @@ fun MainScreen(
                             floatingActionButton = {
                                 // Each page's own action: 发帖 on 论坛, 写短消息 on 消息.
                                 val primary = when {
-                                    state.searching || state.myPosts != null -> null
+                                    state.searching || state.myPosts != null || state.allHistory -> null
                                     state.page == Destination.Forums -> "发帖" to MainAction.NewThread
                                     state.page == Destination.Messages -> "写短消息" to MainAction.NewMessage
                                     else -> null
@@ -490,7 +496,12 @@ fun MainScreen(
                             snackbarHost = { SnackbarHost(snackbar) },
                             modifier = listModifier,
                         ) { padding ->
-                            pageStates.SaveableStateProvider(if (state.searching) "Search" else state.myPosts?.name ?: state.page.name) {
+                            val pageKey = when {
+                                state.searching -> "Search"
+                                state.allHistory -> "AllHistory"
+                                else -> state.myPosts?.name ?: state.page.name
+                            }
+                            pageStates.SaveableStateProvider(pageKey) {
                                 CompositionLocalProvider(LocalScrollToTop provides scrollToTop) { when {
                                     state.searching -> PostItems(
                                         state, state.search.list,
@@ -532,7 +543,8 @@ fun MainScreen(
                                         onRefresh = { onAction(MainAction.RefreshNewPosts) },
                                         onLoadMore = { onAction(MainAction.LoadMoreNewPosts) },
                                     )
-                                    state.page == Destination.History -> HistoryList(state, query, padding, onAction)
+                                    state.allHistory -> HistoryList(state, query, padding, onAction)
+                                    state.page == Destination.Me -> MePage(state, padding, onAction)
                                     state.page == Destination.Favorites -> SavedList(state, query, padding, onAction)
                                     state.page == Destination.Messages -> MessagesList(state, query, padding, onAction)
                                     else -> ThreadList(state, padding, onAction)
@@ -798,7 +810,7 @@ private fun LogoutDialog(username: String, onDismiss: () -> Unit, onLogout: (for
  * its icon above its label, the selected one's icon on a filled indicator.
  */
 @Composable
-private fun FloatingNavigationBar(page: Destination?, unreadMessages: Int, onSelect: (Destination) -> Unit) {
+private fun FloatingNavigationBar(page: Destination, unreadMessages: Int, unsent: Int, onSelect: (Destination) -> Unit) {
     ShortNavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         // The margins around the pill keep it off the system bars.
@@ -810,18 +822,23 @@ private fun FloatingNavigationBar(page: Destination?, unreadMessages: Int, onSel
             .shadow(6.dp, CircleShape),
     ) {
         Destination.entries.forEach { destination ->
-            val unread = destination == Destination.Messages && unreadMessages > 0
+            // 消息's unread messages, and 我的's posts that did not go out.
+            val (count, counted) = when (destination) {
+                Destination.Messages -> unreadMessages to "条新消息"
+                Destination.Me -> unsent to "条没有发出"
+                else -> 0 to ""
+            }
             ShortNavigationBarItem(
                 selected = destination == page,
                 onClick = { onSelect(destination) },
                 icon = {
-                    BadgedBox(badge = { if (unread) Badge { Text("$unreadMessages") } }) {
+                    BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
                         Icon(painterResource(destination.icon), contentDescription = null)
                     }
                 },
                 label = { Text(destination.label) },
                 // The badge's number alone doesn't say what it counts.
-                modifier = Modifier.semantics { if (unread) stateDescription = "$unreadMessages 条新消息" },
+                modifier = Modifier.semantics { if (count > 0) stateDescription = "$count $counted" },
             )
         }
     }
@@ -915,46 +932,12 @@ private fun ForumsDrawer(state: MainScreenState, onAppearance: () -> Unit, onAct
                 )
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            if (state.account != null) {
-                DrawerLink("我的帖子", R.drawable.ic_description) { onAction(MainAction.MyThreads) }
-                DrawerLink("我的回复", R.drawable.ic_comment) { onAction(MainAction.MyReplies) }
-                DraftsLink(state.drafts) { onAction(MainAction.Drafts) }
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-            DrawerLink("黑名单", R.drawable.ic_block) { onAction(MainAction.Blacklist) }
+            DrawerLink("屏蔽", R.drawable.ic_block) { onAction(MainAction.Blacklist) }
             DrawerLink("外观与字号", R.drawable.ic_text_format, onAppearance)
             DrawerLink("打开站内地址", R.drawable.ic_link) { onAction(MainAction.AskForUrl) }
             DrawerLink("设置", R.drawable.ic_settings) { onAction(MainAction.Settings) }
         }
     }
-}
-
-/** 草稿, with the posts that did not go out in a red badge and the drafts in grey after it; a count of 0 is left out. */
-@Composable
-private fun DraftsLink(counts: DraftCounts, onClick: () -> Unit) {
-    NavigationDrawerItem(
-        label = { Text("草稿") },
-        selected = false,
-        icon = { Icon(painterResource(R.drawable.ic_edit_note), contentDescription = null) },
-        badge = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (counts.unsent > 0) {
-                    Badge(Modifier.semantics { contentDescription = "${counts.unsent} 条没有发出" }) { Text("${counts.unsent}") }
-                }
-                if (counts.drafts > 0) {
-                    Text(
-                        "${counts.drafts}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .semantics { contentDescription = "${counts.drafts} 条草稿" },
-                    )
-                }
-            }
-        },
-        onClick = onClick,
-    )
 }
 
 @Composable
