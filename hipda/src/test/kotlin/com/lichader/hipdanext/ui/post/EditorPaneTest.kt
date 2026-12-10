@@ -6,7 +6,9 @@ import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -181,6 +185,45 @@ class EditorPaneTest {
                 text == "边看边回复"
             }
             compose.onNodeWithText("已恢复上次的草稿").assertIsDisplayed()
+        }
+    }
+
+    /** 回复 on floor [floor]'s actions: on a wide window, its post opens in the editor beside the thread. */
+    private fun replyToFloor(floor: Int) {
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(floor)
+        compose.onAllNodesWithText("#$floor")[0].performTouchInput { longClick() }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("回复").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("回复")[0].performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("回复 $floor#", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun text(scenario: ActivityScenario<ThreadScreenActivity>): String? {
+        compose.waitForIdle()
+        var text: String? = null
+        scenario.onActivity { text = find(it.window.decorView)?.text?.toString() }
+        return text
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp")
+    fun replyingToAFloorWithTheEditorOpenWritesThatPostInIt() {
+        openThread().use { scenario ->
+            compose.onNodeWithContentDescription("回复").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("回复帖子").fetchSemanticsNodes().isNotEmpty() }
+            scenario.onActivity { find(it.window.decorView)!!.setText("给楼主的回复") }
+            compose.waitForIdle()
+
+            // The editor goes on to the floor's post, which starts on its own.
+            replyToFloor(2)
+            compose.waitUntil(5000) { text(scenario) == "" }
+            scenario.onActivity { find(it.window.decorView)!!.setText("给二楼的回复") }
+            compose.waitForIdle()
+
+            // What was written went to the floor's post: it is kept as its draft.
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            replyToFloor(2)
+            compose.waitUntil(5000) { text(scenario) == "给二楼的回复" }
         }
     }
 

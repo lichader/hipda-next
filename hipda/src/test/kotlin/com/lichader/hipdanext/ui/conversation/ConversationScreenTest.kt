@@ -23,6 +23,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.ui.SmsActivity
+import com.lichader.hipdanext.ui.post.ImageBlockSpan
 import com.lichader.hipdanext.ui.post.PostTextBox
 import java.io.File
 import java.nio.charset.Charset
@@ -141,10 +142,13 @@ class ConversationScreenTest {
             compose.waitForIdle()
             compose.onNodeWithContentDescription("发送").assertIsEnabled()
 
-            // What was written survives a rotation.
+            // What was written survives a rotation, and goes on at its end.
             scenario.recreate()
             compose.waitUntil(10_000) { compose.onAllNodesWithText("消息 2").fetchSemanticsNodes().isNotEmpty() }
             assertEquals("还没发", textBox(scenario).text.toString())
+            compose.onNodeWithContentDescription("表情").performClick()
+            compose.onNodeWithContentDescription(":)").performClick()
+            assertEquals("还没发:)", textBox(scenario).text.toString())
         }
     }
 
@@ -157,6 +161,31 @@ class ConversationScreenTest {
             assertEquals(":)", textBox(scenario).text.toString())
             compose.onNodeWithContentDescription("键盘").performClick()
             compose.onNodeWithTag(SMILEY_PANEL_TAG).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun theSmileysStayOverARotationAndBackClosesThemFirst() {
+        open().use { scenario ->
+            compose.onNodeWithContentDescription("表情").performClick()
+            scenario.recreate()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("消息 2").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag(SMILEY_PANEL_TAG).assertIsDisplayed()
+
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            compose.onNodeWithTag(SMILEY_PANEL_TAG).assertDoesNotExist()
+            scenario.onActivity { assertFalse("the conversation stays", it.isFinishing) }
+        }
+    }
+
+    @Test
+    fun aMessageNeverShowsAPostsImages() {
+        open().use { scenario ->
+            scenario.onActivity { textBox(scenario).setText("[attachimg]4000001[/attachimg]") }
+            compose.waitForIdle()
+            val text = textBox(scenario).text!!
+            assertEquals(0, text.getSpans(0, text.length, ImageBlockSpan::class.java).size)
         }
     }
 

@@ -2,8 +2,6 @@ package com.lichader.hipdanext.ui.thread
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.layout.Box
@@ -89,6 +87,7 @@ import com.lichader.hipdanext.ui.theme.font
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.UIUtils
+import com.lichader.hipdanext.utils.requireActivity
 import com.lichader.hipdanext.utils.Utils
 import java.util.UUID
 import javax.inject.Inject
@@ -142,7 +141,7 @@ fun ThreadPane(
     showBack: Boolean = true,
     onEditorShown: (Boolean) -> Unit = {},
 ) {
-    val activity = LocalContext.current.findActivity()
+    val activity = LocalContext.current.requireActivity() as FragmentActivity
     val viewModel: ThreadScreenViewModel = viewModel()
     val favorites: FavoritesViewModel = viewModel()
     val report: ReportViewModel = viewModel()
@@ -340,12 +339,6 @@ fun ThreadPane(
 /** Post text in [font], with lines one and a half times its size apart, on the design's 17/26; 字体大小 scales it. */
 private fun postStyle(settings: HiSettingsHelper, font: FontFamily?) =
     TextStyle(fontFamily = font, fontSize = settings.postTextSize.sp, lineHeight = 1.5.em)
-
-private tailrec fun Context.findActivity(): FragmentActivity = when (this) {
-    is FragmentActivity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> error("A thread shows in an activity")
-}
 
 /** What a thread's actions do. */
 private class ThreadActions(
