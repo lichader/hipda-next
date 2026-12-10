@@ -64,11 +64,21 @@ class CrashReportingTest {
 
     private fun openedUrl(): Uri = shadowOf(context).nextStartedActivity.data!!
 
+    /** Runs the main looper until [done], as the logs are read off the main thread. */
+    private fun idleUntil(done: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!done()) {
+            check(System.currentTimeMillis() < deadline) { "timed out" }
+            Thread.sleep(10)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
     @Test
     fun theLaunchAfterACrashOffersToReportIt() {
         writeCrashLog()
         ActivityScenario.launch<MainScreenActivity>(Intent(context, MainScreenActivity::class.java)).use {
-            ShadowLooper.idleMainLooper()
+            idleUntil { shownDialog("上次意外退出") != null }
             val dialog = shownDialog("上次意外退出")
             assertNotNull("the crash dialog", dialog)
             assertNull("asked once", CrashLogs(context).unasked())
@@ -92,11 +102,11 @@ class CrashReportingTest {
         }
     }
 
-    /** Taps 意见反馈 on the settings screen, then does [then] while the screen is open. */
+    /** Taps 意见反馈 on the settings screen, waits for the form or the question, then does [then] while the screen is open. */
     private fun clickFeedback(then: () -> Unit = {}) {
         ActivityScenario.launch<SettingActivity>(Intent(context, SettingActivity::class.java)).use {
             compose.onNodeWithText("意见反馈").performScrollTo().performClick()
-            ShadowLooper.idleMainLooper()
+            idleUntil { shadowOf(context).peekNextStartedActivity() != null || shownDialog("错误日志附在反馈里") != null }
             then()
         }
     }

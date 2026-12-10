@@ -11,6 +11,7 @@ import com.bumptech.glide.load.model.ModelLoader
 import com.bumptech.glide.load.model.MultiModelLoaderFactory
 import com.bumptech.glide.signature.ObjectKey
 import com.bumptech.glide.util.pool.FactoryPools
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -135,7 +136,7 @@ class CacheKeysTest {
         file.parentFile!!.mkdirs()
         file.writeText("avatar")
 
-        GlideHelper.clearAvatarCache(url)
+        runBlocking { GlideHelper.clearAvatarCache(url) }
 
         assertFalse(file.exists())
         val refreshed = AvatarModel(url)

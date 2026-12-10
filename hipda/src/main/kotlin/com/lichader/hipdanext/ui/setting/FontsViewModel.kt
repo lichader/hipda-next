@@ -8,12 +8,14 @@ import com.lichader.hipdanext.data.fonts.FontLibrary
 import com.lichader.hipdanext.data.fonts.LibraryFont
 import com.lichader.hipdanext.ui.theme.AppFont
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -60,25 +62,28 @@ class FontsViewModel @Inject constructor(
     val state: StateFlow<FontsState> = _state.asStateFlow()
 
     private var downloadJob: Job? = null
+    private var reloadJob: Job? = null
 
     init {
         reload()
     }
 
-    /** Reads the fonts on the phone again, as after an import. */
+    /**
+     * Reads the fonts on the phone again, as after an import. The chosen font shows at once; the files are read off
+     * the main thread, the latest reading winning.
+     */
     fun reload() {
-        val installed = library.installed().map { file ->
-            val libraryFont = library.catalogue.firstOrNull { it.file == file.name }
-            InstalledFont(file, libraryFont?.name ?: file.name, libraryFont, file.lastModified())
-        }
-        val names = installed.map { it.file.name }.toSet()
-        _state.update { state ->
-            state.copy(
-                chosen = AppFont.chosen(settings.sharedPref),
-                recent = AppFont.recent(settings.sharedPref),
-                installed = installed,
-                library = library.catalogue.filter { it.file !in names },
-            )
+        _state.update { it.copy(chosen = AppFont.chosen(settings.sharedPref), recent = AppFont.recent(settings.sharedPref)) }
+        reloadJob?.cancel()
+        reloadJob = viewModelScope.launch {
+            val installed = withContext(Dispatchers.IO) {
+                library.installed().map { file ->
+                    val libraryFont = library.catalogue.firstOrNull { it.file == file.name }
+                    InstalledFont(file, libraryFont?.name ?: file.name, libraryFont, file.lastModified())
+                }
+            }
+            val names = installed.map { it.file.name }.toSet()
+            _state.update { it.copy(installed = installed, library = library.catalogue.filter { font -> font.file !in names }) }
         }
     }
 

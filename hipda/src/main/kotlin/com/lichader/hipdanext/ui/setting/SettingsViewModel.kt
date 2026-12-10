@@ -25,6 +25,7 @@ import java.util.Date
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -100,6 +101,8 @@ class SettingsViewModel @Inject constructor(
     /** The settings that need a restart or a new main screen, as they were when the screen opened. */
     private val opened = Restartable(settings)
     private var cacheCleared = false
+    private var cacheJob: Job? = null
+    private var serverJob: Job? = null
 
     private val _state: MutableStateFlow<SettingsState>
     val state: StateFlow<SettingsState>
@@ -242,8 +245,10 @@ class SettingsViewModel @Inject constructor(
      * 论坛服务器: resets the forum server and reads the image host from the site. As before, it goes on even if the
      * screen goes.
      */
-    fun updateForumServer() {
-        viewModelScope.launch {
+    /** Updates the servers, unless an update is under way; returns whether this call started one. */
+    fun updateForumServer(): Boolean {
+        if (serverJob?.isActive == true) return false
+        serverJob = viewModelScope.launch {
             val result = withContext(NonCancellable) {
                 try {
                     server.update(force = true)
@@ -257,19 +262,21 @@ class SettingsViewModel @Inject constructor(
             }
             _serverResults.send(result)
         }
+        return true
     }
 
-    /** 清除图片缓存: the downloaded images and avatars. */
-    fun clearImageCache() = clearCache("图片和头像缓存已经清除") {
+    /** 清除图片缓存: the downloaded images and avatars, unless a clearing is under way; returns whether this call started one. */
+    fun clearImageCache(): Boolean = clearCache("图片和头像缓存已经清除") {
         GlideHelper.clearAvatarFiles()
         Utils.clearExternalCache()
     }
 
-    private fun clearCache(done: String, clear: () -> Unit) {
+    private fun clearCache(done: String, clear: () -> Unit): Boolean {
+        if (cacheJob?.isActive == true) return false
         // Even a failed attempt may have cleared some, so the app restarts on the way back.
         cacheCleared = true
         askMainScreen()
-        viewModelScope.launch {
+        cacheJob = viewModelScope.launch {
             val result = try {
                 withContext(Dispatchers.IO) { clear() }
                 CacheCleared(done, error = false)
@@ -280,6 +287,7 @@ class SettingsViewModel @Inject constructor(
             }
             _cacheResults.send(result)
         }
+        return true
     }
 
     private fun changed() {
