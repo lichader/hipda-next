@@ -35,7 +35,6 @@ import java.io.IOException
 import java.net.HttpCookie
 import java.net.SocketTimeoutException
 import java.net.URI
-import java.nio.charset.Charset
 
 @RunWith(AndroidJUnit4::class)
 class AccountRepositoryTest {
@@ -49,7 +48,6 @@ class AccountRepositoryTest {
     private val keywords = DefaultBlockedKeywords(ApplicationProvider.getApplicationContext(), settings)
     private val config = object : ForumConfig {
         override val forumServer = "https://forum.invalid"
-        override val charset: Charset = Charsets.UTF_8
         override val userAgent = "test"
         override val sessionKey: String? get() = cookies.cookies.firstOrNull { it.name == "cdb_auth" }?.value
     }

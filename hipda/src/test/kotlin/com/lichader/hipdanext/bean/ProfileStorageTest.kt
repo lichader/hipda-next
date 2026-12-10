@@ -14,7 +14,6 @@ import com.lichader.hipdanext.forum.auth.AuthApi
 import com.lichader.hipdanext.forum.auth.Credentials
 import com.lichader.hipdanext.forum.auth.LoginResult
 import com.lichader.hipdanext.okhttp.PersistentCookieStore
-import java.nio.charset.Charset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -114,7 +113,6 @@ class ProfileStorageTest {
             settings,
             object : ForumConfig {
                 override val forumServer = TestSetup.NOWHERE
-                override val charset: Charset = Charsets.UTF_8
                 override val userAgent = "test"
                 override val sessionKey: String? = null
             },

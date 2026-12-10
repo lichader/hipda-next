@@ -39,11 +39,6 @@ class SettingsForumConfigTest {
     }
 
     @Test
-    fun charsetFollowsTheEncodingSetting() {
-        assertEquals(settings.encode, config.charset.name())
-    }
-
-    @Test
     fun sessionKeyIsTheAuthCookie() {
         assertNull(config.sessionKey)
         cookies.add(URI.create("https://www.4d4y.com/forum/"), HttpCookie("cdb_sid", "sid"))

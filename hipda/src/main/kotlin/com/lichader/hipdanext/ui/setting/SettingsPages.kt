@@ -285,9 +285,6 @@ internal fun OtherPage(
                 onAction(SettingsAction.Switch(SettingSwitch.ErrorReportMode, it))
             }
             ActionRow("应用错误日志", "应用崩溃时自动产生的日志，打开后可以报告给开发者") { onAction(SettingsAction.CrashLogs) }
-            SwitchRow("使用UTF8编码", state.encodeUtf8, "当文字为乱码时可以尝试启用") {
-                onAction(SettingsAction.Switch(SettingSwitch.EncodeUtf8, it))
-            }
         }
     }
 }
