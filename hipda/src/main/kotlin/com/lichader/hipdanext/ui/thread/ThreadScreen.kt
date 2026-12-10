@@ -260,7 +260,9 @@ fun ThreadScreen(
     var expanded by rememberSaveable { mutableStateOf(true) }
     var jumpSheet by rememberSaveable { mutableStateOf(false) }
     var appearanceSheet by rememberSaveable { mutableStateOf(false) }
-    val rows = remember(state.pages, state.previous, state.next, state.seenFloor, state.lastPage) { threadRows(state) }
+    val rows = remember(state.pages, state.previous, state.next, state.seenFloor, state.lastPage, state.blocked, state.foldBlocked) {
+        threadRows(state)
+    }
     // The page and floor of the post at the top of the screen.
     val position by remember(rows) {
         derivedStateOf {
@@ -568,6 +570,7 @@ private val ANCHORS = setOf(PAGE_START, POST)
  * before them loading shows above the list, so the rows don't move. After the thread's last page, that it is the
  * latest, with 检查. Between the posts, the unread divider goes before
  * the first post after [ThreadScreenViewModel.UiState.seenFloor], once a post at or before that floor is loaded.
+ * Blacklisted users' posts are left out when they don't fold.
  */
 private fun threadRows(state: ThreadScreenViewModel.UiState): List<ThreadItem> = buildList {
     add(ThreadItem.Title)
@@ -575,11 +578,12 @@ private fun threadRows(state: ThreadScreenViewModel.UiState): List<ThreadItem> =
     var before: Int? = null // The floor of the post before.
     for (page in state.pages) {
         if (page.page > 1) add(ThreadItem.PageStart(page.page))
-        page.posts.forEachIndexed { i, post ->
+        val posts = if (state.foldBlocked) page.posts else page.posts.filterNot { it.author in state.blocked }
+        posts.forEachIndexed { i, post ->
             val seen = state.seenFloor
             if (seen != null && before != null && before <= seen && post.floor > seen) add(ThreadItem.Unread)
             before = post.floor
-            add(ThreadItem.PostItem(post, page.page, i == 0, i == page.posts.lastIndex))
+            add(ThreadItem.PostItem(post, page.page, i == 0, i == posts.lastIndex))
         }
     }
     if (state.next != PageLoad.Idle) add(ThreadItem.Edge(before = false, state.next))
@@ -683,9 +687,7 @@ private fun Posts(
                     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
                     val modifier = Modifier.padding(bottom = if (row.last) 0.dp else 2.dp)
                     val blocked = post.author in state.blocked
-                    if (blocked && !state.foldBlocked) {
-                        HiddenPost(post.floor, shape, modifier)
-                    } else if (blocked && post.pid !in opened) {
+                    if (blocked && post.pid !in opened) {
                         FoldedPost(post.floor, shape, modifier) { opened = opened + post.pid }
                     } else {
                         CompositionLocalProvider(LocalPictureAnchor provides pictures) {
@@ -893,25 +895,6 @@ private fun FoldedPost(floor: Int, shape: androidx.compose.ui.graphics.Shape, mo
                 Text("展开", style = MaterialTheme.typography.labelLarge, color = colors.primary)
                 Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
             }
-        }
-    }
-}
-
-/** A blacklisted user's post: only its floor shows. */
-@Composable
-private fun HiddenPost(floor: Int, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = shape, color = colors.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("黑名单用户的帖子已隐藏", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Text(
-                "#$floor",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = colors.onSurfaceVariant,
-                modifier = Modifier
-                    .background(colors.surfaceContainerLow, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
         }
     }
 }

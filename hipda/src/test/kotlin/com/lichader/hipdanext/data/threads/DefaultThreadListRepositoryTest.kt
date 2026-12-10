@@ -7,6 +7,7 @@ import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
+import com.lichader.hipdanext.data.blacklist.DefaultBlockedKeywords
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.forum.threads.ThreadListApi
@@ -31,7 +32,8 @@ class DefaultThreadListRepositoryTest {
     private val notiHelper = SingletonEntryPoint.get().notiHelper()
     private val account = FakeAccount()
     private val api = FakeThreadListApi()
-    private val repository = DefaultThreadListRepository(ApplicationProvider.getApplicationContext(), api, settings, account, notiHelper)
+    private val keywords = DefaultBlockedKeywords(ApplicationProvider.getApplicationContext(), settings)
+    private val repository = DefaultThreadListRepository(ApplicationProvider.getApplicationContext(), api, settings, account, notiHelper, keywords)
 
     @Before
     fun setUp() {
@@ -49,6 +51,16 @@ class DefaultThreadListRepositoryTest {
         settings.isShowStickThreads = false
 
         assertEquals(listOf("3"), repository.page(2, 1).threads.map { it.tid })
+    }
+
+    @Test
+    fun threadsWithABlockedKeywordInTheTitleAreLeftOut() = runBlocking {
+        api.threads = listOf(summary("1", "user_1", title = "海淘代购"), summary("2", "user_2", title = "iPhone 求购"), summary("3", "user_3"))
+        keywords.add("代购")
+        keywords.add("IPHONE")
+
+        assertEquals(listOf("3"), repository.page(2, 1).threads.map { it.tid })
+        assertEquals(listOf(1, 1), keywords.keywords().map { it.filteredToday })
     }
 
     @Test
