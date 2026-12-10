@@ -4,7 +4,7 @@ import com.lichader.hipdanext.forum.lists.ListItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 收藏与关注's reading of the lists' latest posts, and its search. */
+/** 收藏's reading of the lists' latest posts, and its search. */
 class SavedPageTest {
 
     @Test

@@ -26,6 +26,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -115,7 +116,7 @@ class MainScreenActivity : AppCompatActivity() {
 
     private val threadList: ThreadListViewModel by viewModels()
     private val historyPage: HistoryViewModel by viewModels()
-    /** 收藏与关注's lists, apart from the other simple lists this screen may show later. */
+    /** 收藏's lists, apart from the other simple lists this screen may show later. */
     private val savedThreads by lazy { ViewModelProvider(this)["saved", SimpleListViewModel::class.java] }
     /** 消息's lists. */
     private val messages by lazy { ViewModelProvider(this)["messages", SimpleListViewModel::class.java] }
@@ -157,13 +158,14 @@ class MainScreenActivity : AppCompatActivity() {
     private var openThread by mutableStateOf<ThreadRequest?>(null)
     /** The page in the list's place. */
     private var page by mutableStateOf(Destination.Forums)
-    /** The list 收藏与关注 shows. */
+    /** The list 收藏 shows: 全部 (favorites) or 有提醒 (attention). */
     private var savedList by mutableStateOf(SavedThreads.FAVORITES)
-    /** The threads picked in 收藏与关注 for taking off the list, while it is in selection mode; and the one whose sheet is open. */
-    private var savedSelection by mutableStateOf<Set<String>?>(null)
+    /** The thread whose sheet is open in 收藏. */
     private var savedMenu by mutableStateOf<String?>(null)
-    /** A request to take picked threads off the list is out; another isn't sent meanwhile. */
-    private var removingSaved = false
+    /** Each of 收藏's lists' count, as last loaded whole; a list's count goes when it changes while not shown. */
+    private var savedCounts by mutableStateOf(emptyMap<SavedThreads, Int>())
+    /** Grows with each change to 收藏 or 有提醒, so the bells follow it. */
+    private var savedChanges by mutableIntStateOf(0)
     /** The list 消息 shows. */
     private var messageList by mutableStateOf(MessageList.Sms)
     /** 写短消息, while it is open. */
@@ -280,11 +282,12 @@ class MainScreenActivity : AppCompatActivity() {
                     saved.items,
                     saved.loading,
                     saved.complete,
-                    // Rows that have left the list are no longer picked.
-                    selection = savedSelection?.let { picked -> saved.items.mapNotNullTo(HashSet()) { it.tid }.filterTo(HashSet()) { it in picked } },
                     menu = savedMenu,
+                    reminders = remember(saved.items, savedChanges) {
+                        saved.items.mapNotNullTo(HashSet()) { item -> item.tid?.takeIf { favorites.isSaved(SavedThreads.ATTENTION, it) } }
+                    },
+                    counts = savedCounts,
                 ),
-                savedCheck = SavedCheck(favorites::isSaved),
                 messages = MessagesPage(messageList, messageItems.items, messageItems.loading, messageItems.complete),
                 smsDialog = smsDialog,
                 login = loginForm,
@@ -345,6 +348,21 @@ class MainScreenActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { threadList.events.collect(::onListEvent) }
                 launch { savedThreads.events.collect(::onSavedEvent) }
+                // A list loaded whole tells its count.
+                launch {
+                    savedThreads.state.collect { list ->
+                        val shown = SavedThreads.entries.firstOrNull { it.type == savedThreads.type }
+                        if (shown != null && list.complete) savedCounts = savedCounts + (shown to list.items.size)
+                    }
+                }
+                // A list's count is no longer known once it changes where its rows don't show it; the bells follow the
+                // changes.
+                launch {
+                    favorites.changes.collect { change ->
+                        if (change.list != savedList || change.added) savedCounts = savedCounts - change.list
+                        savedChanges++
+                    }
+                }
                 // A favorite added elsewhere shows once the list is on screen: load page 1 then.
                 launch { savedThreads.reloadNeeded.collect { if (it && page == Destination.Favorites) showSaved() } }
                 launch { messages.events.collect(::onMessagesEvent) }
@@ -559,48 +577,23 @@ class MainScreenActivity : AppCompatActivity() {
             is MainAction.DeleteHistory -> historyPage.delete(action.tid)
             MainAction.ClearHistory -> historyPage.clear()
             is MainAction.SwitchSaved -> if (action.list != savedList) {
-                savedSelection = null
+                savedMenu = null
                 savedList = action.list
                 savedThreads.switchType(action.list.type)
             }
             MainAction.RefreshSaved -> savedThreads.refresh()
             MainAction.LoadMoreSaved -> savedThreads.loadMore()
-            is MainAction.ToggleSaved -> savedSelection = (savedSelection ?: emptySet()).let { if (action.tid in it) it - action.tid else it + action.tid }
-            is MainAction.SelectSaved -> savedSelection = action.tids.toSet()
-            MainAction.EndSavedSelection -> {
-                savedSelection = null
-                savedMenu = null
-            }
-            MainAction.RemoveSelectedSaved -> {
-                val list = savedList
-                val picked = savedSelection.orEmpty()
-                val tids = savedThreads.state.value.items.mapNotNull { it.tid }.filter { it in picked }
-                if (!removingSaved && tids.isNotEmpty()) {
-                    removingSaved = true
-                    // One request for all of them; the rows leave the list when the forum confirms, and a failure keeps them.
-                    favorites.delete(list, tids) { done ->
-                        removingSaved = false
-                        if (done) savedSelection = null
-                    }
-                }
-            }
             is MainAction.ShowSavedMenu -> savedMenu = action.tid
             is MainAction.OpenSaved -> {
-                savedSelection = null
                 savedMenu = null
                 openThread(action.item, action.atLastPage)
             }
-            // As the old lists did: through the list page's form.
+            // The sheet stays open, its switch flipped; the forum's answer follows as a message.
+            is MainAction.SetReminder -> favorites.setReminder(action.tid, action.on)
             is MainAction.RemoveSaved -> {
                 // The row leaves the list when the forum confirms, through the repository's changes.
-                savedSelection = null
                 savedMenu = null
-                favorites.delete(action.list, listOf(action.tid))
-            }
-            is MainAction.ChangeSaved -> {
-                savedSelection = null
-                savedMenu = null
-                if (action.add) favorites.add(action.list, action.tid) else favorites.remove(action.list, action.tid)
+                favorites.unsave(action.tid, action.reminder)
             }
             is MainAction.SwitchMessages -> if (action.list != messageList) {
                 messageList = action.list
@@ -644,7 +637,6 @@ class MainScreenActivity : AppCompatActivity() {
                 searching = false
                 myPosts = null
                 allHistory = false
-                savedSelection = null
                 savedMenu = null
                 page = action.destination
                 when (action.destination) {
@@ -769,7 +761,7 @@ class MainScreenActivity : AppCompatActivity() {
         viewModel.start()
     }
 
-    /** Loads 收藏与关注's list the first time the page shows; later it shows what it loaded, until pulled to refresh. */
+    /** Loads 收藏's list the first time the page shows; later it shows what it loaded, until pulled to refresh. */
     private fun showSaved() {
         savedThreads.init(savedList.type)
         savedThreads.start()
@@ -779,7 +771,7 @@ class MainScreenActivity : AppCompatActivity() {
 
     private val SavedThreads.type get() = if (this == SavedThreads.FAVORITES) SimpleListTypes.TYPE_FAVORITES else SimpleListTypes.TYPE_ATTENTION
 
-    /** Opens [item]'s thread from 收藏与关注, at its last reply if [atLastPage]. */
+    /** Opens [item]'s thread from 收藏, at its last reply if [atLastPage]. */
     private fun openThread(item: SavedThread, atLastPage: Boolean) {
         val tid = item.tid ?: return
         showThread(ThreadRequest(tid, item.title.orEmpty(), page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
@@ -1069,8 +1061,8 @@ class MainScreenActivity : AppCompatActivity() {
     private fun onAccountChanged() {
         updateAccount()
         updateUnread()
-        savedSelection = null
         savedMenu = null
+        savedCounts = emptyMap()
         listOf(savedThreads, messages, searchList, newPosts, myThreads, myReplies).forEach { it.clear() }
         outbox.refresh()
         if (!login.isLoggedIn()) {

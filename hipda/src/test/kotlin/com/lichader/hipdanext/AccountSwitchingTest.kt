@@ -130,7 +130,7 @@ class AccountSwitchingTest {
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
             tab("收藏").performClick()
-            waitFor("收藏 71")
+            waitFor("全部 · 71")
             assertEquals(requested.toString(), listOf("auth_a"), requested.map { it.substringAfter(' ') }.distinct())
             requested.clear()
 

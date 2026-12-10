@@ -277,14 +277,16 @@ class ListAndThreadTest {
         ActivityScenario.launch(MainScreenActivity::class.java).use { scenario ->
             waitFor("主题 3")
             tab("收藏").performClick()
-            waitFor("收藏 71")
-            compose.onNode(hasText("关注") and isToggleable()).performClick()
-            waitFor("关注 5")
+            waitFor("全部 · 71")
+            compose.onNode(hasText("有提醒") and isToggleable()).performClick()
+            waitFor("有提醒 · 5")
+            // Both counts are known now, each from its own list.
+            waitFor("全部 · 71")
 
             // The page and its list last through recreation, without loading again.
             val requests = server.requestCount
             scenario.recreate()
-            waitFor("关注 5")
+            waitFor("有提醒 · 5")
             tab("收藏").assertIsSelected()
             assertEquals(requests, server.requestCount)
 
@@ -299,7 +301,7 @@ class ListAndThreadTest {
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             tab("论坛").assertIsSelected()
             tab("收藏").performClick()
-            waitFor("关注 5")
+            waitFor("有提醒 · 5")
             assertEquals(requests, server.requestCount)
         }
     }
