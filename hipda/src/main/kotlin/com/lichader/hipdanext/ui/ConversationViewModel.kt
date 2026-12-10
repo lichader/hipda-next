@@ -74,6 +74,11 @@ class ConversationViewModel @Inject constructor(
     /** The messages sent from this screen that the conversation doesn't show yet, oldest first. */
     val outgoing: StateFlow<List<OutgoingMessage>> = _outgoing.asStateFlow()
 
+    private val _clearing = MutableStateFlow(false)
+
+    /** 清空短消息 is on its way. */
+    val clearing: StateFlow<Boolean> = _clearing.asStateFlow()
+
     private val _waitSeconds = MutableStateFlow(0)
 
     /** Seconds until the forum takes another message. */
@@ -84,6 +89,7 @@ class ConversationViewModel @Inject constructor(
 
     private var uid = ""
     private var countdown: Job? = null
+    private var loading: Job? = null
 
     /** The message being written, kept with the screen. */
     var input: String = savedState[STATE_INPUT] ?: ""
@@ -103,13 +109,15 @@ class ConversationViewModel @Inject constructor(
     }
 
     fun refresh() {
-        viewModelScope.launch {
+        // The latest load wins: one still on its way would show the conversation as it was before.
+        loading?.cancel()
+        loading = viewModelScope.launch {
             try {
                 val messages = repository.conversation(uid)
                 if (messages.isNotEmpty()) {
                     _messages.value = messages
-                    // The conversation now holds what was sent, as before; one still on its way stays.
-                    _outgoing.update { outgoing -> outgoing.filter { it.status == OutgoingMessage.Status.Sending } }
+                    // The conversation now holds what was sent, as before; one still on its way, or one that failed, stays.
+                    _outgoing.update { outgoing -> outgoing.filter { it.status != OutgoingMessage.Status.Sent } }
                 }
                 _events.send(Event.Loaded(messages.isEmpty()))
             } catch (e: CancellationException) {
@@ -124,6 +132,8 @@ class ConversationViewModel @Inject constructor(
     }
 
     fun clear() {
+        if (_clearing.value) return
+        _clearing.value = true
         viewModelScope.launch {
             val event = try {
                 repository.clear(uid)
@@ -133,6 +143,7 @@ class ConversationViewModel @Inject constructor(
             } catch (e: Exception) {
                 Event.Cleared("操作时发生错误 : " + errors.format(e), failed = true)
             }
+            _clearing.value = false
             _events.send(event)
         }
     }
@@ -140,25 +151,36 @@ class ConversationViewModel @Inject constructor(
     /** Whether a message is on its way, so another waits. */
     val sending: Boolean get() = _outgoing.value.any { it.status == OutgoingMessage.Status.Sending }
 
-    /** Sends [text] to the user, unless it is empty, one is on its way or the forum makes the user wait. */
+    /** Whether a message can go now: none is on its way, and the forum doesn't make the user wait. */
+    private val canSend: Boolean get() = !sending && _waitSeconds.value == 0
+
+    /** Sends [text] to the user, unless it is blank, one is on its way or the forum makes the user wait. */
     fun send(text: String): Boolean {
-        if (text.isEmpty() || sending || _waitSeconds.value > 0) return false
-        _outgoing.update { it + OutgoingMessage(text, Utils.formatDate(Date(), "yyyy-M-d HH:mm")) }
+        if (text.isBlank() || !canSend) return false
         setInput("")
-        viewModelScope.launch {
-            onSent(withContext(NonCancellable) { repository.sendSms(Recipient.Uid(uid), text, errors) })
-        }
+        start(text)
         return true
     }
 
-    /** 重新发送: a message that failed goes again, if nothing else is on its way and the forum allows. */
+    /**
+     * 重新发送: a message that failed goes again, if nothing else is on its way and the forum allows; else it stays.
+     * What is being written stays as it is.
+     */
     fun resend(message: OutgoingMessage) {
-        if (sending || repository.waitSecondsToSend() > 0) {
+        if (!canSend) {
             _events.trySend(Event.Message("短消息发送时间限制"))
             return
         }
         _outgoing.update { it - message }
-        send(message.text)
+        start(message.text)
+    }
+
+    /** [text] shows at once, on its way; it goes on even if the screen goes. */
+    private fun start(text: String) {
+        _outgoing.update { it + OutgoingMessage(text, Utils.formatDate(Date(), "yyyy-M-d HH:mm")) }
+        viewModelScope.launch {
+            onSent(withContext(NonCancellable) { repository.sendSms(Recipient.Uid(uid), text, errors) })
+        }
     }
 
     private fun onSent(outcome: SmsOutcome) {
