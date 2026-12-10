@@ -93,6 +93,7 @@ class ImageInfoTest {
 
         assertEquals(0, info.bitmapWidth)
         assertEquals(0, info.bitmapHeight)
-        assertTrue(info.isLongImage)
+        // Not long: opening it at the screen's width would divide by its width of 0.
+        assertFalse(info.isLongImage)
     }
 }

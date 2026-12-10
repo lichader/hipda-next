@@ -65,14 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
-import androidx.lifecycle.DEFAULT_ARGS_KEY
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.async.PostHelper
@@ -97,15 +92,6 @@ internal fun expandedArgs(args: Bundle, text: String): Bundle = Bundle(args).app
     remove(ARG_EDITOR_KEY)
     putString(PostActivity.ARG_TEXT_KEY, text)
     putBoolean(PostActivity.ARG_CONTINUED_KEY, true)
-}
-
-/** The editor's view model of the post [args] are about, as the editor pane makes it: one for each opening. */
-private fun postViewModel(owner: ViewModelStoreOwner, args: Bundle): PostViewModel {
-    val defaults = owner as HasDefaultViewModelProviderFactory
-    val extras = MutableCreationExtras(defaults.defaultViewModelCreationExtras).apply { set(DEFAULT_ARGS_KEY, args) }
-    return ViewModelProvider(owner.viewModelStore, defaults.defaultViewModelProviderFactory, extras)[
-        checkNotNull(args.getString(ARG_EDITOR_KEY)), PostViewModel::class.java,
-    ]
 }
 
 /** What the bar says it replies to: a floor replied to or quoted, as on the editor's title. */
@@ -195,7 +181,13 @@ fun QuickReplyBar(
     }
     // The draft is kept when the bar is left, as the editor's is.
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { current.saveDraft() }
-    DisposableEffect(viewModel) { onDispose { viewModel.saveDraft() } }
+    DisposableEffect(viewModel) {
+        onDispose {
+            viewModel.saveDraft()
+            // Closed, or moved to another post: its view model goes. A configuration change keeps it.
+            if (!activity.isChangingConfigurations) closeEditor(owner, args)
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
             // A configuration change keeps the bar, and the keyboard.

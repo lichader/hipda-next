@@ -177,6 +177,9 @@ class PostViewModel @Inject constructor(
         private set
 
     private var info: PrePostInfoBean? = null
+
+    /** The images the forum's editor lists, uploaded earlier and not used yet: those [clearDraft] keeps. */
+    private var forumImages: Set<String> = emptySet()
     private var loads = 0
     private val uploaded = mutableSetOf<Uri>()
 
@@ -223,11 +226,15 @@ class PostViewModel @Inject constructor(
         if (_state.value.loading) return
         loads++
         _state.update { it.copy(loading = true) }
+        // Whether this load asks for the poll's form.
+        val withPoll = _state.value.poll != null
         viewModelScope.launch {
             var loaded = false
             try {
-                val editor = EditorBeans.of(repository.editor(EditorBeans.kind(mode, fid, tid, pid, poll = _state.value.poll != null)), mode)
+                val page = repository.editor(EditorBeans.kind(mode, fid, tid, pid, poll = withPoll))
+                val editor = EditorBeans.of(page, mode)
                 info = editor
+                forumImages = page.images.toSet()
                 show(editor)
                 loaded = true
                 if (loads > 1) _events.send(Event.Message("收集信息成功"))
@@ -245,9 +252,13 @@ class PostViewModel @Inject constructor(
             } finally {
                 _state.update { it.copy(loading = false) }
             }
-            // The poll was switched on while the editor loaded, or restored with a draft: its form is still to come. Or
-            // the forum has no polls, and the editor loads again without one.
-            if (loaded && (info == null || (_state.value.poll != null && info?.pollFields == null))) load()
+            // The poll was switched on while the editor loaded: its form is still to come. Or the forum has no polls,
+            // and the editor loads again without one. Only once: an editor that was asked for the poll's form and has
+            // none is not asked again. What the quick-reply bar's post waits for goes on after that load.
+            if (loaded && (info == null || (_state.value.poll != null && info?.pollFields == null && !withPoll))) {
+                load()
+                return@launch
+            }
             // What the quick-reply bar's post waited for goes on, once; a failed load ends the wait.
             val uploads = uploadWhenLoaded
             val sending = sendWhenLoaded
@@ -385,6 +396,12 @@ class PostViewModel @Inject constructor(
     fun clearDraft() {
         pendingSave?.cancel()
         drafts.deleteDraftInBackground(draftKey)
+        // Its images no longer go with the post; those the forum's editor lists are still there to ask about.
+        info?.let { editor ->
+            val dropped = _state.value.images.map(EditorImage::id)
+            editor.newAttaches.removeAll(dropped)
+            editor.allImages.removeAll(dropped.filter { it !in forumImages })
+        }
         setChanged(false)
         savedState.remove<String>(STATE_TYPE)
         savedState[STATE_SUBJECT] = ""
@@ -530,6 +547,11 @@ class PostViewModel @Inject constructor(
             _events.trySend(Event.Message("无法获取发帖信息"))
             return
         }
+        // The forum's editor gave nothing to upload with: no image goes, and no request.
+        if (editor.uid.isNullOrEmpty() || editor.hash.isNullOrEmpty()) {
+            _events.trySend(Event.Message("论坛没有给出上传图片所需的信息，无法上传"))
+            return
+        }
         _state.update { it.copy(upload = 1 to fresh.size) }
         val listener = object : UploadImgHelper.UploadImgListener {
             override fun updateProgress(total: Int, current: Int, percentage: Int) {
@@ -542,7 +564,8 @@ class PostViewModel @Inject constructor(
                 viewModelScope.launch { imageDone(uri, imgId, thumbtail, data, message, detail) }
             }
         }
-        // UploadImgHelper reads files, compresses and sends, blocking. 原图 sends images unchanged where the forum allows.
+        // UploadImgHelper reads files and compresses them, blocking, and sends them; closing the editor stops it. 原图
+        // sends images unchanged where the forum allows.
         val original = _state.value.originalImages
         viewModelScope.launch {
             withContext(Dispatchers.IO) { uploaders.create(listener, editor.uid, editor.hash, fresh.toTypedArray(), original).upload() }
@@ -586,10 +609,17 @@ class PostViewModel @Inject constructor(
 
     /** Checks the post and sends it; [delete] deletes the edited post instead. */
     fun send(delete: Boolean = false) {
+        // Sent already: a second tap before the editor closes sends nothing.
+        if (finished) return
         val editor = info
         if (editor == null && !quick) {
             load()
             _events.trySend(Event.Message("请等待信息收集结束再发送"))
+            return
+        }
+        // Deleting the post needs none of the checks of what it says.
+        if (delete) {
+            editor?.let { submit(it, content, delete = true) }
             return
         }
         val state = _state.value
@@ -617,11 +647,11 @@ class PostViewModel @Inject constructor(
 
         // Images uploaded for the post but not in its text: keep them or drop them.
         val unused = editor.allImages.filter { "[attachimg]$it[/attachimg]" !in content }
-        if (unused.isNotEmpty() && !delete) {
+        if (unused.isNotEmpty()) {
             _state.update { it.copy(unusedImages = unused) }
             return
         }
-        submit(editor, content, delete)
+        submit(editor, content, delete = false)
     }
 
     /** 保留图片: the unused images go at the end of the text, before the tail. */
@@ -651,6 +681,7 @@ class PostViewModel @Inject constructor(
     fun keepWriting() = _state.update { it.copy(unusedImages = emptyList()) }
 
     private fun submit(editor: PrePostInfoBean, text: String, delete: Boolean) {
+        if (finished) return
         val state = _state.value
         val post = PostBean().apply {
             content = text
