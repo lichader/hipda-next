@@ -26,13 +26,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -107,19 +108,33 @@ internal fun PostBody(
     foldQuote: (Part.Quote) -> String? = { null },
     onTap: (PostTap) -> Unit,
 ) {
+    val blocks = remember(parts) { blocks(parts) }
+    val column = LocalPostColumn.current ?: remember { PostColumn() }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (block in blocks(parts)) {
+        for (block in blocks) {
             when (block) {
                 is Block.Paragraph -> Paragraph(block.parts, style, onTap)
                 is Block.Single -> {
                     val folded = (block.part as? Part.Quote)?.let(foldQuote)
-                    if (folded != null) FoldedQuote(folded, quoteColor) { SingleBlock(block.part, style, markedQuote, quoteColor, onTap) }
-                    else SingleBlock(block.part, style, markedQuote, quoteColor, onTap)
+                    if (folded != null) FoldedQuote(folded, quoteColor) { SingleBlock(block.part, style, markedQuote, quoteColor, column, onTap) }
+                    else SingleBlock(block.part, style, markedQuote, quoteColor, column, onTap)
                 }
             }
         }
     }
 }
+
+/**
+ * How wide the posts' column is, in pixels, once a picture in one has been laid out; 0 before. The posts of a list
+ * share one ([LocalPostColumn]), as they are all as wide: a post that comes into view asks for its pictures at that
+ * width at once, rather than after its first layout.
+ */
+internal class PostColumn {
+    var width by mutableIntStateOf(0)
+}
+
+/** The width the posts of a list share; null for a post on its own. */
+internal val LocalPostColumn = staticCompositionLocalOf<PostColumn?> { null }
 
 private sealed interface Block {
     class Paragraph(val parts: List<Part>) : Block
@@ -158,12 +173,15 @@ private fun List<Part>.trimBreaks() = dropWhile { it == Part.LineBreak }.dropLas
 
 @Composable
 private fun Paragraph(parts: List<Part>, style: TextStyle, onTap: (PostTap) -> Unit) {
-    val linkStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary))
+    val link = MaterialTheme.colorScheme.primary
+    // Built once for the parts and the colour; a link tapped goes to the latest onTap.
+    val tap by rememberUpdatedState(onTap)
+    val text = remember(parts, link) { paragraph(parts, TextLinkStyles(SpanStyle(color = link))) { tap(it) } }
     Text(
-        paragraph(parts, linkStyle, onTap),
+        text,
         style = style,
         color = MaterialTheme.colorScheme.onSurface,
-        inlineContent = smilies(parts),
+        inlineContent = remember(parts) { smilies(parts) },
     )
 }
 
@@ -230,9 +248,11 @@ private fun rawParagraph(parts: List<Part>, linkStyle: TextLinkStyles, onTap: (P
  * of a line. The line breaks are parts of their own; non-breaking spaces stay.
  */
 internal fun collapse(text: String, atLineStart: Boolean): String {
-    val collapsed = text.replace(Regex("[ \\t\\r\\n]+"), " ")
+    val collapsed = text.replace(COLLAPSED_SPACES, " ")
     return if (atLineStart) collapsed.trimStart(' ') else collapsed
 }
+
+private val COLLAPSED_SPACES = Regex("[ \\t\\r\\n]+")
 
 private fun RunStyle.toSpanStyle() = SpanStyle(
     fontWeight = if (bold) FontWeight.Bold else null,
@@ -249,21 +269,21 @@ private fun RunStyle.toSpanStyle() = SpanStyle(
 )
 
 @Composable
-private fun SingleBlock(part: Part, style: TextStyle, markedQuote: String?, quoteColor: Color, onTap: (PostTap) -> Unit) {
+private fun SingleBlock(part: Part, style: TextStyle, markedQuote: String?, quoteColor: Color, column: PostColumn, onTap: (PostTap) -> Unit) {
     val colors = MaterialTheme.colorScheme
     when (part) {
         is Part.Quote -> Quote(part, marked = part.pid.isNotEmpty() && part.pid == markedQuote, quoteColor, onTap)
         is Part.Video -> Paragraph(listOf(Part.Link("视频：" + part.url, part.url, false)), style, onTap)
         is Part.Locked -> Notice(part.text)
         Part.Missing -> Notice("帖子内容已缺失")
-        is Part.Unparsed -> Text(plain(part.html), style = style, color = colors.onSurface)
+        is Part.Unparsed -> Text(remember(part.html) { plain(part.html) }, style = style, color = colors.onSurface)
         // Empty when the poll shows as its own card, as it always does now.
         is Part.PollSummary -> if (part.info.isNotBlank() || part.rows.any { it.isNotBlank() }) {
             Notice(part.info + "\n" + part.rows.joinToString("\n"))
         }
-        is Part.AttachedImage -> Picture(part.thumbUrl.ifEmpty { part.url }) { onTap(PostTap.Image(part.url)) }
-        is Part.ExternalImage -> Picture(part.src) { onTap(PostTap.Image(part.src)) }
-        is Part.UnknownImage -> Picture(part.src) { onTap(PostTap.Image(part.src)) }
+        is Part.AttachedImage -> Picture(part.thumbUrl.ifEmpty { part.url }, column) { onTap(PostTap.Image(part.url)) }
+        is Part.ExternalImage -> Picture(part.src, column) { onTap(PostTap.Image(part.src)) }
+        is Part.UnknownImage -> Picture(part.src, column) { onTap(PostTap.Image(part.src)) }
         is Part.Attachment -> Attachment(part) { onTap(PostTap.Attachment(part.url, part.title)) }
         else -> Unit
     }
@@ -304,7 +324,7 @@ private fun Quote(quote: Part.Quote, marked: Boolean, color: Color, onTap: (Post
                 }
             }
             Text(
-                plain(quote.html),
+                remember(quote.html) { plain(quote.html) },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurface,
                 maxLines = if (expanded) Int.MAX_VALUE else QUOTE_LINES,
@@ -365,7 +385,7 @@ private const val QUOTE_LINES = 3
  * only its top, with a label: tapping opens it whole ([LongPicture]).
  */
 @Composable
-private fun Picture(url: String, onClick: () -> Unit) {
+private fun Picture(url: String, postColumn: PostColumn, onClick: () -> Unit) {
     if (LocalInspectionMode.current) return
     val size = PictureSizes[url]
     val density = LocalDensity.current
@@ -382,7 +402,7 @@ private fun Picture(url: String, onClick: () -> Unit) {
     }
     // Asked for at the column's width once it is known, whatever the place the picture takes: so it is decoded once,
     // the same before and after its size is known, and never larger than it is.
-    var column by remember(url) { mutableIntStateOf(0) }
+    val column = postColumn.width
     val long = longPictures(column, window)
     val isLong = size != null && long?.isLong(size.width, size.height) == true
     Box(
@@ -393,7 +413,7 @@ private fun Picture(url: String, onClick: () -> Unit) {
                 val box = pictureBox(size, constraints.maxWidth, window)
                 laidOut.column = constraints.maxWidth
                 laidOut.height = box.height
-                column = constraints.maxWidth
+                postColumn.width = constraints.maxWidth
                 val placeable = measurable.measure(Constraints.fixed(box.width, box.height))
                 layout(box.width, box.height) { placeable.place(0, 0) }
             }
@@ -468,17 +488,22 @@ private class LaidOutPicture {
 /**
  * The sizes of the pictures loaded so far, by address, so a picture shown again takes its place at once: each its own
  * size in pixels, or, for one wider than the column, its proportions at the column's width; a long picture's whole
- * size, though only its top is decoded.
+ * size, though only its top is decoded. Each address has its own state, so a picture loading recomposes only the
+ * pictures from its address; the least recently used addresses are forgotten beyond [MAX_PICTURE_SIZES].
  */
 internal object PictureSizes {
-    private val sizes = mutableStateMapOf<String, IntSize>()
+    private val sizes = object : LinkedHashMap<String, MutableState<IntSize?>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableState<IntSize?>>) = size > MAX_PICTURE_SIZES
+    }
 
-    operator fun get(url: String): IntSize? = sizes[url]
+    @Synchronized
+    private fun state(url: String) = sizes.getOrPut(url) { mutableStateOf(null) }
+
+    operator fun get(url: String): IntSize? = state(url).value
 
     operator fun set(url: String, size: IntSize) {
         if (size.width <= 0 || size.height <= 0) return
-        if (sizes.size >= MAX_PICTURE_SIZES) sizes.clear()
-        sizes[url] = size
+        state(url).value = size
     }
 }
 
@@ -570,7 +595,7 @@ internal fun postText(parts: List<Part>): String = buildString {
             else -> Unit
         }
     }
-}.lines().joinToString("\n") { it.trimEnd() }.replace(Regex("\n{3,}"), "\n\n").trim()
+}.lines().joinToString("\n") { it.trimEnd() }.replace(EMPTY_LINES, "\n\n").trim()
 
 /** HTML as plain text, its lines trimmed and runs of empty lines kept to one. */
 internal fun plain(html: String): String =
@@ -578,5 +603,8 @@ internal fun plain(html: String): String =
         .replace('\uFFFC', ' ')
         .lines().map { it.trim() }
         .joinToString("\n")
-        .replace(Regex("\\n{3,}"), "\n\n")
+        .replace(EMPTY_LINES, "\n\n")
         .trim()
+
+/** Two empty lines or more. */
+private val EMPTY_LINES = Regex("\n{3,}")

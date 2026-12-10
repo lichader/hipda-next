@@ -73,6 +73,7 @@ internal fun MessagesList(state: MainScreenState, query: String, contentPadding:
     // Pulling shows the indicator until that load ends.
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(page.loading) { if (!page.loading) pulled = false }
+    val shown = remember(page.items, query) { filterMessages(page.items, query) }
     PullToRefreshBox(
         isRefreshing = pulled,
         onRefresh = {
@@ -125,7 +126,6 @@ internal fun MessagesList(state: MainScreenState, query: String, contentPadding:
                 }
                 return@LazyColumn
             }
-            val shown = filterMessages(page.items, query)
             if (shown.isEmpty() && !page.loading) {
                 item(key = "empty") {
                     Text(
@@ -139,7 +139,7 @@ internal fun MessagesList(state: MainScreenState, query: String, contentPadding:
             if (shown.isNotEmpty()) {
                 // The buttons above say which list it is.
                 segment(null, shown, null, { item, shape, modifier ->
-                    val text = item.text()
+                    val text = remember(item.info) { item.text() }
                     CardRow(
                         uid = item.from ?: item.author.orEmpty(),
                         author = item.author,

@@ -570,12 +570,18 @@ class MainScreenTest {
         assertEquals(setOf("100001", "123456"), asked)
     }
 
+    /** 外观与字号 from the drawer, once the sheet shows: it opens when the fonts on the phone, read off the main thread, are known. */
+    private fun openAppearanceSheet() {
+        compose.onNodeWithContentDescription("论坛列表").performClick()
+        compose.onNodeWithText("外观与字号").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("系统默认").fetchSemanticsNodes().isNotEmpty() }
+    }
+
     @Test
     fun theAppearanceSheetChangesTheThemeAndTextSize() {
         val appearance = Appearance()
         show(state().copy(appearance = appearance))
-        compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("外观与字号").performScrollTo().performClick()
+        openAppearanceSheet()
         // 深色 is both a mode under 主题 and a style under 深色主题; the mode comes first.
         compose.onAllNodesWithText("深色")[0].performScrollTo().performClick()
         compose.onNodeWithText("黑色").performScrollTo().performClick()
@@ -598,8 +604,7 @@ class MainScreenTest {
     fun theAppearanceSheetSetsItsOwnTextSize() {
         val appearance = Appearance(fontScale = 120)
         show(state().copy(appearance = appearance))
-        compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("外观与字号").performScrollTo().performClick()
+        openAppearanceSheet()
         compose.onNodeWithText("120%").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("字体大小").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
         // The first 跟随系统 is 字体大小's; the second is the theme's.
@@ -615,8 +620,7 @@ class MainScreenTest {
         // A font no longer on the phone leaves the system's, which 系统默认 chooses again.
         val appearance = Appearance(font = "gone.ttf")
         show(state().copy(appearance = appearance))
-        compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("外观与字号").performScrollTo().performClick()
+        openAppearanceSheet()
         // With no fonts on the phone, the row offers to get some.
         compose.onNodeWithText("更多字体…").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("系统默认").performScrollTo().performClick()
@@ -627,8 +631,7 @@ class MainScreenTest {
     @Config(sdk = [30])
     fun wallpaperColoursOnlyFromAndroid12() {
         show(state())
-        compose.onNodeWithContentDescription("论坛列表").performClick()
-        compose.onNodeWithText("外观与字号").performScrollTo().performClick()
+        openAppearanceSheet()
         compose.onNodeWithText("主题").assertIsDisplayed()
         compose.onNodeWithText("使用壁纸颜色").assertDoesNotExist()
     }

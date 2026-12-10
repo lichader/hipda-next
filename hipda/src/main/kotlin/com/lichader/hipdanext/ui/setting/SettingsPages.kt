@@ -168,7 +168,10 @@ private const val PREVIEW_NAME = "HiPDA"
 @Composable
 internal fun NotificationsPage(state: SettingsState, onBack: (() -> Unit)?, onAction: (SettingsAction) -> Unit) {
     val context = LocalContext.current
-    val sound = remember(state.notificationSound) { Utils.getRingtoneTitle(context, state.notificationSound.toUri()) }
+    // The title is read off the main thread; until then the row keeps its height with a blank line.
+    val sound by produceState(" ", state.notificationSound) {
+        value = withContext(Dispatchers.IO) { Utils.getRingtoneTitle(context, state.notificationSound.toUri()) }
+    }
     PageScaffold(SettingsPage.Notifications.title, onBack) {
         SettingsGroup {
             SwitchRow("接收通知", state.notifications) {

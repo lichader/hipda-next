@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,8 @@ import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import androidx.preference.PreferenceManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -107,10 +110,13 @@ private val ThemeModes = listOf(
 @Composable
 internal fun AppearanceSheet(appearance: Appearance, onChange: (Appearance) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    // The screen is made again once the font changes, so what is read here stays current.
-    val fonts = remember(appearance.font) {
-        fontChips(installedFonts(), appearance.font, AppFont.recent(PreferenceManager.getDefaultSharedPreferences(context)))
-    }
+    // The screen is made again once the font changes, so what is read here stays current. The fonts directory is read
+    // off the main thread, and the sheet opens once it has been.
+    val fonts = produceState<FontChips?>(null, appearance.font) {
+        value = withContext(Dispatchers.IO) {
+            fontChips(installedFonts(), appearance.font, AppFont.recent(PreferenceManager.getDefaultSharedPreferences(context)))
+        }
+    }.value ?: return
     // Fully open: it is a panel of settings, not a peek.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -234,7 +240,8 @@ private fun FontChipRow(chosen: String, fonts: FontChips, onChoose: (String) -> 
         FontChip("系统默认", FontFamily.Default, inUse.isEmpty()) { onChoose("") }
         for (font in fonts.fonts) {
             key(font.file.name) {
-                val family = remember(font) { AppFont.family(font.file) }
+                // Read off the main thread: the name shows in the system's font until its own is read.
+                val family by produceState<FontFamily?>(null, font) { value = withContext(Dispatchers.IO) { AppFont.family(font.file) } }
                 FontChip(font.name, family, font.file.name == inUse) { onChoose(font.file.name) }
             }
         }
