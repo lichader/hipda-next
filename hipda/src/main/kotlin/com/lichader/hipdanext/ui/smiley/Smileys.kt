@@ -94,11 +94,15 @@ object Smileys {
     private val byCode = all.associateBy { it.code }
     private val byName = all.associateBy { it.name }
 
+    /** The characters codes start with: most of a text is none of them, and needs no look through all the codes. */
+    private val firstChars = all.map { it.code[0] }.toSet()
+
     fun withCode(code: String): Smiley? = byCode[code]
 
     /** The smiley the forum draws with the picture [name] (see [Smiley.name]). */
     fun withName(name: String): Smiley? = byName[name]
 
     /** The smiley whose code [text] has at [index]. */
-    fun at(text: CharSequence, index: Int): Smiley? = all.firstOrNull { text.startsWith(it.code, index) }
+    fun at(text: CharSequence, index: Int): Smiley? =
+        if (text.getOrNull(index) !in firstChars) null else all.firstOrNull { text.startsWith(it.code, index) }
 }
