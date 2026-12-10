@@ -41,12 +41,6 @@
   public *;
 }
 
-#Android-Iconics
--keep class .R
--keep class **.R$* {
-    <fields>;
-}
-
 -keepclassmembers class * implements android.os.Parcelable {
     static ** CREATOR;
 }

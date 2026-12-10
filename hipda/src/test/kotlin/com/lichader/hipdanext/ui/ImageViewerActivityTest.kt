@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -19,6 +20,10 @@ import com.lichader.hipdanext.cache.ImageContainer
 import com.lichader.hipdanext.cache.ImageInfo
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.Utils
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +35,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The picture viewer as an activity: the app's extras, its save and share helpers, and recreation. */
 @RunWith(AndroidJUnit4::class)
@@ -83,6 +90,39 @@ class ImageViewerActivityTest {
             compose.onNodeWithText("分享").performClick()
             assertEquals(listOf(images[1].content), saved)
             assertEquals(listOf(images[1].content), shared)
+        }
+    }
+
+    @Test
+    fun aPictureToSaveThatIsStillDownloadingShowsAWaitUntilItEnds() {
+        val answer = CountDownLatch(1)
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    answer.await(10, TimeUnit.SECONDS)
+                    return MockResponse().setResponseCode(404)
+                }
+            }
+            val url = server.url("/forum/attachments/wait.jpg").toString()
+            var done = false
+            ActivityScenario.launch<ImageViewerActivity>(intent(1)).use { scenario ->
+                scenario.onActivity {
+                    it.imageLoader.downloadWithProgress(it, url) { done = true }
+                }
+                compose.waitUntil(5_000) { compose.onAllNodesWithText("请稍候...").fetchSemanticsNodes().isNotEmpty() }
+
+                answer.countDown()
+                // The download ends on the main thread, which the test runs by hand.
+                val end = System.currentTimeMillis() + 5_000
+                while (!done && System.currentTimeMillis() < end) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(10)
+                }
+                assertTrue("the download ended", done)
+                compose.waitForIdle()
+                compose.onNodeWithText("请稍候...").assertDoesNotExist()
+                assertEquals(ImageInfo.FAIL, ImageContainer.getImageInfo(url).status)
+            }
         }
     }
 

@@ -76,8 +76,8 @@ object TextScale {
 
     /**
      * For [activity]'s `attachBaseContext`: [base] with the app's text size in place of the system's, unless the
-     * setting follows the system, and with the app's font, 自定义字体 ([AppFont.wrap]). The activity is made again
-     * when it shows after either setting changed, from this screen or another.
+     * setting follows the system. The activity is made again when it shows after this setting or the app's font,
+     * 自定义字体 ([AppFont]), changed, from this screen or another.
      */
     @JvmStatic
     fun wrap(activity: ComponentActivity, base: Context): Context {
@@ -85,9 +85,7 @@ object TextScale {
         val percent = percent(base)
         activity.lifecycle.addObserver(Follower(activity, prefs, scale(percent), AppFont.chosen(prefs)))
         // Only the font scale: the rest still follows the activity's own configuration.
-        val sized = if (percent == FOLLOW_SYSTEM) base else base.createConfigurationContext(Configuration().apply { fontScale = percent / 100f })
-        // Last, as a configuration context is made from the context underneath and would drop a wrapper around it.
-        return AppFont.wrap(sized)
+        return if (percent == FOLLOW_SYSTEM) base else base.createConfigurationContext(Configuration().apply { fontScale = percent / 100f })
     }
 
     /**

@@ -22,16 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -62,6 +57,7 @@ import androidx.compose.ui.zIndex
 import androidx.documentfile.provider.DocumentFile
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.data.update.UpdateCheck
+import com.lichader.hipdanext.ui.widget.WaitDialog
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.UIUtils
@@ -227,37 +223,28 @@ internal fun TimeDialog(title: String, current: String, onSet: (String) -> Unit,
 /**
  * 清除图片缓存 or 论坛服务器 under way, which can't be closed, then how it ended, which closes by itself after a moment.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TaskDialog(task: SettingsTask, onClose: () -> Unit) {
-    if (task.done) LaunchedEffect(task) {
+    if (!task.done) {
+        WaitDialog(task.message)
+        return
+    }
+    LaunchedEffect(task) {
         delay(task.shownMillis)
         onClose()
     }
-    BasicAlertDialog(
+    WaitDialog(
+        task.message,
+        icon = {
+            Icon(
+                painterResource(if (task.error) R.drawable.ic_error else R.drawable.ic_info),
+                contentDescription = null,
+                tint = if (task.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(48.dp),
+            )
+        },
         onDismissRequest = onClose,
-        properties = DialogProperties(dismissOnBackPress = task.done, dismissOnClickOutside = task.done),
-    ) {
-        Surface(shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor, tonalElevation = AlertDialogDefaults.TonalElevation) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.padding(24.dp),
-            ) {
-                if (!task.done) {
-                    LoadingIndicator(Modifier.size(48.dp))
-                } else {
-                    Icon(
-                        painterResource(if (task.error) R.drawable.ic_error else R.drawable.ic_info),
-                        contentDescription = null,
-                        tint = if (task.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp),
-                    )
-                }
-                Text(task.message, style = MaterialTheme.typography.bodyMedium, color = AlertDialogDefaults.textContentColor)
-            }
-        }
-    }
+    )
 }
 
 /** 发现新版本: the update a check found, its size and what is new, to download and install. */

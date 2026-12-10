@@ -84,28 +84,30 @@ class AppFontScreensTest {
 
     private fun shownDialog(): AlertDialog = ShadowDialog.getShownDialogs().filterIsInstance<AlertDialog>().last { it.isShowing }
 
-    /** The texts [dialog] shows, each with whether it is in [font], in its own weight. */
-    private fun inFont(dialog: AlertDialog, font: Typeface): Map<String, Boolean> =
-        texts(dialog.window!!.decorView).filter { it.isShown && it.text.isNotEmpty() }
+    /** The texts [view] shows, each with whether it is in [font], in its own weight. */
+    private fun inFont(view: View, font: Typeface): Map<String, Boolean> =
+        texts(view).filter { it.isShown && it.text.isNotEmpty() }
             .associate { it.text.toString() to (it.typeface == Typeface.create(font, it.typeface.style)) }
 
     @Test
-    fun theDialogsStillDrawnWithViewsTakeTheFont() {
+    fun whatIsStillDrawnWithViewsTakesTheFont() {
         val font = importedFont()
         AppFontTest.choose(context, FONT)
         launch().use { scenario ->
-            // A plain alert, as the feedback dialogs are, and the app's message dialog with its own layout.
-            scenario.onActivity { AlertDialog.Builder(it).setTitle("提示").setMessage("说明").setPositiveButton("好", null).show() }
+            // The app's message dialog, with its own layout and its buttons.
+            scenario.onActivity { UIUtils.showMessageDialog(it, "标题", "内容", true) }
             ShadowLooper.idleMainLooper()
-            val alert = inFont(shownDialog(), font)
-            assertEquals(mapOf("提示" to true, "说明" to true, "好" to true), alert)
+            val message = inFont(shownDialog().window!!.decorView, font)
+            assertEquals(mapOf("标题" to true, "内容" to true, "复制" to true, "关闭" to true), message)
 
-            scenario.onActivity { UIUtils.showMessageDialog(it, "标题", "内容", false) }
+            // An error snackbar, with its 详情.
+            var root: View? = null
+            scenario.onActivity {
+                root = it.findViewById(android.R.id.content)
+                UIUtils.errorSnack(root, "出错了", "细节")
+            }
             ShadowLooper.idleMainLooper()
-            val message = inFont(shownDialog(), font)
-            assertEquals(message.toString(), true, message["标题"])
-            assertEquals(message.toString(), true, message["内容"])
-            assertEquals(message.toString(), emptyMap<String, Boolean>(), message.filterValues { !it })
+            assertEquals(mapOf("出错了" to true, "详情" to true), inFont(root!!, font).filterKeys { it == "出错了" || it == "详情" })
         }
     }
 

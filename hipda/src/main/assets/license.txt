@@ -3,8 +3,6 @@ HiPDA简洁版 - https://bitbucket.org/jejer/hipda/
 
 Android Cookie Store - https://github.com/gotev/android-cookie-store
 
-Android Iconics - https://github.com/mikepenz/Android-Iconics
-
 Compressor - https://github.com/zetbaitsu/Compressor
 
 Emoji - https://github.com/vanniktech/Emoji
@@ -18,5 +16,3 @@ Jsoup - http://jsoup.org/
 OkHttp - https://github.com/square/okhttp
 
 Subsampling Scale Image View - https://github.com/davemorrissey/subsampling-scale-image-view
-
-ViewPump - https://github.com/InflationX/ViewPump

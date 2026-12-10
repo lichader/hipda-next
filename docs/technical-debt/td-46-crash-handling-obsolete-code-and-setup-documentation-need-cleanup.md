@@ -26,6 +26,8 @@ Source: [SimpleExceptionHandler.java:20](../../hipda/src/main/java/com/lichader/
 
 **Update 2026-12-05:** a font change no longer restarts the app. Each screen takes the font when it is made, the Compose screens through `HiPdaTheme`'s type and the View text through ViewPump (`AppFont`), and is made again when it shows after a change, as for 字体大小.
 
+**Update 2026-12-11:** ViewPump is gone. The few Views left, the snackbars and the message and download-manager dialogs, take the font through `AppFont.applyTo` once they are made.
+
 Still open: after a cache clear, the main screen ends the process with `exitProcess(0)` on the way back from the settings.
 
 [Review context, evidence definitions, and priorities](README.md).

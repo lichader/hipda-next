@@ -39,6 +39,7 @@ import com.lichader.hipdanext.cache.ImageContainer
 import com.lichader.hipdanext.cache.ImageInfo
 import com.lichader.hipdanext.glide.ImageLoader
 import com.lichader.hipdanext.ui.HiApplication
+import com.lichader.hipdanext.ui.theme.AppFont
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -89,6 +90,7 @@ object UIUtils {
     private fun makeSnack(view: View, message: CharSequence, detail: CharSequence?, length: Int, textColor: Int): Snackbar {
         val snackbar = Snackbar.make(view, message, length)
         setSnackbarMessageTextColor(snackbar, textColor)
+        AppFont.applyTo(snackbar.view)
 
         if (!TextUtils.isEmpty(detail)) {
             snackbar.setAction("详情") {
@@ -107,6 +109,7 @@ object UIUtils {
     fun makeSnackbar(view: View, sequence: CharSequence, duration: Int, textColor: Int): Snackbar {
         val snackbar = Snackbar.make(view, sequence, duration)
         setSnackbarMessageTextColor(snackbar, textColor)
+        AppFont.applyTo(snackbar.view)
         return snackbar
     }
 
@@ -148,6 +151,8 @@ object UIUtils {
         }
         val dialog = builder.create()
         dialog.show()
+        // Its buttons are there once it shows.
+        dialog.window?.decorView?.let { AppFont.applyTo(it) }
     }
 
     @JvmStatic
