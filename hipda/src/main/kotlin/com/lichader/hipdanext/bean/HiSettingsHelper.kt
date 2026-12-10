@@ -60,8 +60,6 @@ class HiSettingsHelper {
     private var mFont = ""
     private var mForums: List<Int> = ArrayList()
 
-    private var mEncodeUtf8 = false
-
     private var mBlacklists: MutableList<String> = ArrayList()
 
     private var mMaxPostsInPage = 0
@@ -125,7 +123,6 @@ class HiSettingsHelper {
         getThemeFromPref()
         getDarkThemeFromPref()
         getFontFromPref()
-        isEncodeUtf8FromPref()
         getLastForumIdFromPerf()
         isErrorReportModeFromPref()
         getForumsFromPref()
@@ -450,21 +447,6 @@ class HiSettingsHelper {
         return mForums
     }
 
-    var isEncodeUtf8: Boolean
-        get() = mEncodeUtf8
-        set(encodeUtf8) {
-            mEncodeUtf8 = encodeUtf8
-            mSharedPref.edit { putBoolean(PERF_ENCODEUTF8, encodeUtf8) }
-        }
-
-    private fun isEncodeUtf8FromPref(): Boolean {
-        mEncodeUtf8 = mSharedPref.getBoolean(PERF_ENCODEUTF8, false)
-        return mEncodeUtf8
-    }
-
-    val encode: String
-        get() = if (mEncodeUtf8) "UTF-8" else "GBK"
-
     var isErrorReportMode: Boolean
         get() = mErrorReportMode
         set(errorReportMode) {
@@ -743,7 +725,6 @@ class HiSettingsHelper {
         const val PERF_RECENT_FONTS = "PERF_RECENT_FONTS"
         private const val RECENT_FONTS = 3
         const val PERF_FORUMS = "PERF_FORUMS2"
-        const val PERF_ENCODEUTF8 = "PERF_ENCODEUTF8"
         const val PERF_MAX_POSTS_IN_PAGE = "PERF_MAX_POSTS_IN_PAGE"
         const val PERF_LAST_FORUM_ID = "PERF_LAST_FORUM_ID"
         const val PERF_ERROR_REPORT_MODE = "PERF_ERROR_REPORT_MODE"

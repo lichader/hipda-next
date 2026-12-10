@@ -62,7 +62,6 @@ data class SettingsState(
     // 其它
     val forumServer: String,
     val errorReportMode: Boolean,
-    val encodeUtf8: Boolean,
     // 更新
     val updateChannel: UpdateChannel,
     val autoCheckUpdates: Boolean,
@@ -75,7 +74,7 @@ data class CategoryState(val category: NotifyCategory, val on: Boolean)
 
 /** The settings that are switches. */
 enum class SettingSwitch {
-    AddTail, Notifications, SilentMode, ErrorReportMode, EncodeUtf8, AutoCheckUpdates,
+    AddTail, Notifications, SilentMode, ErrorReportMode, AutoCheckUpdates,
 }
 
 /** How clearing a cache ended: the message to show, and whether it is an error. */
@@ -145,7 +144,6 @@ class SettingsViewModel @Inject constructor(
         cacheSizeMb = settings.getStringValue(HiSettingsHelper.PERF_CACHE_SIZE_IN_MB, DEFAULT_CACHE_SIZE_MB),
         forumServer = settings.forumServer,
         errorReportMode = settings.isErrorReportMode,
-        encodeUtf8 = settings.isEncodeUtf8,
         updateChannel = updateSettings.channel,
         autoCheckUpdates = updateSettings.autoCheck,
         updatesChecked = updateSettings.lastCheckMillis,
@@ -171,7 +169,6 @@ class SettingsViewModel @Inject constructor(
             }
             SettingSwitch.SilentMode -> settings.setBooleanValue(HiSettingsHelper.PERF_NOTI_SILENT_MODE, on)
             SettingSwitch.ErrorReportMode -> settings.isErrorReportMode = on
-            SettingSwitch.EncodeUtf8 -> settings.isEncodeUtf8 = on
             SettingSwitch.AutoCheckUpdates -> {
                 updateSettings.autoCheck = on
                 UpdateCheckWorker.scheduleOrCancel(context, on)

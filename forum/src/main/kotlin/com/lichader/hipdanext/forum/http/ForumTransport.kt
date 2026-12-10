@@ -18,7 +18,6 @@ import okhttp3.Response
 import okio.BufferedSink
 import java.io.IOException
 import java.net.URLEncoder
-import java.nio.charset.Charset
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -41,7 +40,7 @@ class ForumTransport(
 
     /**
      * Posts [form] as `application/x-www-form-urlencoded`. Values are percent-encoded in
-     * [ForumConfig.charset] (the forum expects GBK by default); names are sent as given.
+     * the forum's charset, GBK; names are sent as given.
      */
     suspend fun post(url: String, form: Map<String, String>): String = send(url, form.toList()).body
 
@@ -62,7 +61,7 @@ class ForumTransport(
 
     private fun formBody(form: List<Pair<String, String>>): FormBody {
         // URLEncoder.encode(String, Charset) needs API 33; the String overload exists on API 21.
-        val charsetName = config.charset.name()
+        val charsetName = ForumCharsets.FORUM.name()
         return FormBody.Builder().apply {
             for ((name, value) in form) {
                 addEncoded(name, URLEncoder.encode(value, charsetName))
@@ -115,17 +114,9 @@ class ForumTransport(
         if (!response.isSuccessful) {
             throw ForumException.Http(response.code, response.message)
         }
-        val contentType = response.header("Content-Type").orEmpty().uppercase()
-        val charset = when {
-            "UTF" in contentType -> Charsets.UTF_8
-            "GBK" in contentType -> GBK
-            else -> config.charset
-        }
-        return String(response.body!!.bytes(), charset)
-    }
-
-    private companion object {
-        val GBK: Charset = Charset.forName("GBK")
+        val body = response.body!!
+        val bytes = body.bytes()
+        return String(bytes, ForumCharsets.of(body.contentType(), bytes))
     }
 }
 

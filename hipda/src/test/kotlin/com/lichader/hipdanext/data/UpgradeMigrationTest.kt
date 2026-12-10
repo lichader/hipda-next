@@ -148,6 +148,17 @@ class UpgradeMigrationTest {
     }
 
     @Test
+    fun anUpgradeDeletesTheRemovedEncodingSetting() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit().putBoolean("PERF_ENCODEUTF8", true).commit()
+        settings.installedVersion = "2+aaaaaaa"
+
+        migration.migrate("3+bbbbbbb")
+
+        assertFalse(prefs.contains("PERF_ENCODEUTF8"))
+    }
+
+    @Test
     fun versionsCompareNumberByNumber() {
 
         assertTrue(UpgradeMigration.isNewer("5.1.0", "5.0.05"))

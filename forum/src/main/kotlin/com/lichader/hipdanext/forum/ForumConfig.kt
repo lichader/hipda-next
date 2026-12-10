@@ -1,7 +1,5 @@
 package com.lichader.hipdanext.forum
 
-import java.nio.charset.Charset
-
 /**
  * Settings the site adapter needs from the app. The app implements this over its own
  * settings and cookie store. Every property is read again on each use, so a change in
@@ -15,9 +13,6 @@ interface ForumConfig {
     /** Scheme and host of the server for images such as avatars, without a trailing slash; the forum server unless set. */
     val imageHost: String
         get() = forumServer
-
-    /** Charset for form values, and for responses whose `Content-Type` names no charset. */
-    val charset: Charset
 
     val userAgent: String
 

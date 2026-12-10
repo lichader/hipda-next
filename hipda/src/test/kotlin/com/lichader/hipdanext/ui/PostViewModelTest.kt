@@ -56,7 +56,6 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.awt.image.BufferedImage
 import java.io.File
-import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 
@@ -358,7 +357,6 @@ class PostViewModelTest {
         val client = OkHttpClient()
         val config = object : ForumConfig {
             override val forumServer = server.url("/").toString().removeSuffix("/")
-            override val charset: Charset = Charset.forName("GBK")
             override val userAgent = "hipda-next test"
             override val sessionKey: String? = null
         }
