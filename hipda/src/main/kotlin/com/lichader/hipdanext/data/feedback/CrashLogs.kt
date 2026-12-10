@@ -1,8 +1,8 @@
 package com.lichader.hipdanext.data.feedback
 
 import android.content.Context
+import android.preference.PreferenceManager
 import androidx.core.content.edit
-import androidx.preference.PreferenceManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.concurrent.TimeUnit

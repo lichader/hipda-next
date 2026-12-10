@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.theme
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Typeface
+import android.preference.PreferenceManager
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -12,7 +13,6 @@ import androidx.compose.ui.text.font.FontLoadingStrategy
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
-import androidx.preference.PreferenceManager
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils

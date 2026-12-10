@@ -114,6 +114,7 @@ internal fun PostItems(
     ScrollToTopEffect(listState)
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(list.loading) { if (!list.loading) pulled = false }
+    val shown = remember(list.items, filter) { filterPosts(list.items, filter) }
     val modifier = Modifier
         .fillMaxSize()
         .padding(
@@ -150,7 +151,6 @@ internal fun PostItems(
                 }
                 return@LazyColumn
             }
-            val shown = filterPosts(list.items, filter)
             if (shown.isEmpty() && !list.loading && emptyText.isNotEmpty()) {
                 item(key = "empty") {
                     Text(
@@ -164,7 +164,7 @@ internal fun PostItems(
             if (shown.isNotEmpty()) {
                 // A full-text search's posts have no thread ID, and a thread may come up more than once.
                 segment(null, shown, null, { item, shape, modifier ->
-                    val text = item.info?.let { Utils.fromHtmlAndStrip(it).toString().trim() }.orEmpty()
+                    val text = remember(item.info) { item.info?.let { Utils.fromHtmlAndStrip(it).toString().trim() }.orEmpty() }
                     CardRow(
                         uid = item.from ?: item.author.orEmpty(),
                         author = item.author,

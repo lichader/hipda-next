@@ -4,9 +4,6 @@
     <string name="default_tail_text">"HiPDA Next"</string>
     <string name="default_tail_url">"https://www.4d4y.com/forum/viewthread.php?tid=1579403"</string>
 
-    <item name="avatar_tag_uid" type="id" />
-    <item name="avatar_tag_username" type="id" />
-
     <integer name="defaultAnimTime">200</integer>
 
 </resources>

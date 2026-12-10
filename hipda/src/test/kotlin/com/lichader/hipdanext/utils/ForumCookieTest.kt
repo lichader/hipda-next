@@ -7,7 +7,6 @@ import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.okhttp.OkHttpHelper
-import net.gotev.cookiestore.InMemoryCookieStore
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import java.net.CookieManager
 import java.net.HttpCookie
 import java.net.URI
 
@@ -24,7 +24,7 @@ import java.net.URI
 class ForumCookieTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val cookies = InMemoryCookieStore("test")
+    private val cookies = CookieManager().cookieStore
     private val okHttp = OkHttpHelper(OkHttpClient(), cookies)
 
     private fun cookie(site: String, value: String) =

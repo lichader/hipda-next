@@ -14,7 +14,7 @@ private fun TextStyle.unspaced() = copy(letterSpacing = 0.sp)
 /**
  * Material 3's type scale in the phone's own fonts. Quotes take body medium at 15/22 instead of 14/20, and the
  * emphasized styles for headers, names and actions are heavier than Material's: 600 to 650 instead of 500.
- * Reading text is never emphasized; posts use [PostBody].
+ * Reading text is never emphasized.
  */
 internal val HiPdaTypography = Typography(
     displayLarge = Base.displayLarge.unspaced(),
@@ -82,6 +82,3 @@ internal fun Typography.inFamily(family: FontFamily) = Typography(
 
 /** The type scale's font, the app's: for text styled apart from it, such as posts. */
 val Typography.font: FontFamily? get() = bodyLarge.fontFamily
-
-/** Post text, 17/26. The reader's text size and line spacing settings adjust it on the thread screen. */
-val PostBody = TextStyle(fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)

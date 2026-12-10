@@ -666,7 +666,7 @@ private fun Posts(
     // picture in that post, above the screen, would still move what the reader sees: the list moves back by as much.
     val listTop = remember { object { var y = 0f } }
     // While a drag or a fling scrolls, a picture can change height as the list measures for that scroll, where the
-    // list can't scroll again: then the move back waits for the next frame.
+    // list can't scroll again: then the move back waits for the next frame, with the others of that frame.
     val laterMoves = remember(listState) { Channel<Int>(Channel.UNLIMITED) }
     val pictures = remember(listState) {
         PictureAnchor { top, delta ->
@@ -680,9 +680,12 @@ private fun Posts(
     LaunchedEffect(listState) {
         for (delta in laterMoves) {
             withFrameNanos {}
-            listState.dispatchRawDelta(delta.toFloat())
+            var total = delta
+            while (true) total += laterMoves.tryReceive().getOrNull() ?: break
+            listState.dispatchRawDelta(total.toFloat())
         }
     }
+    val postColumn = remember { PostColumn() }
     // Blacklisted users' posts the reader opened.
     var opened by rememberSaveable { mutableStateOf(listOf<String>()) }
     val foldQuote = quoteFold(state)
@@ -713,7 +716,7 @@ private fun Posts(
                     if (blocked && post.pid !in opened) {
                         FoldedPost(post.floor, shape, modifier) { opened = opened + post.pid }
                     } else {
-                        CompositionLocalProvider(LocalPictureAnchor provides pictures) {
+                        CompositionLocalProvider(LocalPictureAnchor provides pictures, LocalPostColumn provides postColumn) {
                             PostCard(
                                 post,
                                 // Among one other author's posts, the first is theirs, not the starter's.
@@ -1333,22 +1336,26 @@ internal fun FloatingRow(
     reply: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Whether the group showed icons only when the row was last measured open.
+    val shown = remember { object { var iconOnly: Boolean? = null } }
     SubcomposeLayout(modifier) { constraints ->
         val gap = 8.dp.roundToPx()
         val loose = Constraints(maxWidth = constraints.maxWidth)
         val fab = subcompose("reply", reply).map { it.measure(loose) }
         val replyWidth = fab.maxOfOrNull { it.width } ?: 0
         val room = (constraints.maxWidth - replyWidth).coerceAtLeast(0)
-        // The group with labels and the page button are composed once more to measure them as they come, and never
-        // placed: no semantics of their own.
-        val withLabels = subcompose("labels") { Box(Modifier.clearAndSetSemantics {}) { group(false) } }.map { it.measure(loose) }
-        val natural = subcompose("natural") { Box(Modifier.clearAndSetSemantics {}) { page() } }.map { it.measure(loose) }
         // Each placeable is zero wide once folded away; a gap goes with each shown one.
         fun used(vararg widths: Int) = widths.filter { it > 0 }.sumOf { it + gap }
-        // Folding away, the group stays as it was shown.
-        val labelsWidth = withLabels.maxOfOrNull { it.width } ?: 0
-        val pageWidth = natural.maxOfOrNull { it.width } ?: 0
-        val iconOnly = used(labelsWidth, pageWidth) > room
+        // Folding away, the group stays as it was shown, so the copies that measure it aren't composed while folded.
+        val iconOnly = shown.iconOnly.takeUnless { expanded } ?: run {
+            // The group with labels and the page button are composed once more to measure them as they come, and never
+            // placed: no semantics of their own.
+            val withLabels = subcompose("labels") { Box(Modifier.clearAndSetSemantics {}) { group(false) } }.map { it.measure(loose) }
+            val natural = subcompose("natural") { Box(Modifier.clearAndSetSemantics {}) { page() } }.map { it.measure(loose) }
+            val labelsWidth = withLabels.maxOfOrNull { it.width } ?: 0
+            val pageWidth = natural.maxOfOrNull { it.width } ?: 0
+            (used(labelsWidth, pageWidth) > room).also { shown.iconOnly = it }
+        }
         val groups = subcompose("group") { Visible(expanded) { group(iconOnly) } }.map { it.measure(loose) }
         val groupWidth = groups.maxOfOrNull { it.width } ?: 0
         val pageWidthMax = (room - used(groupWidth) - gap).coerceAtLeast(0)
@@ -1415,6 +1422,9 @@ private fun EndsButton(label: String, icon: Int, description: String, iconOnly: 
 /** At most this many pages are offered as their numbers; more are a slider. */
 private const val PAGE_NUMBERS = 20
 
+/** The most pages the 跳转 slider marks each of with a tick; beyond, it slides smoothly and rounds to a page. */
+private const val SLIDER_TICKS = 50
+
 /**
  * 跳转: a page, from its number or, for many pages, a slider; a floor typed in; the first page or the latest reply.
  * [page] is the reader's.
@@ -1472,7 +1482,8 @@ private fun JumpSheet(page: Int, lastPage: Int, onDismiss: () -> Unit, onAction:
                         value = value,
                         onValueChange = { value = it },
                         valueRange = 1f..lastPage.toFloat(),
-                        steps = lastPage - 2,
+                        // Each page a step while the steps' ticks are far enough apart to see.
+                        steps = if (lastPage <= SLIDER_TICKS) lastPage - 2 else 0,
                         onValueChangeFinished = { choose(ThreadAction.GoTo(value.roundToInt())) },
                     )
                 }

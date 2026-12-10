@@ -6,10 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-/** HiPDA blue, the seed of the app's own colour schemes. */
-val SeedColor = Color(0xFF33B6EA)
-
-// Material's tonal-spot schemes from the seed, made with Material Components 1.14's colour utilities; they are the
+// Material's tonal-spot schemes from HiPDA blue (#33B6EA), made with Material Components 1.14's colour utilities; they are the
 // values the redesign specifies.
 
 internal val LightColors: ColorScheme = lightColorScheme(

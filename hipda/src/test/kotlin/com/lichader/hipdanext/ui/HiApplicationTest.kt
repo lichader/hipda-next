@@ -60,19 +60,13 @@ class HiApplicationTest {
     }
 
     @Test
-    fun aStartedActivityShowsTheAppAndAResumedOneBringsItToTheForeground() {
+    fun aStartedActivityShowsTheApp() {
         assertFalse(HiApplication.isAppVisible())
-        assertFalse(HiApplication.isAppInForeground())
 
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).create().start()
         assertTrue(HiApplication.isAppVisible())
-        assertFalse(HiApplication.isAppInForeground())
 
-        activity.resume()
-        assertTrue(HiApplication.isAppInForeground())
-
-        activity.pause()
-        assertFalse(HiApplication.isAppInForeground())
+        activity.resume().pause()
         assertTrue(HiApplication.isAppVisible())
 
         activity.stop().destroy()

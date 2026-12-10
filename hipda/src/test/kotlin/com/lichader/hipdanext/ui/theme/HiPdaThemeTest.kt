@@ -119,8 +119,6 @@ class HiPdaThemeTest {
         assertEquals("no spacing between Han characters", 0.sp, type.bodyLarge.letterSpacing)
         assertEquals("authors", 650, type.titleSmallEmphasized.fontWeight?.weight)
         assertEquals("the forum's name", 620, type.displaySmallEmphasized.fontWeight?.weight)
-        assertEquals(17.sp, PostBody.fontSize)
-        assertEquals(26.sp, PostBody.lineHeight)
     }
 
     @Test

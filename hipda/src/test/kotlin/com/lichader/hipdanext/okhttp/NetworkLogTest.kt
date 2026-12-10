@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowLog
 import java.io.IOException
 
-/** The debug network log's lines, as the interceptors and the event listener write them. */
+/** The debug network log's lines, as the interceptors write them. */
 @RunWith(AndroidJUnit4::class)
 class NetworkLogTest {
 
@@ -57,21 +57,6 @@ class NetworkLogTest {
             received,
         )
         assertTrue(received, received.contains("Set-Cookie: (hidden)\n"))
-    }
-
-    @Test
-    fun thePrintingEventListenerLogsTheSecondsSinceTheCallStarted() {
-        val listener = PrintingEventListener()
-        val call = OkHttpClient().newCall(Request.Builder().url(server.url("/")).build())
-
-        listener.callStart(call)
-        listener.dnsStart(call, "localhost")
-        listener.callEnd(call)
-
-        val (start, dns, end) = logged()
-        assertMatches(from("PrintingEventListener", "printEvent") + Regex.escape("0.000 callStart\n"), start)
-        assertMatches(from("PrintingEventListener", "printEvent") + "\\d+\\.\\d{3} dnsStart\n", dns)
-        assertMatches(from("PrintingEventListener", "printEvent") + "\\d+\\.\\d{3} callEnd\n", end)
     }
 
     @Test

@@ -9,7 +9,6 @@ object Constants {
     const val STATUS_FAIL = 7
 
     const val INTENT_NOTIFICATION = "notification"
-    const val INTENT_VIEW = "android.intent.action.VIEW"
     const val INTENT_SMS = "sms"
     const val INTENT_SEARCH = "search"
     const val INTENT_NEW_THREAD = "new_thread"
@@ -20,9 +19,6 @@ object Constants {
     const val EXTRA_THREAD_COUNT = "thread_count"
     const val EXTRA_USERNAME = "username"
     const val EXTRA_UID = "uid"
-
-    const val LOAD_TYPE_ALWAYS = "0"
-    const val LOAD_TYPE_ONLY_WIFI = "2"
 
     const val MIN_CLICK_INTERVAL = 600
 

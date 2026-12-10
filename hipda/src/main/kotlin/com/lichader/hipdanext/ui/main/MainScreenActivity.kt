@@ -504,10 +504,6 @@ class MainScreenActivity : AppCompatActivity() {
         if (page == Destination.Me) historyPage.load()
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_SESSION, sessionId)

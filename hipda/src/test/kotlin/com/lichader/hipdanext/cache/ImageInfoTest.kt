@@ -72,28 +72,8 @@ class ImageInfoTest {
     }
 
     @Test
-    fun aSmallImageIsShownAtItsOwnSize() {
-        val info = sized(10, 20)
-
-        assertEquals(10, info.bitmapWidth)
-        assertEquals(20, info.bitmapHeight)
-    }
-
-    @Test
-    fun aHugeImageIsShownAtATenthOfItsSizeAtLeast() {
-        val info = sized(1_000_000, 1_000_000)
-
-        assertEquals(100_000, info.bitmapWidth)
-        assertEquals(100_000, info.bitmapHeight)
-    }
-
-    @Test
-    fun anImageWithoutASizeStaysWithoutOne() {
-        val info = sized(0, 0)
-
-        assertEquals(0, info.bitmapWidth)
-        assertEquals(0, info.bitmapHeight)
-        // Not long: opening it at the screen's width would divide by its width of 0.
-        assertFalse(info.isLongImage)
+    fun anImageWithoutASizeIsNotLong() {
+        // Opening it at the screen's width would divide by its width of 0.
+        assertFalse(sized(0, 0).isLongImage)
     }
 }

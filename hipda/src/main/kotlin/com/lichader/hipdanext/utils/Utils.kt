@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Point
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
@@ -14,8 +13,8 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.text.Html
 import android.text.TextUtils
-import android.view.WindowManager
 import androidx.annotation.WorkerThread
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
@@ -50,9 +49,6 @@ import java.util.Locale
  * Common utils
  */
 object Utils {
-
-    private var mScreenWidth = -1
-    private var mScreenHeight = -1
 
     /**
      * Today's and yesterday's dates and this year, as [shortyTime] finds them in a time: each a whole date, so today's
@@ -121,7 +117,7 @@ object Utils {
 
     @JvmStatic
     fun fromHtmlAndStrip(s: String?): CharSequence {
-        return HtmlCompat.fromHtml(s).toString().replace(' ', ' ').replace('￼', ' ')
+        return Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY).toString().replace(' ', ' ').replace('￼', ' ')
     }
 
     @JvmStatic
@@ -228,34 +224,6 @@ object Utils {
             BARE_LINK,
             "\$1<a href=\"\$2\">\$2</a>\$4",
         )
-    }
-
-    @JvmStatic
-    @Suppress("DEPRECATION")
-    fun getScreenWidth(): Int {
-        if (mScreenWidth <= 0) {
-            val wm = HiApplication.getAppContext().getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            val display = wm.defaultDisplay
-            val size = Point()
-            display.getSize(size)
-            mScreenWidth = Math.min(size.x, size.y)
-            mScreenHeight = Math.max(size.x, size.y)
-        }
-        return mScreenWidth
-    }
-
-    @JvmStatic
-    @Suppress("DEPRECATION")
-    fun getScreenHeight(): Int {
-        if (mScreenHeight <= 0) {
-            val wm = HiApplication.getAppContext().getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            val display = wm.defaultDisplay
-            val size = Point()
-            display.getSize(size)
-            mScreenWidth = Math.min(size.x, size.y)
-            mScreenHeight = Math.max(size.x, size.y)
-        }
-        return mScreenHeight
     }
 
     /**
