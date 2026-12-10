@@ -183,6 +183,8 @@ data class MainScreenState(
     val smsDialog: SmsDialog? = null,
     /** 登录, while its sheet is open. */
     val login: LoginForm? = null,
+    /** Why the settings file picked from the login sheet couldn't be imported. */
+    val importError: String? = null,
     /** 论坛's search is open, in the forum's threads' place. */
     val searching: Boolean = false,
     /** The last search sent, and its results. */
@@ -308,6 +310,8 @@ sealed interface MainAction {
     data class EditLogin(val username: String, val password: String, val question: String, val answer: String) : MainAction
     data object SubmitLogin : MainAction
     data object CloseLogin : MainAction
+    /** 导入设置文件, from the login sheet. */
+    data object ImportSettings : MainAction
     data class ChangeAppearance(val appearance: Appearance) : MainAction
     /** 打开站内地址: ask for an address, as typed, to open. */
     data object AskForUrl : MainAction
@@ -563,7 +567,7 @@ fun MainScreen(
     }
     state.urlDialog?.let { OpenUrlDialog(it, onAction) }
     state.smsDialog?.let { SendSmsDialog(it, onAction) }
-    state.login?.let { LoginSheet(it, onAction) }
+    state.login?.let { LoginSheet(it, state.importError, onAction) }
     if (appearanceSheet) {
         AppearanceSheet(
             state.appearance,

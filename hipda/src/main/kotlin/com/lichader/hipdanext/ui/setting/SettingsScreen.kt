@@ -51,11 +51,18 @@ enum class SettingsPage(val title: String, @param:DrawableRes val icon: Int) {
 
     /** 自定义字体, which opens from 外观与字号. */
     Fonts("自定义字体", R.drawable.ic_text_format),
+
+    /** 导出与导入设置, which opens from 其它. */
+    Transfer("导出与导入设置", R.drawable.ic_share),
     ;
 
     /** The page this one opens from, where back goes; null for those on the home list. */
     val parent: SettingsPage?
-        get() = if (this == Fonts) Appearance else null
+        get() = when (this) {
+            Fonts -> Appearance
+            Transfer -> Other
+            else -> null
+        }
 }
 
 /** What the user asked the settings screen to do. Changes of a value carry the new one. */
@@ -101,6 +108,12 @@ sealed interface SettingsAction {
 
     // 其它
     data object UpdateForumServer : SettingsAction
+
+    // 导出与导入设置
+    data object ExportSettings : SettingsAction
+    data object ImportSettings : SettingsAction
+    data object ConfirmImport : SettingsAction
+    data object CancelImport : SettingsAction
     data object CrashLogs : SettingsAction
 
     // 更新, 意见反馈
@@ -112,13 +125,15 @@ sealed interface SettingsAction {
 /**
  * The settings: the home list, and the page chosen from it, at first [startPage]. On a phone a page covers the list;
  * on a wide window, unfolded or a tablet, it shows beside the list. Back goes from a page to the one it opened from,
- * then to the home list, then out. [fonts] is 自定义字体's page.
+ * then to the home list, then out. [fonts] is 自定义字体's page, and [transfer] 导出与导入设置's, whose 导入这些设置？
+ * shows over any page.
  */
 @Composable
 fun SettingsScreen(
     state: SettingsState,
     checkingUpdates: Boolean,
     fonts: FontsState,
+    transfer: TransferState,
     startPage: SettingsPage? = null,
     onAction: (SettingsAction) -> Unit,
 ) {
@@ -164,7 +179,7 @@ fun SettingsScreen(
                     } else {
                         // A page opened from another has a way back to it.
                         val parent = shown.parent
-                        Page(shown, state, fonts, onBack = parent?.let { { page = it } }, open, onAction)
+                        Page(shown, state, fonts, transfer, onBack = parent?.let { { page = it } }, open, onAction)
                     }
                 }
             }
@@ -173,9 +188,12 @@ fun SettingsScreen(
             if (shown == null) {
                 HomePage(state, checkingUpdates, fonts, homeScroll, selected = null, onOpen = open, onAction = onAction)
             } else {
-                Page(shown, state, fonts, onBack = { page = shown.parent }, open, onAction)
+                Page(shown, state, fonts, transfer, onBack = { page = shown.parent }, open, onAction)
             }
         }
+    }
+    transfer.preview?.let {
+        ImportSheet(it, onImport = { onAction(SettingsAction.ConfirmImport) }, onCancel = { onAction(SettingsAction.CancelImport) })
     }
 }
 
@@ -184,6 +202,7 @@ private fun Page(
     page: SettingsPage,
     state: SettingsState,
     fonts: FontsState,
+    transfer: TransferState,
     onBack: (() -> Unit)?,
     onOpen: (SettingsPage) -> Unit,
     onAction: (SettingsAction) -> Unit,
@@ -193,9 +212,10 @@ private fun Page(
         SettingsPage.Appearance -> AppearancePage(state.appearance, fonts, onBack, onOpen, onAction)
         SettingsPage.Notifications -> NotificationsPage(state, onBack, onAction)
         SettingsPage.Cache -> CachePage(state, onBack, onAction)
-        SettingsPage.Other -> OtherPage(state, onBack, onAction)
+        SettingsPage.Other -> OtherPage(state, onBack, onOpen, onAction)
         SettingsPage.About -> AboutPage(onBack)
         SettingsPage.Fonts -> FontsPage(fonts, onBack, onAction)
+        SettingsPage.Transfer -> TransferPage(transfer, onBack, onAction)
     }
 }
 
@@ -222,7 +242,7 @@ private fun HomePage(
                     SettingsPage.Notifications -> notificationsSummary(state)
                     SettingsPage.Cache -> "图片缓存 ${cacheSizes.label(state.cacheSizeMb)}"
                     SettingsPage.Other -> "论坛服务器 ${state.forumServer}" + if (state.errorReportMode) " · 排错调试模式" else ""
-                    SettingsPage.About, SettingsPage.Fonts -> null
+                    SettingsPage.About, SettingsPage.Fonts, SettingsPage.Transfer -> null
                 }
                 LinkRow(page.title, summary, page.icon, selected = page == selected) { onOpen(page) }
             }

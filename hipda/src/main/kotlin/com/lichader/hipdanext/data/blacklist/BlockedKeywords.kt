@@ -29,6 +29,12 @@ interface BlockedKeywords {
 
     fun remove(word: String)
 
+    /**
+     * Gives the keywords added while no account was current, such as from a settings file imported before the login,
+     * to the account now current, ahead of its own.
+     */
+    fun adoptPending()
+
     /** [items] without those whose [title] has a keyword; each one left out counts, once a day, for its keywords. */
     fun <T> filter(items: List<T>, tid: (T) -> String?, title: (T) -> String?): List<T>
 }
@@ -63,6 +69,18 @@ class DefaultBlockedKeywords @Inject constructor(
         if (seen.remove(word) != null) saveSeen(seen)
     }
 
+    override fun adoptPending() {
+        if (account().isEmpty()) return
+        val pending = wordsOf("")
+        if (pending.isEmpty()) return
+        // Each is added at the front: the oldest first keeps their order.
+        pending.asReversed().forEach { add(it) }
+        prefs.edit {
+            remove(WORDS)
+            remove(SEEN)
+        }
+    }
+
     override fun <T> filter(items: List<T>, tid: (T) -> String?, title: (T) -> String?): List<T> {
         val words = words()
         if (words.isEmpty()) return items
@@ -87,8 +105,10 @@ class DefaultBlockedKeywords @Inject constructor(
 
     private fun today() = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(now()))
 
-    private fun words(): List<String> {
-        val saved = JSONArray(prefs.getString(WORDS + account(), "[]"))
+    private fun words(): List<String> = wordsOf(account())
+
+    private fun wordsOf(account: String): List<String> {
+        val saved = JSONArray(prefs.getString(WORDS + account, "[]"))
         return List(saved.length()) { saved.getString(it) }
     }
 

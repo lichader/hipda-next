@@ -2,6 +2,7 @@ package com.lichader.hipdanext.data.account
 
 import com.lichader.hipdanext.async.StickyEvents
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.blacklist.BlockedKeywords
 import com.lichader.hipdanext.data.favorites.FavoritesCache
 import com.lichader.hipdanext.forum.ForumConfig
 import com.lichader.hipdanext.forum.ForumException
@@ -130,6 +131,7 @@ class DefaultAccountRepository @Inject constructor(
     private val jars: AccountCookieJars,
     private val notiHelper: NotiHelper,
     private val favoritesCache: FavoritesCache,
+    private val keywords: BlockedKeywords,
 ) : AccountRepository {
 
     private val _generation = MutableStateFlow(0)
@@ -201,6 +203,8 @@ class DefaultAccountRepository @Inject constructor(
         if (manual) {
             // Saved for switching back to it; its uid comes with the first page it loads (ThreadListRepository).
             if (settings.getProfile(settings.username) == null) settings.saveCurrentProfile()
+            // Keywords imported before the login are this account's.
+            keywords.adoptPending()
             _generation.update { it + 1 }
         }
         return LoginOutcome.Success

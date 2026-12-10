@@ -42,10 +42,13 @@ import com.lichader.hipdanext.ui.setting.SettingSwitch
 import com.lichader.hipdanext.ui.setting.SettingsAction
 import com.lichader.hipdanext.ui.setting.SettingsPage
 import com.lichader.hipdanext.ui.setting.SettingsScreen
+import com.lichader.hipdanext.ui.setting.SettingsTransferViewModel
 import com.lichader.hipdanext.ui.setting.SettingsViewModel
+import com.lichader.hipdanext.ui.setting.TransferEvent
 import com.lichader.hipdanext.ui.setting.UpdateDownload
 import com.lichader.hipdanext.ui.setting.UpdateViewModel
 import com.lichader.hipdanext.ui.setting.importFont
+import com.lichader.hipdanext.ui.setting.shareSettingsFile
 import com.lichader.hipdanext.ui.setting.showCrashLogsDialog
 import com.lichader.hipdanext.ui.setting.showForumsDialog
 import com.lichader.hipdanext.ui.setting.showTimeDialog
@@ -74,6 +77,7 @@ class SettingActivity : AppCompatActivity() {
     private val viewModel: SettingsViewModel by viewModels()
     private val updates: UpdateViewModel by viewModels()
     private val fonts: FontsViewModel by viewModels()
+    private val transfer: SettingsTransferViewModel by viewModels()
     private var downloadDialog: AlertDialog? = null
     private var cacheProgress: HiProgressDialog? = null
     private var serverProgress: HiProgressDialog? = null
@@ -92,6 +96,8 @@ class SettingActivity : AppCompatActivity() {
         if (importFont(this, uri)) fonts.reload()
     }
 
+    private val settingsFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { transfer.read(it) }
+
     private val ringtone = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data ?: return@registerForActivityResult
         val uri = IntentCompat.getParcelableExtra(data, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
@@ -105,11 +111,13 @@ class SettingActivity : AppCompatActivity() {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val checking by updates.checking.collectAsStateWithLifecycle()
             val fontsState by fonts.state.collectAsStateWithLifecycle()
+            val transferState by transfer.state.collectAsStateWithLifecycle()
             HiPdaTheme(black = state.appearance.black, wallpaperColors = state.appearance.wallpaperColors) {
                 SettingsScreen(
                     state,
                     checking,
                     fontsState,
+                    transferState,
                     when {
                         intent.getBooleanExtra(EXTRA_FONTS, false) -> SettingsPage.Fonts
                         intent.getBooleanExtra(EXTRA_APPEARANCE, false) -> SettingsPage.Appearance
@@ -132,6 +140,7 @@ class SettingActivity : AppCompatActivity() {
                 launch { updates.installFailures.collect(::showInstallFailure) }
                 launch { viewModel.cacheResults.collect(::showCacheCleared) }
                 launch { viewModel.serverResults.collect(::showServerUpdated) }
+                launch { transfer.events.collect(::onTransferEvent) }
             }
         }
         // The update notification opens the settings to check at once.
@@ -190,9 +199,29 @@ class SettingActivity : AppCompatActivity() {
                 viewModel.updateForumServer()
             }
             SettingsAction.CrashLogs -> showCrashLogsDialog(this)
+            SettingsAction.ExportSettings -> transfer.export()
+            SettingsAction.ImportSettings -> {
+                transfer.clearError()
+                settingsFile.launch(arrayOf("*/*"))
+            }
+            SettingsAction.ConfirmImport -> transfer.confirm()
+            SettingsAction.CancelImport -> transfer.cancel()
             SettingsAction.CheckUpdates -> updates.check()
             is SettingsAction.ChooseUpdateChannel -> viewModel.setUpdateChannel(action.channel)
             SettingsAction.Feedback -> FeedbackDialogs.giveFeedback(this, crashLogs)
+        }
+    }
+
+    private fun onTransferEvent(event: TransferEvent) {
+        when (event) {
+            is TransferEvent.Share -> shareSettingsFile(this, event.file)
+            TransferEvent.Imported -> {
+                viewModel.returned()
+                fonts.reload()
+                if (settings.isNotiTaskEnabled) requestNotificationPermission()
+            }
+            TransferEvent.FontDownloaded -> fonts.reload()
+            is TransferEvent.Message -> UIUtils.toast(event.text)
         }
     }
 
