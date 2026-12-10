@@ -3,10 +3,7 @@ package com.lichader.hipdanext.ui.post
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
-import android.util.TypedValue
 import android.view.Gravity
-import android.view.inputmethod.EditorInfo
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,7 +25,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,12 +59,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,10 +74,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -95,8 +87,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.async.PostHelper
@@ -135,50 +125,28 @@ internal fun EditorScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val keyboard = LocalSoftwareKeyboardController.current
     val subjectFocus = remember { FocusRequester() }
+    val close by rememberUpdatedState(onClose)
+    val uploadFailed by rememberUpdatedState(onUploadFailed)
 
-    var panel by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var choosingType by rememberSaveable { mutableStateOf(false) }
     var showingQuote by rememberSaveable { mutableStateOf(false) }
 
-    val textColor = colors.onSurface.toArgb()
-    val hintColor = colors.onSurfaceVariant.toArgb()
-    val box = remember {
-        PostTextBox(context).apply {
-            background = null
-            gravity = Gravity.TOP or Gravity.START
-            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE
-            isVerticalScrollBarEnabled = true
-            hint = "内容"
-            setTextColor(textColor)
-            setHintTextColor(hintColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.postTextSize.toFloat())
-            UIUtils.setLineSpacing(this)
-            setText(viewModel.content)
-            doAfterTextChanged { viewModel.setContent(it.toString()) }
-            onSelection = viewModel::setCursor
-            // Tapping the text brings the keyboard back in the smileys' place.
-            setOnClickListener { panel = false }
-            setOnFocusChangeListener { _, focused -> if (!focused) viewModel.saveDraft() }
-        }
+    // The post's images show in the text as 图片 N blocks; the box follows the text where the editor changes it, and the
+    // post when the pane beside a thread goes on to another.
+    val input = rememberPostInput(viewModel, state, settings.postTextSize, onFocusLost = viewModel::saveDraft) {
+        gravity = Gravity.TOP or Gravity.START
+        isVerticalScrollBarEnabled = true
+        UIUtils.setLineSpacing(this)
     }
-    // The post's images show in the text as 图片 N blocks.
-    val imageBlocks = ImageBlockStyle(state.imageNumbers, colors.secondaryContainer.toArgb(), colors.onSecondaryContainer.toArgb())
-    SideEffect { box.images = imageBlocks }
-    // The editor changed the text: the box follows, with the cursor where the editor put it.
-    LaunchedEffect(state.textVersion) {
-        if (box.text.toString() != viewModel.content) box.setText(viewModel.content)
-        val cursor = viewModel.cursor
-        box.setSelection(if (cursor in 0..box.length()) cursor else box.length())
-    }
+    val box = input.box
     // As before: a new thread starts with its subject, anything else with the text, the keyboard open.
     LaunchedEffect(Unit) {
-        if (panel) return@LaunchedEffect
+        if (input.panel) return@LaunchedEffect
         if (state.mode == PostHelper.MODE_NEW_THREAD && state.subject.isEmpty()) {
             subjectFocus.requestFocus()
             keyboard?.show()
@@ -194,8 +162,8 @@ internal fun EditorScreen(
                     val result = snackbar.showSnackbar("收集信息失败 : ${event.message}", actionLabel = "重试", duration = SnackbarDuration.Long)
                     if (result == SnackbarResult.ActionPerformed) viewModel.load()
                 }
-                is PostViewModel.Event.UploadFailed -> onUploadFailed(event.message, event.detail)
-                PostViewModel.Event.Sent -> onClose()
+                is PostViewModel.Event.UploadFailed -> uploadFailed(event.message, event.detail)
+                PostViewModel.Event.Sent -> close()
                 PostViewModel.Event.DraftRestored -> scope.launch {
                     val result = snackbar.showSnackbar("已恢复上次的草稿", actionLabel = "清空", duration = SnackbarDuration.Long)
                     if (result == SnackbarResult.ActionPerformed) viewModel.clearDraft()
@@ -204,26 +172,8 @@ internal fun EditorScreen(
         }
     }
 
-    // The smileys open as high as the keyboard was.
-    val imeBottom = WindowInsets.ime.getBottom(density)
-    var keyboardHeight by rememberSaveable { mutableIntStateOf(0) }
-    SideEffect { if (imeBottom > keyboardHeight) keyboardHeight = imeBottom }
-    val panelHeight = if (keyboardHeight > 0) with(density) { keyboardHeight.toDp() } else 280.dp
-
-    fun togglePanel() {
-        if (panel) {
-            panel = false
-            box.showKeyboard()
-        } else {
-            box.requestFocus()
-            box.hideKeyboard()
-            panel = true
-        }
-    }
-
     // Back leaves at once, what was written kept as a draft as the editor goes; with the smileys open, it closes them
-    // first.
-    BackHandler(enabled = panel) { panel = false }
+    // first (SmileysOrKeyboard).
 
     // A surface, so the text and icons on it take its content colour in both themes.
     Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxSize()) {
@@ -272,7 +222,7 @@ internal fun EditorScreen(
                                 .fillMaxWidth()
                                 .focusRequester(subjectFocus)
                                 // The smileys go into the text only.
-                                .onFocusChanged { if (it.isFocused) panel = false },
+                                .onFocusChanged { if (it.isFocused) input.panel = false },
                         )
                     }
                     if (state.types.isNotEmpty() || state.mode == PostHelper.MODE_NEW_THREAD) {
@@ -302,8 +252,9 @@ internal fun EditorScreen(
                             .weight(1f)
                             .fillMaxWidth(),
                     ) {
-                        AndroidView(
-                            factory = { box },
+                        SmileyTextBox(
+                            input,
+                            hint = "内容",
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -315,23 +266,11 @@ internal fun EditorScreen(
                     ImageSize(original = state.originalImages, onChange = viewModel::setOriginalImages)
                 }
                 Toolbar(
-                    panel = panel,
+                    input,
                     uploading = state.upload != null,
-                    onSmileys = ::togglePanel,
                     onImages = { if (viewModel.canUploadImages()) onPickImages() },
                 )
-                if (panel) {
-                    EmojiPanel(
-                        onSmiley = box::input,
-                        onBackspace = box::backspace,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(panelHeight)
-                            .testTag(EMOJI_PANEL_TAG),
-                    )
-                } else {
-                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars)))
-                }
+                SmileysOrKeyboard(input, EMOJI_PANEL_TAG)
             }
             SnackbarHost(
                 snackbar,
@@ -606,7 +545,7 @@ private val ThumbnailCaption = Color(0x99171C1F)
 
 /** Just above the keyboard: the smileys, or back to the keyboard while they show, and images to upload. */
 @Composable
-private fun Toolbar(panel: Boolean, uploading: Boolean, onSmileys: () -> Unit, onImages: () -> Unit) {
+private fun Toolbar(input: SmileyInput, uploading: Boolean, onImages: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -614,12 +553,7 @@ private fun Toolbar(panel: Boolean, uploading: Boolean, onSmileys: () -> Unit, o
             .heightIn(min = 52.dp)
             .padding(horizontal = 8.dp),
     ) {
-        IconButton(onClick = onSmileys) {
-            Icon(
-                painterResource(if (panel) R.drawable.ic_keyboard else R.drawable.ic_mood),
-                contentDescription = if (panel) "键盘" else "表情",
-            )
-        }
+        SmileyToggle(input)
         IconButton(onClick = onImages, enabled = !uploading) {
             Icon(painterResource(R.drawable.ic_add_photo), contentDescription = "上传图片")
         }

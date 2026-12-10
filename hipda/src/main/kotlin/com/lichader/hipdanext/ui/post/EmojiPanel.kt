@@ -83,7 +83,10 @@ internal fun EmojiPanel(onSmiley: (String) -> Unit, onBackspace: () -> Unit, mod
                 }
                 Backspace(onBackspace)
             }
-            val shown = if (tab == 0) recent.codes.mapNotNull(Smileys::withCode) else Smileys.sets[tab - 1]
+            // The recent smileys as they are when their tab opens, with those used on other tabs first; they stay in
+            // place while they are tapped, as the emoji library's did, instead of moving whenever the panel happens to
+            // be composed again.
+            val shown = remember(tab) { if (tab == 0) recent.codes.mapNotNull(Smileys::withCode) else Smileys.sets[tab - 1] }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(56.dp),
                 contentPadding = PaddingValues(8.dp),

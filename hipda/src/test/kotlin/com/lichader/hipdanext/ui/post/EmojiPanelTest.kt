@@ -94,6 +94,21 @@ class EmojiPanelTest {
     }
 
     @Test
+    fun theRecentTabStaysInPlaceWhileTappedAndShowsTheLatestEachTimeItOpens() {
+        context.getSharedPreferences("emoji-recent-manager", Context.MODE_PRIVATE).edit {
+            putString("recent-emojis", "{:3_57:};1700000000000~:lol:;1700000002000")
+        }
+        show()
+        compose.onNodeWithContentDescription("{:3_57:}").performClick()
+        assertEquals("not moved under the finger", listOf(":lol:", "{:3_57:}"), shown())
+
+        compose.onNodeWithContentDescription("表情 1").performClick()
+        compose.onNodeWithContentDescription(":sweat:").performClick()
+        compose.onNodeWithContentDescription("最近").performClick()
+        assertEquals(listOf(":sweat:", "{:3_57:}", ":lol:"), shown())
+    }
+
+    @Test
     fun theRecentSmileysTheEmojiLibraryStoredShow() {
         context.getSharedPreferences("emoji-recent-manager", Context.MODE_PRIVATE).edit {
             putString("recent-emojis", "{:3_57:};1700000000000~:lol:;1700000002000~{:9_99:};1700000003000")

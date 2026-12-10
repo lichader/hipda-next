@@ -2,10 +2,7 @@ package com.lichader.hipdanext.ui.conversation
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.util.TypedValue
 import android.view.Gravity
-import android.view.inputmethod.EditorInfo
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,15 +19,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,9 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,10 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -79,8 +67,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.HiSettingsHelper
@@ -89,8 +75,11 @@ import com.lichader.hipdanext.ui.ConversationViewModel
 import com.lichader.hipdanext.ui.OutgoingMessage
 import com.lichader.hipdanext.ui.main.Avatar
 import com.lichader.hipdanext.ui.main.AvatarSource
-import com.lichader.hipdanext.ui.post.EmojiPanel
-import com.lichader.hipdanext.ui.post.PostTextBox
+import com.lichader.hipdanext.ui.post.SmileyInput
+import com.lichader.hipdanext.ui.post.SmileyTextBox
+import com.lichader.hipdanext.ui.post.SmileyToggle
+import com.lichader.hipdanext.ui.post.SmileysOrKeyboard
+import com.lichader.hipdanext.ui.post.rememberSmileyInput
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.ui.theme.currentWindowLayout
 import com.lichader.hipdanext.ui.theme.font
@@ -132,17 +121,13 @@ internal fun ConversationScreen(
     val outgoing by viewModel.outgoing.collectAsStateWithLifecycle()
     val waitSeconds by viewModel.waitSeconds.collectAsStateWithLifecycle()
     val clearing by viewModel.clearing.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val listState = rememberLazyListState()
     val ownUid = settings.uid.orEmpty()
 
     var status by rememberSaveable { mutableStateOf(if (messages.isEmpty()) Status.Loading else Status.Shown) }
-    var panel by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     var clearError by rememberSaveable { mutableStateOf<String?>(null) }
-    var hasInput by remember { mutableStateOf(viewModel.input.isNotBlank()) }
 
     LaunchedEffect(viewModel) {
         // As before: the conversation loads when the screen opens without it.
@@ -165,40 +150,17 @@ internal fun ConversationScreen(
     val count = messages.size + outgoing.size
     LaunchedEffect(count) { if (count > 0) listState.animateScrollToItem(count - 1) }
 
-    val textColor = colors.onSurface.toArgb()
-    val hintColor = colors.onSurfaceVariant.toArgb()
     val hint = stringResource(R.string.txt_quick_hint) + " · " + author
-    val box = remember {
-        PostTextBox(context).apply {
-            background = null
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE
-            maxLines = 5
-            this.hint = hint
-            setTextColor(textColor)
-            setHintTextColor(hintColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.postTextSize.toFloat())
-            setText(viewModel.input)
-            doAfterTextChanged {
-                viewModel.setInput(it.toString())
-                hasInput = !it.isNullOrBlank()
-            }
-            // Tapping the text brings the keyboard back in the smileys' place.
-            setOnClickListener { panel = false }
-        }
+    // A message's text only: its box never draws a post's images.
+    val input = rememberSmileyInput(viewModel.input, settings.postTextSize, viewModel::setInput) {
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        maxLines = 5
     }
     val send = {
-        val text = box.text.toString()
-        if (viewModel.send(text)) box.setText("")
+        val text = input.box.text.toString()
+        if (viewModel.send(text)) input.box.setText("")
     }
-
-    val imeBottom = WindowInsets.ime.getBottom(density)
-    var keyboardHeight by rememberSaveable { mutableIntStateOf(0) }
-    SideEffect { if (imeBottom > keyboardHeight) keyboardHeight = imeBottom }
-    val panelHeight = if (keyboardHeight > 0) with(density) { keyboardHeight.toDp() } else 280.dp
     val tabletop = currentWindowLayout() == WindowLayout.Tabletop
-
-    BackHandler(enabled = panel) { panel = false }
 
     Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxSize()) {
         Column(
@@ -238,35 +200,14 @@ internal fun ConversationScreen(
             // Half-folded, the writing has the half below the hinge.
             Column(if (tabletop) Modifier.weight(1f) else Modifier) {
                 InputBar(
-                    panel = panel,
-                    canSend = hasInput && waitSeconds == 0 && outgoing.none { it.status == OutgoingMessage.Status.Sending },
+                    input,
+                    canSend = !input.blank && waitSeconds == 0 && outgoing.none { it.status == OutgoingMessage.Status.Sending },
                     waitSeconds = waitSeconds,
-                    onSmileys = {
-                        if (panel) {
-                            panel = false
-                            box.showKeyboard()
-                        } else {
-                            box.requestFocus()
-                            box.hideKeyboard()
-                            panel = true
-                        }
-                    },
                     onSend = send,
                 ) {
-                    AndroidView(factory = { box }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
+                    SmileyTextBox(input, hint, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
                 }
-                if (panel) {
-                    EmojiPanel(
-                        onSmiley = box::input,
-                        onBackspace = box::backspace,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (tabletop) Modifier.weight(1f) else Modifier.height(panelHeight))
-                            .testTag(SMILEY_PANEL_TAG),
-                    )
-                } else {
-                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars)))
-                }
+                SmileysOrKeyboard(input, SMILEY_PANEL_TAG, fill = tabletop)
             }
         }
     }
@@ -481,10 +422,9 @@ private fun Bubble(
 /** The message being written, with smileys on the left and send on the right, which counts down while it must wait. */
 @Composable
 private fun InputBar(
-    panel: Boolean,
+    input: SmileyInput,
     canSend: Boolean,
     waitSeconds: Int,
-    onSmileys: () -> Unit,
     onSend: () -> Unit,
     text: @Composable () -> Unit,
 ) {
@@ -495,9 +435,7 @@ private fun InputBar(
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
-        IconButton(onClick = onSmileys) {
-            Icon(painterResource(if (panel) R.drawable.ic_keyboard else R.drawable.ic_mood), contentDescription = if (panel) "键盘" else "表情")
-        }
+        SmileyToggle(input)
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = colors.surfaceContainerLowest,

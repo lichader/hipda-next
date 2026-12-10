@@ -1,11 +1,7 @@
 package com.lichader.hipdanext.ui.post
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.os.Bundle
 import android.view.View
-import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +27,8 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.PostViewModel
 import com.lichader.hipdanext.ui.theme.WindowLayout
 import com.lichader.hipdanext.utils.UIUtils
+import com.lichader.hipdanext.utils.hideKeyboard
+import com.lichader.hipdanext.utils.requireActivity
 import java.util.UUID
 
 /** Where the editor goes when it opens over a thread instead of on its own screen. */
@@ -108,7 +106,7 @@ internal fun closeEditor(host: ViewModelStoreOwner, args: Bundle) {
  */
 @Composable
 fun EditorPane(args: Bundle, settings: HiSettingsHelper, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val activity = LocalContext.current.findActivity()
+    val activity = LocalContext.current.requireActivity()
     val owner = checkNotNull(LocalViewModelStoreOwner.current)
     // Keyed by the opening, so the next post starts afresh.
     val viewModel = remember(owner, args) { postViewModel(owner, args) }
@@ -136,16 +134,4 @@ fun EditorPane(args: Bundle, settings: HiSettingsHelper, onClose: () -> Unit, mo
             onClose = onClose,
         )
     }
-}
-
-private fun Activity.hideKeyboard() {
-    val focused = currentFocus ?: window.decorView
-    getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(focused.windowToken, 0)
-    focused.clearFocus()
-}
-
-private tailrec fun Context.findActivity(): Activity = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> error("The editor shows in an activity")
 }
