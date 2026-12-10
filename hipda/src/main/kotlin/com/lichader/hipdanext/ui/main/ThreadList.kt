@@ -234,11 +234,16 @@ private fun TypeButtons(types: List<ThreadType>, selected: String, onSelect: (St
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ConnectedButtons(labels: List<String>, selected: Int, fill: Boolean = false, onSelect: (Int) -> Unit) {
+internal fun ConnectedButtons(
+    labels: List<String>,
+    selected: Int,
+    fill: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    onSelect: (Int) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier
-            .fillMaxWidth()
+        modifier
             .then(if (fill) Modifier else Modifier.horizontalScroll(rememberScrollState()))
             .selectableGroup()
             .padding(top = 8.dp, bottom = 8.dp),
