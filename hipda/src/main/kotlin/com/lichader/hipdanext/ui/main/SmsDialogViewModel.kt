@@ -12,6 +12,9 @@ import javax.inject.Inject
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,10 +34,19 @@ class SmsDialogViewModel @Inject constructor(
     /** How each message sent went. */
     val results: Flow<SmsOutcome> = _results.receiveAsFlow()
 
-    /** Sends [content] to the user named [username]. */
+    private val _sending = MutableStateFlow(false)
+
+    /** A message is on its way, until its result comes back; it outlasts the screen, as after a rotation. */
+    val sending: StateFlow<Boolean> = _sending.asStateFlow()
+
+    /** Sends [content] to the user named [username], unless a message is on its way. */
     fun send(username: String, content: String) {
+        if (_sending.value) return
+        _sending.value = true
         viewModelScope.launch {
-            _results.send(withContext(NonCancellable) { repository.sendSms(Recipient.Username(username), content, errors) })
+            val outcome = withContext(NonCancellable) { repository.sendSms(Recipient.Username(username), content, errors) }
+            _sending.value = false
+            _results.send(outcome)
         }
     }
 }

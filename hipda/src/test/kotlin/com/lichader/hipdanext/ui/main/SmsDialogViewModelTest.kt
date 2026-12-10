@@ -25,6 +25,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -59,6 +61,23 @@ class SmsDialogViewModelTest {
 
         assertEquals(listOf(Recipient.Username("小王") to "还在吗", Recipient.Username("小王") to "还在吗"), repository.sent)
         assertEquals(listOf(SmsOutcome(true, "短消息发送成功."), SmsOutcome(false, "对方不接收短消息")), results)
+    }
+
+    @Test
+    fun aMessageOnItsWayIsSentOnceThoughAskedAgain() = runTest(dispatcher) {
+        val reply = CompletableDeferred<SendResult>()
+        repository.reply = reply
+
+        viewModel.send("小王", "还在吗")
+        runCurrent()
+        assertTrue(viewModel.sending.value)
+        // As 发送 tapped again on the screen made again after a rotation.
+        viewModel.send("小王", "还在吗")
+        reply.complete(SendResult.Sent)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.sent.size)
+        assertFalse(viewModel.sending.value)
     }
 
     @Test

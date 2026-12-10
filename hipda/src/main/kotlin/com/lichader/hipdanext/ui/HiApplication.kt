@@ -87,7 +87,8 @@ class HiApplication : Application(), Application.ActivityLifecycleCallbacks, Con
     }
 
     override fun onActivityDestroyed(activity: Activity) {
-        if (activity is MainScreenActivity) {
+        // Not when it is only made again, as after a rotation.
+        if (activity is MainScreenActivity && !activity.isChangingConfigurations) {
             mCachedDns.get().clearCache()
         }
     }
