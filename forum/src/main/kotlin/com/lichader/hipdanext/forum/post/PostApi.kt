@@ -19,8 +19,8 @@ interface PostApi {
      * The editor of [kind].
      *
      * @throws ForumException.RealNameRequired if the forum asks for real-name verification first
-     * @throws ForumException.Server if the forum refused, saying why; also for a poll form without poll fields, which
-     *   means polls are not allowed in that forum
+     * @throws ForumException.Server if the forum refused, saying why
+     * @throws ForumException.PollsNotAllowed for a poll form without poll fields
      * @throws ForumException.Parse if the page has no post form
      */
     suspend fun editor(kind: EditorKind): EditorPage
@@ -47,7 +47,9 @@ class HiPdaPostApi(
         val page = session.served(endpoints.editor(kind))
         if ("memcp.php?action=bind" in page.url) throw ForumException.RealNameRequired()
         val poll = kind is EditorKind.NewThread && kind.poll
-        return EditorParser.parse(page.doc, quoting = kind is EditorKind.ReplyToPost || kind is EditorKind.Quote, poll = poll)
+        return withContext(parseDispatcher) {
+            EditorParser.parse(page.doc, quoting = kind is EditorKind.ReplyToPost || kind is EditorKind.Quote, poll = poll)
+        }
     }
 
     override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray): ImageUpload {
