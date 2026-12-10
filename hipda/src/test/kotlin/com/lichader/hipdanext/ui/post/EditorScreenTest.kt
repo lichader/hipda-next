@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.text.style.ImageSpan
 import android.view.View
@@ -69,6 +70,9 @@ class EditorScreenTest {
     private val settings = SingletonEntryPoint.get().settings()
     private val server = MockWebServer()
     private val sent = CopyOnWriteArrayList<String>()
+
+    /** The image uploads asked of the forum, which refuses each. */
+    private val uploads = CopyOnWriteArrayList<String>()
     private lateinit var forumServer: String
 
     @Before
@@ -76,6 +80,10 @@ class EditorScreenTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
+                if ("operation=upload" in path) {
+                    uploads += path
+                    return MockResponse().setResponseCode(502)
+                }
                 if (request.method != "GET") {
                     sent += path
                     return MockResponse().setResponseCode(403)
@@ -132,6 +140,12 @@ class EditorScreenTest {
     private fun PostActivity.viewModel() = androidx.lifecycle.ViewModelProvider(this)[com.lichader.hipdanext.ui.PostViewModel::class.java]
 
     private fun PostActivity.viewModelLoading(): Boolean = viewModel().state.value.loading
+
+    private fun uploading(scenario: ActivityScenario<PostActivity>): Boolean {
+        var uploading = true
+        scenario.onActivity { uploading = it.viewModel().state.value.upload != null }
+        return uploading
+    }
 
     private fun textBox(activity: Activity): PostTextBox = find(activity.window.decorView)!!
 
@@ -398,5 +412,32 @@ class EditorScreenTest {
             compose.waitForIdle()
             scenario.onActivity { assertEquals("上次没发出去的草稿", textBox(it).text.toString()) }
         }
+    }
+
+    @Test
+    fun anImageThatFailedToUploadIsSentAgainOnlyWhenTapped() {
+        val image = File.createTempFile("photo", ".png").apply {
+            Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+                .compress(Bitmap.CompressFormat.PNG, 100, outputStream())
+            deleteOnExit()
+        }
+        launch(PostHelper.MODE_REPLY_THREAD).use { scenario ->
+            scenario.onActivity { it.viewModel().uploadImages(listOf(Uri.fromFile(image))) }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("失败 · 重试").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("压缩").assertIsDisplayed()
+            compose.onNodeWithText("原图").assertIsDisplayed()
+            compose.waitForIdle()
+            assertEquals("no upload goes again by itself", 1, uploads.size)
+
+            compose.onNodeWithText("原图").performClick()
+            assertTrue(settings.isUploadOriginal)
+            compose.onNodeWithContentDescription("图片上传失败，点一下重试").performClick()
+            compose.waitUntil(10000) { uploads.size == 2 }
+            scenario.onActivity { assertTrue(it.viewModel().state.value.originalImages) }
+            compose.waitUntil(10000) { !uploading(scenario) }
+            compose.onNodeWithText("失败 · 重试").assertIsDisplayed()
+            assertEquals(2, uploads.size)
+        }
+        settings.isUploadOriginal = false
     }
 }

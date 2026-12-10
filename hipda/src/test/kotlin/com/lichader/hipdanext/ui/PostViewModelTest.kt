@@ -14,7 +14,13 @@ import com.lichader.hipdanext.db.ContentDBHelper
 import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.forum.ForumConfig
 import com.lichader.hipdanext.forum.ForumException
+import com.lichader.hipdanext.forum.HiPdaEndpoints
+import com.lichader.hipdanext.forum.http.ForumTransport
+import com.lichader.hipdanext.forum.post.HiPdaPostApi
+import com.lichader.hipdanext.forum.session.SessionGuard
+import com.lichader.hipdanext.forum.session.SessionRenewer
 import com.lichader.hipdanext.forum.post.EditorKind
 import com.lichader.hipdanext.forum.post.EditorPage
 import com.lichader.hipdanext.forum.post.ImageUpload
@@ -35,6 +41,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,8 +52,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import java.awt.image.BufferedImage
+import java.io.File
+import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
 
 /** The post editor against a fake forum and a fake sender: nothing here reaches the forum. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -283,7 +297,7 @@ class PostViewModelTest {
     fun imagesUploadOneByOneIntoTheText() = runTest(dispatcher) {
         val uris = listOf(Uri.parse("content://media/1"), Uri.parse("content://media/2"))
         val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001", uploaders = { listener, uid, hash, files, original ->
-            assertEquals(listOf("100001", "h", files.toList(), true), listOf(uid, hash, uris, original))
+            assertEquals("压缩 by default", listOf("100001", "h", files.toList(), false), listOf(uid, hash, uris, original))
             val entry = SingletonEntryPoint.get()
             object : UploadImgHelper(ApplicationProvider.getApplicationContext(), entry.settings(), repository, ForumErrorFormatter { true }, listener, uid, hash, files, original) {
                 override fun upload() {
@@ -312,9 +326,86 @@ class PostViewModelTest {
         assertEquals("看图\n[attachimg]9000001[/attachimg]\n", viewModel.content)
         val failed = events.filterIsInstance<Event.UploadFailed>().single()
         assertEquals(listOf("图片上传失败：无效上传图片ID", "原图限制"), listOf(failed.message, failed.detail))
+        assertEquals(listOf(uris[1]), viewModel.state.value.failedImages.map { it.uri })
 
         viewModel.uploadImages(uris.take(1))
         assertEquals("选择的图片重复", (events.last() as Event.Message).text)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aFailedImageIsUploadedAgainOnceWhenTapped() = runTest(dispatcher) {
+        // The real upload against a fake forum: the first request fails, the one 重试 sends is taken.
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(502))
+        server.enqueue(MockResponse().setBody("DISCUZUPLOAD|0|9000002|1"))
+        server.start()
+        val client = OkHttpClient()
+        val config = object : ForumConfig {
+            override val forumServer = server.url("/").toString().removeSuffix("/")
+            override val charset: Charset = Charset.forName("GBK")
+            override val userAgent = "hipda-next test"
+            override val sessionKey: String? = null
+        }
+        val transport = ForumTransport(client, config)
+        val api = HiPdaPostApi(HiPdaEndpoints(config), transport, SessionGuard(transport, SessionRenewer { error("the session is valid") }))
+        val forum = object : PostRepository by repository {
+            override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray) =
+                api.uploadImage(uid, hash, fileName, mimeType, bytes)
+        }
+        val image = File.createTempFile("photo", ".png").apply {
+            assertTrue(ImageIO.write(BufferedImage(64, 48, BufferedImage.TYPE_INT_RGB), "png", this))
+            deleteOnExit()
+        }
+        val uri = Uri.fromFile(image)
+        val originals = mutableListOf<Boolean>()
+        val viewModel = PostViewModel(
+            SavedStateHandle(mapOf(PostActivity.ARG_MODE_KEY to PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_PARENT_ID to "parent", PostActivity.ARG_TID_KEY to "3000001")),
+            repository, ForumErrorFormatter { true },
+            { listener, uid, hash, files, original ->
+                originals += original
+                UploadImgHelper(ApplicationProvider.getApplicationContext(), settings, forum, ForumErrorFormatter { true }, listener, uid, hash, files, original)
+            },
+            sender, drafts, settings,
+        )
+        val events = events(viewModel)
+        advanceUntilIdle()
+
+        try {
+            viewModel.uploadImages(listOf(uri))
+            uploaded(viewModel)
+            assertEquals(listOf(uri), viewModel.state.value.failedImages.map { it.uri })
+            assertTrue(events.last() is Event.UploadFailed)
+            assertEquals("nothing is sent again by itself", 1, server.requestCount)
+
+            viewModel.setOriginalImages(true)
+            assertTrue("the choice is kept for the next post", settings.isUploadOriginal)
+            viewModel.retryImage(uri)
+            uploaded(viewModel)
+
+            assertEquals(2, server.requestCount)
+            assertEquals(listOf(false, true), originals)
+            assertEquals(emptyList<Uri>(), viewModel.state.value.failedImages.map { it.uri })
+            assertEquals(listOf("9000002"), viewModel.state.value.images.map { it.id })
+            assertEquals("[attachimg]9000002[/attachimg]\n", viewModel.content)
+
+            viewModel.retryImage(uri)
+            assertEquals("an image that went up is not sent again", 2, server.requestCount)
+        } finally {
+            settings.isUploadOriginal = false
+            server.shutdown()
+            client.dispatcher.executorService.shutdown()
+        }
+    }
+
+    /** Waits for the upload going on, which runs on its own thread, to end. */
+    private fun TestScope.uploaded(viewModel: PostViewModel) {
+        val deadline = System.currentTimeMillis() + 10000
+        do {
+            advanceUntilIdle()
+            Thread.sleep(10)
+        } while (viewModel.state.value.upload != null && System.currentTimeMillis() < deadline)
+        advanceUntilIdle()
     }
 
     private data class Sent(val parent: String, val mode: Int, val info: PrePostInfoBean, val post: PostBean, val draft: String?)

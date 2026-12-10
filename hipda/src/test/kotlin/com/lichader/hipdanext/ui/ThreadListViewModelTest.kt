@@ -4,6 +4,7 @@ import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.threads.ThreadListCache
 import com.lichader.hipdanext.data.threads.ThreadListRepository
 import com.lichader.hipdanext.data.threads.ThreadListResult
+import com.lichader.hipdanext.data.threads.SavedThreads
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.threads.ThreadSummary
 import com.lichader.hipdanext.forum.threads.ThreadType
@@ -37,6 +38,7 @@ class ThreadListViewModelTest {
     private val saved = FakeThreadListCache()
     private val networkCache = FakeNetworkCache()
     private val events = mutableListOf<Event>()
+    private var connected = true
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -45,7 +47,8 @@ class ThreadListViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.createViewModel(): ThreadListViewModel {
-        val viewModel = ThreadListViewModel(repository, ForumErrorFormatter { true }, saved, networkCache)
+        val viewModel = ThreadListViewModel(repository, ForumErrorFormatter { connected }, saved, networkCache)
+        viewModel.clock = { NOW }
         viewModel.setForum(2)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
         return viewModel
@@ -306,6 +309,122 @@ class ThreadListViewModelTest {
         assertEquals(Event.Failed("错误代码 (502)"), events.last())
     }
 
+    @Test
+    fun withoutNetworkTheSavedPageShowsWithItsTimeAndNothingIsAsked() = runTest(dispatcher) {
+        saved.lists[2 to null] = listOf(summary("1"), summary("2"))
+        saved.types[2 to null] = listOf(ThreadType("", "全部"), ThreadType("9", "聚会"))
+        connected = false
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("1", "2"), viewModel.tids())
+        assertEquals(SAVED_AT, state.offline)
+        assertEquals("the saved types show too", saved.types[2 to null], state.types)
+        assertEquals(null, state.down)
+        assertFalse(state.loading || state.refreshingSaved)
+        assertEquals(emptyList<Int>(), repository.requested)
+        assertEquals(listOf(Event.Offline), events)
+    }
+
+    @Test
+    fun withoutNetworkAndNothingSavedThePageSaysSoAndNothingIsAsked() = runTest(dispatcher) {
+        connected = false
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        advanceUntilIdle()
+
+        assertEquals(ForumErrorFormatter.NO_NETWORK, viewModel.state.value.down)
+        assertEquals(null, viewModel.state.value.offline)
+        assertEquals(emptyList<Int>(), repository.requested)
+
+        // 清除网络缓存后重试 without a network clears nothing and asks nothing either.
+        viewModel.clearCacheAndRetry()
+        advanceUntilIdle()
+        assertEquals(0, networkCache.clears)
+        assertEquals(emptyList<Int>(), repository.requested)
+    }
+
+    @Test
+    fun withoutNetworkTheLoadedListStaysAndRetryingAsksOnceWhenItIsBack() = runTest(dispatcher) {
+        repository.pages[1] = (1..10).map(Int::toString)
+        repository.pages[2] = (11..20).map(Int::toString)
+        val viewModel = createViewModel()
+        viewModel.start()
+        advanceUntilIdle()
+
+        connected = false
+        viewModel.refresh()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals((1..10).map(Int::toString), viewModel.tids())
+        assertEquals("loaded when the first page came", NOW, viewModel.state.value.offline)
+        assertEquals("nothing asked without a network", listOf(1), repository.requested)
+
+        connected = true
+        val gate = CompletableDeferred<Unit>()
+        repository.gate = gate
+        viewModel.refresh()
+        runCurrent()
+        assertEquals("the banner gives way to the refresh indicator", null, viewModel.state.value.offline)
+        assertTrue(viewModel.state.value.refreshingSaved)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(1, 1), repository.requested)
+        assertFalse(viewModel.state.value.refreshingSaved)
+    }
+
+    @Test
+    fun theNetworkGoingWhileAPageLoadsKeepsTheListWithTheBanner() = runTest(dispatcher) {
+        repository.pages[1] = (1..10).map(Int::toString)
+        val viewModel = createViewModel()
+        viewModel.start()
+        advanceUntilIdle()
+        events.clear()
+
+        val gate = CompletableDeferred<Unit>()
+        repository.gate = gate
+        repository.error = ForumException.Network(UnknownHostException())
+        viewModel.refresh()
+        runCurrent()
+        connected = false
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(10, viewModel.tids().size)
+        assertEquals(NOW, viewModel.state.value.offline)
+        assertEquals(null, viewModel.state.value.down)
+        assertEquals(listOf(Event.Offline), events)
+    }
+
+    @Test
+    fun anotherTypeWithoutNetworkShowsItsSavedPageOrSaysThereIsNone() = runTest(dispatcher) {
+        repository.pages[1] = (1..10).map(Int::toString)
+        repository.types[1] = listOf(ThreadType("", "全部"), ThreadType("9", "聚会"), ThreadType("7", "汽车"))
+        saved.lists[2 to "9"] = listOf(summary("90"))
+        val viewModel = createViewModel()
+        viewModel.start()
+        advanceUntilIdle()
+
+        connected = false
+        viewModel.setType("9")
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("90"), viewModel.tids())
+        assertEquals(SAVED_AT, viewModel.state.value.offline)
+        assertEquals("the forum's types stay", repository.types[1], viewModel.state.value.types)
+
+        viewModel.setType("7")
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), viewModel.tids())
+        assertEquals(ForumErrorFormatter.NO_NETWORK, viewModel.state.value.down)
+        assertEquals(listOf(1), repository.requested)
+    }
+
     private class FakeNetworkCache : NetworkCache {
         var clears = 0
 
@@ -316,17 +435,19 @@ class ThreadListViewModelTest {
 
     private class FakeThreadListCache : ThreadListCache {
         val lists = mutableMapOf<Pair<Int, String?>, List<ThreadSummary>>()
+        val types = mutableMapOf<Pair<Int, String?>, List<ThreadType>>()
         var reads = 0
         val saves = mutableListOf<Int>()
 
-        override suspend fun read(forumId: Int, typeId: String?): List<ThreadSummary>? {
+        override suspend fun read(forumId: Int, typeId: String?): SavedThreads? {
             reads++
-            return lists[forumId to typeId]
+            return lists[forumId to typeId]?.let { SavedThreads(it, types[forumId to typeId].orEmpty(), SAVED_AT) }
         }
 
-        override suspend fun save(forumId: Int, typeId: String?, threads: List<ThreadSummary>) {
+        override suspend fun save(forumId: Int, typeId: String?, threads: List<ThreadSummary>, types: List<ThreadType>) {
             saves += 1
             lists[forumId to typeId] = threads
+            this.types[forumId to typeId] = types
         }
     }
 
@@ -347,6 +468,9 @@ class ThreadListViewModelTest {
         }
     }
 }
+
+private const val NOW = 1_765_000_000_000
+private const val SAVED_AT = 1_764_000_000_000
 
 private fun summary(tid: String) = ThreadSummary(
     tid = tid, title = "T", titleColor = null, type = null, isNew = false, sticky = false, poll = false,

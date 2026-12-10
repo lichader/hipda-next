@@ -29,6 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
+import kotlin.random.Random
 
 /**
  * TD-07 and TD-16: which images are uploaded unchanged, and what an upload says its format is.
@@ -60,10 +61,16 @@ class UploadImgHelperTest {
         override suspend fun submit(target: PostTarget, form: PostForm): PostResult = throw UnsupportedOperationException()
     }
 
-    /** An image file of [format] ("jpg", "png" or "gif"), with the EXIF [orientation] tag if given. */
-    private fun image(format: String, orientation: Int? = null, width: Int = 64, height: Int = 48): File {
+    /**
+     * An image file of [format] ("jpg", "png" or "gif"), with the EXIF [orientation] tag if given. A [noisy] one is
+     * random pixels, which no format makes small: a photo's file size.
+     */
+    private fun image(format: String, orientation: Int? = null, width: Int = 64, height: Int = 48, noisy: Boolean = false): File {
         val pixels = BufferedImage(width, height, if (format == "gif") BufferedImage.TYPE_BYTE_INDEXED else BufferedImage.TYPE_INT_RGB)
-        for (x in 0 until width) for (y in 0 until height) pixels.setRGB(x, y, if (x < width / 2) 0xff0000 else 0x0000ff)
+        val random = Random(1)
+        for (x in 0 until width) for (y in 0 until height) {
+            pixels.setRGB(x, y, if (noisy) random.nextInt(0x1000000) else if (x < width / 2) 0xff0000 else 0x0000ff)
+        }
         val file = folder.newFile("source-${folder.root.list()!!.size}.$format")
         assertTrue(ImageIO.write(pixels, if (format == "jpg") "jpeg" else format, file))
         if (orientation != null) {
@@ -74,12 +81,12 @@ class UploadImgHelperTest {
 
     private fun upload(original: Boolean, vararg files: File): List<String?> = upload(original, true, *files)
 
-    /** Uploads [files]; each must be uploaded if [succeeds], else each must fail. Returns the image IDs. */
     private val thumbnails = mutableListOf<Bitmap?>()
 
     /** What each image's result said. */
     private val messages = mutableListOf<String?>()
 
+    /** Uploads [files]; each must be uploaded if [succeeds], else each must fail. Returns the image IDs. */
     private fun upload(original: Boolean, succeeds: Boolean, vararg files: File): List<String?> {
         val results = mutableListOf<String?>()
         val listener = object : UploadImgHelper.UploadImgListener {
@@ -133,6 +140,38 @@ class UploadImgHelperTest {
     }
 
     @Test
+    fun compressingLeavesASmallImageAsItIs() {
+        val png = image("png")
+        upload(original = false, png)
+
+        val sent = repository.sent.single()
+        assertEquals("image/png", sent.mimeType)
+        assertTrue(sent.fileName, sent.fileName.startsWith("Hi-"))
+        assertArrayEquals(png.readBytes(), sent.bytes)
+    }
+
+    @Test
+    fun theOriginalOptionUploadsALargeImageThatFitsTheLimitUnchanged() {
+        val png = largePng()
+        upload(original = true, png)
+
+        val sent = repository.sent.single()
+        assertEquals("image/png", sent.mimeType)
+        assertArrayEquals(png.readBytes(), sent.bytes)
+    }
+
+    @Test
+    fun theOriginalOptionStillCompressesAnImageOverTheLimit() {
+        val png = largePng()
+        SingletonEntryPoint.get().settings().maxUploadFileSize = (png.length() - 1).toInt()
+        upload(original = true, png)
+
+        val sent = repository.sent.single()
+        assertEquals("image/jpeg", sent.mimeType)
+        assertTrue(sent.bytes.size < png.length())
+    }
+
+    @Test
     fun theOriginalOptionUploadsAnUntaggedJpegUnchanged() {
         val jpeg = image("jpg")
         upload(original = true, jpeg)
@@ -161,9 +200,14 @@ class UploadImgHelperTest {
         assertFalse(jpeg.readBytes().contentEquals(sent.bytes))
     }
 
+    /** A PNG photo's size, larger than what 压缩 leaves as it is. */
+    private fun largePng() = image("png", width = 400, height = 300, noisy = true).also {
+        assertTrue(it.length() > UploadImgHelper.SMALL_IMAGE_SIZE)
+    }
+
     @Test
     fun aCompressedPngIsSentAsJpeg() {
-        upload(original = false, image("png"))
+        upload(original = false, largePng())
 
         val sent = repository.sent.single()
         assertEquals("image/jpeg", sent.mimeType)
@@ -174,7 +218,7 @@ class UploadImgHelperTest {
     @Test
     fun eachImageInABatchIsDescribedByItsOwnFormat() {
         val gif = image("gif")
-        upload(original = false, image("png"), gif)
+        upload(original = false, largePng(), gif)
 
         val (png, sentGif) = repository.sent
         assertEquals("image/jpeg", png.mimeType)
