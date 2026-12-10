@@ -17,9 +17,17 @@ import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.CursorUtils
 import com.lichader.hipdanext.utils.Utils
 import com.lichader.hipdanext.forum.ForumException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -52,10 +60,14 @@ class UploadImgHelperTest {
 
         /** The forum's answer in place of an image ID, if set. */
         var answer: ImageUpload? = null
+
+        /** The forum takes the request and never answers. */
+        var silent = false
         override suspend fun editor(kind: EditorKind): EditorPage = throw UnsupportedOperationException()
         override suspend fun uploadImage(uid: String, hash: String, fileName: String, mimeType: String, bytes: ByteArray): ImageUpload {
             error?.let { throw it }
             sent += Sent(fileName, mimeType, bytes)
+            if (silent) awaitCancellation()
             return answer ?: ImageUpload.Uploaded("900000${sent.size}")
         }
         override suspend fun submit(target: PostTarget, form: PostForm): PostResult = throw UnsupportedOperationException()
@@ -83,8 +95,9 @@ class UploadImgHelperTest {
 
     private val thumbnails = mutableListOf<Bitmap?>()
 
-    /** What each image's result said. */
+    /** What each image's result said, and its details. */
     private val messages = mutableListOf<String?>()
+    private val details = mutableListOf<String?>()
 
     /** Uploads [files]; each must be uploaded if [succeeds], else each must fail. Returns the image IDs. */
     private fun upload(original: Boolean, succeeds: Boolean, vararg files: File): List<String?> {
@@ -96,15 +109,18 @@ class UploadImgHelperTest {
                 results += imgId
                 thumbnails += thumbtail
                 messages += message
+                details += detail
             }
         }
-        UploadImgHelper(
-            ApplicationProvider.getApplicationContext(),
-            SingletonEntryPoint.get().settings(),
-            repository,
-            ForumErrorFormatter { true },
-            listener, "100001", "hash", files.map { Uri.fromFile(it) }.toTypedArray(), original,
-        ).upload()
+        runBlocking {
+            UploadImgHelper(
+                ApplicationProvider.getApplicationContext(),
+                SingletonEntryPoint.get().settings(),
+                repository,
+                ForumErrorFormatter { true },
+                listener, "100001", "hash", files.map { Uri.fromFile(it) }.toTypedArray(), original,
+            ).upload()
+        }
         return results
     }
 
@@ -284,6 +300,42 @@ class UploadImgHelperTest {
     }
 
     @Test
+    fun eachFailureSaysOnlyItsOwnDetails() {
+        SingletonEntryPoint.get().settings().maxUploadFileSize = 50
+        val notAnImage = folder.newFile("notes.txt").apply { writeText("not an image") }
+        upload(original = false, succeeds = false, notAnImage, image("gif"))
+
+        assertEquals("无法解析图片信息", messages[0])
+        assertTrue(messages[1]!!, messages[1]!!.startsWith("GIF图片大小不能超过"))
+        assertEquals("not the text file's", "", details[1])
+    }
+
+    @Test
+    fun cancellingTheUploadStopsItsRequestAndTheImagesAfterIt() = runBlocking {
+        repository.silent = true
+        val completed = mutableListOf<Uri>()
+        val listener = object : UploadImgHelper.UploadImgListener {
+            override fun updateProgress(total: Int, current: Int, percentage: Int) = Unit
+            override fun itemComplete(uri: Uri, total: Int, current: Int, message: String?, detail: String?, imgId: String?, thumbtail: Bitmap?) {
+                completed += uri
+            }
+        }
+        val uris = arrayOf(Uri.fromFile(image("png")), Uri.fromFile(image("png")))
+        val upload = launch(Dispatchers.IO) {
+            UploadImgHelper(
+                ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings(), repository, ForumErrorFormatter { true },
+                listener, "100001", "hash", uris, false,
+            ).upload()
+        }
+        withTimeout(5000) { while (repository.sent.isEmpty()) delay(10) }
+
+        assertNotNull("the upload stops", withTimeoutOrNull(5000) { upload.cancel(); upload.join() })
+        assertEquals("the second image is not sent", 1, repository.sent.size)
+        assertEquals(emptyList<Uri>(), completed)
+        assertNothingLeftBehind()
+    }
+
+    @Test
     fun anEditorPageWithoutItsIdsSendsNothing() {
         val results = mutableListOf<String?>()
         val listener = object : UploadImgHelper.UploadImgListener {
@@ -293,10 +345,12 @@ class UploadImgHelperTest {
             }
         }
 
-        UploadImgHelper(
-            ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings(), repository, ForumErrorFormatter { true },
-            listener, null, null, arrayOf(Uri.fromFile(image("png"))), false,
-        ).upload()
+        runBlocking {
+            UploadImgHelper(
+                ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings(), repository, ForumErrorFormatter { true },
+                listener, null, null, arrayOf(Uri.fromFile(image("png"))), false,
+            ).upload()
+        }
 
         assertEquals(listOf<String?>(null), results)
         assertTrue(repository.sent.isEmpty())
