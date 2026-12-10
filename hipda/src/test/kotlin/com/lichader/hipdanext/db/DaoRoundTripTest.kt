@@ -20,7 +20,7 @@ class DaoRoundTripTest {
     private val settings = SingletonEntryPoint.get().settings()
     private val historyHelper = HistoryDBHelper(context)
     private val history = HistoryDao(historyHelper)
-    private val draftsHelper = ContentDBHelper(context)
+    private val draftsHelper = ContentDBHelper(context, SingletonEntryPoint.get().settings())
     private val drafts = ContentDao(draftsHelper, settings)
 
     private fun save(tid: String?, fid: String?, title: String?, uid: String?, username: String?, postTime: String?) =
@@ -135,7 +135,7 @@ class DaoRoundTripTest {
         draftsHelper.writableDatabase.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('session-1', 1, '草稿')")
 
         val draft = drafts.getSavedContents("session-2")!!.single()
-        assertNull(draft.username)
+        assertEquals("", draft.username)
         assertTrue(draft.desc, draft.desc.startsWith("输入于 "))
     }
 
@@ -153,11 +153,10 @@ class DaoRoundTripTest {
     @Test
     fun theCleanUpKeepsTheFiftyNewestDraftsThatBelongToAPost() {
         val db = draftsHelper.writableDatabase
-        // Saved in the last few minutes, the drafts a second apart and after the two without a post.
+        // Saved in the last few minutes, the drafts a second apart and after the one without a post.
         val now = System.currentTimeMillis()
         for (i in 1..52) db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('s$i', ${now - (53 - i) * 1000}, '草稿 $i')")
         db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES ('', ${now - 100_000}, '无主')")
-        db.execSQL("INSERT INTO Contents (session_id, time, content) VALUES (NULL, ${now - 100_000}, '无主')")
 
         drafts.cleanup()
 

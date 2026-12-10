@@ -52,12 +52,13 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
     private fun database(): SQLiteDatabase {
         val db = helper.writableDatabase
         if (!recovered) {
-            recovered = true
             val values = ContentValues().apply {
                 put("state", OutboxState.UNKNOWN.name)
                 put("reason", INTERRUPTED)
             }
             db.update(TABLE, values, "state=?", arrayOf(OutboxState.SENDING.name))
+            // Only once it was done: a failed update is tried again by the next call.
+            recovered = true
         }
         return db
     }
@@ -89,14 +90,18 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
         -1
     }
 
-    /** Marks post [id] [OutboxState.SENDING] if it is [OutboxState.FAILED] or [OutboxState.UNKNOWN]: whether it did. */
+    /**
+     * Marks post [id] [OutboxState.SENDING] if it is [OutboxState.FAILED] or [OutboxState.UNKNOWN], and, with
+     * [username], if it is theirs: whether it did.
+     */
     @Synchronized
-    fun claim(id: Long): Boolean = try {
+    fun claim(id: Long, username: String? = null): Boolean = try {
         val values = ContentValues().apply {
             put("state", OutboxState.SENDING.name)
             putNull("reason")
         }
-        database().update(TABLE, values, "id=? and state<>?", arrayOf(id.toString(), OutboxState.SENDING.name)) == 1
+        val (selection, args) = byId(id, username)
+        database().update(TABLE, values, "$selection and state<>?", args + OutboxState.SENDING.name) == 1
     } catch (e: Exception) {
         Logger.e(e)
         false
@@ -124,8 +129,13 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
         }
     }
 
+    /** Post [id]; with [username], only if it is theirs. */
     @Synchronized
-    fun entry(id: Long): OutboxEntry? = read("id=?", arrayOf(id.toString())).firstOrNull()
+    fun entry(id: Long, username: String? = null): OutboxEntry? = byId(id, username).let { (selection, args) -> read(selection, args).firstOrNull() }
+
+    /** The row of post [id], and with [username], only if it is theirs. */
+    private fun byId(id: Long, username: String?): Pair<String, Array<String>> =
+        if (username == null) "id=?" to arrayOf(id.toString()) else "id=? and ifnull(username,'')=?" to arrayOf(id.toString(), username)
 
     /** [username]'s posts in the outbox, newest first. */
     @Synchronized
@@ -164,7 +174,7 @@ class OutboxDao @Inject constructor(private val helper: ContentDBHelper) {
         /** Why a post left sending when the app's process ended is [OutboxState.UNKNOWN]. */
         const val INTERRUPTED = "发送时应用被关闭"
 
-        private fun JSONObject.text(name: String): String? = if (has(name)) getString(name) else null
+        private fun JSONObject.text(name: String): String? = if (isNull(name)) null else getString(name)
 
         private fun JSONObject.strings(name: String): List<String> =
             optJSONArray(name)?.let { array -> List(array.length()) { array.getString(it) } }.orEmpty()

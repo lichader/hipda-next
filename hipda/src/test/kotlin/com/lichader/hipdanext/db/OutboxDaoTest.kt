@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.db
 
+import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.post.PollPost
 import com.lichader.hipdanext.forum.post.PollFields
 import com.lichader.hipdanext.ui.PollInput
@@ -19,7 +20,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class OutboxDaoTest {
 
-    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext<Context>())
+    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext<Context>(), SingletonEntryPoint.get().settings())
     private val dao = OutboxDao(helper)
 
     private val quote = Draft(
@@ -115,5 +116,31 @@ class OutboxDaoTest {
 
         val entry = dao.entries("user_3").single()
         assertEquals(listOf(null, null), listOf(entry.draft.poll, entry.form.poll))
+    }
+
+    @Test
+    fun aNullFieldIsReadAsNoValue() {
+        val id = dao.add("user_3", quote, PostTarget.Reply("3000001"), quoteForm, 1000)
+        // As JSON written elsewhere may have it: an explicit null, not a missing name.
+        helper.writableDatabase.execSQL(
+            "UPDATE Outbox SET draft=json_set(draft, '$.floorAuthor', json('null')), request=json_set(request, '$.form.subject', json('null')) WHERE id=?",
+            arrayOf<Any>(id),
+        )
+
+        val entry = dao.entry(id)!!
+
+        assertEquals(null, entry.draft.floorAuthor)
+        assertEquals(null, entry.form.subject)
+    }
+
+    @Test
+    fun aPostIsGivenAndClaimedForItsAccountOnly() {
+        val id = dao.add("user_3", quote, PostTarget.Reply("3000001"), quoteForm, 1000)
+        dao.update(id, OutboxState.FAILED, null)
+
+        assertEquals(null, dao.entry(id, "user_5"))
+        assertFalse(dao.claim(id, "user_5"))
+        assertEquals(id, dao.entry(id, "user_3")?.id)
+        assertTrue(dao.claim(id, "user_3"))
     }
 }

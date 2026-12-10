@@ -17,11 +17,18 @@ class FormhashCache(private val config: ForumConfig) {
     @Synchronized
     fun get(): String? = formhash?.takeIf { sessionKey == config.sessionKey }
 
-    /** Records a token read from a page; null or empty values are ignored. */
+    /** The current session, to read before requesting a page whose token is then given to [put]. */
+    fun sessionKey(): String? = config.sessionKey
+
+    /**
+     * Records a token read from a page requested in session [requestedIn], as [sessionKey] gave it before the request.
+     * It is dropped if the session changed since, as the page may be the previous account's. Null or empty values
+     * are ignored.
+     */
     @Synchronized
-    fun put(value: String?) {
-        if (value.isNullOrEmpty()) return
-        sessionKey = config.sessionKey
+    fun put(requestedIn: String?, value: String?) {
+        if (value.isNullOrEmpty() || requestedIn != config.sessionKey) return
+        sessionKey = requestedIn
         formhash = value
     }
 }

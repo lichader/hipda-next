@@ -58,7 +58,7 @@ class PostSenderTest {
     private val settings = SingletonEntryPoint.get().settings()
     private val posts = FakePostRepository()
     private val threadUpdates = ThreadUpdates()
-    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext())
+    private val helper = ContentDBHelper(ApplicationProvider.getApplicationContext(), SingletonEntryPoint.get().settings())
     private val drafts = ContentDao(helper, settings)
     private val outbox = OutboxRepository(OutboxDao(helper), posts, NoForumPages, NoForumPages, drafts, settings)
     private val sender = PostSender(posts, FakeThreadRepository(), settings, ForumErrorFormatter { true }, threadUpdates, outbox, CoroutineScope(SupervisorJob()))

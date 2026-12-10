@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.lichader.hipdanext.async.NetworkReady
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.feedback.CrashLogs
@@ -22,6 +23,7 @@ import com.lichader.hipdanext.service.NotiWorker
 import com.lichader.hipdanext.service.UpdateCheckWorker
 import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
 import com.lichader.hipdanext.utils.UIUtils
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** The app-wide work the main screen does as it starts. */
@@ -55,7 +57,7 @@ class MainScreenStartup @Inject constructor(
             HiApplication.setUpdated(false)
             UIUtils.showReleaseNotesDialog(activity)
         }
-        crashLogs.unasked()?.let { FeedbackDialogs.askAboutCrash(activity, crashLogs, it) }
+        activity.lifecycleScope.launch { FeedbackDialogs.askAboutCrash(activity, crashLogs) }
     }
 
     private fun requestNotificationPermission(activity: AppCompatActivity, permission: ActivityResultLauncher<String>) {

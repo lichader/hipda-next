@@ -34,6 +34,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -55,26 +56,34 @@ class ConversationScreenTest {
     private val server = MockWebServer()
     private val sent = CopyOnWriteArrayList<String>()
 
+    /** Whether the forum clears the conversation; else it refuses, as it does anything but reading. */
+    @Volatile
+    private var clears = false
+
     @Before
     fun setUp() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
+                if (clears && "action=del" in path) return conversation()
                 if (request.method != "GET" || "action=" in path) {
                     sent += "${request.method} $path"
                     return MockResponse().setResponseCode(403)
                 }
                 if ("uid=200001" !in path) return MockResponse().setResponseCode(404)
-                // The file is UTF-8; the forum sends GBK.
-                val page = File("../forum/src/test/resources/fixtures/messages/conversation-synthetic.html").readText()
-                return MockResponse().setHeader("Content-Type", "text/html; charset=gbk")
-                    .setBody(Buffer().write(page.toByteArray(Charset.forName("GBK"))))
+                return conversation()
             }
         }
         server.start()
         // Avatars from nowhere, so only the conversation's pages reach the server.
         TestSetup.useForum(server.url("/").toString().trimEnd('/'), TestSetup.NOWHERE)
         settings.uid = "100001"
+    }
+
+    /** The conversation's page. The file is UTF-8; the forum sends GBK. */
+    private fun conversation(): MockResponse {
+        val page = File("../forum/src/test/resources/fixtures/messages/conversation-synthetic.html").readText()
+        return MockResponse().setHeader("Content-Type", "text/html; charset=gbk").setBody(Buffer().write(page.toByteArray(Charset.forName("GBK"))))
     }
 
     @After
@@ -159,6 +168,41 @@ class ConversationScreenTest {
             compose.onNodeWithText("清空短消息？").assertIsDisplayed()
             compose.onNodeWithText("取消").performClick()
             compose.onNodeWithText("清空短消息？").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun clearingThatFailsSaysWhyAndTheScreenStays() {
+        open().use { scenario ->
+            compose.onNodeWithContentDescription("更多").performClick()
+            compose.onNodeWithText("清空短消息").performClick()
+            compose.onNodeWithText("清空").performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("操作时发生错误", substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+            compose.onNodeWithText("清空短消息？").assertIsDisplayed()
+            compose.onNodeWithText("清空").assertIsEnabled()
+            scenario.onActivity { assertFalse("the screen stays", it.isFinishing) }
+            compose.onNodeWithText("取消").performClick()
+            compose.onNodeWithText("清空短消息？").assertDoesNotExist()
+        }
+        // The one request the forum refused.
+        assertEquals(listOf("GET"), sent.map { it.substringBefore(' ') })
+        assertTrue(sent.single(), "action=del" in sent.single())
+        sent.clear()
+    }
+
+    @Test
+    fun clearingThatIsDoneClosesTheScreen() {
+        clears = true
+        open().use { scenario ->
+            compose.onNodeWithContentDescription("更多").performClick()
+            compose.onNodeWithText("清空短消息").performClick()
+            compose.onNodeWithText("清空").performClick()
+            compose.waitUntil(5000) {
+                var finishing = false
+                scenario.onActivity { finishing = it.isFinishing }
+                finishing
+            }
         }
     }
 }

@@ -102,7 +102,7 @@ class DraftsPageTest {
         settings.uid = "200003"
 
         // What the process before left: a post that may have gone, one that didn't, and one on its way as it ended.
-        val before = OutboxDao(ContentDBHelper(context))
+        val before = OutboxDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()))
         val now = System.currentTimeMillis()
         val form = PostForm("a1b2c3d4", "内容 4")
         before.update(before.add("user_3", reply("3000001", "内容 4"), PostTarget.Reply("3000001"), form, now), OutboxState.UNKNOWN, "等待论坛回答超时")
@@ -231,7 +231,7 @@ class DraftsPageTest {
 
     @Test
     fun aDraftOpensInItsThreadOrForANewThreadInTheEditor() {
-        val drafts = ContentDao(ContentDBHelper(context), settings)
+        val drafts = ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings)
         drafts.saveDraftInBackground(
             Draft(PostHelper.MODE_QUOTE_POST, 2, "3000005", "4000009", -1, 9, "user_9", "内容 9", "", "引用的回复", null, emptyList(), threadTitle = "主题 5"),
         ).get()
@@ -266,7 +266,7 @@ class DraftsPageTest {
 
     @Test
     fun theThreadOpensAtTheDraftsPageAndGoesOnWithIt() {
-        ContentDao(ContentDBHelper(context), settings).saveDraftInBackground(
+        ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings).saveDraftInBackground(
             Draft(PostHelper.MODE_REPLY_THREAD, 2, "3000001", null, 2, 0, null, null, "", "没写完的回复", null, emptyList()),
         ).get()
         val request = ThreadRequest("3000001", "主题", 2, page = 2, draft = "reply:3000001")

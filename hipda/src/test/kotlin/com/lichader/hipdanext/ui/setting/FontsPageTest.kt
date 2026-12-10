@@ -37,6 +37,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -86,6 +87,12 @@ class FontsPageTest {
     /** The page with the 字体库 holding [font], as the settings screen hands it the actions. */
     private fun show() {
         viewModel = FontsViewModel(FontLibrary(listOf(font), Utils.getFontsDir(), partDir), settings)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!listed()) {
+            check(System.currentTimeMillis() < deadline) { "the fonts weren't listed" }
+            Thread.sleep(10)
+            ShadowLooper.idleMainLooper()
+        }
         compose.setContent {
             HiPdaTheme {
                 val state by viewModel.state.collectAsState()
@@ -112,9 +119,17 @@ class FontsPageTest {
         compose.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
     }
 
+    /** Whether the fonts on the phone, read off the main thread, are listed, and the 字体库's others. */
+    private fun listed(): Boolean {
+        val state = viewModel.state.value
+        val onPhone = Utils.getFontsDir().list().orEmpty().toSet()
+        return state.installed.map { it.file.name }.toSet() == onPhone && state.library.map { it.file } == listOf(font.file) - onPhone
+    }
+
+    /** Waits for the download to end and the fonts to be listed again. */
     private fun waitUntilDone() = compose.waitUntil(10_000) {
         compose.waitForIdle()
-        viewModel.state.value.download == null
+        viewModel.state.value.download == null && listed()
     }
 
     private fun assertNoFile() {

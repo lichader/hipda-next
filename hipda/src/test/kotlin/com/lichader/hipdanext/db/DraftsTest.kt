@@ -30,7 +30,7 @@ class DraftsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val settings = SingletonEntryPoint.get().settings()
     private val username = settings.username
-    private val helper = ContentDBHelper(context)
+    private val helper = ContentDBHelper(context, SingletonEntryPoint.get().settings())
     private val drafts = ContentDao(helper, settings)
 
     @After
@@ -157,6 +157,37 @@ class DraftsTest {
         assertNull(read(reply.key))
         settings.username = "作者甲"
         assertEquals("草稿", read(reply.key)!!.content)
+    }
+
+    @Test
+    fun twoAccountsDraftsOfTheSamePostAreKeptApart() {
+        val images = listOf(DraftImage("9000001", null))
+        settings.username = "作者甲"
+        save(draft(PostHelper.MODE_REPLY_THREAD, content = "甲的草稿", images = images))
+        settings.username = "作者乙"
+        val reply = draft(PostHelper.MODE_REPLY_THREAD, content = "乙的草稿")
+        save(reply)
+        assertEquals("乙的草稿", read(reply.key)!!.content)
+
+        drafts.deleteDraftInBackground(reply.key).get(5, TimeUnit.SECONDS)
+        assertNull(read(reply.key))
+        settings.username = "作者甲"
+        assertEquals(listOf("甲的草稿", "9000001"), read(reply.key)!!.let { listOf(it.content, it.images.single().id) })
+    }
+
+    @Test
+    fun aDraftIsSavedForTheAccountCurrentWhenItWasGiven() {
+        settings.username = "作者甲"
+        val reply = draft(PostHelper.MODE_REPLY_THREAD, content = "甲写的")
+        // The save waits behind the drafts' lock, as behind another save, while the user switches accounts.
+        val saved = synchronized(drafts) {
+            drafts.saveDraftInBackground(reply).also { settings.username = "作者乙" }
+        }
+        saved.get(5, TimeUnit.SECONDS)
+
+        assertNull(read(reply.key))
+        settings.username = "作者甲"
+        assertEquals("甲写的", read(reply.key)!!.content)
     }
 
     @Test

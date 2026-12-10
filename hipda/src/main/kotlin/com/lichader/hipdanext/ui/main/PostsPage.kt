@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -113,22 +114,15 @@ internal fun PostItems(
     ScrollToTopEffect(listState)
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(list.loading) { if (!list.loading) pulled = false }
-    PullToRefreshBox(
-        isRefreshing = pulled,
-        onRefresh = {
-            if (onRefresh != null) {
-                pulled = true
-                onRefresh()
-            }
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = contentPadding.calculateStartPadding(direction),
-                top = contentPadding.calculateTopPadding(),
-                end = contentPadding.calculateEndPadding(direction),
-            ),
-    ) {
+    val modifier = Modifier
+        .fillMaxSize()
+        .padding(
+            start = contentPadding.calculateStartPadding(direction),
+            top = contentPadding.calculateTopPadding(),
+            end = contentPadding.calculateEndPadding(direction),
+        )
+    // Without a refresh, as for search results, pulling does nothing, so it shows nothing either.
+    val content: @Composable BoxScope.() -> Unit = {
         LazyColumn(
             state = listState,
             // Room at the end for the navigation bar, so it never covers the last item.
@@ -211,6 +205,19 @@ internal fun PostItems(
                 }
             }
         }
+    }
+    if (onRefresh != null) {
+        PullToRefreshBox(
+            isRefreshing = pulled,
+            onRefresh = {
+                pulled = true
+                onRefresh()
+            },
+            modifier = modifier,
+            content = content,
+        )
+    } else {
+        Box(modifier, content = content)
     }
     // A filter only narrows what is loaded: no more pages are asked for while it is on.
     LoadMoreNearTheEnd(listState, list.loading, list.items.size, enabled = !list.complete && filter.isBlank(), onLoadMore = onLoadMore)

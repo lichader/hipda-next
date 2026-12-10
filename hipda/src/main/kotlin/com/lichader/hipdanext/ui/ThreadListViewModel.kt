@@ -82,6 +82,9 @@ class ThreadListViewModel @Inject constructor(
     private var page = 1
     private var loadJob: Job? = null
 
+    /** A later page added no threads, so the list has no more: [loadMore] asks nothing until page 1 loads again. */
+    private var atEnd = false
+
     /** When the first page of the threads shown was loaded, and their type. */
     private var loadedAt = 0L
     private var shownType: String? = null
@@ -111,7 +114,7 @@ class ThreadListViewModel @Inject constructor(
     }
 
     fun loadMore() {
-        if (!isLoading && _state.value.down == null) load(page + 1)
+        if (!isLoading && _state.value.down == null && !atEnd) load(page + 1)
     }
 
     /**
@@ -143,6 +146,7 @@ class ThreadListViewModel @Inject constructor(
 
     fun clear() {
         loadJob?.cancel()
+        atEnd = false
         _state.value = UiState()
     }
 
@@ -208,12 +212,16 @@ class ThreadListViewModel @Inject constructor(
             val old = _state.value.threads
             val threads = if (page == 1) result.threads else old + result.threads.filter { new -> old.none { it.tid == new.tid } }
             val types = if (page == 1) result.types else _state.value.types
-            _state.value = UiState(threads, loading = page <= AUTO_LOAD_PAGES && threads.size < MIN_THREADS, types = types)
+            // A later page that adds no threads, as past the end of a small forum or type, ends the list: the pages
+            // after it would only cost requests.
+            atEnd = page > 1 && threads.size == old.size
+            val fill = page <= AUTO_LOAD_PAGES && threads.size < MIN_THREADS && !atEnd
+            _state.value = UiState(threads, loading = fill, types = types)
             if (page == 1) saved.save(forumId, typeId, result.threads, result.types)
             if (result.learnedUid) _events.send(Event.UidLearned)
             _events.send(Event.Loaded(page))
             // Fill a short list, as when many sticky or blacklisted threads were left out.
-            if (page <= AUTO_LOAD_PAGES && threads.size < MIN_THREADS) {
+            if (fill) {
                 if (page == 1 && threads.isEmpty()) _events.send(Event.FirstPageEmpty)
                 fetch(page + 1)
             }
