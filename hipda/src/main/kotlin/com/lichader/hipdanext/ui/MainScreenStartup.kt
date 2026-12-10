@@ -72,14 +72,11 @@ class MainScreenStartup @Inject constructor(
     }
 
     /**
-     * While the activity lives: a change to another network updates the mobile-data flag, clears the DNS cache and
-     * wakes screens. The network there was as the activity started is no change, so an activity made again, as after a
-     * rotation, clears and wakes nothing.
+     * While the activity lives: a change to another network clears the DNS cache and wakes screens. The network there
+     * was as the activity started is no change, so an activity made again, as after a rotation, clears and wakes nothing.
      */
     private fun watchNetwork(activity: AppCompatActivity) {
-        HiSettingsHelper.updateMobileNetworkStatus(activity)
         val connectivity = activity.getSystemService(ConnectivityManager::class.java) ?: return
-        val context = activity.applicationContext
         val callback = object : ConnectivityManager.NetworkCallback() {
             // Called on the system's thread, at once with the network there is too.
             @Volatile
@@ -88,7 +85,6 @@ class MainScreenStartup @Inject constructor(
             override fun onAvailable(network: Network) {
                 if (network == current) return
                 current = network
-                HiSettingsHelper.updateMobileNetworkStatus(context)
                 // Another network may resolve the forum's hosts differently (TD-30).
                 cachedDns.clearCache()
                 networkReady.send()

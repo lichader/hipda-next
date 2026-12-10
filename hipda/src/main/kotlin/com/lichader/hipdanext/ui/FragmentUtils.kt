@@ -226,15 +226,6 @@ object FragmentUtils {
         ActivityCompat.startActivity(activity, intent, getAnimBundle(activity, true))
     }
 
-    @JvmStatic
-    fun showPostActivity(
-        activity: Activity, mode: Int, parentSessionId: String?,
-        fid: Int, tid: String?, page: Int, postId: String?, floor: Int,
-        author: String?, text: String?, quoteText: String?,
-    ) {
-        showPostActivity(activity, PostActivity.args(mode, parentSessionId, fid, tid, page, postId, floor, author, text, quoteText))
-    }
-
     /** Opens the post editor with `args`, which [PostActivity.args] makes. */
     @JvmStatic
     fun showPostActivity(activity: Activity, args: Bundle) {

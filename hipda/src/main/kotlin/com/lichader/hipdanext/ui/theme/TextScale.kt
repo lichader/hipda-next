@@ -5,11 +5,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.preference.PreferenceManager
 import androidx.activity.ComponentActivity
 import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import androidx.preference.PreferenceManager
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import kotlin.math.roundToInt

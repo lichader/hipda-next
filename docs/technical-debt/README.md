@@ -12,9 +12,9 @@ Updated on 2026-12-02 after the fixes in #57–#83. Each finding's file has a da
 
 | Status | Count | Findings |
 | --- | --- | --- |
-| Fixed or closed | 33 | TD-01, TD-02, TD-03, TD-04, TD-05, TD-06, TD-07, TD-08, TD-09, TD-10, TD-11, TD-12, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-23, TD-24, TD-27, TD-28, TD-29, TD-30, TD-31, TD-32, TD-37, TD-38, TD-39, TD-41, TD-47 |
+| Fixed or closed | 34 | TD-01, TD-02, TD-03, TD-04, TD-05, TD-06, TD-07, TD-08, TD-09, TD-10, TD-11, TD-12, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-23, TD-24, TD-27, TD-28, TD-29, TD-30, TD-31, TD-32, TD-33, TD-37, TD-38, TD-39, TD-41, TD-47 |
 | Partly addressed | 4 | TD-40, TD-42, TD-43, TD-46 |
-| Deferred to v2 | 11 | TD-13, TD-14, TD-25 (the rest), TD-26 (the rest), TD-33, TD-34, TD-35, TD-36, TD-44 (the rest), TD-45, TD-48 (the rest) |
+| Deferred to v2 | 10 | TD-13, TD-14, TD-25 (the rest), TD-26 (the rest), TD-34, TD-35, TD-36, TD-44 (the rest), TD-45, TD-48 (the rest) |
 | Open | 0 | none |
 
 What the partly addressed findings still need:
