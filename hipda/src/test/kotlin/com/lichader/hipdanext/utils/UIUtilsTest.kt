@@ -79,6 +79,13 @@ class UIUtilsTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** Shares [url] and waits until the copy, made off the main thread, is done, and what follows it on the screen. */
+    private fun shareAndWait(url: String) {
+        UIUtils.shareImage(activity, view, url, null)
+        UIUtils.SAVE_EXECUTOR.submit {}.get()
+        idle()
+    }
+
     private fun views(root: View): List<View> =
         listOf(root) + if (root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
 
@@ -292,7 +299,7 @@ class UIUtilsTest {
     @Test
     fun aDownloadedImageIsSharedAsACopyThroughTheFileProvider() {
         val bytes = byteArrayOf(1, 2, 3, 4)
-        UIUtils.shareImage(activity, view, readyImage("image/png", bytes), null)
+        shareAndWait(readyImage("image/png", bytes))
 
         checkSharedImage(shadowOf(activity).nextStartedActivity, bytes)
     }
@@ -301,7 +308,7 @@ class UIUtilsTest {
     @Config(sdk = [24])
     fun onAndroid7AnImageIsSharedTheSameWay() {
         val bytes = byteArrayOf(5, 6, 7)
-        UIUtils.shareImage(activity, view, readyImage("image/png", bytes), null)
+        shareAndWait(readyImage("image/png", bytes))
 
         checkSharedImage(shadowOf(activity).nextStartedActivity, bytes)
     }
@@ -314,7 +321,7 @@ class UIUtilsTest {
         share.deleteRecursively()
         share.writeText("")
 
-        UIUtils.shareImage(activity, view, url, null)
+        shareAndWait(url)
 
         assertNull(shadowOf(activity).nextStartedActivity)
         share.delete()
@@ -324,11 +331,24 @@ class UIUtilsTest {
     }
 
     @Test
+    fun aCopyDoneAfterTheScreenClosedSharesNothing() {
+        val url = readyImage("image/png", byteArrayOf(1))
+        UIUtils.shareImage(activity, view, url, null)
+        activity.finish()
+        UIUtils.SAVE_EXECUTOR.submit {}.get()
+        idle()
+
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test
     fun nothingIsSharedWithoutAScreen() {
         val url = readyImage("image/png", byteArrayOf(1))
 
         UIUtils.shareImage(null, view, url, null)
         UIUtils.shareImage(activity, null, url, null)
+        UIUtils.SAVE_EXECUTOR.submit {}.get()
+        idle()
 
         assertNull(shadowOf(activity).nextStartedActivity)
     }

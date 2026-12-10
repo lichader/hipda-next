@@ -842,6 +842,8 @@ class ThreadScreenTest {
         }
         compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("外观与字号").performClick()
+        // The sheet opens once the fonts on the phone, read off the main thread, are known.
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("系统默认").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("自定义").performScrollTo().performClick()
         assertEquals(listOf(ThreadAction.ChangeAppearance(Appearance(black = true, fontScale = 100))), actions)
     }
@@ -932,6 +934,21 @@ class ThreadScreenTest {
         assertEquals("its own proportions", 750, pictureHeight(1000, IntSize(400, 300), 200))
         assertEquals("not loaded yet", 200, pictureHeight(1000, null, 200))
         assertEquals("not taller than a layout can measure", 32_000, pictureHeight(1000, IntSize(10, 100_000), 200))
+    }
+
+    @Test
+    fun theLeastRecentlyUsedPictureSizesAreForgotten() {
+        val url = { i: Int -> "https://img.invalid/sizes/$i.jpg" }
+        PictureSizes[url(0)] = IntSize(10, 10)
+        PictureSizes[url(1)] = IntSize(11, 11)
+        // Read again, so it is used more recently than the one before.
+        PictureSizes[url(0)]
+        // As many more as are kept, but one.
+        for (i in 2..2000) PictureSizes[url(i)] = IntSize(i, i)
+
+        assertEquals("used recently", IntSize(10, 10), PictureSizes[url(0)])
+        assertEquals("the others are kept", IntSize(2, 2), PictureSizes[url(2)])
+        assertEquals("the least recently used", null, PictureSizes[url(1)])
     }
 
     /** A post of words, a picture from [url], then more words, each as [lines] lines. */

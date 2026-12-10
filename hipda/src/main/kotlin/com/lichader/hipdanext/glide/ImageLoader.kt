@@ -20,18 +20,20 @@ import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Downloads thread images into Glide's cache and records their size and type in [ImageContainer],
- * reporting through [ImageEvents], as the old `GlideImageJob` did. Up to five run at a time.
+ * reporting through [ImageEvents], as the old `GlideImageJob` did. Up to five run at a time, so the forum's image
+ * server never has more than five downloads from the app at once.
  */
 @Singleton
 class ImageLoader @Inject constructor(
@@ -39,12 +41,13 @@ class ImageLoader @Inject constructor(
     private val settings: HiSettingsHelper,
 ) {
 
-    private val queue = Executors.newFixedThreadPool(5)
+    // Shares the IO threads instead of keeping five of its own; still up to five downloads at a time, the others wait.
+    private val queue = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(MAX_DOWNLOADS))
 
     /** Downloads [url] in the background, or with [networkFetch] false only reads Glide's cache. */
     fun load(url: String, networkFetch: Boolean) {
         if (networkFetch) ImageEvents.send(GlideImageEvent(url, 0, ImageInfo.IN_PROGRESS))
-        queue.execute { download(url, networkFetch) }
+        queue.launch { download(url, networkFetch) }
     }
 
     /**
@@ -54,17 +57,21 @@ class ImageLoader @Inject constructor(
     fun downloadWithProgress(activity: FragmentActivity, url: String, done: Consumer<Throwable?>) {
         val dialog = HiProgressDialog.show(activity, "请稍候...")
         activity.lifecycleScope.launch {
-            val error = withContext(Dispatchers.IO) {
-                try {
-                    download(url, true)
-                    null
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    e
+            val error = try {
+                withContext(Dispatchers.IO) {
+                    try {
+                        download(url, true)
+                        null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        e
+                    }
                 }
+            } finally {
+                // Also when the screen goes before the download ends.
+                dialog.dismiss()
             }
-            dialog.dismiss()
             done.accept(error)
         }
     }
@@ -72,12 +79,15 @@ class ImageLoader @Inject constructor(
     @WorkerThread
     fun download(url: String, networkFetch: Boolean) {
         val imageInfo = ImageContainer.getImageInfo(url)
+        // Glide's listener reports a failed download, which then throws here too: it is reported once.
+        var failed = false
         try {
             Glide.with(context)
                 .download(url)
                 .listener(object : RequestListener<File> {
                     override fun onLoadFailed(e: GlideException?, model: Any?, target: Target<File>, isFirstResource: Boolean): Boolean {
                         if (networkFetch) {
+                            failed = true
                             Logger.e(e)
                             imageInfo.setStatus(ImageInfo.FAIL)
                             val message = "url : " + url + "\n\nmessage : " + (e?.message ?: "NULL")
@@ -96,7 +106,7 @@ class ImageLoader @Inject constructor(
                 .submit()
                 .get()
         } catch (e: Exception) {
-            if (networkFetch) {
+            if (networkFetch && !failed) {
                 Logger.e(e)
                 imageInfo.setStatus(ImageInfo.FAIL)
                 var message = ""
@@ -142,3 +152,6 @@ class ImageLoader @Inject constructor(
         ImageEvents.send(GlideImageEvent(url, 100, ImageInfo.SUCCESS))
     }
 }
+
+/** The most images downloaded at a time. */
+private const val MAX_DOWNLOADS = 5

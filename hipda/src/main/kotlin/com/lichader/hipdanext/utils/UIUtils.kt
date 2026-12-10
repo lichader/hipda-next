@@ -226,28 +226,42 @@ object UIUtils {
         }
     }
 
+    // The copy is made off the main thread; the chooser opens only if the screen is still there.
     private fun shareImage(activity: Activity, view: View, imageInfo: ImageInfo) {
-        try {
-            val filename = Utils.getImageFileName(Constants.FILE_SHARE_PREFIX, imageInfo.mime!!)
-            val destFile = File(Utils.getShareDir(), filename)
-            Utils.copy(File(imageInfo.path), destFile)
+        SAVE_EXECUTOR.execute {
+            try {
+                val filename = Utils.getImageFileName(Constants.FILE_SHARE_PREFIX, imageInfo.mime!!)
+                val destFile = File(Utils.getShareDir(), filename)
+                Utils.copy(File(imageInfo.path), destFile)
 
-            val uri = FileProvider.getUriForFile(
-                activity,
-                BuildConfig.APPLICATION_ID + ".provider",
-                destFile,
-            )
+                val uri = FileProvider.getUriForFile(
+                    activity,
+                    BuildConfig.APPLICATION_ID + ".provider",
+                    destFile,
+                )
 
-            val shareIntent = Intent(Intent.ACTION_SEND)
-            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            shareIntent.type = imageInfo.mime
-            shareIntent.putExtra(Intent.EXTRA_STREAM, uri)
-            activity.startActivity(Intent.createChooser(shareIntent, "分享图片"))
-        } catch (e: Exception) {
-            Logger.e(e)
-            errorSnack(view, "分享时发生错误", e.message)
+                val shareIntent = Intent(Intent.ACTION_SEND)
+                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                shareIntent.type = imageInfo.mime
+                shareIntent.putExtra(Intent.EXTRA_STREAM, uri)
+                view.post {
+                    if (activity.isGone()) return@post
+                    try {
+                        activity.startActivity(Intent.createChooser(shareIntent, "分享图片"))
+                    } catch (e: Exception) {
+                        Logger.e(e)
+                        errorSnack(view, "分享时发生错误", e.message)
+                    }
+                }
+            } catch (e: Exception) {
+                Logger.e(e)
+                view.post { if (!activity.isGone()) errorSnack(view, "分享时发生错误", e.message) }
+            }
         }
     }
+
+    /** The screen is closing or closed: what was started for it no longer shows. */
+    private fun Activity.isGone() = isFinishing || isDestroyed
 
     @JvmStatic
     fun saveImage(activity: FragmentActivity?, view: View?, url: String, imageLoader: ImageLoader?) {
@@ -272,7 +286,7 @@ object UIUtils {
         }
     }
 
-    // Saves copy files, so they run here, one at a time, instead of on the main thread (TD-38).
+    // Saves and shares copy files, so they run here, one at a time, instead of on the main thread (TD-38).
     @JvmField
     internal val SAVE_EXECUTOR: ExecutorService = Executors.newSingleThreadExecutor()
 
@@ -283,10 +297,10 @@ object UIUtils {
                     saveImageQ(activity, imageInfo)
                 else
                     saveImageToPictures(activity, imageInfo)
-                view.post { snackViewSaveImage(activity, view, destUri, imageInfo.mime) }
+                view.post { if (!activity.isGone()) snackViewSaveImage(activity, view, destUri, imageInfo.mime) }
             } catch (e: Exception) {
                 Logger.e(e)
-                view.post { errorSnack(view, "保存文件时发生错误", e.message) }
+                view.post { if (!activity.isGone()) errorSnack(view, "保存文件时发生错误", e.message) }
             }
         }
     }

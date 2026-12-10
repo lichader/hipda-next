@@ -76,8 +76,10 @@ import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The counter the top bar shows for the page at [page] (from 0) of [count], such as `3 / 12`. */
 internal fun pageCounter(page: Int, count: Int) = "${page + 1} / $count"
@@ -226,7 +228,7 @@ private fun Actions(onBack: (() -> Unit)?, onSave: () -> Unit, onShare: () -> Un
 private fun ViewerPage(image: ContentImg, thumbnailFirst: Boolean, loadImage: (String) -> Unit, onTap: () -> Unit) {
     val url = image.content
     val info = remember(url) { ImageContainer.getImageInfo(url) }
-    var status by remember(url) { mutableIntStateOf(if (info.isSuccess) ImageInfo.SUCCESS else info.status) }
+    var status by remember(url) { mutableIntStateOf(info.status) }
     var progress by remember(url) { mutableIntStateOf(info.progress) }
     var thumbnailShown by remember(url) { mutableStateOf(thumbnailFirst) }
 
@@ -244,7 +246,8 @@ private fun ViewerPage(image: ContentImg, thumbnailFirst: Boolean, loadImage: (S
                 }
             }
         }
-        if (!info.isSuccess && !info.isFail) {
+        // Whether the file is still there is read off the main thread; a picture whose file has gone loads again.
+        if (!withContext(Dispatchers.IO) { info.isSuccess } && !info.isFail) {
             status = ImageInfo.IN_PROGRESS
             loadImage(url)
         }
@@ -259,11 +262,17 @@ private fun ViewerPage(image: ContentImg, thumbnailFirst: Boolean, loadImage: (S
     ) {
         if (thumbnailShown && !info.isGif) Thumbnail(image)
         when {
-            status == ImageInfo.SUCCESS && info.isSuccess -> {
+            status == ImageInfo.SUCCESS && info.isDownloaded -> {
                 if (info.isGif) {
                     GifPicture(url, info.width, info.height)
                 } else {
-                    ScalePicture(info, onTap = onTap, onLoaded = { thumbnailShown = false }, onError = { status = ImageInfo.FAIL })
+                    ScalePicture(
+                        info,
+                        onTap = onTap,
+                        onLoaded = { thumbnailShown = false },
+                        // Not once the file was found gone and the picture is loading again.
+                        onError = { if (status == ImageInfo.SUCCESS) status = ImageInfo.FAIL },
+                    )
                 }
             }
             status == ImageInfo.FAIL -> Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -30,7 +30,7 @@ fun HiPdaTheme(
     val context = LocalContext.current
     val typography = remember(context) { AppFont.family(context)?.let { HiPdaTypography.inFamily(it) } ?: HiPdaTypography }
     MaterialExpressiveTheme(
-        colorScheme = colorScheme(context, darkTheme, black, wallpaperColors),
+        colorScheme = remember(context, darkTheme, black, wallpaperColors) { colorScheme(context, darkTheme, black, wallpaperColors) },
         motionScheme = MotionScheme.expressive(),
         typography = typography,
         content = content,
