@@ -43,7 +43,13 @@ class NotiHelper @Inject constructor(
     private val lists: ListsApi,
 ) {
 
+    /** The counts last read; changed only here, under [lock], and read by the screens. */
     val currentNotification = NotificationBean()
+
+    private val lock = Any()
+
+    /** Each clearing of the counts, so that counts read before it don't come back after it; guarded by [lock]. */
+    private var clears = 0
 
     @Volatile
     private var holdFetchUntil = 0L
@@ -58,6 +64,7 @@ class NotiHelper @Inject constructor(
      *                        adapter, with a null doc; -1 to read it from doc
      */
     private fun fetchNotification(doc: Document?, pageNoticeCount: Int) {
+        val started = startRead()
         var page = doc
         var smsCount = -1
         var threadCount = pageNoticeCount
@@ -90,8 +97,13 @@ class NotiHelper @Inject constructor(
             Logger.e(e)
         }
 
-        update(threadCount, smsCount, smsItem)
+        update(started, threadCount, smsCount, smsItem)
     }
+
+    /** What a read of the counts started under: the account, and the clears so far. */
+    private class Read(val username: String, val clears: Int)
+
+    private fun startRead() = synchronized(lock) { Read(settings.username, clears) }
 
     /**
      * For [NotiWorker]: reads the new-messages page, then shows or clears the notification,
@@ -102,9 +114,10 @@ class NotiHelper @Inject constructor(
     @WorkerThread
     @Throws(ForumException::class)
     fun checkNow(context: Context) {
+        val started = startRead()
         settings.lastCheckSmsTime = System.currentTimeMillis()
         val newMessages = newMessages()
-        update(newMessages.header.noticeCount, newMessages.items.size, newMessages.items.singleOrNull())
+        update(started, newMessages.header.noticeCount, newMessages.items.size, newMessages.items.singleOrNull())
         showNotification(context, true)
     }
 
@@ -112,21 +125,28 @@ class NotiHelper @Inject constructor(
     @WorkerThread
     private fun newMessages(): ListPage = runBlocking { lists.newMessages() }
 
-    /** Takes the counts that were read; -1 means not read. */
-    private fun update(threadCount: Int, smsCount: Int, smsItem: ListItem?) {
-        if (threadCount >= 0)
-            currentNotification.threadCount = threadCount
+    /**
+     * Takes the counts that were read since [started]; -1 means not read. Nothing is taken if the account changed or
+     * the counts were cleared meanwhile: they are another account's, or older than the clearing.
+     */
+    private fun update(started: Read, threadCount: Int, smsCount: Int, smsItem: ListItem?) {
+        synchronized(lock) {
+            if (started.clears != clears || started.username != settings.username) return
 
-        if (smsCount >= 0) {
-            currentNotification.smsCount = smsCount
-            if (smsCount == 1 && smsItem != null) {
-                currentNotification.username = smsItem.author
-                currentNotification.uid = smsItem.uid
-                currentNotification.content = smsItem.title
-            } else {
-                currentNotification.username = ""
-                currentNotification.uid = ""
-                currentNotification.content = ""
+            if (threadCount >= 0)
+                currentNotification.threadCount = threadCount
+
+            if (smsCount >= 0) {
+                currentNotification.smsCount = smsCount
+                if (smsCount == 1 && smsItem != null) {
+                    currentNotification.username = smsItem.author
+                    currentNotification.uid = smsItem.uid
+                    currentNotification.content = smsItem.title
+                } else {
+                    currentNotification.username = ""
+                    currentNotification.uid = ""
+                    currentNotification.content = ""
+                }
             }
         }
 
@@ -140,31 +160,27 @@ class NotiHelper @Inject constructor(
     /** @param now post the notification on this thread before returning, instead of on another one */
     private fun showNotification(context: Context, now: Boolean) {
         if (!HiApplication.isAppVisible()) {
-            if (currentNotification.hasNew()) {
+            // Taken and cleared at once, so counts read meanwhile are neither lost nor shown twice.
+            val noti = synchronized(lock) {
+                if (!currentNotification.hasNew()) return@synchronized null
+                NotificationBean().apply {
+                    threadCount = currentNotification.threadCount
+                    smsCount = currentNotification.smsCount
+                    username = currentNotification.username
+                    uid = currentNotification.uid
+                    content = currentNotification.content
+                    //clean count to avoid notification button on start up
+                    currentNotification.smsCount = 0
+                    currentNotification.threadCount = 0
+                }
+            }
+            if (noti != null) {
                 if (now) {
-                    sendNotificationInBackground(
-                        context,
-                        currentNotification.threadCount,
-                        currentNotification.smsCount,
-                        currentNotification.username,
-                        currentNotification.uid,
-                        currentNotification.content,
-                    )
+                    sendNotificationInBackground(context, noti.threadCount, noti.smsCount, noti.username, noti.uid, noti.content)
                 } else {
-                    sendNotification(
-                        context,
-                        currentNotification.threadCount,
-                        currentNotification.smsCount,
-                        currentNotification.username,
-                        currentNotification.uid,
-                        currentNotification.content,
-                    )
+                    sendNotification(context, noti.threadCount, noti.smsCount, noti.username, noti.uid, noti.content)
                 }
                 HiApplication.setNotified(true)
-
-                //clean count to avoid notification button on start up
-                currentNotification.smsCount = 0
-                currentNotification.threadCount = 0
             } else {
                 cancelNotification(context)
             }
@@ -237,7 +253,8 @@ class NotiHelper @Inject constructor(
                 if (avatarFile != null && avatarFile.exists()) {
                     val options = BitmapFactory.Options()
                     options.inPreferredConfig = Bitmap.Config.ARGB_8888
-                    icon = Utils.getCircleBitmap(BitmapFactory.decodeFile(avatarFile.path, options))
+                    // A file that can't be decoded leaves the app's icon.
+                    icon = BitmapFactory.decodeFile(avatarFile.path, options)?.let(Utils::getCircleBitmap)
                 }
             }
             val intent = notificationIntent(context, smsCount, 0)
@@ -296,8 +313,27 @@ class NotiHelper @Inject constructor(
     fun initNotificationChannel() = NotifyCategory.createChannels(context)
 
     fun clearNotification() {
-        currentNotification.clearSmsCount()
-        currentNotification.clearThreadCount()
+        synchronized(lock) {
+            clears++
+            currentNotification.clearSmsCount()
+            currentNotification.clearThreadCount()
+        }
+    }
+
+    /** The messages were read: no new ones, until a later read of the counts. */
+    fun clearSmsCount() {
+        synchronized(lock) {
+            clears++
+            currentNotification.clearSmsCount()
+        }
+    }
+
+    /** The notices were read: no new ones, until a later read of the counts. */
+    fun clearThreadCount() {
+        synchronized(lock) {
+            clears++
+            currentNotification.clearThreadCount()
+        }
     }
 
     companion object {

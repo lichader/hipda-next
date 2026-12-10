@@ -116,12 +116,52 @@ class ThreadListViewModelTest {
 
     @Test
     fun shortListsLoadFollowingPagesUpToPageSix() = runTest(dispatcher) {
+        repository.pages[1] = emptyList()
+        for (page in 2..7) repository.pages[page] = listOf(page.toString())
         val viewModel = createViewModel()
 
         viewModel.start()
         advanceUntilIdle()
 
         assertEquals(listOf(1, 2, 3, 4, 5, 6), repository.requested)
+        assertEquals(Event.FirstPageEmpty, events[1])
+        assertFalse(viewModel.isLoading)
+    }
+
+    @Test
+    fun aShortListStopsAtThePageThatAddsNoThreads() = runTest(dispatcher) {
+        // A small forum: every page past the first brings the same few threads again.
+        for (page in 1..7) repository.pages[page] = (1..5).map(Int::toString)
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        advanceUntilIdle()
+
+        assertEquals(listOf(1, 2), repository.requested)
+        assertEquals((1..5).map(Int::toString), viewModel.tids())
+        assertFalse(viewModel.isLoading)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals("the end of the list asks nothing more", listOf(1, 2), repository.requested)
+
+        // New threads came meanwhile.
+        repository.pages[1] = (1..10).map(Int::toString)
+        viewModel.refresh()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals("until page 1 loads again", listOf(1, 2, 1, 2), repository.requested)
+    }
+
+    @Test
+    fun anEmptyListStopsAtTheSecondPage() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+
+        viewModel.start()
+        advanceUntilIdle()
+
+        assertEquals(listOf(1, 2), repository.requested)
         assertEquals(Event.FirstPageEmpty, events[1])
         assertFalse(viewModel.isLoading)
     }

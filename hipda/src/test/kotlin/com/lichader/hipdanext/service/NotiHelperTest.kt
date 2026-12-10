@@ -72,6 +72,34 @@ class NotiHelperTest {
     }
 
     @Test
+    fun countsReadForAnAccountLeftMeanwhileAreNotTaken() {
+        val settings = SingletonEntryPoint.get().settings()
+        val before = settings.username
+        settings.username = "user_a"
+        api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
+        api.noticeCount = 2
+        api.meanwhile = { settings.username = "user_b" }
+        try {
+            noti.fetchNotification(null)
+        } finally {
+            settings.username = before
+        }
+
+        assertEquals(listOf(0, 0), listOf(noti.currentNotification.smsCount, noti.currentNotification.threadCount))
+    }
+
+    @Test
+    fun countsReadBeforeTheMessagesWereOpenedDoNotComeBack() {
+        api.items = listOf(ListItem(uid = "200001"), ListItem(uid = "200002"))
+        // The user opens the messages while the counts are on their way.
+        api.meanwhile = { noti.clearSmsCount() }
+
+        noti.fetchNotification(null)
+
+        assertEquals(0, noti.currentNotification.smsCount)
+    }
+
+    @Test
     fun aFailedCheckKeepsTheCounts() {
         noti.currentNotification.smsCount = 3
         noti.currentNotification.threadCount = 4
@@ -188,7 +216,10 @@ class NotiHelperTest {
         var items = emptyList<ListItem>()
         var noticeCount = 0
         var error: Exception? = null
+        /** Runs while the page is on its way. */
+        var meanwhile: () -> Unit = {}
         override suspend fun newMessages(): ListPage {
+            meanwhile()
             error?.let { throw it }
             return ListPage(items, 1, null, PageHeader("100001", "test_user", noticeCount))
         }

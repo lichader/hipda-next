@@ -76,6 +76,36 @@ class SimpleListViewModelTest {
     }
 
     @Test
+    fun aThreadThatMovedOnToTheNextPageShowsOnce() = runTest(dispatcher) {
+        // A thread saved meanwhile pushed "2" from the end of page 1 to the start of page 2.
+        repository.pages = mapOf(1 to listOf("1", "2"), 2 to listOf("2", "3"))
+        repository.maxPage = 2
+        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
+
+        viewModel.start()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf("1", "2", "3"), viewModel.tids())
+    }
+
+    @Test
+    fun repliesInTheSameThreadAreAllKept() = runTest(dispatcher) {
+        repository.pages = mapOf(1 to listOf("1"), 2 to listOf("1"))
+        repository.pids = mapOf(1 to "11", 2 to "12")
+        repository.maxPage = 2
+        val viewModel = createViewModel(SimpleListTypes.TYPE_MYREPLY)
+
+        viewModel.start()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf("11", "12"), viewModel.state.value.items.map { it.pid })
+    }
+
+    @Test
     fun theListIsCompleteOnceItsLastPageIsLoaded() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1", "2"), 2 to listOf("3"))
         repository.maxPage = 2
@@ -413,6 +443,8 @@ class SimpleListViewModelTest {
         var searchWait = 0
         /** The items the forum marks new. */
         var new = emptySet<String>()
+        /** Each page's items' post ID, if they have one. */
+        var pids = emptyMap<Int, String>()
         val requested = mutableListOf<Triple<Int, Int, String?>>()
         val searches = mutableListOf<String?>()
 
@@ -420,7 +452,7 @@ class SimpleListViewModelTest {
             requested += Triple(type, page, searchId)
             searches += search?.query
             error?.let { throw it }
-            val items = pages[page].orEmpty().map { ListItem(tid = it, isNew = it in new) }
+            val items = pages[page].orEmpty().map { ListItem(tid = it, pid = pids[page], isNew = it in new) }
             return SimpleListResult(items, maxPage, this.searchId, forumEmpty = items.isEmpty() && page !in leftOut, searchWait = searchWait)
         }
     }

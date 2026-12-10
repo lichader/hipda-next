@@ -469,6 +469,67 @@ class AccountRepositoryTest {
         assertEquals("auth_a2", config.sessionKey)
     }
 
+    @Test
+    fun aTypedLoginStoresTheAccountOnlyOnceTheForumTookIt() = runBlocking {
+        account.leave()
+        api.submitErrors += ForumException.Timeout(SocketTimeoutException())
+
+        assertTrue(account.login(Credentials("user_9", "pw", "3", "a")) is LoginOutcome.SubmitFailed)
+        assertEquals(listOf("", "", ""), listOf(settings.username, settings.password, settings.secQuestion))
+        assertFalse(account.hasStoredCredentials())
+
+        api.onSuccess = { cookies.add(site, HttpCookie("cdb_auth", "auth_9").apply { path = "/"; maxAge = 2592000 }) }
+        assertEquals(LoginOutcome.Success, account.login(Credentials("user_9", "pw", "3", "a")))
+        assertEquals(listOf("user_9", "", "3"), listOf(settings.username, settings.password, settings.secQuestion))
+        assertTrue(account.isLoggedIn())
+    }
+
+    @Test
+    fun switchingAccountsStartsOneGeneration() {
+        logInAs("user_a", "100001", "auth_a")
+        logInAs("user_b", "100002", "auth_b")
+        val seen = mutableListOf<Int>()
+        val watching = listening.launch { account.generation.collect { seen += it } }
+        val before = account.generation.value
+
+        assertTrue(account.switchTo("user_a"))
+
+        watching.cancel()
+        assertEquals("screens reload once", listOf(before, before + 1), seen)
+    }
+
+    @Test
+    fun noSwitchWhileALoginIsOnItsWay() = runBlocking {
+        logInAs("user_a", "100001", "auth_a")
+        logInAs("user_b", "100002", "auth_b")
+        api.submitGate = kotlinx.coroutines.CompletableDeferred()
+        settings.password = "secret"
+
+        val login = async { account.login(manual = false) }
+        while (api.calls.count { it.startsWith("submit") } < 3) yield()
+        assertFalse(account.switchTo("user_a"))
+        assertEquals("user_b", settings.username)
+        api.submitGate!!.complete(Unit)
+        login.await()
+
+        assertTrue("once it is done", account.switchTo("user_a"))
+    }
+
+    @Test
+    fun aLoginThatEndsAfterALogoutLeavesNoSession() = runBlocking {
+        api.onSuccess = { cookies.add(site, HttpCookie("cdb_auth", "auth").apply { path = "/"; maxAge = 2592000 }) }
+        api.submitGate = kotlinx.coroutines.CompletableDeferred()
+
+        val login = async { account.login(manual = false) }
+        while (api.calls.none { it.startsWith("submit") }) yield()
+        account.logout()
+        api.submitGate!!.complete(Unit)
+
+        assertEquals(LoginOutcome.Abandoned, login.await())
+        assertTrue(cookies.cookies.isEmpty())
+        assertFalse(account.isLoggedIn())
+    }
+
     private class FakeAuthApi : AuthApi {
         val calls = mutableListOf<String>()
         var tokenError: ForumException? = null

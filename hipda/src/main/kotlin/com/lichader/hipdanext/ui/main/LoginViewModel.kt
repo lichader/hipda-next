@@ -7,6 +7,7 @@ import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.forum.ForumException
+import com.lichader.hipdanext.forum.auth.Credentials
 import com.lichader.hipdanext.forum.auth.LoginResult
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -122,7 +123,7 @@ class LoginViewModel @Inject constructor(
 
     /** What the user is told of a login that didn't succeed, in the old words; empty if there is nothing to tell. */
     fun failureMessage(outcome: LoginOutcome): String = when (outcome) {
-        LoginOutcome.Success, LoginOutcome.NoCredentials -> ""
+        LoginOutcome.Success, LoginOutcome.NoCredentials, LoginOutcome.Abandoned -> ""
         LoginOutcome.Incomplete -> "登录信息不完整"
         is LoginOutcome.Refused -> when (val result = outcome.result) {
             is LoginResult.Rejected -> result.message ?: "登录失败,请检查账户信息"
@@ -157,8 +158,9 @@ class LoginViewModel @Inject constructor(
     }
 
     /**
-     * Sends the login once, as the dialog's button did: the typed account becomes the current one, and the login runs
-     * in the background even if the screen goes. The answer comes as an event.
+     * Sends the login once, as the dialog's button did, and runs it in the background even if the screen goes. The
+     * typed account becomes the current one once the forum takes it; nothing typed is kept if it doesn't. The answer
+     * comes as an event.
      */
     fun submit() {
         val form = _form.value ?: return
@@ -167,13 +169,9 @@ class LoginViewModel @Inject constructor(
 
         // The current account steps aside with its session kept, so the user can switch back to it.
         if (account.isLoggedIn() || !form.username.equals(settings.username, ignoreCase = true)) account.leave()
-        settings.username = form.username
-        settings.password = form.password
-        settings.secQuestion = form.question
-        settings.secAnswer = form.answer
-        settings.uid = ""
         if (!settings.isCredentialStorageAvailable) _messages.trySend("无法加密保存登录信息，下次启动需要重新登录")
 
-        viewModelScope.launch { withContext(NonCancellable) { account.login(true) } }
+        val credentials = Credentials(form.username, form.password, form.question, form.answer)
+        viewModelScope.launch { withContext(NonCancellable) { account.login(credentials) } }
     }
 }

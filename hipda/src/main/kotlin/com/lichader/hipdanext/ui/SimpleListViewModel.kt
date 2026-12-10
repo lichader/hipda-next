@@ -197,7 +197,7 @@ class SimpleListViewModel @Inject constructor(
             // A search ID comes only with new posts; the other lists keep none.
             searchId = result.searchId
             maxPage = result.maxPage
-            _state.value = UiState(if (page == 1) result.items else old + result.items, complete = page >= maxPage)
+            _state.value = UiState(if (page == 1) result.items else old + newItems(old, result.items), complete = page >= maxPage)
             _events.send(Event.Loaded(empty = false))
         } catch (e: CancellationException) {
             throw e
@@ -208,6 +208,22 @@ class SimpleListViewModel @Inject constructor(
             _state.update { it.copy(loading = false, error = errors.format(e)) }
             _events.send(Event.Failed(errors.format(e)))
         }
+    }
+
+    /**
+     * The items of a later page that [old] doesn't have: a row moves on to the next page when one is added above it,
+     * and would show twice.
+     */
+    private fun newItems(old: List<ListItem>, items: List<ListItem>): List<ListItem> {
+        val seen = old.mapNotNullTo(HashSet()) { it.identity() }
+        return items.filter { item -> item.identity()?.let(seen::add) ?: true }
+    }
+
+    /** What tells a row apart from the list's others; null if nothing does, as for a notice. */
+    private fun ListItem.identity(): Any? = when (type) {
+        SimpleListTypes.TYPE_SMS -> uid
+        SimpleListTypes.TYPE_THREAD_NOTIFY -> null
+        else -> tid?.let { it to pid }
     }
 
     /** Counts [seconds] down in [UiState.searchWait]; the search is sent again only when the user asks. */
