@@ -1450,7 +1450,8 @@ class MainScreenTest {
     @Config(qualifiers = "w411dp-h891dp")
     fun theLoginSheetAsksForTheAccountAndItsButtonWaitsForAUsernameAndAPassword() {
         show(state().copy(login = LoginForm()))
-        compose.onNodeWithText("用户登录").assertIsDisplayed()
+        compose.onNodeWithText("登录 HiPDA").assertIsDisplayed()
+        compose.onNodeWithText("登录后才能看帖和发帖。密码只用来登录论坛，不保存在手机上。").assertIsDisplayed()
         field("用户名").assertIsDisplayed()
         field("密码").assertIsDisplayed()
         compose.onNodeWithText("安全提问").assertIsDisplayed()

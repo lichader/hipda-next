@@ -35,9 +35,9 @@ import javax.inject.Singleton
 /** Sends what the post editor wrote; the editor closes as it sends, so [PostSender] carries the post on. */
 fun interface EditorSender {
     /**
-     * Sends [post] in [mode] (`PostHelper.MODE_*`) from the editor [info], or loads the editor first if it is null,
-     * for the screen of [sessionId]. A post written from [draft] goes through the outbox, which deletes the draft once
-     * the forum takes the post.
+     * Sends [post] in [mode] (`PostHelper.MODE_*`) from the editor [info], for the screen of [sessionId]. Only a quick
+     * delete has no editor: it loads it first. A post written from [draft] goes through the outbox, which deletes the
+     * draft once the forum takes the post.
      */
     fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: Draft?)
 }
@@ -62,8 +62,8 @@ class PostSender @Inject constructor(
     val events = StickyEvents<PostEvent>()
 
     /**
-     * Sends [post] in [mode] (`PostHelper.MODE_*`), from the editor [info], or loads the editor
-     * first if it is null. Sends a [PostEvent] for [sessionId] in progress, then the same event
+     * Sends [post] in [mode] (`PostHelper.MODE_*`), from the editor [info]; a quick delete, which
+     * has none, loads it first. Sends a [PostEvent] for [sessionId] in progress, then the same event
      * with the result: [post] itself, with its status and message. A post written from [draft] is
      * kept in the outbox before it is sent (TD-23); the outbox deletes the draft once the forum takes it.
      */
@@ -135,7 +135,7 @@ class PostSender @Inject constructor(
     }
 
     /** One post, with what the old `PostHelper` kept while sending it, and the [draft] it was written from, if any. */
-    private inner class Sending(private val mode: Int, private var info: PrePostInfoBean?, private val post: PostBean, private val draft: Draft?) {
+    private inner class Sending(private val mode: Int, private val info: PrePostInfoBean?, private val post: PostBean, private val draft: Draft?) {
         private var result: String? = null
         private var status = Constants.STATUS_FAIL
         private var tid: String? = post.tid
@@ -158,18 +158,6 @@ class PostSender @Inject constructor(
             val pid = post.pid
             val fid = post.fid
             var subject = post.subject
-
-            var count = 0
-            while (info == null && count < 3) {
-                count++
-                info = try {
-                    EditorBeans.of(posts.editor(EditorBeans.kind(mode, fid, tid, pid, poll = post.poll != null)), mode)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
-            }
 
             var replyText = EmojiParser.parseToHtmlDecimal(replaceToTags(post.content))
             if (!subject.isNullOrEmpty()) subject = EmojiParser.parseToHtmlDecimal(subject)

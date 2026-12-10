@@ -22,6 +22,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -139,19 +140,18 @@ class AppStartupTest {
     @Test
     fun authCookieIsStoredAndCleared() {
         val http = SingletonEntryPoint.get().okHttpHelper()
-        http.clearCookies()
-        assertFalse(http.hasAuthCookie())
-
         val url: HttpUrl = "https://www.4d4y.com/forum/index.php".toHttpUrl()
+        http.clearCookies()
+        assertNull(http.getAuthCookie(url.toString()))
+
         val auth = Cookie.Builder()
             .name("cdb_auth").value("token123").domain("www.4d4y.com").path("/").build()
         http.client.cookieJar.saveFromResponse(url, listOf(auth))
 
-        assertTrue(http.hasAuthCookie())
         assertEquals("token123", http.getAuthCookie(url.toString()))
 
         http.clearCookies()
-        assertFalse(http.hasAuthCookie())
+        assertNull(http.getAuthCookie(url.toString()))
     }
 
     @Test

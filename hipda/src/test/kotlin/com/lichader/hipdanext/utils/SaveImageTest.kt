@@ -77,7 +77,7 @@ class SaveImageTest {
     private val media = Robolectric.setupContentProvider(FakeMediaStore::class.java, MediaStore.AUTHORITY)
 
     private val activity = Robolectric.buildActivity(FragmentActivity::class.java)
-        .also { it.get().setTheme(R.style.ThemeLight) }
+        .also { it.get().setTheme(R.style.Theme_HiPda_Compose) }
         .setup().get()
 
     private val view: View = activity.findViewById(android.R.id.content)

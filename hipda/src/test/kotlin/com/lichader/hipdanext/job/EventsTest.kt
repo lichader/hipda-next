@@ -11,8 +11,8 @@ class EventsTest {
         val event = PostEvent()
 
         assertEquals(
-            listOf(0, null, null, null, null, 0),
-            listOf(event.mStatus, event.mMessage, event.mDetail, event.mSessionId, event.mPostResult, event.mMode),
+            listOf(0, null, null, null, 0),
+            listOf(event.mStatus, event.mMessage, event.mSessionId, event.mPostResult, event.mMode),
         )
     }
 
@@ -21,8 +21,8 @@ class EventsTest {
         val event = ThreadUpdatedEvent()
 
         assertEquals(
-            listOf(0, null, null, null, 0, null, null, 0),
-            listOf(event.mStatus, event.mMessage, event.mDetail, event.mSessionId, event.mFid, event.mTid, event.mTitle, event.mReplyCount),
+            listOf(0, null, null, 0, null, null, 0),
+            listOf(event.mStatus, event.mMessage, event.mSessionId, event.mFid, event.mTid, event.mTitle, event.mReplyCount),
         )
     }
 }

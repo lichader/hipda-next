@@ -94,11 +94,9 @@ class HiApplication : Application(), Application.ActivityLifecycleCallbacks, Con
     }
 
     override fun onActivityResumed(activity: Activity) {
-        foregroundActivityCount++
     }
 
     override fun onActivityPaused(activity: Activity) {
-        foregroundActivityCount--
     }
 
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {
@@ -126,7 +124,6 @@ class HiApplication : Application(), Application.ActivityLifecycleCallbacks, Con
         private var settingStatus = 0
 
         private var visibleActivityCount = 0
-        private var foregroundActivityCount = 0
 
         /** The application; set when it is created, before any screen, service or worker. */
         @JvmStatic
@@ -172,11 +169,6 @@ class HiApplication : Application(), Application.ActivityLifecycleCallbacks, Con
         @JvmStatic
         fun setSettingStatus(settingStatus: Int) {
             this.settingStatus = settingStatus
-        }
-
-        @JvmStatic
-        fun isAppInForeground(): Boolean {
-            return foregroundActivityCount > 0
         }
 
         @JvmStatic

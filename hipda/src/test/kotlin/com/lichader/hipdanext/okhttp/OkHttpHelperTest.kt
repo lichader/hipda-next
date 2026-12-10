@@ -1,15 +1,14 @@
 package com.lichader.hipdanext.okhttp
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import net.gotev.cookiestore.InMemoryCookieStore
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.CookieManager
 import java.net.HttpCookie
 import java.net.URI
 
@@ -18,7 +17,7 @@ import java.net.URI
 class OkHttpHelperTest {
 
     private val client = OkHttpClient()
-    private val cookies = InMemoryCookieStore("test")
+    private val cookies = CookieManager().cookieStore
     private val okHttp = OkHttpHelper(client, cookies)
 
     private fun cookie(site: String, name: String, value: String) =
@@ -41,10 +40,10 @@ class OkHttpHelperTest {
     @Test
     fun theLoginCookieIsTheOneNamedCdbAuth() {
         cookie("https://www.4d4y.com/", "cdb_sid", "session")
-        assertFalse(okHttp.hasAuthCookie())
+        assertNull(okHttp.getAuthCookie("https://www.4d4y.com/forum/index.php"))
 
         cookie("https://www.4d4y.com/", "cdb_auth", "forum")
-        assertTrue(okHttp.hasAuthCookie())
+        assertEquals("forum", okHttp.getAuthCookie("https://www.4d4y.com/forum/index.php"))
     }
 
     @Test
@@ -54,7 +53,6 @@ class OkHttpHelperTest {
 
         okHttp.clearCookies()
 
-        assertFalse(okHttp.hasAuthCookie())
         assertTrue(cookies.cookies.isEmpty())
         assertNull(okHttp.getAuthCookie("https://www.4d4y.com/forum/attachment.php?aid=1"))
     }
