@@ -41,7 +41,7 @@ class BackupRulesTest {
 
     @Test
     fun theRulesNameTheFilesTheAppUses() {
-        assertTrue(File("src/main/kotlin/com/lichader/hipdanext/bean/HiSettingsHelper.kt").readText()
+        assertTrue(File("src/main/kotlin/com/lichader/hipdanext/bean/AccountCredentials.kt").readText()
             .contains("\"encrypted_shared_prefs\""))
         assertTrue(File("src/main/kotlin/com/lichader/hipdanext/okhttp/PersistentCookieStore.kt").readText()
             .contains("FILE = \"encrypted_cookies\""))

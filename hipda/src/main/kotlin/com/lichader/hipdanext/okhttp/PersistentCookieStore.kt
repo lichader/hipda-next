@@ -3,9 +3,8 @@ package com.lichader.hipdanext.okhttp
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import com.lichader.hipdanext.utils.Logger
+import com.lichader.hipdanext.utils.openEncryptedPrefs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.CookieStore
@@ -195,7 +194,7 @@ class PersistentCookieStore(
     companion object {
         private const val KEY = "cookies"
         private const val SESSION = -1L
-        private const val FILE = "encrypted_cookies"
+        internal const val FILE = "encrypted_cookies"
 
         /** The store this replaces; what it saved can't be read back (see above). */
         private const val OLD_FILE = "cookie"
@@ -208,13 +207,7 @@ class PersistentCookieStore(
         fun open(context: Context): PersistentCookieStore {
             context.deleteSharedPreferences(OLD_FILE)
             val prefs = try {
-                EncryptedSharedPreferences.create(
-                    FILE,
-                    MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
-                    context,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-                )
+                openEncryptedPrefs(context, FILE)
             } catch (e: Exception) {
                 Logger.e(e.javaClass.name + " : " + e.message + ", cookies are kept in memory only")
                 null

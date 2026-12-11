@@ -18,6 +18,7 @@ import android.provider.MediaStore
 import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.RequiresApi
@@ -428,4 +429,14 @@ object UIUtils {
         }
     }
 
+}
+
+/** The activity this context is of, through the [ContextWrapper]s around it, such as those of Compose and Hilt. */
+fun Context.requireActivity(): Activity = checkNotNull(UIUtils.findActivity(this)) { "Not in an activity: $this" }
+
+/** Hides the activity's soft keyboard, and takes the focus from the view that had it. */
+fun Activity.hideKeyboard() {
+    val focused = currentFocus ?: window.decorView
+    getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(focused.windowToken, 0)
+    focused.clearFocus()
 }

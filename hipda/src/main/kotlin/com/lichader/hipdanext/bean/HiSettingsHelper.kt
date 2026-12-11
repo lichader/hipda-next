@@ -6,21 +6,15 @@ import android.preference.PreferenceManager
 import android.text.TextUtils
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.service.NotiHelper
 import com.lichader.hipdanext.ui.theme.AppFont
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.HiUtils
-import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Collections
 import java.util.Date
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,16 +30,8 @@ class HiSettingsHelper {
 
     private val mCtx: Context
     private val mSharedPref: SharedPreferences
-    private val mEncrytedSharedPref: SharedPreferences?
-
-    // The saved accounts, as JSON, for when there is no credential store.
-    private var mProfiles = "{}"
-
-    private var mUsername = ""
-    private var mPassword = ""
-    private var mSecQuestion = ""
-    private var mSecAnswer = ""
-    private var mUid = ""
+    private val mCredentials: AccountCredentials
+    private val mBlacklist: Blacklist
 
     private var mShowStickThreads = false
     private var mSortByPostTimeByForum: Set<String> = emptySet()
@@ -58,10 +44,6 @@ class HiSettingsHelper {
     private var mDarkTheme = ""
     private var mFont = ""
     private var mForums: List<Int> = ArrayList()
-
-    /** Read on any thread; never changed, only replaced. */
-    @Volatile
-    private var mBlacklists: List<String> = emptyList()
 
     private var mMaxPostsInPage = 0
     private var mLastForumId = 0
@@ -83,39 +65,29 @@ class HiSettingsHelper {
     // --------------- THIS IS NOT IN PERF -----------
 
     @Inject
-    constructor(@ApplicationContext context: Context) : this(context, openCredentialStore(context))
+    constructor(@ApplicationContext context: Context) : this(context, AccountCredentials.open(context))
 
     /** With [credentialStore] in place of the encrypted one: Robolectric has no keystore. */
     @VisibleForTesting
     internal constructor(context: Context, credentialStore: SharedPreferences?) {
         mCtx = context
         mSharedPref = PreferenceManager.getDefaultSharedPreferences(mCtx)
-        mEncrytedSharedPref = credentialStore
+        mCredentials = AccountCredentials(credentialStore)
+        mBlacklist = Blacklist(mSharedPref)
         reload()
         // Only a password an older version saved, for one last automatic login (see password).
-        mPassword = readCredential(PERF_PASSWORD, "")
-        mSecAnswer = readCredential(PERF_SECANSWER, "")
+        mCredentials.readSavedPassword()
     }
 
     /** Whether credentials are saved (encrypted) for the next run; if not, they last until the app stops. */
     val isCredentialStorageAvailable: Boolean
-        get() = mEncrytedSharedPref != null
-
-    private fun readCredential(key: String, current: String): String {
-        return if (mEncrytedSharedPref != null) mEncrytedSharedPref.getString(key, "")!! else current
-    }
-
-    private fun writeCredential(key: String, value: String) {
-        mEncrytedSharedPref?.edit { putString(key, value) }
-    }
+        get() = mCredentials.isAvailable
 
     val sharedPref: SharedPreferences
         get() = mSharedPref
 
     fun reload() {
-        getUsernameFromPref()
-        getUidFromPref()
-        getSecQuestionFromPref()
+        mCredentials.reload()
         isShowStickThreadsFromPref()
         isSortByPostTimeByForumFromPref()
         isAddTailFromPref()
@@ -130,154 +102,65 @@ class HiSettingsHelper {
         isNotiTaskEnabledFromPref()
         getForumServerFromPref()
         getImageHostFromPref()
-        getBlacklistsFromPref()
+        mBlacklist.reload()
     }
 
     /** Whether a username and password are at hand for a login. */
     val isLoginInfoValid: Boolean
-        get() = mUsername.isNotEmpty() && mPassword.isNotEmpty()
+        get() = username.isNotEmpty() && password.isNotEmpty()
 
     var username: String
-        get() = mUsername
+        get() = mCredentials.username
         set(username) {
-            mUsername = username
-            writeCredential(PERF_USERNAME, username)
+            mCredentials.username = username
         }
-
-    private fun getUsernameFromPref(): String {
-        mUsername = readCredential(PERF_USERNAME, mUsername)
-        return mUsername
-    }
 
     /**
      * The password for the login it was typed for. It is kept in memory only and never saved (#4): the forum's
      * session cookie keeps the account logged in, and when the session ends the user logs in again.
      */
     var password: String
-        get() = mPassword
+        get() = mCredentials.password
         set(password) {
-            mPassword = password
+            mCredentials.password = password
         }
 
     var uid: String
-        get() = mUid
+        get() = mCredentials.uid
         set(uid) {
-            mUid = uid
-            writeCredential(PERF_UID, uid)
+            mCredentials.uid = uid
         }
-
-    private fun getUidFromPref(): String {
-        mUid = readCredential(PERF_UID, mUid)
-        return mUid
-    }
 
     var secQuestion: String
-        get() = mSecQuestion
+        get() = mCredentials.secQuestion
         set(secQuestion) {
-            mSecQuestion = secQuestion
-            writeCredential(PERF_SECQUESTION, secQuestion)
+            mCredentials.secQuestion = secQuestion
         }
-
-    private fun getSecQuestionFromPref(): String {
-        mSecQuestion = readCredential(PERF_SECQUESTION, mSecQuestion)
-        return mSecQuestion
-    }
 
     /** The security answer for one login, kept in memory only, like the password. */
     var secAnswer: String
-        get() = mSecAnswer
+        get() = mCredentials.secAnswer
         set(secAnswer) {
-            mSecAnswer = secAnswer
+            mCredentials.secAnswer = secAnswer
         }
 
     /**
      * Forgets the password and security answer: in memory, the ones an older version saved, and the ones in
      * saved accounts (#4).
      */
-    fun forgetSavedPassword() {
-        mPassword = ""
-        mSecAnswer = ""
-        if (mEncrytedSharedPref == null)
-            return
-        if (mEncrytedSharedPref.contains(PERF_PASSWORD) || mEncrytedSharedPref.contains(PERF_SECANSWER))
-            mEncrytedSharedPref.edit { remove(PERF_PASSWORD).remove(PERF_SECANSWER) }
-        val json = mEncrytedSharedPref.getString(PERF_PROFILES, "")!!
-        // Profile no longer has these fields, so saving the accounts again leaves them out.
-        if (json.contains("\"password\"") || json.contains("\"secAnswer\""))
-            saveProfiles(profiles)
-    }
+    fun forgetSavedPassword() = mCredentials.forgetSavedPassword()
 
     val profiles: MutableMap<String, Profile>
-        get() {
-            val profilesValue = readCredential(PERF_PROFILES, mProfiles)
-            val gson = Gson()
-            val profilesType = object : TypeToken<Map<String, Profile>>() {
-            }.type
-            val profiles: Map<String, Profile?>? = try {
-                gson.fromJson(profilesValue, profilesType)
-            } catch (e: Exception) {
-                Logger.e(e)
-                null
-            }
-            // Keyed by the username in upper case, whatever the device's language, and without entries
-            // that are null or have no username (TD-21).
-            val byKey = HashMap<String, Profile>()
-            if (profiles != null) {
-                for (profile in profiles.values) {
-                    val username = profile?.username
-                    if (profile != null && !username.isNullOrEmpty())
-                        byKey[profileKey(username)] = profile
-                }
-            }
-            return byKey
-        }
+        get() = mCredentials.profiles
 
-    fun getProfile(username: String): Profile? {
-        return profiles[profileKey(username)]
-    }
+    fun getProfile(username: String): Profile? = mCredentials.getProfile(username)
 
-    fun saveCurrentProfile() {
-        if (TextUtils.isEmpty(username))
-            return
-        val profile = Profile(username, uid, secQuestion)
-        val profiles = this.profiles
-        profiles[profileKey(username)] = profile
-        saveProfiles(profiles)
-    }
+    fun saveCurrentProfile() = mCredentials.saveCurrentProfile()
 
-    fun removeProfile(username: String) {
-        val profiles = this.profiles
-        profiles.remove(profileKey(username))
-        saveProfiles(profiles)
-    }
-
-    private fun saveProfiles(profiles: Map<String, Profile>) {
-        val profilesType = object : TypeToken<Map<String, Profile>>() {
-        }.type
-        mProfiles = Gson().toJson(profiles, profilesType)
-        writeCredential(PERF_PROFILES, mProfiles)
-    }
+    fun removeProfile(username: String) = mCredentials.removeProfile(username)
 
     /** Moves credentials that older versions saved unencrypted into the credential store. */
-    fun migrateEncrytSettings() {
-        if (mEncrytedSharedPref != null
-            && !TextUtils.isEmpty(mSharedPref.getString(PERF_USERNAME, ""))
-        ) {
-            username = mSharedPref.getString(PERF_USERNAME, "")!!
-            password = mSharedPref.getString(PERF_PASSWORD, "")!!
-            uid = mSharedPref.getString(PERF_UID, "")!!
-            secQuestion = mSharedPref.getString(PERF_SECQUESTION, "")!!
-            secAnswer = mSharedPref.getString(PERF_SECANSWER, "")!!
-
-            mSharedPref.edit {
-                remove(PERF_USERNAME)
-                remove(PERF_PASSWORD)
-                remove(PERF_UID)
-                remove(PERF_SECQUESTION)
-                remove(PERF_SECANSWER)
-            }
-        }
-    }
+    fun migrateEncrytSettings() = mCredentials.migrateFrom(mSharedPref)
 
     var isShowStickThreads: Boolean
         get() = mShowStickThreads
@@ -472,30 +355,10 @@ class HiSettingsHelper {
 
     /** A copy of the list given to the setter, or the one read from the preferences, which never changes. */
     var blacklists: List<String>
-        get() = mBlacklists
+        get() = mBlacklist.blacklists
         set(blacklists) {
-            mBlacklists = blacklists.toList()
-            val sb = StringBuilder()
-            for (username in blacklists) {
-                if (!TextUtils.isEmpty(username)) {
-                    if (sb.isNotEmpty())
-                        sb.append("\n")
-                    sb.append(username)
-                }
-            }
-            mSharedPref.edit { putString(PERF_BLACKLIST, sb.toString()) }
+            mBlacklist.blacklists = blacklists
         }
-
-    private fun getBlacklistsFromPref(): List<String> {
-        val usernames = mSharedPref.getString(PERF_BLACKLIST, "")!!.split("\n")
-        val blacklists = ArrayList<String>()
-        for (username in usernames) {
-            if (!TextUtils.isEmpty(username) && !blacklists.contains(username))
-                blacklists.add(username)
-        }
-        mBlacklists = blacklists
-        return blacklists
-    }
 
     /** Whether a blacklisted user's posts fold to one row that opens, or are hidden as before. */
     var isFoldBlockedPosts: Boolean
@@ -507,23 +370,11 @@ class HiSettingsHelper {
         get() = getBooleanValue(PERF_UPLOAD_ORIGINAL, false)
         set(original) = setBooleanValue(PERF_UPLOAD_ORIGINAL, original)
 
-    fun isInBlacklist(username: String?): Boolean {
-        return mBlacklists.contains(username)
-    }
+    fun isInBlacklist(username: String?): Boolean = mBlacklist.isInBlacklist(username)
 
-    @Synchronized
-    fun addToBlacklist(username: String?) {
-        if (!username.isNullOrEmpty() && !mBlacklists.contains(username)) {
-            blacklists = mBlacklists + username
-        }
-    }
+    fun addToBlacklist(username: String?) = mBlacklist.addToBlacklist(username)
 
-    @Synchronized
-    fun removeFromBlacklist(username: String?) {
-        if (!username.isNullOrEmpty()) {
-            blacklists = mBlacklists - username
-        }
-    }
+    fun removeFromBlacklist(username: String?) = mBlacklist.removeFromBlacklist(username)
 
     /** 字体大小: [TextScale.FOLLOW_SYSTEM], or the percentage the app's text takes in place of the system's. */
     var fontScale: Int
@@ -702,14 +553,7 @@ class HiSettingsHelper {
     }
 
     companion object {
-        /* begin of encrypted user info */
-        private const val PERF_USERNAME = "PERF_USERNAME"
-        private const val PERF_PASSWORD = "PERF_PASSWORD"
-        private const val PERF_UID = "PERF_UID"
-        private const val PERF_SECQUESTION = "PERF_SECQUESTION"
-        private const val PERF_SECANSWER = "PERF_SECANSWER"
-        private const val PERF_PROFILES = "PERF_PROFILES"
-        /* end of encrypted user info */
+        // The credentials' keys are in AccountCredentials.
 
         const val PERF_SHOWSTICKTHREADS = "PERF_SHOWSTICKTHREADS"
         const val PERF_SORTBYPOSTTIME_BY_FORUM = "PERF_SORTBYPOSTTIME_BY_FORUM"
@@ -754,33 +598,5 @@ class HiSettingsHelper {
         const val THEME_DARK = "dark"
         const val THEME_BLACK = "black"
         const val MAX_TAIL_TEXT_LENGTH = 12
-
-        /**
-         * The encrypted preferences that hold the credentials, or null if they can't be opened, for
-         * example when the keystore has no usable key. Credentials are never written to the ordinary
-         * preferences instead (TD-02): without this store they live in memory for this run, and the user
-         * logs in again after a restart. The encrypted file is left alone, so a later run whose key works
-         * still finds what it saved.
-         */
-        private fun openCredentialStore(context: Context): SharedPreferences? {
-            return try {
-                val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-                EncryptedSharedPreferences.create(
-                    "encrypted_shared_prefs",
-                    masterKey,
-                    context,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-                )
-            } catch (e: Exception) {
-                Logger.e(e.javaClass.name + " : " + e.message + ", credentials are kept in memory only")
-                null
-            }
-        }
-
-        /** The key of a saved account: the same in every locale, so a Turkish "i" doesn't become "İ". */
-        private fun profileKey(username: String): String {
-            return username.uppercase(Locale.ROOT)
-        }
     }
 }

@@ -2,40 +2,28 @@ package com.lichader.hipdanext.ui.main
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,44 +80,14 @@ internal fun filterSaved(items: List<SavedThread>, query: String): List<SavedThr
  * known, then the threads whose title, forum or latest poster has [query] in it, a bell on those with reminders on. A
  * long press opens the thread's sheet.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SavedList(state: MainScreenState, query: String, contentPadding: PaddingValues, onAction: (MainAction) -> Unit) {
     val saved = state.saved
-    val direction = LocalLayoutDirection.current
     val listState = rememberLazyListState()
-    ScrollToTopEffect(listState)
-    // Pulling shows the indicator until that load ends.
-    var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(saved.loading) { if (!saved.loading) pulled = false }
     val shown = remember(saved.items, query) { filterSaved(saved.items, query) }
-    PullToRefreshBox(
-        isRefreshing = pulled,
-        onRefresh = {
-            pulled = true
-            onAction(MainAction.RefreshSaved)
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = contentPadding.calculateStartPadding(direction),
-                top = contentPadding.calculateTopPadding(),
-                end = contentPadding.calculateEndPadding(direction),
-            ),
-    ) {
-        LazyColumn(
-            state = listState,
-            // Room at the end for the navigation bar, so it never covers the last thread.
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "heading") {
-                Text(
-                    "收藏",
-                    style = MaterialTheme.typography.displaySmallEmphasized,
-                    modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
-                )
-            }
+    RefreshFrame(saved.loading, contentPadding, onRefresh = { onAction(MainAction.RefreshSaved) }) {
+        PageList(listState, contentPadding.calculateBottomPadding()) {
+            headingItem("收藏")
             item(key = "lists") {
                 val lists = SavedThreads.entries
                 ConnectedButtons(
@@ -138,29 +96,17 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
                 ) { onAction(MainAction.SwitchSaved(lists[it])) }
             }
             if (saved.items.isEmpty() && saved.loading) {
-                item(key = "loading") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 64.dp),
-                        Alignment.Center,
-                    ) { LoadingIndicator() }
-                }
-                return@LazyColumn
+                loadingItem("loading")
+                return@PageList
             }
             if (shown.isEmpty() && !saved.loading) {
-                item(key = "empty") {
-                    Text(
-                        when {
-                            saved.items.isNotEmpty() -> "没有找到符合的帖子"
-                            saved.list == SavedThreads.FAVORITES -> "还没有收藏的帖子"
-                            else -> "还没有开了提醒的帖子"
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp, top = 16.dp),
-                    )
-                }
+                emptyItem(
+                    when {
+                        saved.items.isNotEmpty() -> "没有找到符合的帖子"
+                        saved.list == SavedThreads.FAVORITES -> "还没有收藏的帖子"
+                        else -> "还没有开了提醒的帖子"
+                    },
+                )
             }
             if (shown.isNotEmpty()) {
                 // The buttons above say which list it is.
@@ -204,16 +150,7 @@ internal fun SavedList(state: MainScreenState, query: String, contentPadding: Pa
                     }
                 })
             }
-            if (saved.loading && saved.items.isNotEmpty()) {
-                item(key = "loading-more") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        Alignment.Center,
-                    ) { LoadingIndicator() }
-                }
-            }
+            if (saved.loading && saved.items.isNotEmpty()) loadingItem("loading-more", more = true)
         }
     }
     // A search only filters what is loaded: no more pages are asked for while it is on.

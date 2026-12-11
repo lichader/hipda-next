@@ -1,14 +1,8 @@
 package com.lichader.hipdanext.ui.post
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,16 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
@@ -43,19 +32,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -63,8 +45,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +56,8 @@ import com.lichader.hipdanext.ui.EditorState
 import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.PostViewModel
 import com.lichader.hipdanext.utils.UIUtils
+import com.lichader.hipdanext.utils.hideKeyboard
+import com.lichader.hipdanext.utils.requireActivity
 
 /** The test tag of the quick-reply bar. */
 internal const val QUICK_REPLY_TAG = "quick_reply"
@@ -118,53 +100,23 @@ fun QuickReplyBar(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val activity = context.findActivity()
+    val activity = LocalContext.current.requireActivity()
     val owner = checkNotNull(LocalViewModelStoreOwner.current)
     val viewModel = remember(owner, args) { postViewModel(owner, args) }
     val current by rememberUpdatedState(viewModel)
     val close by rememberUpdatedState(onClose)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { viewModel.uploadImages(it) }
 
-    var panel by rememberSaveable { mutableStateOf(false) }
-    var blank by remember { mutableStateOf(viewModel.content.isBlank()) }
-
-    val textColor = colors.onSurface.toArgb()
-    val hintColor = colors.onSurfaceVariant.toArgb()
-    val box = remember {
-        PostTextBox(context).apply {
-            background = null
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE
-            maxLines = 5
-            hint = "说点什么…"
-            setTextColor(textColor)
-            setHintTextColor(hintColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.postTextSize.toFloat())
-            setText(viewModel.content)
-            doAfterTextChanged {
-                current.setContent(it.toString())
-                blank = it.isNullOrBlank()
-            }
-            onSelection = { current.setCursor(it) }
-            // Tapping the text brings the keyboard back in the smileys' place.
-            setOnClickListener { panel = false }
-        }
+    // The post's images show in the text as 图片 N blocks, as in the editor; the box follows the bar's post.
+    val input = rememberPostInput(viewModel, state, settings.postTextSize) {
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        maxLines = 5
     }
-    // The post's images show in the text as 图片 N blocks, as in the editor.
-    val imageBlocks = ImageBlockStyle(state.imageNumbers, colors.secondaryContainer.toArgb(), colors.onSecondaryContainer.toArgb())
-    SideEffect { box.images = imageBlocks }
-    // The post's text changed, or the bar's post did: the box follows, with the cursor where the editor put it.
-    LaunchedEffect(viewModel, state.textVersion) {
-        if (box.text.toString() != viewModel.content) box.setText(viewModel.content)
-        val cursor = viewModel.cursor
-        box.setSelection(if (cursor in 0..box.length()) cursor else box.length())
-    }
+    val box = input.box
     // The bar opens with the keyboard.
-    LaunchedEffect(Unit) { if (!panel) box.post { box.showKeyboard() } }
+    LaunchedEffect(Unit) { if (!input.panel) box.post { box.showKeyboard() } }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -195,26 +147,9 @@ fun QuickReplyBar(
         }
     }
 
-    // The smileys open as high as the keyboard was.
-    val imeBottom = WindowInsets.ime.getBottom(density)
-    var keyboardHeight by rememberSaveable { mutableIntStateOf(0) }
-    SideEffect { if (imeBottom > keyboardHeight) keyboardHeight = imeBottom }
-    val panelHeight = if (keyboardHeight > 0) with(density) { keyboardHeight.toDp() } else 280.dp
-
-    // Back closes the bar; with the smileys open, it closes them first.
+    // Back closes the bar; with the smileys open, it closes them first (SmileysOrKeyboard).
     BackHandler(onBack = onClose)
-    BackHandler(enabled = panel) { panel = false }
 
-    val togglePanel = {
-        if (panel) {
-            panel = false
-            box.showKeyboard()
-        } else {
-            box.requestFocus()
-            box.hideKeyboard()
-            panel = true
-        }
-    }
     // ×: the text and images written for the floor go on as a reply to the thread; the floor's draft goes.
     val replyToThread = {
         val next = quickReplyArgs(threadReply())
@@ -286,12 +221,7 @@ fun QuickReplyBar(
                         .fillMaxWidth()
                         .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
                 ) {
-                    IconButton(onClick = togglePanel) {
-                        Icon(
-                            painterResource(if (panel) R.drawable.ic_keyboard else R.drawable.ic_mood),
-                            contentDescription = if (panel) "键盘" else "表情",
-                        )
-                    }
+                    SmileyToggle(input)
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = colors.surfaceContainerLowest,
@@ -300,8 +230,9 @@ fun QuickReplyBar(
                             .heightIn(min = 48.dp),
                     ) {
                         Box(contentAlignment = Alignment.CenterStart) {
-                            AndroidView(
-                                factory = { box },
+                            SmileyTextBox(
+                                input,
+                                hint = "说点什么…",
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -314,7 +245,7 @@ fun QuickReplyBar(
                     val waiting = state.waitSeconds > 0
                     FilledIconButton(
                         onClick = viewModel::send,
-                        enabled = !blank && !waiting && !busy,
+                        enabled = !input.blank && !waiting && !busy,
                         modifier = Modifier.semantics {
                             contentDescription = "发送"
                             if (waiting) stateDescription = "${state.waitSeconds} 秒后可以发送"
@@ -324,31 +255,9 @@ fun QuickReplyBar(
                     }
                 }
             }
-            if (panel) {
-                EmojiPanel(
-                    onSmiley = box::input,
-                    onBackspace = box::backspace,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(panelHeight)
-                        .testTag(QUICK_REPLY_SMILEYS_TAG),
-                )
-            } else {
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars)))
-            }
+            SmileysOrKeyboard(input, QUICK_REPLY_SMILEYS_TAG)
         }
     }
     UnusedImagesDialog(state, viewModel)
     SessionExpiredSheet(state, viewModel, settings)
-}
-
-private fun Activity.hideKeyboard() {
-    getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
-    currentFocus?.clearFocus()
-}
-
-private tailrec fun Context.findActivity(): Activity = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> error("The quick-reply bar shows in an activity")
 }
