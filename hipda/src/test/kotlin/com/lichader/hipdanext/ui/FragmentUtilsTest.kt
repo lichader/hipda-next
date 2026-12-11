@@ -34,15 +34,12 @@ class FragmentUtilsTest {
         controller.pause().stop().destroy()
     }
 
-    /** What [FragmentUtils.parseUrl] makes of [url], as the fields that matter. */
-    private fun link(url: String): List<Any?>? = FragmentUtils.parseUrl(url)?.let {
-        listOf(it.type, it.fid, it.tid, it.page, it.floor, it.postId, it.uid)
-    }
+    private fun link(url: String) = FragmentUtils.parseUrl(url)
 
     @Test
     fun aForumLinkOpensAForumTheAppKnows() {
-        assertEquals(listOf(FragmentArgs.TYPE_FORUM, 2, null, 0, 0, null, null), link(forum + "forumdisplay.php?fid=2"))
-        assertEquals(listOf(FragmentArgs.TYPE_FORUM, 6, null, 0, 0, null, null), link(forum + "forumdisplay.php?fid=6&page=3"))
+        assertEquals(FragmentArgs.Forum(2), link(forum + "forumdisplay.php?fid=2"))
+        assertEquals(FragmentArgs.Forum(6), link(forum + "forumdisplay.php?fid=6&page=3"))
         assertNull(link(forum + "forumdisplay.php?fid=999"))
         assertNull(link(forum + "forumdisplay.php?fid=0"))
         assertNull(link(forum + "forumdisplay.php?fid=abc"))
@@ -51,10 +48,10 @@ class FragmentUtilsTest {
 
     @Test
     fun aThreadLinkOpensTheThreadAtItsPage() {
-        assertEquals(listOf(FragmentArgs.TYPE_THREAD, 0, "3000001", 0, 0, null, null), link(forum + "viewthread.php?tid=3000001"))
-        assertEquals(listOf(FragmentArgs.TYPE_THREAD, 0, "3000001", 4, 0, null, null), link(forum + "viewthread.php?tid=3000001&extra=&page=4"))
-        assertEquals(listOf(FragmentArgs.TYPE_THREAD, 0, "3000001", 0, 0, null, null), link(forum + "viewthread.php?tid=3000001&page=0"))
-        assertEquals(listOf(FragmentArgs.TYPE_THREAD, 0, "3000001", 0, 0, null, null), link(forum + "viewthread.php?tid=3000001&page=x"))
+        assertEquals(FragmentArgs.Thread("3000001"), link(forum + "viewthread.php?tid=3000001"))
+        assertEquals(FragmentArgs.Thread("3000001", page = 4), link(forum + "viewthread.php?tid=3000001&extra=&page=4"))
+        assertEquals(FragmentArgs.Thread("3000001"), link(forum + "viewthread.php?tid=3000001&page=0"))
+        assertEquals(FragmentArgs.Thread("3000001"), link(forum + "viewthread.php?tid=3000001&page=x"))
         assertNull(link(forum + "viewthread.php?tid=0"))
         assertNull(link(forum + "viewthread.php?tid=x"))
         assertNull(link(forum + "viewthread.php?page=2"))
@@ -63,11 +60,11 @@ class FragmentUtilsTest {
     @Test
     fun aRedirectOpensTheLastPostOrAPost() {
         assertEquals(
-            listOf(FragmentArgs.TYPE_THREAD, 0, "3000001", ThreadScreenActivity.LAST_PAGE, ThreadScreenActivity.LAST_FLOOR_OF_PAGE, null, null),
+            FragmentArgs.Thread("3000001", ThreadScreenActivity.LAST_PAGE, ThreadScreenActivity.LAST_FLOOR_OF_PAGE),
             link(forum + "redirect.php?tid=3000001&goto=lastpost"),
         )
         assertEquals(
-            listOf(FragmentArgs.TYPE_THREAD, 0, "3000001", 0, 0, "5000001", null),
+            FragmentArgs.Thread("3000001", postId = "5000001"),
             link(forum + "redirect.php?goto=findpost&ptid=3000001&pid=5000001"),
         )
         assertNull(link(forum + "redirect.php?tid=0&goto=lastpost"))
@@ -80,22 +77,22 @@ class FragmentUtilsTest {
 
     @Test
     fun aPostLinkOpensThePost() {
-        assertEquals(listOf(FragmentArgs.TYPE_THREAD, 0, null, 0, 0, "5000001", null), link(forum + "gotopost.php?pid=5000001"))
+        assertEquals(FragmentArgs.Thread(null, postId = "5000001"), link(forum + "gotopost.php?pid=5000001"))
         assertNull(link(forum + "gotopost.php?pid=0"))
         assertNull(link(forum + "gotopost.php"))
     }
 
     @Test
     fun aSpaceLinkOpensTheUser() {
-        assertEquals(listOf(FragmentArgs.TYPE_USER_INFO, 0, null, 0, 0, null, "200001"), link(forum + "space.php?uid=200001"))
-        assertEquals(listOf(FragmentArgs.TYPE_USER_INFO, 0, null, 0, 0, null, "200001"), link(forum + "space.php?action=viewpro&uid=200001"))
+        assertEquals(FragmentArgs.UserInfo("200001"), link(forum + "space.php?uid=200001"))
+        assertEquals(FragmentArgs.UserInfo("200001"), link(forum + "space.php?action=viewpro&uid=200001"))
         assertNull(link(forum + "space.php?uid=x"))
         assertNull(link(forum + "space.php?username=someone"))
     }
 
     @Test
     fun aLinkIsTheForumsWhenItHasTheDomainAfterADot() {
-        assertEquals(FragmentArgs.TYPE_THREAD, link("http://img02.4d4y.com/forum/viewthread.php?tid=1")?.get(0))
+        assertEquals(FragmentArgs.Thread("1"), link("http://img02.4d4y.com/forum/viewthread.php?tid=1"))
         // Only ".4d4y.com/forum/" counts, so the bare domain is not taken for the forum.
         assertNull(link("https://4d4y.com/forum/viewthread.php?tid=1"))
         assertNull(link("https://example.invalid/forum/viewthread.php?tid=1"))
@@ -114,14 +111,14 @@ class FragmentUtilsTest {
 
     @Test
     fun theAppsOwnIntentsOpenTheirPages() {
-        for ((action, type) in listOf(
-            Constants.INTENT_SMS to FragmentArgs.TYPE_SMS,
-            Constants.INTENT_SEARCH to FragmentArgs.TYPE_SEARCH,
-            Constants.INTENT_FAVORITE to FragmentArgs.TYPE_FAVORITE,
-            Constants.INTENT_NEW_THREAD to FragmentArgs.TYPE_NEW_THREAD,
-            Constants.INTENT_NEW_POSTS to FragmentArgs.TYPE_NEW_POSTS,
+        for ((action, place) in listOf(
+            Constants.INTENT_SMS to FragmentArgs.Sms,
+            Constants.INTENT_SEARCH to FragmentArgs.Search,
+            Constants.INTENT_FAVORITE to FragmentArgs.Favorite,
+            Constants.INTENT_NEW_THREAD to FragmentArgs.NewThread(),
+            Constants.INTENT_NEW_POSTS to FragmentArgs.NewPosts,
         )) {
-            assertEquals(action, type, FragmentUtils.parse(intent(action))!!.type)
+            assertEquals(action, place, FragmentUtils.parse(intent(action)))
         }
         assertNull(FragmentUtils.parse(null))
         assertNull(FragmentUtils.parse(intent(null)))
@@ -130,10 +127,10 @@ class FragmentUtilsTest {
 
     @Test
     fun aLinkIntentOpensWhatTheLinkNames() {
-        val args = FragmentUtils.parse(Intent(Intent.ACTION_VIEW, Uri.parse(forum + "viewthread.php?tid=3000001&page=2")))!!
-        assertEquals(listOf(FragmentArgs.TYPE_THREAD, "3000001", 2), listOf(args.type, args.tid, args.page))
+        val args = FragmentUtils.parse(Intent(Intent.ACTION_VIEW, Uri.parse(forum + "viewthread.php?tid=3000001&page=2")))
+        assertEquals(FragmentArgs.Thread("3000001", page = 2), args)
         // The app's own action wins over a link.
-        assertEquals(FragmentArgs.TYPE_SMS, FragmentUtils.parse(Intent(Constants.INTENT_SMS, Uri.parse(forum + "viewthread.php?tid=1")))!!.type)
+        assertEquals(FragmentArgs.Sms, FragmentUtils.parse(Intent(Constants.INTENT_SMS, Uri.parse(forum + "viewthread.php?tid=1"))))
     }
 
     private fun notification(sms: Int?, threads: Int?, uid: String?, username: String?) = Intent(Constants.INTENT_NOTIFICATION).apply {
@@ -145,14 +142,13 @@ class FragmentUtilsTest {
 
     @Test
     fun aNotificationOpensTheConversationTheMessagesOrTheNotices() {
-        val one = FragmentUtils.parse(notification(1, 0, "200001", "someone"))!!
-        assertEquals(listOf(FragmentArgs.TYPE_SMS_DETAIL, "200001", "someone"), listOf(one.type, one.uid, one.username))
+        assertEquals(FragmentArgs.SmsDetail("200001", "someone"), FragmentUtils.parse(notification(1, 0, "200001", "someone")))
 
-        assertEquals(FragmentArgs.TYPE_SMS, FragmentUtils.parse(notification(1, 0, "200001", ""))!!.type)
-        assertEquals(FragmentArgs.TYPE_SMS, FragmentUtils.parse(notification(1, 0, "x", "someone"))!!.type)
-        assertEquals(FragmentArgs.TYPE_SMS, FragmentUtils.parse(notification(2, 3, "200001", "someone"))!!.type)
-        assertEquals(FragmentArgs.TYPE_THREAD_NOTIFY, FragmentUtils.parse(notification(0, 3, null, null))!!.type)
-        assertEquals(FragmentArgs.TYPE_THREAD_NOTIFY, FragmentUtils.parse(notification(null, 1, null, null))!!.type)
+        assertEquals(FragmentArgs.Sms, FragmentUtils.parse(notification(1, 0, "200001", "")))
+        assertEquals(FragmentArgs.Sms, FragmentUtils.parse(notification(1, 0, "x", "someone")))
+        assertEquals(FragmentArgs.Sms, FragmentUtils.parse(notification(2, 3, "200001", "someone")))
+        assertEquals(FragmentArgs.ThreadNotify, FragmentUtils.parse(notification(0, 3, null, null)))
+        assertEquals(FragmentArgs.ThreadNotify, FragmentUtils.parse(notification(null, 1, null, null)))
         assertNull(FragmentUtils.parse(notification(0, 0, null, null)))
         assertNull(FragmentUtils.parse(notification(null, null, null, null)))
     }
@@ -234,7 +230,7 @@ class FragmentUtilsTest {
         FragmentUtils.show(activity, FragmentUtils.parse(notification(1, 0, "200001", "someone")))
         assertEquals(SmsActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
 
-        FragmentUtils.show(activity, FragmentArgs().apply { type = FragmentArgs.TYPE_NEW_THREAD; fid = 2; parentId = "p" })
+        FragmentUtils.show(activity, FragmentArgs.NewThread(2, "p"))
         val post = shadowOf(activity).nextStartedActivity
         assertEquals(PostActivity::class.java.name, post.component?.className)
         assertEquals(2, post.getIntExtra(PostActivity.ARG_FID_KEY, -1))
@@ -246,7 +242,7 @@ class FragmentUtilsTest {
         assertEquals(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP, main.flags)
 
         // A page of the main screen, or nothing, opens no screen here.
-        FragmentUtils.show(activity, FragmentArgs().apply { type = FragmentArgs.TYPE_SMS })
+        FragmentUtils.show(activity, FragmentArgs.Sms)
         FragmentUtils.show(activity, null)
         assertNull(shadowOf(activity).nextStartedActivity)
     }

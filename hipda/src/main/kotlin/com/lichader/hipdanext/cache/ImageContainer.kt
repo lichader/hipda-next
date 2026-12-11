@@ -1,43 +1,35 @@
 package com.lichader.hipdanext.cache
 
+import androidx.collection.LruCache
+
 /**
  * downloaded image cache
  */
 object ImageContainer {
 
-    private val IMAGES = LRUCache<String?, ImageInfo>(1024)
+    // The cache takes no null key: a missing address is kept under "".
+    private val IMAGES = LruCache<String, ImageInfo>(1024)
 
     // Synchronized: the image loader's threads and the main thread look up the same addresses, and a
     // lookup that creates an entry must not race another one (TD-31).
-    @JvmStatic
     @Synchronized
     fun markImageReady(url: String?, imageInfo: ImageInfo) {
-        IMAGES.put(url, imageInfo)
+        IMAGES.put(url.orEmpty(), imageInfo)
     }
 
-    @JvmStatic
     @Synchronized
     fun markImageIdle(url: String?) {
-        if (IMAGES.containsKey(url)) {
-            IMAGES.get(url)?.setStatus(ImageInfo.IDLE)
-        }
+        IMAGES[url.orEmpty()]?.setStatus(ImageInfo.IDLE)
     }
 
-    @JvmStatic
     @Synchronized
     fun getImageInfo(url: String?): ImageInfo {
-        var imageInfo = IMAGES.get(url)
-        if (imageInfo == null) {
-            imageInfo = ImageInfo(url)
-            IMAGES.put(url, imageInfo)
-        }
-        return imageInfo
+        return IMAGES[url.orEmpty()] ?: ImageInfo(url).also { IMAGES.put(url.orEmpty(), it) }
     }
 
     /** Forgets every image, for when their files are deleted with the disk cache. */
-    @JvmStatic
     @Synchronized
     fun clear() {
-        IMAGES.clear()
+        IMAGES.evictAll()
     }
 }

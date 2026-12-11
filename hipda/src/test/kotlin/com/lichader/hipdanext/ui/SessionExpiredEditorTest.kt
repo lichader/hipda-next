@@ -71,7 +71,7 @@ class SessionExpiredEditorTest {
     fun tearDown() {
         drafts.deleteDraftInBackground(written.key).joinBlocking()
         Dispatchers.resetMain()
-        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
+        PostHelper.forgetLastPost()
     }
 
     private fun handle(vararg args: Pair<String, Any?>) = SavedStateHandle(mapOf(PostActivity.ARG_PARENT_ID to "parent", *args))

@@ -126,12 +126,10 @@ class HiApplication : Application(), Application.ActivityLifecycleCallbacks, Con
         private var visibleActivityCount = 0
 
         /** The application; set when it is created, before any screen, service or worker. */
-        @JvmStatic
         fun getAppContext(): Context {
             return application
         }
 
-        @JvmStatic
         fun getAppVersion(): String {
             var version = "0.0.00"
             try {
@@ -141,37 +139,30 @@ class HiApplication : Application(), Application.ActivityLifecycleCallbacks, Con
             return version
         }
 
-        @JvmStatic
         fun isNotified(): Boolean {
             return notified
         }
 
-        @JvmStatic
         fun setNotified(b: Boolean) {
             notified = b
         }
 
-        @JvmStatic
         fun isUpdated(): Boolean {
             return updated
         }
 
-        @JvmStatic
         fun setUpdated(updated: Boolean) {
             this.updated = updated
         }
 
-        @JvmStatic
         fun getSettingStatus(): Int {
             return settingStatus
         }
 
-        @JvmStatic
         fun setSettingStatus(settingStatus: Int) {
             this.settingStatus = settingStatus
         }
 
-        @JvmStatic
         fun isAppVisible(): Boolean {
             return visibleActivityCount > 0
         }

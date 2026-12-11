@@ -1,15 +1,4 @@
 package com.lichader.hipdanext.job
 
-class ThreadUpdatedEvent : BaseEvent() {
-    @JvmField
-    var mFid = 0
-
-    @JvmField
-    var mTid: String? = null
-
-    @JvmField
-    var mTitle: String? = null
-
-    @JvmField
-    var mReplyCount = 0
-}
+/** Thread [tid] in forum [fid] has [title] and [replyCount] replies, as its last page just said. */
+data class ThreadUpdatedEvent(val fid: Int, val tid: String?, val title: String?, val replyCount: Int)

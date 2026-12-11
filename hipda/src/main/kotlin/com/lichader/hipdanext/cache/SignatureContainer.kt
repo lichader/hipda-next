@@ -1,18 +1,15 @@
 package com.lichader.hipdanext.cache
 
-import com.lichader.hipdanext.utils.Utils
+import androidx.collection.LruCache
 
 object SignatureContainer {
 
-    private val SIGS = LRUCache<String?, String?>(128)
+    // The cache takes no nulls: a missing uid is kept under "", and a missing signature is not kept, as it reads "".
+    private val SIGS = LruCache<String, String>(128)
 
-    @JvmStatic
     fun putSignature(uid: String?, signature: String?) {
-        SIGS.put(uid, signature)
+        if (signature == null) SIGS.remove(uid.orEmpty()) else SIGS.put(uid.orEmpty(), signature)
     }
 
-    @JvmStatic
-    fun getSignature(uid: String?): String {
-        return Utils.nullToText(SIGS.get(uid))
-    }
+    fun getSignature(uid: String?): String = SIGS[uid.orEmpty()].orEmpty()
 }

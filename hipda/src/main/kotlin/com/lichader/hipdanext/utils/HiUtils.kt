@@ -17,10 +17,8 @@ object HiUtils {
     const val AvatarSuffix = "_avatar_middle.jpg"
     const val ForumUrlPattern = "." + CookieDomain + "/forum/"
 
-    @JvmField
     var BaseUrl: String? = null
 
-    @JvmField
     var ImageBaseUrl: String? = null
     @JvmField
     var AvatarBaseUrl: String? = null
@@ -32,7 +30,6 @@ object HiUtils {
     const val FID_BS = 6
     const val FID_DISCOVERY = 2
 
-    @JvmField
     val FORUMS = arrayOf(
         Forum(FID_DISCOVERY, "Discovery"),
         Forum(FID_BS, "Buy & Sell"),
@@ -58,7 +55,6 @@ object HiUtils {
 
     private val FORUMS_MAP: MutableMap<Int, Forum> = LinkedHashMap(FORUMS.size)
 
-    @JvmField
     val DEFAULT_FORUMS = intArrayOf(FID_DISCOVERY, FID_BS, 7)
 
     init {
@@ -67,7 +63,6 @@ object HiUtils {
         }
     }
 
-    @JvmStatic
     fun updateBaseUrls(settings: HiSettingsHelper) {
         val imageHost = settings.imageHost ?: ImageHost
         val forumServer = settings.forumServer
@@ -85,7 +80,6 @@ object HiUtils {
      * Only such addresses get the login cookie. A look-alike such as
      * `https://example.invalid/.4d4y.com/forum/attachment.php` is not on the forum.
      */
-    @JvmStatic
     fun isForumUrl(url: String?): Boolean {
         val parsed = url?.toHttpUrlOrNull()
         return parsed != null &&
@@ -95,27 +89,22 @@ object HiUtils {
     }
 
     /** Whether `url` is a forum attachment, which downloads with the login cookie. */
-    @JvmStatic
     fun isForumAttachmentUrl(url: String?): Boolean {
         return isForumUrl(url) && url!!.toHttpUrlOrNull()!!.encodedPath == "/forum/attachment.php"
     }
 
-    @JvmStatic
     fun getForumNameByFid(fid: Int): String {
         return FORUMS_MAP[fid]?.name ?: ""
     }
 
-    @JvmStatic
     fun isForumValid(fid: Int): Boolean {
         return FORUMS_MAP.containsKey(fid)
     }
 
-    @JvmStatic
     fun getForumByFid(fid: Int): Forum? {
         return FORUMS_MAP[fid]
     }
 
-    @JvmStatic
     fun getAvatarUrlByUid(uid: String?): String {
         if (uid.isNullOrEmpty() ||
             uid.length > AVATAR_BASE.length ||
@@ -132,7 +121,6 @@ object HiUtils {
         return url
     }
 
-    @JvmStatic
     fun isValidId(id: String?): Boolean {
         return !TextUtils.isEmpty(id) && Utils.parseInt(id) > 0
     }
@@ -141,12 +129,10 @@ object HiUtils {
      * The same for every version (#4): the forum binds its login cookie to the User-Agent, so a User-Agent that
      * changed with each build ended the session at every update, and only the saved password hid that.
      */
-    @JvmStatic
     fun getUserAgent(): String {
         return UserAgentPrefix
     }
 
-    @JvmStatic
     fun replaceOldDomain(s: String): String {
         if (s.contains(".hi-pda.com")) {
             return s.replace(".hi-pda.com", ".$CookieDomain")

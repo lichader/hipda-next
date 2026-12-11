@@ -112,7 +112,7 @@ class EditorScreenTest {
     fun tearDown() {
         settings.forumServer = forumServer
         server.shutdown()
-        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
+        PostHelper.forgetLastPost()
         assertTrue("nothing is ever sent: $sent", sent.isEmpty())
     }
 

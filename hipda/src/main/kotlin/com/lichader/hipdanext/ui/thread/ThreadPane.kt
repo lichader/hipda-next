@@ -474,7 +474,7 @@ private class ThreadActions(
         when {
             HiUtils.isForumAttachmentUrl(url) -> download(url, "")
             link == null -> UIUtils.openUrlInApp(activity, url)
-            link.type == FragmentArgs.TYPE_THREAD && link.tid == tid && !link.postId.isNullOrEmpty() -> viewModel.openPost(link.postId!!, tid)
+            link is FragmentArgs.Thread && link.tid == tid && !link.postId.isNullOrEmpty() -> viewModel.openPost(link.postId, tid)
             else -> FragmentUtils.show(activity, link)
         }
     }
@@ -615,20 +615,20 @@ private class ThreadActions(
      * the forum didn't take because the session had expired goes on in the editor, with the login sheet over it.
      */
     fun onPostEvent(event: PostEvent, onClose: () -> Unit) {
-        if (event.mSessionId != sessionId) return
-        val post = event.mPostResult
+        if (event.sessionId != sessionId) return
+        val post = event.postResult
         // A thread deleted is left for the main screen too, which is stopped behind this one on a phone: its list
         // loads again when it comes back, and takes the event then.
-        val threadDeleted = event.mStatus == Constants.STATUS_SUCCESS && post?.isDelete == true && post.floor == 1
+        val threadDeleted = event.status == Constants.STATUS_SUCCESS && post?.isDelete == true && post.floor == 1
         if (!threadDeleted) services.postSender.events.take(event)
-        when (event.mStatus) {
+        when (event.status) {
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
-                showMessage(event.mMessage)
+                showMessage(event.message)
                 // The forum took the post, whose draft is gone now.
                 viewModel.loadDraft()
                 // A vote shows its result on the first page, an edit or deletion on its page; a reply is on the last.
-                when (event.mMode) {
+                when (event.mode) {
                     PostHelper.MODE_VOTE_POLL -> {
                         viewModel.voted(post?.tid.orEmpty(), post?.pollAnswers.orEmpty())
                         viewModel.reload(1)
@@ -640,17 +640,17 @@ private class ThreadActions(
                 }
             }
             else -> {
-                val draft = event.mDraft
-                val unsentId = event.mMaybeSentId
+                val draft = event.draft
+                val unsentId = event.maybeSentId
                 when {
-                    event.mSessionExpired && draft != null -> continueDraft(draft, sessionExpired = true)
+                    event.sessionExpired && draft != null -> continueDraft(draft, sessionExpired = true)
                     // It may have gone out: the card asks before anything is sent again.
                     unsentId != null -> {
                         // 正在发表... is over, and would cover the card's buttons.
                         snackbar.currentSnackbarData?.dismiss()
-                        unsent.show(unsentId, event.mMode, event.mMaybeSentCause.orEmpty())
+                        unsent.show(unsentId, event.mode, event.maybeSentCause.orEmpty())
                     }
-                    else -> showMessage(event.mMessage)
+                    else -> showMessage(event.message)
                 }
             }
         }

@@ -14,7 +14,6 @@ object Connectivity {
     /**
      * Check if there is any connectivity
      */
-    @JvmStatic
     fun isConnected(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val info = cm.activeNetworkInfo

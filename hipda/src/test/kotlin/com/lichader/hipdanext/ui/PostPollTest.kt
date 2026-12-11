@@ -63,7 +63,7 @@ class PostPollTest {
         // The drafts' thread hands its reads back on Dispatchers.Main: it must be done before Main is reset.
         drafts.deleteDraftInBackground("nothing").joinBlocking()
         Dispatchers.resetMain()
-        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
+        PostHelper.forgetLastPost()
     }
 
     private fun viewModel(mode: Int = PostHelper.MODE_NEW_THREAD, saved: Map<String, Any?> = emptyMap()) = PostViewModel(

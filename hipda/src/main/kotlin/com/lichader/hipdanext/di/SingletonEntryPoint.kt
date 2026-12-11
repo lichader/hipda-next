@@ -36,7 +36,6 @@ interface SingletonEntryPoint {
     fun notiHelper(): NotiHelper
 
     companion object {
-        @JvmStatic
         fun get(): SingletonEntryPoint {
             return EntryPointAccessors.fromApplication(HiApplication.getAppContext(), SingletonEntryPoint::class.java)
         }

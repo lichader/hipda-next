@@ -58,7 +58,7 @@ class IntentActivity : AppCompatActivity() {
             var clearActivities = !HiApplication.isAppVisible()
             val args = FragmentUtils.parse(intent)
             if (!clearActivities) {
-                clearActivities = args != null && args.type == FragmentArgs.TYPE_FORUM
+                clearActivities = args is FragmentArgs.Forum
             }
             if (clearActivities) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

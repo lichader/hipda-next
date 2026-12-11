@@ -29,7 +29,6 @@ data class UpdateManifest(
         private val SHA256 = Regex("[0-9a-f]{64}")
 
         /** Parses update.json. Throws [IllegalArgumentException] if it is malformed or misses a field. */
-        @JvmStatic
         fun parse(json: String): UpdateManifest {
             val root = try {
                 JsonParser.parseString(json).asJsonObject

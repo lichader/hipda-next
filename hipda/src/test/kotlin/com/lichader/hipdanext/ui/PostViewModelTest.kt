@@ -78,7 +78,7 @@ class PostViewModelTest {
         drafts.deleteDraftInBackground("nothing").joinBlocking()
         Dispatchers.resetMain()
         // The wait between posts is the app's; other tests start without one.
-        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
+        PostHelper.forgetLastPost()
     }
 
     private fun viewModel(

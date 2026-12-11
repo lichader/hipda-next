@@ -195,7 +195,7 @@ class SimpleListViewModelTest {
     fun aFailureIsInTheStateUntilTheNextLoadStarts() = runTest(dispatcher) {
         repository.error = ForumException.Network(UnknownHostException())
         val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH_USER_THREADS)
-        viewModel.setSearch(SearchBean().apply { uid = "100002" })
+        viewModel.setSearch(SearchBean(uid = "100002"))
         viewModel.refresh()
         advanceUntilIdle()
         assertEquals(SimpleListViewModel.UiState(error = "请检查网络连接."), viewModel.state.value)
@@ -212,7 +212,7 @@ class SimpleListViewModelTest {
     @Test
     fun aUserWithoutThreadsIsACompleteEmptyListNotAFailure() = runTest(dispatcher) {
         val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH_USER_THREADS)
-        viewModel.setSearch(SearchBean().apply { uid = "100002" })
+        viewModel.setSearch(SearchBean(uid = "100002"))
         viewModel.refresh()
         advanceUntilIdle()
 
@@ -329,10 +329,7 @@ class SimpleListViewModelTest {
     fun aSearchIsPassedOnAndKeptAcrossRefreshes() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1"))
         val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
-        val search = SearchBean().apply { query = "Android" }
-
-        viewModel.setSearch(search)
-        search.query = "changed afterwards"
+        viewModel.setSearch(SearchBean(query = "Android"))
         viewModel.refresh()
         advanceUntilIdle()
         viewModel.clear()
@@ -347,7 +344,7 @@ class SimpleListViewModelTest {
     @Test
     fun anEmptySearchTooSoonCountsDownAndIsSentAgainOnlyWhenAsked() = runTest(dispatcher) {
         val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
-        viewModel.setSearch(SearchBean().apply { query = "折叠屏" })
+        viewModel.setSearch(SearchBean(query = "折叠屏"))
         repository.searchWait = 3
 
         viewModel.refresh()
@@ -372,7 +369,7 @@ class SimpleListViewModelTest {
     @Test
     fun aNewSearchStopsTheCountdown() = runTest(dispatcher) {
         val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
-        viewModel.setSearch(SearchBean().apply { query = "折叠屏" })
+        viewModel.setSearch(SearchBean(query = "折叠屏"))
         repository.searchWait = 10
         viewModel.refresh()
         runCurrent()

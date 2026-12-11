@@ -25,7 +25,6 @@ class UpgradeMigration @Inject constructor(
      *
      * @return true if this is the first start after an upgrade, so the release notes are shown
      */
-    @JvmOverloads
     fun migrate(currentVersion: String = HiApplication.getAppVersion()): Boolean {
         settings.migrateEncrytSettings()
 
@@ -73,7 +72,6 @@ class UpgradeMigration @Inject constructor(
          * so that `5.1.0` is newer than `5.0.05` (TD-46). A missing number counts as 0. False if
          * [than] is empty, or either version isn't numbers and dots.
          */
-        @JvmStatic
         fun isNewer(version: String, than: String?): Boolean {
             if (than.isNullOrEmpty()) return false
             val a = numbers(version) ?: return false

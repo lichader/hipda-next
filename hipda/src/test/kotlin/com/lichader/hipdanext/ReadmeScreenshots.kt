@@ -127,14 +127,14 @@ class ReadmeScreenshots {
         settings.uid = ME.uid
         settings.saveCurrentProfile()
         val helper = entry.okHttpHelper()
-        val store = helper.javaClass.getDeclaredField("mCookiestore").apply { isAccessible = true }.get(helper) as java.net.CookieStore
+        val store = helper.cookieStore
         store.add(URI.create("$base/"), HttpCookie("cdb_auth", "readme").apply { path = "/" })
     }
 
     @After
     fun tearDown() {
         if (started) server.shutdown()
-        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
+        PostHelper.forgetLastPost()
     }
 
     // The screens.

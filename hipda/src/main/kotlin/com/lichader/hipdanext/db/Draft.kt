@@ -55,7 +55,7 @@ data class Draft(
  * An image uploaded for a draft: the forum's attachment [id] and its thumbnail, as the JPEG or PNG [data] the draft
  * keeps and, once read back, as [thumb].
  */
-class DraftImage(val id: String, val data: ByteArray?, val thumb: Bitmap? = null) {
+data class DraftImage(val id: String, val data: ByteArray?, val thumb: Bitmap? = null) {
 
     companion object {
         /** [thumb] as a draft keeps it: PNG if it has transparency, else JPEG. Call it off the main thread. */

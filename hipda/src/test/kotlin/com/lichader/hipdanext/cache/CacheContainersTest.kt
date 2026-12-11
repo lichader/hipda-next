@@ -74,6 +74,22 @@ class CacheContainersTest {
     }
 
     @Test
+    fun aSignatureLaterMissingIsEmpty() {
+        SignatureContainer.putSignature("900004", "旧签名")
+        SignatureContainer.putSignature("900004", null)
+
+        assertEquals("", SignatureContainer.getSignature("900004"))
+    }
+
+    @Test
+    fun anImageWithoutAnAddressIsLookedUpToo() {
+        val info = ImageContainer.getImageInfo(null)
+
+        assertSame(info, ImageContainer.getImageInfo(null))
+        ImageContainer.markImageIdle(null)
+    }
+
+    @Test
     fun theForumsWinPictureIsTheAppsOwnOnEitherHost() {
         val path = "attachments/day_140621/1406211752793e731a4fec8f7b.png"
 

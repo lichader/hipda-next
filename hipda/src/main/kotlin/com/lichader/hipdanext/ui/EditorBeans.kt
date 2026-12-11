@@ -9,8 +9,6 @@ import com.lichader.hipdanext.forum.post.EditorPage
 object EditorBeans {
 
     /** The editor a post in [mode] starts from; a reply's for modes without one, as before. */
-    @JvmStatic
-    @JvmOverloads
     fun kind(mode: Int, fid: Int, tid: String?, pid: String?, poll: Boolean = false): EditorKind = when (mode) {
         PostHelper.MODE_REPLY_POST -> EditorKind.ReplyToPost(tid.orEmpty(), pid.orEmpty())
         PostHelper.MODE_QUOTE_POST -> EditorKind.Quote(tid.orEmpty(), pid.orEmpty())
@@ -20,7 +18,6 @@ object EditorBeans {
     }
 
     /** The editor as the legacy bean the editor screen and `PostHelper` work on. */
-    @JvmStatic
     fun of(page: EditorPage, mode: Int): PrePostInfoBean {
         val quoting = mode == PostHelper.MODE_REPLY_POST || mode == PostHelper.MODE_QUOTE_POST
         return PrePostInfoBean().apply {
