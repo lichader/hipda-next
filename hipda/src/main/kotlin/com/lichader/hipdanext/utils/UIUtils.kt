@@ -56,7 +56,6 @@ object UIUtils {
      * switching to the browser app. Without a browser that supports Custom Tabs,
      * the default browser opens it as usual.
      */
-    @JvmStatic
     fun openUrlInApp(context: Context, url: String) {
         try {
             val builder = CustomTabsIntent.Builder()
@@ -77,7 +76,6 @@ object UIUtils {
 
     private const val IMAGES_DIR = "HiPDA"
 
-    @JvmStatic
     fun errorSnack(view: View?, message: CharSequence, detail: CharSequence?) {
         if (view != null) {
             makeSnack(
@@ -106,7 +104,6 @@ object UIUtils {
         return snackbar
     }
 
-    @JvmStatic
     fun makeSnackbar(view: View, sequence: CharSequence, duration: Int, textColor: Int): Snackbar {
         val snackbar = Snackbar.make(view, sequence, duration)
         setSnackbarMessageTextColor(snackbar, textColor)
@@ -114,13 +111,11 @@ object UIUtils {
         return snackbar
     }
 
-    @JvmStatic
     fun setSnackbarMessageTextColor(snackbar: Snackbar, color: Int) {
         val view = snackbar.view
         view.findViewById<TextView>(R.id.snackbar_text).setTextColor(color)
     }
 
-    @JvmStatic
     fun getMessageDialogBuilder(context: Context, message: String?, detail: String?): AlertDialog.Builder {
         val inflater = context.getSystemService(Context.LAYOUT_INFLATER_SERVICE) as LayoutInflater
         val viewlayout = inflater.inflate(R.layout.item_simple_dialog, null)
@@ -138,7 +133,6 @@ object UIUtils {
         return builder
     }
 
-    @JvmStatic
     fun showMessageDialog(context: Context, message: String?, detail: String?, copyable: Boolean) {
         val builder = getMessageDialogBuilder(context, message, detail)
         builder.setPositiveButton(context.resources.getString(R.string.action_close), null)
@@ -156,7 +150,6 @@ object UIUtils {
         dialog.window?.decorView?.let { AppFont.applyTo(it) }
     }
 
-    @JvmStatic
     fun showReleaseNotesDialog(activity: Activity) {
         var releaseNotes: String?
         try {
@@ -174,7 +167,6 @@ object UIUtils {
      * The Activity behind a context, unwrapping [ContextWrapper]s such as the one
      * Hilt gives `@AndroidEntryPoint` fragments and their views; null if none.
      */
-    @JvmStatic
     fun findActivity(context: Context?): Activity? {
         var c = context
         while (c is ContextWrapper) {
@@ -185,7 +177,6 @@ object UIUtils {
         return null
     }
 
-    @JvmStatic
     fun askForStoragePermission(ctx: Context): Boolean {
         // Scoped storage (API 29+): MediaStore and DownloadManager writes need no permission,
         // and WRITE_EXTERNAL_STORAGE is not requested there (maxSdkVersion 28).
@@ -208,12 +199,10 @@ object UIUtils {
     }
 
     /** Lines one and a half times the text size apart, as post text has; set the text size first. */
-    @JvmStatic
     fun setLineSpacing(textView: TextView) {
         TextViewCompat.setLineHeight(textView, Math.round(textView.textSize * 1.5f))
     }
 
-    @JvmStatic
     fun shareImage(activity: FragmentActivity?, view: View?, url: String, imageLoader: ImageLoader?) {
         if (activity == null || view == null)
             return
@@ -268,7 +257,6 @@ object UIUtils {
     /** The screen is closing or closed: what was started for it no longer shows. */
     private fun Activity.isGone() = isFinishing || isDestroyed
 
-    @JvmStatic
     fun saveImage(activity: FragmentActivity?, view: View?, url: String, imageLoader: ImageLoader?) {
         if (activity == null || view == null)
             return
@@ -292,7 +280,6 @@ object UIUtils {
     }
 
     // Saves and shares copy files, so they run here, one at a time, instead of on the main thread (TD-38).
-    @JvmField
     internal val SAVE_EXECUTOR: ExecutorService = Executors.newSingleThreadExecutor()
 
     private fun saveImage(activity: Activity, view: View, imageInfo: ImageInfo) {
@@ -407,12 +394,10 @@ object UIUtils {
         return destDir
     }
 
-    @JvmStatic
     fun toast(text: String?) {
         Toast.makeText(HiApplication.getAppContext(), text, Toast.LENGTH_SHORT).show()
     }
 
-    @JvmStatic
     fun setLightDarkThemeMode(settings: HiSettingsHelper) {
         if (HiSettingsHelper.THEME_MODE_AUTO == settings.theme) {
             AppCompatDelegate.setDefaultNightMode(

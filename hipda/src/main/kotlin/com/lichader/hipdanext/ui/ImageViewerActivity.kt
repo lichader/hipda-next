@@ -13,8 +13,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lichader.hipdanext.async.BackgroundTasks
 import com.lichader.hipdanext.bean.ContentImg
+import com.lichader.hipdanext.di.ApplicationScope
 import com.lichader.hipdanext.glide.ImageLoader
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
@@ -22,6 +22,9 @@ import com.lichader.hipdanext.ui.widget.WaitDialog
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -32,6 +35,8 @@ import javax.inject.Inject
 class ImageViewerActivity : AppCompatActivity() {
 
     @Inject lateinit var imageLoader: ImageLoader
+
+    @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
     /** Saves the picture at an address to the gallery; a test replaces it. */
     internal var save: (String) -> Unit = { url -> UIUtils.saveImage(this, contentView(), url, imageLoader) }
@@ -71,7 +76,7 @@ class ImageViewerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         // Off the main thread, and only when the viewer closes, not when it turns.
-        if (!isChangingConfigurations) BackgroundTasks.EXECUTOR.execute(Utils::cleanShareTempFiles)
+        if (!isChangingConfigurations) appScope.launch(Dispatchers.IO) { Utils.cleanShareTempFiles() }
         super.onDestroy()
     }
 

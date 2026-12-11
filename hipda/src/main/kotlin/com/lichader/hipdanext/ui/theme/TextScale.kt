@@ -33,7 +33,6 @@ object TextScale {
     private const val OLD_LINE_SPACING = "PERF_POST_LINE_SPACING"
 
     /** The setting, after carrying over the old text sizes the first time. */
-    @JvmStatic
     fun percent(context: Context): Int =
         percent(PreferenceManager.getDefaultSharedPreferences(context), context.resources.getInteger(R.integer.post_text_size))
 
@@ -61,7 +60,6 @@ object TextScale {
         return percent
     }
 
-    @JvmStatic
     fun set(context: Context, percent: Int) {
         PreferenceManager.getDefaultSharedPreferences(context).edit { putInt(KEY, percent) }
     }
@@ -79,7 +77,6 @@ object TextScale {
      * setting follows the system. The activity is made again when it shows after this setting or the app's font,
      * 自定义字体 ([AppFont]), changed, from this screen or another.
      */
-    @JvmStatic
     fun wrap(activity: ComponentActivity, base: Context): Context {
         val prefs = PreferenceManager.getDefaultSharedPreferences(base)
         val percent = percent(base)

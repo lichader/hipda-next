@@ -14,4 +14,6 @@ Source: [MainFrameActivity.java:596](../../hipda/src/main/java/com/lichader/hipd
 
 **Update 2026-12-02 (fix):** fixed. The four remaining call sites (the login in `MainFrameActivity`, `NotiHelper.sendNotification()` and the two cache-clearing actions in `SettingNestedFragment`) use `BackgroundTasks.EXECUTOR`, one executor for the app with at most two threads, which end after 30 idle seconds. Executors that remain are app-lifetime singletons with a stated purpose: `UIUtils.SAVE_EXECUTOR`, each DAO's database thread, and `ImageLoader`'s download pool. `BackgroundTasksTest` checks that at most two tasks run at once while the rest wait, and that idle threads may end.
 
+**Update 2026-12-11:** `BackgroundTasks` is gone. Its last two users are coroutines: the default avatar's file is written on `Dispatchers.IO` in `GlideHelper`'s own scope, and the picture viewer clears its shared copies on `Dispatchers.IO` in the application scope when it closes. The notification and history work moved to coroutines earlier.
+
 [Review context, evidence definitions, and priorities](README.md).

@@ -20,9 +20,14 @@ object DownloadManagerResolver {
      *
      * @return true if DownloadManager is enable,false otherwise.
      */
-    @JvmStatic
     fun resolve(context: Context): Boolean {
-        val enable = resolveEnable(context)
+        val enable = try {
+            resolveEnable(context)
+        } catch (e: IllegalArgumentException) {
+            // The system has no download manager at all, so there is nothing to turn on.
+            Logger.e(e)
+            return false
+        }
         if (!enable) {
             val alertDialog = createDialog(context)
             alertDialog.show()
@@ -36,6 +41,7 @@ object DownloadManagerResolver {
      *
      * @param context
      * @return true if DownloadManager is enable,false otherwise.
+     * @throws IllegalArgumentException if the system has no download manager
      */
     private fun resolveEnable(context: Context): Boolean {
         val state = context.packageManager
