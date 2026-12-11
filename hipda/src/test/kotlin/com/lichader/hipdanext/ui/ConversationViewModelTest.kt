@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.messages.MessageRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem

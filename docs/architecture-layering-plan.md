@@ -69,9 +69,9 @@ Model         :forum module: data classes, ForumException (sealed)
 | | `…forum.parser` | Shared parsing helpers |
 | | `…forum.<feature>` | `XxxApi`, `HiPdaXxxApi`, the feature's parser and models |
 | `hipda/src/main/kotlin` | `…data.<feature>` | `XxxRepository`, `DefaultXxxRepository` |
-| | `…data` | `SettingsForumConfig` |
+| | `…data` | `SettingsForumConfig`, `ForumErrorFormatter` |
 | | `…di` | `ForumModule`, `RepositoryModule`, `ApplicationScope` |
-| | `…ui…` | `XxxViewModel` next to its fragment; `ForumErrorFormatter` |
+| | `…ui…` | `XxxViewModel` next to its fragment |
 
 ### Testing
 

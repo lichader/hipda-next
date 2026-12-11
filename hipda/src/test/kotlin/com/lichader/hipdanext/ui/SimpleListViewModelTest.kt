@@ -2,10 +2,12 @@ package com.lichader.hipdanext.ui
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.SearchBean
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.favorites.FavoritesRepository
 import com.lichader.hipdanext.data.favorites.SavedChange
 import com.lichader.hipdanext.data.lists.SimpleListRepository
 import com.lichader.hipdanext.data.lists.SimpleListResult
+import com.lichader.hipdanext.data.lists.SimpleListType
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.SavedThreads
@@ -50,7 +52,7 @@ class SimpleListViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.createViewModel(type: Int = SimpleListTypes.TYPE_MYREPLY): SimpleListViewModel {
+    private fun TestScope.createViewModel(type: SimpleListType = SimpleListType.MYREPLY): SimpleListViewModel {
         val viewModel = SimpleListViewModel(repository, favorites, ForumErrorFormatter { true })
         viewModel.init(type)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
@@ -80,7 +82,7 @@ class SimpleListViewModelTest {
         // A thread saved meanwhile pushed "2" from the end of page 1 to the start of page 2.
         repository.pages = mapOf(1 to listOf("1", "2"), 2 to listOf("2", "3"))
         repository.maxPage = 2
-        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
+        val viewModel = createViewModel(SimpleListType.FAVORITES)
 
         viewModel.start()
         advanceUntilIdle()
@@ -95,7 +97,7 @@ class SimpleListViewModelTest {
         repository.pages = mapOf(1 to listOf("1"), 2 to listOf("1"))
         repository.pids = mapOf(1 to "11", 2 to "12")
         repository.maxPage = 2
-        val viewModel = createViewModel(SimpleListTypes.TYPE_MYREPLY)
+        val viewModel = createViewModel(SimpleListType.MYREPLY)
 
         viewModel.start()
         advanceUntilIdle()
@@ -109,7 +111,7 @@ class SimpleListViewModelTest {
     fun theListIsCompleteOnceItsLastPageIsLoaded() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1", "2"), 2 to listOf("3"))
         repository.maxPage = 2
-        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
+        val viewModel = createViewModel(SimpleListType.FAVORITES)
 
         viewModel.start()
         advanceUntilIdle()
@@ -127,7 +129,7 @@ class SimpleListViewModelTest {
         repository.pages = mapOf(1 to listOf("1"), 3 to listOf("3"))
         repository.leftOut = setOf(2)
         repository.maxPage = 3
-        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
+        val viewModel = createViewModel(SimpleListType.SEARCH)
 
         viewModel.start()
         advanceUntilIdle()
@@ -194,7 +196,7 @@ class SimpleListViewModelTest {
     @Test
     fun aFailureIsInTheStateUntilTheNextLoadStarts() = runTest(dispatcher) {
         repository.error = ForumException.Network(UnknownHostException())
-        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH_USER_THREADS)
+        val viewModel = createViewModel(SimpleListType.SEARCH_USER_THREADS)
         viewModel.setSearch(SearchBean(uid = "100002"))
         viewModel.refresh()
         advanceUntilIdle()
@@ -211,7 +213,7 @@ class SimpleListViewModelTest {
 
     @Test
     fun aUserWithoutThreadsIsACompleteEmptyListNotAFailure() = runTest(dispatcher) {
-        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH_USER_THREADS)
+        val viewModel = createViewModel(SimpleListType.SEARCH_USER_THREADS)
         viewModel.setSearch(SearchBean(uid = "100002"))
         viewModel.refresh()
         advanceUntilIdle()
@@ -225,14 +227,14 @@ class SimpleListViewModelTest {
         repository.pages = mapOf(1 to listOf("1"), 2 to listOf("2"))
         repository.maxPage = 2
         repository.searchId = "257"
-        val viewModel = createViewModel(SimpleListTypes.TYPE_NEW_POSTS)
+        val viewModel = createViewModel(SimpleListType.NEW_POSTS)
 
         viewModel.start()
         advanceUntilIdle()
         viewModel.loadMore()
         advanceUntilIdle()
 
-        assertEquals(listOf(Triple(SimpleListTypes.TYPE_NEW_POSTS, 1, null), Triple(SimpleListTypes.TYPE_NEW_POSTS, 2, "257")),
+        assertEquals(listOf(Triple(SimpleListType.NEW_POSTS, 1, null), Triple(SimpleListType.NEW_POSTS, 2, "257")),
             repository.requested.map { Triple(it.first, it.second, it.third) })
     }
 
@@ -241,7 +243,7 @@ class SimpleListViewModelTest {
         repository.pages = mapOf(1 to listOf("1"), 2 to listOf("2"))
         repository.maxPage = 2
         repository.searchId = "257"
-        val viewModel = createViewModel(SimpleListTypes.TYPE_NEW_POSTS)
+        val viewModel = createViewModel(SimpleListType.NEW_POSTS)
         viewModel.start()
         advanceUntilIdle()
 
@@ -254,22 +256,22 @@ class SimpleListViewModelTest {
     @Test
     fun switchingFromFavoritesToAttentionReloads() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1"))
-        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
+        val viewModel = createViewModel(SimpleListType.FAVORITES)
         viewModel.start()
         advanceUntilIdle()
 
-        viewModel.switchType(SimpleListTypes.TYPE_ATTENTION)
-        viewModel.init(SimpleListTypes.TYPE_FAVORITES)
+        viewModel.switchType(SimpleListType.ATTENTION)
+        viewModel.init(SimpleListType.FAVORITES)
         advanceUntilIdle()
 
-        assertEquals(SimpleListTypes.TYPE_ATTENTION, viewModel.type)
-        assertEquals(SimpleListTypes.TYPE_ATTENTION, repository.requested.last().first)
+        assertEquals(SimpleListType.ATTENTION, viewModel.type)
+        assertEquals(SimpleListType.ATTENTION, repository.requested.last().first)
     }
 
     @Test
     fun aRemovedFavoriteLeavesTheList() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1", "2"))
-        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
+        val viewModel = createViewModel(SimpleListType.FAVORITES)
         viewModel.start()
         advanceUntilIdle()
 
@@ -288,7 +290,7 @@ class SimpleListViewModelTest {
     @Test
     fun anAddedFavoriteLoadsPageOneOnceWhenTheListIsNextStarted() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1", "2"))
-        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
+        val viewModel = createViewModel(SimpleListType.FAVORITES)
         viewModel.start()
         advanceUntilIdle()
 
@@ -312,7 +314,7 @@ class SimpleListViewModelTest {
     @Test
     fun anAddedFavoriteAlreadyInTheListOrInTheOtherListDoesNotMakeItStale() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1"))
-        val viewModel = createViewModel(SimpleListTypes.TYPE_FAVORITES)
+        val viewModel = createViewModel(SimpleListType.FAVORITES)
         viewModel.start()
         advanceUntilIdle()
 
@@ -328,7 +330,7 @@ class SimpleListViewModelTest {
     @Test
     fun aSearchIsPassedOnAndKeptAcrossRefreshes() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1"))
-        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
+        val viewModel = createViewModel(SimpleListType.SEARCH)
         viewModel.setSearch(SearchBean(query = "Android"))
         viewModel.refresh()
         advanceUntilIdle()
@@ -343,7 +345,7 @@ class SimpleListViewModelTest {
 
     @Test
     fun anEmptySearchTooSoonCountsDownAndIsSentAgainOnlyWhenAsked() = runTest(dispatcher) {
-        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
+        val viewModel = createViewModel(SimpleListType.SEARCH)
         viewModel.setSearch(SearchBean(query = "折叠屏"))
         repository.searchWait = 3
 
@@ -368,7 +370,7 @@ class SimpleListViewModelTest {
 
     @Test
     fun aNewSearchStopsTheCountdown() = runTest(dispatcher) {
-        val viewModel = createViewModel(SimpleListTypes.TYPE_SEARCH)
+        val viewModel = createViewModel(SimpleListType.SEARCH)
         viewModel.setSearch(SearchBean(query = "折叠屏"))
         repository.searchWait = 10
         viewModel.refresh()
@@ -395,7 +397,7 @@ class SimpleListViewModelTest {
     fun markingAllReadClearsTheNewMarksWithoutARequest() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1", "2", "3"))
         repository.new = setOf("1", "3")
-        val viewModel = createViewModel(SimpleListTypes.TYPE_THREAD_NOTIFY)
+        val viewModel = createViewModel(SimpleListType.THREAD_NOTIFY)
         viewModel.start()
         advanceUntilIdle()
         assertEquals(listOf("1", "3"), viewModel.newTids())
@@ -412,7 +414,7 @@ class SimpleListViewModelTest {
     fun markingAllReadWithNewOnesSinceLoadsOnceAndShowsThemRead() = runTest(dispatcher) {
         repository.pages = mapOf(1 to listOf("1"))
         repository.new = setOf("1")
-        val viewModel = createViewModel(SimpleListTypes.TYPE_THREAD_NOTIFY)
+        val viewModel = createViewModel(SimpleListType.THREAD_NOTIFY)
         viewModel.start()
         advanceUntilIdle()
         repository.pages = mapOf(1 to listOf("4", "1"))
@@ -442,10 +444,10 @@ class SimpleListViewModelTest {
         var new = emptySet<String>()
         /** Each page's items' post ID, if they have one. */
         var pids = emptyMap<Int, String>()
-        val requested = mutableListOf<Triple<Int, Int, String?>>()
+        val requested = mutableListOf<Triple<SimpleListType, Int, String?>>()
         val searches = mutableListOf<String?>()
 
-        override suspend fun page(type: Int, page: Int, searchId: String?, search: SearchBean?): SimpleListResult {
+        override suspend fun page(type: SimpleListType, page: Int, searchId: String?, search: SearchBean?): SimpleListResult {
             requested += Triple(type, page, searchId)
             searches += search?.query
             error?.let { throw it }

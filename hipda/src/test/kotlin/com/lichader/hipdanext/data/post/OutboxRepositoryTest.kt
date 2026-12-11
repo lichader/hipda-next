@@ -1,9 +1,9 @@
 package com.lichader.hipdanext.data.post
 
+import com.lichader.hipdanext.db.PollInput
 import com.lichader.hipdanext.forum.post.PollPost
 import com.lichader.hipdanext.forum.post.PollFields
 import com.lichader.hipdanext.testing.joinBlocking
-import com.lichader.hipdanext.ui.PollInput
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4

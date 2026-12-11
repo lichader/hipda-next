@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.messages.MessageRepository
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.messages.Recipient
 import com.lichader.hipdanext.forum.messages.SendResult
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.SmsOutcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

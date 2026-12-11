@@ -8,10 +8,12 @@ import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.async.UploadImgHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.db.ContentDBHelper
 import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.db.Draft
+import com.lichader.hipdanext.db.PollInput
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.post.EditorKind

@@ -30,8 +30,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lichader.hipdanext.R
+import com.lichader.hipdanext.db.PollInput
 import com.lichader.hipdanext.forum.post.PollFields
-import com.lichader.hipdanext.ui.PollInput
 
 /** Test tags of the poll section: the option rows are `poll_option_<index>`. */
 internal const val POLL_OPTION_TAG = "poll_option_"

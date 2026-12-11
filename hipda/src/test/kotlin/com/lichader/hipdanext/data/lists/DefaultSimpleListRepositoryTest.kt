@@ -17,7 +17,6 @@ import com.lichader.hipdanext.forum.lists.ListsApi
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.lists.SearchQuery
 import com.lichader.hipdanext.forum.parser.PageHeader
-import com.lichader.hipdanext.ui.SimpleListTypes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -52,11 +51,11 @@ class DefaultSimpleListRepositoryTest {
     fun savedThreadsFillTheFavoritesCache() = runBlocking {
         api.items = listOf(ListItem(tid = "11"), ListItem(tid = "12"))
 
-        repository.page(SimpleListTypes.TYPE_FAVORITES, 1, null)
+        repository.page(SimpleListType.FAVORITES, 1, null)
         assertTrue(favorites.contains(SavedThreads.FAVORITES, "11"))
         assertFalse(favorites.contains(SavedThreads.ATTENTION, "11"))
 
-        repository.page(SimpleListTypes.TYPE_ATTENTION, 1, null)
+        repository.page(SimpleListType.ATTENTION, 1, null)
         assertTrue(favorites.contains(SavedThreads.ATTENTION, "12"))
         assertEquals(listOf(SavedThreads.FAVORITES, SavedThreads.ATTENTION), api.savedLists)
     }
@@ -65,10 +64,10 @@ class DefaultSimpleListRepositoryTest {
     fun savedThreadsReplyCountsGoToTheHistory() = runBlocking {
         api.items = listOf(ListItem(tid = "11", replies = 30), ListItem(tid = "12"))
 
-        repository.page(SimpleListTypes.TYPE_FAVORITES, 1, null)
+        repository.page(SimpleListType.FAVORITES, 1, null)
         api.items = listOf(ListItem(tid = "13", replies = 4))
-        repository.page(SimpleListTypes.TYPE_ATTENTION, 1, null)
-        repository.page(SimpleListTypes.TYPE_MYPOST, 1, null)
+        repository.page(SimpleListType.ATTENTION, 1, null)
+        repository.page(SimpleListType.MYPOST, 1, null)
 
         assertEquals(listOf(mapOf("11" to 30), mapOf("13" to 4)), history.savedReplies)
     }
@@ -79,11 +78,11 @@ class DefaultSimpleListRepositoryTest {
         notiHelper.currentNotification.smsCount = 2
         notiHelper.currentNotification.threadCount = 3
 
-        repository.page(SimpleListTypes.TYPE_SMS, 1, null)
+        repository.page(SimpleListType.SMS, 1, null)
         assertEquals(0, notiHelper.currentNotification.smsCount)
         assertEquals(3, notiHelper.currentNotification.threadCount)
 
-        repository.page(SimpleListTypes.TYPE_THREAD_NOTIFY, 1, null)
+        repository.page(SimpleListType.THREAD_NOTIFY, 1, null)
         assertEquals(0, notiHelper.currentNotification.threadCount)
     }
 
@@ -92,9 +91,9 @@ class DefaultSimpleListRepositoryTest {
         keywords.add("代购")
         api.items = listOf(ListItem(tid = "1", title = "代购 AirPods"), ListItem(tid = "2", title = "求助"))
 
-        assertEquals(listOf("2"), repository.page(SimpleListTypes.TYPE_NEW_POSTS, 1, null).items.map { it.tid })
-        assertEquals(listOf("2"), repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, SearchBean()).items.map { it.tid })
-        assertEquals("the user's own threads keep them", listOf("1", "2"), repository.page(SimpleListTypes.TYPE_MYPOST, 1, null).items.map { it.tid })
+        assertEquals(listOf("2"), repository.page(SimpleListType.NEW_POSTS, 1, null).items.map { it.tid })
+        assertEquals(listOf("2"), repository.page(SimpleListType.SEARCH, 1, null, SearchBean()).items.map { it.tid })
+        assertEquals("the user's own threads keep them", listOf("1", "2"), repository.page(SimpleListType.MYPOST, 1, null).items.map { it.tid })
     }
 
     @Test
@@ -102,12 +101,12 @@ class DefaultSimpleListRepositoryTest {
         keywords.add("代购")
         api.items = listOf(ListItem(tid = "1", title = "代购"))
 
-        val result = repository.page(SimpleListTypes.TYPE_NEW_POSTS, 1, null)
+        val result = repository.page(SimpleListType.NEW_POSTS, 1, null)
         assertEquals(emptyList<ListItem>(), result.items)
         assertFalse(result.forumEmpty)
 
         api.items = emptyList()
-        assertTrue(repository.page(SimpleListTypes.TYPE_NEW_POSTS, 1, null).forumEmpty)
+        assertTrue(repository.page(SimpleListType.NEW_POSTS, 1, null).forumEmpty)
     }
 
     @Test
@@ -115,7 +114,7 @@ class DefaultSimpleListRepositoryTest {
         api.items = listOf(ListItem(tid = "1"))
         api.searchId = "257"
 
-        val result = repository.page(SimpleListTypes.TYPE_NEW_POSTS, 2, "257")
+        val result = repository.page(SimpleListType.NEW_POSTS, 2, "257")
 
         assertEquals("257" to 2, api.lastNewPosts)
         assertEquals("257", result.searchId)
@@ -126,7 +125,7 @@ class DefaultSimpleListRepositoryTest {
         api.items = listOf(ListItem(tid = "11"))
         api.duringRequest = { account.generation.value++ }
 
-        assertThrows(AccountChangedException::class.java) { runBlocking { repository.page(SimpleListTypes.TYPE_FAVORITES, 1, null) } }
+        assertThrows(AccountChangedException::class.java) { runBlocking { repository.page(SimpleListType.FAVORITES, 1, null) } }
         assertFalse(favorites.contains(SavedThreads.FAVORITES, "11"))
     }
 
@@ -134,8 +133,8 @@ class DefaultSimpleListRepositoryTest {
     fun searchesPassTheirTermsAndUserThreadsTheirUid() = runBlocking {
         val search = SearchBean(query = "Android", author = "user_1", forum = "6", isFulltext = true, uid = "200001")
 
-        repository.page(SimpleListTypes.TYPE_SEARCH, 2, null, search)
-        repository.page(SimpleListTypes.TYPE_SEARCH_USER_THREADS, 2, "274", search)
+        repository.page(SimpleListType.SEARCH, 2, null, search)
+        repository.page(SimpleListType.SEARCH_USER_THREADS, 2, "274", search)
 
         assertEquals(listOf(SearchQuery("Android", "user_1", "6", fullText = true)), api.searches)
         assertEquals(listOf(Triple("200001", "274", 2)), api.userThreads)
@@ -147,29 +146,29 @@ class DefaultSimpleListRepositoryTest {
         repository.clock = { now }
         val search = SearchBean(query = "折叠屏")
         api.items = listOf(ListItem(tid = "1"))
-        assertEquals(0, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+        assertEquals(0, repository.page(SimpleListType.SEARCH, 1, null, search).searchWait)
 
         now += 17_000
         api.items = emptyList()
-        assertEquals("8 of 25 seconds left", 8, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+        assertEquals("8 of 25 seconds left", 8, repository.page(SimpleListType.SEARCH, 1, null, search).searchWait)
 
         now += 2_500
-        assertEquals("counted from the search just before, rounded up", 23, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+        assertEquals("counted from the search just before, rounded up", 23, repository.page(SimpleListType.SEARCH, 1, null, search).searchWait)
 
         now += 25_000
-        assertEquals("long enough after: nothing found", 0, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+        assertEquals("long enough after: nothing found", 0, repository.page(SimpleListType.SEARCH, 1, null, search).searchWait)
 
         // New posts search too; their following pages and the user's own lists don't.
         now += 60_000
-        repository.page(SimpleListTypes.TYPE_NEW_POSTS, 1, null)
+        repository.page(SimpleListType.NEW_POSTS, 1, null)
         now += 5_000
-        assertEquals(20, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
+        assertEquals(20, repository.page(SimpleListType.SEARCH, 1, null, search).searchWait)
         now += 60_000
-        repository.page(SimpleListTypes.TYPE_NEW_POSTS, 2, "257")
-        repository.page(SimpleListTypes.TYPE_MYPOST, 1, null)
+        repository.page(SimpleListType.NEW_POSTS, 2, "257")
+        repository.page(SimpleListType.MYPOST, 1, null)
         now += 5_000
-        assertEquals(0, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
-        assertEquals("only a search's first page", 0, repository.page(SimpleListTypes.TYPE_SEARCH, 2, null, search).searchWait)
+        assertEquals(0, repository.page(SimpleListType.SEARCH, 1, null, search).searchWait)
+        assertEquals("only a search's first page", 0, repository.page(SimpleListType.SEARCH, 2, null, search).searchWait)
     }
 
     private class FakeListsApi : ListsApi {

@@ -3,13 +3,13 @@ package com.lichader.hipdanext.ui.main
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.auth.Credentials
 import com.lichader.hipdanext.forum.auth.LoginResult
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel

@@ -2,13 +2,13 @@ package com.lichader.hipdanext.ui.main
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.StickyEvents
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.LoginEvent
 import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.auth.LoginResult
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow

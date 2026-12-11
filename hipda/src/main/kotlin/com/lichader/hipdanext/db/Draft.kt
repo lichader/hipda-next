@@ -2,7 +2,6 @@ package com.lichader.hipdanext.db
 
 import android.graphics.Bitmap
 import com.lichader.hipdanext.async.PostHelper
-import com.lichader.hipdanext.ui.PollInput
 import java.io.ByteArrayOutputStream
 
 /**

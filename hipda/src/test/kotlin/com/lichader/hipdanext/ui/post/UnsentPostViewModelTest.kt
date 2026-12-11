@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.post
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.post.OutboxRepository
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.data.site.NetworkCache
@@ -24,7 +25,6 @@ import com.lichader.hipdanext.forum.thread.RunStyle
 import com.lichader.hipdanext.forum.thread.ThreadApi
 import com.lichader.hipdanext.forum.thread.ThreadPage
 import com.lichader.hipdanext.testing.joinBlocking
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.post.UnsentPostViewModel.Event
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
