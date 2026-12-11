@@ -4,20 +4,18 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.BitmapFactory
-import android.os.Handler
-import android.os.Looper
 import androidx.core.database.sqlite.transaction
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.utils.Logger
 import org.json.JSONObject
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
-import java.util.function.Consumer
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -26,25 +24,24 @@ class ContentDao @Inject constructor(
     private val mSettings: HiSettingsHelper,
 ) {
 
-    // Drafts are read and written here, one at a time, never on the main thread (TD-18).
-    private val mExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val mDispatcher = mExecutor.asCoroutineDispatcher()
-    private val mMainHandler = Handler(Looper.getMainLooper())
+    // Drafts are read and written here, one at a time and in the order asked, never on the main thread (TD-18).
+    private val mDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val mScope = CoroutineScope(SupervisorJob() + mDispatcher)
 
     /**
      * Saves [draft], taken on the caller's thread, in the background, for the current account: it takes the place of
      * the draft with its key, and an empty draft ([Draft.isEmpty]) deletes that one.
      */
-    fun saveDraftInBackground(draft: Draft): Future<*> {
+    fun saveDraftInBackground(draft: Draft): Job {
         // The account is the one current now, not when the save runs.
         val username = mSettings.username
-        return mExecutor.submit(Runnable { saveDraft(draft, username = username) })
+        return mScope.launch { saveDraft(draft, username = username) }
     }
 
     /** Deletes the current account's draft of [key], with its images, in the background. */
-    fun deleteDraftInBackground(key: String): Future<*> {
+    fun deleteDraftInBackground(key: String): Job {
         val username = mSettings.username
-        return mExecutor.submit(Runnable { deleteDraft(key, username) })
+        return mScope.launch { deleteDraft(key, username) }
     }
 
     /**
@@ -71,16 +68,9 @@ class ContentDao @Inject constructor(
         withContext(mDispatcher) { saveDraft(draft, draft.time, username) }
     }
 
-    /**
-     * Reads the saved drafts in the background, then gives them to [onMain] on the main thread: null if they could not
-     * be read.
-     */
-    fun getSavedContentsInBackground(currentSessionId: String?, onMain: Consumer<Array<Content>?>) {
-        mExecutor.execute {
-            val contents = getSavedContents(currentSessionId)
-            mMainHandler.post { onMain.accept(contents) }
-        }
-    }
+    /** The newest drafts of other posts than [currentSessionId], or null if they could not be read. */
+    suspend fun savedContents(currentSessionId: String?): Array<Content>? =
+        withContext(mDispatcher) { getSavedContents(currentSessionId) }
 
     // The helper keeps one connection for the app; it is not closed after each call (TD-19).
     @Synchronized

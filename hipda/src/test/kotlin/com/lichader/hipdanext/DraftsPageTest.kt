@@ -30,6 +30,7 @@ import com.lichader.hipdanext.db.OutboxState
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostTarget
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.drafts.DraftsActivity
 import com.lichader.hipdanext.ui.main.MainScreenActivity
@@ -234,8 +235,8 @@ class DraftsPageTest {
         val drafts = ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings)
         drafts.saveDraftInBackground(
             Draft(PostHelper.MODE_QUOTE_POST, 2, "3000005", "4000009", -1, 9, "user_9", "内容 9", "", "引用的回复", null, emptyList(), threadTitle = "主题 5"),
-        ).get()
-        drafts.saveDraftInBackground(Draft(PostHelper.MODE_NEW_THREAD, 6, null, null, 0, 0, null, null, "新帖的主题", "新帖的内容", null, emptyList())).get()
+        ).joinBlocking()
+        drafts.saveDraftInBackground(Draft(PostHelper.MODE_NEW_THREAD, 6, null, null, 0, 0, null, null, "新帖的主题", "新帖的内容", null, emptyList())).joinBlocking()
         openDrafts().use { scenario ->
             waitFor("草稿 · 2")
             // Below the posts not sent.
@@ -268,7 +269,7 @@ class DraftsPageTest {
     fun theThreadOpensAtTheDraftsPageAndGoesOnWithIt() {
         ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings).saveDraftInBackground(
             Draft(PostHelper.MODE_REPLY_THREAD, 2, "3000001", null, 2, 0, null, null, "", "没写完的回复", null, emptyList()),
-        ).get()
+        ).joinBlocking()
         val request = ThreadRequest("3000001", "主题", 2, page = 2, draft = "reply:3000001")
         ActivityScenario.launch<ThreadScreenActivity>(ThreadScreenActivity.intent(context, request)).use { scenario ->
             // The quick-reply bar, with the draft in its text box.

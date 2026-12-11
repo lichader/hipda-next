@@ -2,13 +2,13 @@ package com.lichader.hipdanext.db
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.data.thread.HistoryReadingPositions
 import com.lichader.hipdanext.data.thread.ReadingPosition
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.testing.joinBlocking
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
@@ -18,7 +18,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 
 /** TD-18 and TD-19: drafts and history are written off the main thread, on connections nobody closes mid-use. */
 @RunWith(AndroidJUnit4::class)
@@ -35,15 +34,15 @@ class DatabaseTest {
     @Test
     fun historyIsSavedWithoutTheMainThread() {
         // The main looper is paused: anything posted to it would not run.
-        history.saveHistoryInBackground("3000001", "2", "主题 1", "200001", "user_1", "2026-12-02 10:00").get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground("3000001", "2", "主题 1", "200001", "user_1", "2026-12-02 10:00").joinBlocking()
 
         assertEquals(listOf("3000001"), history.histories.map { it.tid })
     }
 
     @Test
     fun theOpenedThreadsAreKnownByTheirIds() {
-        history.saveHistoryInBackground("3000011", "2", "主题 11", "", "", "").get(5, TimeUnit.SECONDS)
-        history.saveHistoryInBackground("3000012", "6", "主题 12", "", "", "").get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground("3000011", "2", "主题 11", "", "", "").joinBlocking()
+        history.saveHistoryInBackground("3000012", "6", "主题 12", "", "", "").joinBlocking()
 
         assertTrue(history.seenReplies.keys.containsAll(setOf("3000011", "3000012")))
         assertFalse(history.seenReplies.containsKey("3000013"))
@@ -52,12 +51,12 @@ class DatabaseTest {
 
     @Test
     fun theRepliesSeenOnlyGrow() {
-        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "", 12).get(5, TimeUnit.SECONDS)
-        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "", 10).get(5, TimeUnit.SECONDS)
-        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "").get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "", 12).joinBlocking()
+        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "", 10).joinBlocking()
+        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "").joinBlocking()
         assertEquals(12, history.seenReplies["3000021"])
 
-        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "", 15).get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground("3000021", "2", "主题 21", "", "", "", 15).joinBlocking()
         assertEquals(15, history.seenReplies["3000021"])
     }
 
@@ -72,7 +71,7 @@ class DatabaseTest {
         val upgraded = HistoryDao(HistoryDBHelper(context))
 
         assertEquals(mapOf("3000031" to null), upgraded.seenReplies)
-        upgraded.saveHistoryInBackground("3000031", "2", "主题 31", "", "", "", 4).get(5, TimeUnit.SECONDS)
+        upgraded.saveHistoryInBackground("3000031", "2", "主题 31", "", "", "", 4).joinBlocking()
         assertEquals(4, upgraded.seenReplies["3000031"])
         assertEquals(listOf("主题 31"), upgraded.histories.map { it.title })
     }
@@ -83,10 +82,10 @@ class DatabaseTest {
         history.saveReadFloorInBackground("3000041", 120)
         history.saveReadFloorInBackground("3000042", 7) // Not in the history.
 
-        assertEquals("read after the writes before it", 120, history.getReadFloorInBackground("3000041").get(5, TimeUnit.SECONDS))
-        assertNull(history.getReadFloorInBackground("3000042").get(5, TimeUnit.SECONDS))
-        history.saveHistoryInBackground("3000041", "2", "主题 41", "", "", "", 130).get(5, TimeUnit.SECONDS)
-        assertEquals("a visit keeps it", 120, history.getReadFloorInBackground("3000041").get(5, TimeUnit.SECONDS))
+        assertEquals("read after the writes before it", 120, runBlocking { history.readFloor("3000041") })
+        assertNull(runBlocking { history.readFloor("3000042") })
+        history.saveHistoryInBackground("3000041", "2", "主题 41", "", "", "", 130).joinBlocking()
+        assertEquals("a visit keeps it", 120, runBlocking { history.readFloor("3000041") })
     }
 
     @Test
@@ -117,26 +116,26 @@ class DatabaseTest {
         val upgraded = HistoryDao(HistoryDBHelper(context))
 
         assertEquals(mapOf("3000061" to 8), upgraded.seenReplies)
-        assertNull(upgraded.getReadFloorInBackground("3000061").get(5, TimeUnit.SECONDS))
+        assertNull(runBlocking { upgraded.readFloor("3000061") })
         upgraded.saveReadFloorInBackground("3000061", 9)
-        assertEquals(9, upgraded.getReadFloorInBackground("3000061").get(5, TimeUnit.SECONDS))
+        assertEquals(9, runBlocking { upgraded.readFloor("3000061") })
     }
 
     @Test
     fun theFurthestFloorOnlyGrowsAndIsSavedWithTheReadFloor() {
         history.saveHistoryInBackground("3000071", "2", "主题 71", "", "", "")
-        assertNull("not read yet", history.getSeenFloorInBackground("3000071").get(5, TimeUnit.SECONDS))
+        assertNull("not read yet", runBlocking { history.seenFloor("3000071") })
 
         history.saveReadFloorInBackground("3000071", 10, 14)
         history.saveReadFloorInBackground("3000071", 4, 9) // Back up: the furthest stays.
-        assertEquals(14, history.getSeenFloorInBackground("3000071").get(5, TimeUnit.SECONDS))
-        assertEquals("the place follows the reader", 4, history.getReadFloorInBackground("3000071").get(5, TimeUnit.SECONDS))
+        assertEquals(14, runBlocking { history.seenFloor("3000071") })
+        assertEquals("the place follows the reader", 4, runBlocking { history.readFloor("3000071") })
         history.saveReadFloorInBackground("3000071", 20, 25)
-        history.saveHistoryInBackground("3000071", "2", "主题 71", "", "", "", 30).get(5, TimeUnit.SECONDS)
-        assertEquals("a visit keeps it", 25, history.getSeenFloorInBackground("3000071").get(5, TimeUnit.SECONDS))
+        history.saveHistoryInBackground("3000071", "2", "主题 71", "", "", "", 30).joinBlocking()
+        assertEquals("a visit keeps it", 25, runBlocking { history.seenFloor("3000071") })
 
         history.saveReadFloorInBackground("3000072", 7, 9) // Not in the history.
-        assertNull(history.getSeenFloorInBackground("3000072").get(5, TimeUnit.SECONDS))
+        assertNull(runBlocking { history.seenFloor("3000072") })
     }
 
     @Test
@@ -152,14 +151,14 @@ class DatabaseTest {
         }
         val upgraded = HistoryDao(HistoryDBHelper(context))
 
-        fun seen(tid: String) = upgraded.getSeenFloorInBackground(tid).get(5, TimeUnit.SECONDS)
+        fun seen(tid: String) = runBlocking { upgraded.seenFloor(tid) }
         assertEquals("the last floor, 8 replies on", 9, seen("3000081"))
         assertEquals("where the reader left, past it", 20, seen("3000082"))
         assertEquals("only where they left", 12, seen("3000083"))
         assertEquals("the starter's post", 1, seen("3000084"))
         assertNull("nothing known", seen("3000085"))
         assertEquals("the rows are kept", listOf("主题 85", "主题 84", "主题 83", "主题 82", "主题 81"), upgraded.histories.map { it.title })
-        assertEquals(3, upgraded.getReadFloorInBackground("3000081").get(5, TimeUnit.SECONDS))
+        assertEquals(3, runBlocking { upgraded.readFloor("3000081") })
         assertEquals(8, upgraded.seenReplies["3000081"])
     }
 
@@ -177,25 +176,17 @@ class DatabaseTest {
         assertEquals(8, histories.getValue("3000091").latestReplies)
         assertEquals(9, histories.getValue("3000091").seenFloor)
         assertNull(histories.getValue("3000092").latestReplies)
-        upgraded.saveLatestRepliesInBackground(mapOf("3000092" to 20)).get(5, TimeUnit.SECONDS)
+        upgraded.saveLatestRepliesInBackground(mapOf("3000092" to 20)).joinBlocking()
         assertEquals(20, upgraded.histories.single { it.tid == "3000092" }.latestReplies)
     }
 
     @Test
-    fun savedDraftsAreReadInTheBackgroundAndHandedToTheMainThread() {
-        drafts.saveDraftInBackground(reply("3000001", "草稿")).get(5, TimeUnit.SECONDS)
-        var received: Array<Content>? = null
-        var onMain = false
+    fun savedDraftsAreReadAfterTheWritesBeforeThem() {
+        drafts.saveDraftInBackground(reply("3000001", "草稿"))
 
-        drafts.getSavedContentsInBackground("session-2") {
-            received = it
-            onMain = Looper.myLooper() == Looper.getMainLooper()
-        }
-        // Waits for the read, then runs what it posted to the main thread.
-        drafts.deleteDraftInBackground("session-3").get(5, TimeUnit.SECONDS)
-        shadowOf(Looper.getMainLooper()).idle()
+        // The main looper is paused, so the read can't need it.
+        val received = runBlocking { drafts.savedContents("session-2") }
 
-        assertTrue(onMain)
         assertEquals(listOf("草稿"), received!!.map { it.content })
     }
 
@@ -205,7 +196,7 @@ class DatabaseTest {
         try {
             val tasks = (1..80).map { i ->
                 pool.submit<Unit> {
-                    history.saveHistoryInBackground("${3000000 + i}", "2", "主题 $i", "", "", "").get(10, TimeUnit.SECONDS)
+                    history.saveHistoryInBackground("${3000000 + i}", "2", "主题 $i", "", "", "").joinBlocking(10)
                     history.histories
                     history.cleanup()
                 }
@@ -230,7 +221,7 @@ class DatabaseTest {
         val upgraded = ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), SingletonEntryPoint.get().settings())
 
         assertEquals(listOf("旧草稿"), upgraded.getSavedContents("other")!!.map { it.content })
-        upgraded.saveDraftInBackground(reply("3000001", "新草稿")).get(5, TimeUnit.SECONDS)
+        upgraded.saveDraftInBackground(reply("3000001", "新草稿")).joinBlocking()
         assertEquals(2, upgraded.getSavedContents("other")!!.size)
     }
 
@@ -257,7 +248,7 @@ class DatabaseTest {
         assertEquals(listOf("6f1c0d2e-old", "作者甲", "旧草稿"), listOf(old.sessionId, old.username, old.content))
         // A complete draft is saved and read back beside it.
         val draft = reply("3000001", "新草稿").copy(images = listOf(DraftImage("9000001", null)))
-        upgraded.saveDraftInBackground(draft).get(5, TimeUnit.SECONDS)
+        upgraded.saveDraftInBackground(draft).joinBlocking()
         assertEquals(listOf("新草稿", "9000001"), runBlocking { upgraded.draft(draft.key) }!!.let { listOf(it.content, it.images.single().id) })
         assertEquals(listOf("新草稿", "旧草稿"), upgraded.getSavedContents("other")!!.map { it.content })
 
@@ -325,7 +316,7 @@ class DatabaseTest {
         val thread = reply("3000001", "投个票").copy(
             mode = PostHelper.MODE_NEW_THREAD, tid = null, poll = com.lichader.hipdanext.ui.PollInput(listOf("面", "饭")),
         )
-        upgraded.saveDraftInBackground(thread).get(5, TimeUnit.SECONDS)
+        upgraded.saveDraftInBackground(thread).joinBlocking()
         assertEquals(thread.poll, runBlocking { upgraded.draft(thread.key) }!!.poll)
         SQLiteDatabase.create(null).use { fresh ->
             helper.onCreate(fresh)
@@ -363,7 +354,7 @@ class DatabaseTest {
         assertEquals(listOf<Any?>("草稿", 5, "9000001", null, null), listOf(old.content, old.floor, old.images.single().id, old.threadTitle, old.forumName))
         assertEquals("reply-post:4000001", runBlocking { upgraded.latestReply("3000001") }!!.key)
         val titled = reply("3000002", "新草稿").copy(threadTitle = "主题 2", forumName = "Discovery")
-        upgraded.saveDraftInBackground(titled).get(5, TimeUnit.SECONDS)
+        upgraded.saveDraftInBackground(titled).joinBlocking()
         assertEquals(listOf("主题 2", "Discovery"), runBlocking { upgraded.draft(titled.key) }!!.let { listOf(it.threadTitle, it.forumName) })
         SQLiteDatabase.create(null).use { fresh ->
             helper.onCreate(fresh)
@@ -411,7 +402,7 @@ class DatabaseTest {
             settings.username = "作者甲"
             assertEquals(listOf("草稿 reply:3000001", "93000001"), runBlocking { upgraded.draft("reply:3000001") }!!.let { listOf(it.content, it.images.single().id) })
             // Each account now has its own draft of a post.
-            upgraded.saveDraftInBackground(reply("3000002", "甲的")).get(5, TimeUnit.SECONDS)
+            upgraded.saveDraftInBackground(reply("3000002", "甲的")).joinBlocking()
             settings.username = "作者乙"
             assertEquals("草稿 reply:3000002", runBlocking { upgraded.draft("reply:3000002") }!!.content)
             SQLiteDatabase.create(null).use { fresh ->

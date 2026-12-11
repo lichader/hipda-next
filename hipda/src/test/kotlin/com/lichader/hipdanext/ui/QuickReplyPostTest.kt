@@ -23,6 +23,7 @@ import com.lichader.hipdanext.forum.post.ImageUpload
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_CONTINUED_KEY
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_FID_KEY
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_FLOOR_AUTHOR_KEY
@@ -106,7 +107,7 @@ class QuickReplyPostTest {
         mutableListOf<Event>().also { events -> backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) } }
 
     private fun drained() {
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
     }
 
     private fun TestScope.settle() {

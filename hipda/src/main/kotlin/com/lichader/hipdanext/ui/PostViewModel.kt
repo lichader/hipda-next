@@ -410,7 +410,8 @@ class PostViewModel @Inject constructor(
 
     /** 恢复输入内容: offers the latest drafts of other posts. */
     fun showDrafts() {
-        drafts.getSavedContentsInBackground(draftKey) { contents ->
+        viewModelScope.launch {
+            val contents = drafts.savedContents(draftKey)
             if (contents.isNullOrEmpty()) _events.trySend(Event.Message("没有之前输入的内容"))
             else _state.update { it.copy(drafts = contents.toList()) }
         }

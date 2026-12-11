@@ -11,14 +11,15 @@ import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.okhttp.OkHttpHelper
 import com.lichader.hipdanext.okhttp.RetryIntercepter
 import com.lichader.hipdanext.service.NotiWorker
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.theme.TextScale
 import com.lichader.hipdanext.utils.HiUtils
 import dagger.hilt.internal.GeneratedComponentManagerHolder
-import java.util.concurrent.TimeUnit
 import okhttp3.Cookie
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -87,7 +88,7 @@ class AppStartupTest {
             .build()
         // Logged out, so the worker checks nothing and succeeds offline.
         SingletonEntryPoint.get().accountRepository().logout()
-        assertEquals(ListenableWorker.Result.success(), worker.doWork())
+        assertEquals(ListenableWorker.Result.success(), runBlocking { worker.doWork() })
     }
 
     @Test
@@ -95,7 +96,7 @@ class AppStartupTest {
         val history = SingletonEntryPoint.get().historyDao()
         assertSame(history, SingletonEntryPoint.get().historyDao())
         // Saved on the DAO's own thread, not the main one.
-        history.saveHistoryInBackground("424242", "2", "smoke", "1", "someone", "").get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground("424242", "2", "smoke", "1", "someone", "").joinBlocking()
         var found = false
         for (h in history.histories) {
             if ("424242" == h.tid) found = true

@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.db
 
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PollInput
 import android.content.Context
 import android.graphics.Bitmap
@@ -8,7 +9,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.di.SingletonEntryPoint
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -38,7 +38,7 @@ class DraftsTest {
         settings.username = username
     }
 
-    private fun save(draft: Draft) = drafts.saveDraftInBackground(draft).get(5, TimeUnit.SECONDS)
+    private fun save(draft: Draft) = drafts.saveDraftInBackground(draft).joinBlocking()
 
     private fun read(key: String): Draft? = runBlocking { drafts.draft(key) }
 
@@ -143,7 +143,7 @@ class DraftsTest {
         val thread = draft(PostHelper.MODE_NEW_THREAD, tid = null, subject = "只有主题", content = "")
         save(thread)
         assertEquals("只有主题", read(thread.key)!!.subject)
-        drafts.deleteDraftInBackground(thread.key).get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground(thread.key).joinBlocking()
         assertNull(read(thread.key))
         assertEquals("no image left behind", 0, helper.readableDatabase.rawQuery("SELECT count(*) FROM DraftImages", null).use { it.moveToFirst(); it.getInt(0) })
     }
@@ -169,7 +169,7 @@ class DraftsTest {
         save(reply)
         assertEquals("乙的草稿", read(reply.key)!!.content)
 
-        drafts.deleteDraftInBackground(reply.key).get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground(reply.key).joinBlocking()
         assertNull(read(reply.key))
         settings.username = "作者甲"
         assertEquals(listOf("甲的草稿", "9000001"), read(reply.key)!!.let { listOf(it.content, it.images.single().id) })
@@ -183,7 +183,7 @@ class DraftsTest {
         val saved = synchronized(drafts) {
             drafts.saveDraftInBackground(reply).also { settings.username = "作者乙" }
         }
-        saved.get(5, TimeUnit.SECONDS)
+        saved.joinBlocking()
 
         assertNull(read(reply.key))
         settings.username = "作者甲"
@@ -308,7 +308,7 @@ class DraftsTest {
         val earlier = System.currentTimeMillis() - 60 * 60 * 1000
         helper.writableDatabase.execSQL("UPDATE Contents SET time=? WHERE session_id=?", arrayOf<Any>(earlier, reply.key))
         val saved = read(reply.key)!!
-        drafts.deleteDraftInBackground(reply.key).get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground(reply.key).joinBlocking()
         assertNull(read(reply.key))
 
         runBlocking { drafts.restore(saved) }
