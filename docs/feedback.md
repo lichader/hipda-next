@@ -102,7 +102,7 @@ Each phase is its own pull request.
    - 报告 in 错误日志;
    - the 意见反馈 entry.
 
-   Check: on the emulator, crash a debug build on purpose, then follow 报告 to the filled form, without submitting it. Built in `data/feedback/` (`CrashReport`, which reads, scrubs and trims a log and builds both forms' addresses, and `CrashLogs`), `ui/feedback/FeedbackDialogs`, and the 意见反馈 entry under 关于HiPDA Next.
+   Check: on the emulator, crash a debug build on purpose, then follow 报告 to the filled form, without submitting it. Built in `data/feedback/` (`CrashReport`, which reads, scrubs and trims a log and builds both forms' addresses, and `CrashLogs`), `ui/feedback/` (`FeedbackViewModel` and its Compose dialogs, `FeedbackDialogs.kt`), and the 意见反馈 entry under 关于HiPDA Next.
 3. **Triage workflow.** Check: a test issue holding a crash from an alpha build gets the readable trace, and a second one is marked as a duplicate. Built in `.github/workflows/crash-triage.yml` and `scripts/crash-triage.py`. Checked without opening issues: a crash in the published 2-alpha.1358, run through the script with a stand-in `gh` that read the real mapping and recorded, rather than made, the comments and labels. Then checked on GitHub with one test issue, #105, which got the readable trace and the `alpha` label and was closed.
 
 ## Open points

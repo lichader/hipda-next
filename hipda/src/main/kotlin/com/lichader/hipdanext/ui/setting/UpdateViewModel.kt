@@ -42,6 +42,11 @@ class UpdateViewModel @Inject constructor(
     private val _results = Channel<UpdateCheck>(Channel.BUFFERED)
     val results: Flow<UpdateCheck> = _results.receiveAsFlow()
 
+    private val _offer = MutableStateFlow<UpdateCheck.Available?>(null)
+
+    /** The update a check found, offered until the user answers. */
+    val offer: StateFlow<UpdateCheck.Available?> = _offer.asStateFlow()
+
     private val _download = MutableStateFlow<UpdateDownload?>(null)
 
     /** The download under way, or null. */
@@ -62,11 +67,16 @@ class UpdateViewModel @Inject constructor(
             try {
                 val result = checker.check(settings.channel)
                 if (result !is UpdateCheck.Unavailable) settings.lastCheckMillis = System.currentTimeMillis()
+                if (result is UpdateCheck.Available) _offer.value = result
                 _results.send(result)
             } finally {
                 _checking.value = false
             }
         }
+    }
+
+    fun closeOffer() {
+        _offer.value = null
     }
 
     /** Whether the user lets HiPDA Next install apps, which updating needs. */

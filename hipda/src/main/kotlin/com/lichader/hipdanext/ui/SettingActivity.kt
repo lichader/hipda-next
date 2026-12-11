@@ -1,7 +1,6 @@
 package com.lichader.hipdanext.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -11,16 +10,17 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.ProgressBar
-import android.widget.TextView
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
@@ -28,36 +28,37 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.HiSettingsHelper
-import com.lichader.hipdanext.data.feedback.CrashLogs
 import com.lichader.hipdanext.data.update.UpdateCheck
 import com.lichader.hipdanext.data.update.UpdateInstallException
 import com.lichader.hipdanext.service.Autostart
 import com.lichader.hipdanext.service.NotifyCategory
-import com.lichader.hipdanext.ui.feedback.FeedbackDialogs
-import com.lichader.hipdanext.ui.setting.CacheCleared
+import com.lichader.hipdanext.ui.feedback.CrashLogDialog
+import com.lichader.hipdanext.ui.feedback.CrashLogsDialog
+import com.lichader.hipdanext.ui.feedback.FeedbackMessage
+import com.lichader.hipdanext.ui.feedback.FeedbackQuestionDialog
+import com.lichader.hipdanext.ui.feedback.FeedbackViewModel
 import com.lichader.hipdanext.ui.setting.FontsViewModel
-import com.lichader.hipdanext.ui.setting.ServerUpdated
+import com.lichader.hipdanext.ui.setting.ForumsDialog
 import com.lichader.hipdanext.ui.setting.SettingSwitch
 import com.lichader.hipdanext.ui.setting.SettingsAction
+import com.lichader.hipdanext.ui.setting.SettingsDialog
 import com.lichader.hipdanext.ui.setting.SettingsPage
 import com.lichader.hipdanext.ui.setting.SettingsScreen
+import com.lichader.hipdanext.ui.setting.SettingsState
 import com.lichader.hipdanext.ui.setting.SettingsTransferViewModel
 import com.lichader.hipdanext.ui.setting.SettingsViewModel
+import com.lichader.hipdanext.ui.setting.TaskDialog
+import com.lichader.hipdanext.ui.setting.TimeDialog
 import com.lichader.hipdanext.ui.setting.TransferEvent
-import com.lichader.hipdanext.ui.setting.UpdateDownload
+import com.lichader.hipdanext.ui.setting.UpdateDownloadDialog
+import com.lichader.hipdanext.ui.setting.UpdateOfferDialog
 import com.lichader.hipdanext.ui.setting.UpdateViewModel
 import com.lichader.hipdanext.ui.setting.importFont
 import com.lichader.hipdanext.ui.setting.shareSettingsFile
-import com.lichader.hipdanext.ui.setting.showCrashLogsDialog
-import com.lichader.hipdanext.ui.setting.showForumsDialog
-import com.lichader.hipdanext.ui.setting.showTimeDialog
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
-import com.lichader.hipdanext.ui.widget.HiProgressDialog
 import com.lichader.hipdanext.utils.UIUtils
-import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -73,15 +74,12 @@ class SettingActivity : AppCompatActivity() {
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(TextScale.wrap(this, newBase))
 
     @Inject lateinit var settings: HiSettingsHelper
-    @Inject lateinit var crashLogs: CrashLogs
 
     private val viewModel: SettingsViewModel by viewModels()
     private val updates: UpdateViewModel by viewModels()
     private val fonts: FontsViewModel by viewModels()
     private val transfer: SettingsTransferViewModel by viewModels()
-    private var downloadDialog: AlertDialog? = null
-    private var cacheProgress: HiProgressDialog? = null
-    private var serverProgress: HiProgressDialog? = null
+    private val feedback: FeedbackViewModel by viewModels()
     private var firstResume = true
 
     // Returns from the system setting that lets HiPDA Next install apps.
@@ -113,6 +111,7 @@ class SettingActivity : AppCompatActivity() {
             val checking by updates.checking.collectAsStateWithLifecycle()
             val fontsState by fonts.state.collectAsStateWithLifecycle()
             val transferState by transfer.state.collectAsStateWithLifecycle()
+            var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
             HiPdaTheme(black = state.appearance.black, wallpaperColors = state.appearance.wallpaperColors) {
                 SettingsScreen(
                     state,
@@ -124,8 +123,15 @@ class SettingActivity : AppCompatActivity() {
                         intent.getBooleanExtra(EXTRA_APPEARANCE, false) -> SettingsPage.Appearance
                         else -> null
                     },
-                    ::onAction,
-                )
+                ) { action ->
+                    when (action) {
+                        SettingsAction.ChooseForums -> dialog = SettingsDialog.Forums
+                        SettingsAction.ChooseSilentBegin -> dialog = SettingsDialog.SilentBegin
+                        SettingsAction.ChooseSilentEnd -> dialog = SettingsDialog.SilentEnd
+                        else -> onAction(action)
+                    }
+                }
+                Dialogs(dialog, state) { dialog = null }
             }
         }
 
@@ -137,11 +143,17 @@ class SettingActivity : AppCompatActivity() {
                         viewModel.reload()
                     }
                 }
-                launch { updates.download.collect(::showDownload) }
                 launch { updates.installFailures.collect(::showInstallFailure) }
-                launch { viewModel.cacheResults.collect(::showCacheCleared) }
-                launch { viewModel.serverResults.collect(::showServerUpdated) }
                 launch { transfer.events.collect(::onTransferEvent) }
+                launch { feedback.urls.collect { UIUtils.openUrlInApp(this@SettingActivity, it) } }
+                launch {
+                    feedback.messages.collect {
+                        when (it) {
+                            is FeedbackMessage.Toast -> UIUtils.toast(it.text)
+                            is FeedbackMessage.Error -> UIUtils.errorSnack(findViewById(android.R.id.content), it.text, it.detail)
+                        }
+                    }
+                }
             }
         }
         // The update notification opens the settings to check at once.
@@ -153,12 +165,27 @@ class SettingActivity : AppCompatActivity() {
         if (firstResume) firstResume = false else viewModel.returned()
     }
 
-    override fun onDestroy() {
-        // The dialogs are Views, which would leak their window; a recreated screen shows the download again.
-        downloadDialog?.dismiss()
-        cacheProgress?.dismiss()
-        serverProgress?.dismiss()
-        super.onDestroy()
+    /** The dialogs over the settings: [dialog], opened from a row and closed by [onClose], and those the view models keep. */
+    @Composable
+    private fun Dialogs(dialog: SettingsDialog?, state: SettingsState, onClose: () -> Unit) {
+        when (dialog) {
+            SettingsDialog.Forums -> ForumsDialog(state.forums, viewModel::setForums, onClose)
+            SettingsDialog.SilentBegin -> TimeDialog("免打扰开始", state.silentBegin, viewModel::setSilentBegin, onClose)
+            SettingsDialog.SilentEnd -> TimeDialog("免打扰结束", state.silentEnd, viewModel::setSilentEnd, onClose)
+            null -> Unit
+        }
+        val task by viewModel.task.collectAsStateWithLifecycle()
+        task?.let { TaskDialog(it, viewModel::closeTask) }
+        val offer by updates.offer.collectAsStateWithLifecycle()
+        offer?.let { UpdateOfferDialog(it, onInstall = { install(it) }, onDismiss = updates::closeOffer) }
+        val download by updates.download.collectAsStateWithLifecycle()
+        download?.let { UpdateDownloadDialog(it, updates::cancelInstall) }
+        val logs by feedback.logs.collectAsStateWithLifecycle()
+        logs?.let { CrashLogsDialog(it, feedback::openLog, feedback::deleteLog, feedback::closeLogs) }
+        val log by feedback.openedLog.collectAsStateWithLifecycle()
+        log?.let { CrashLogDialog(it, feedback::closeLog) }
+        val question by feedback.feedbackQuestion.collectAsStateWithLifecycle()
+        question?.let { FeedbackQuestionDialog(it, feedback::answerFeedback, feedback::closeFeedbackQuestion) }
     }
 
     private fun onAction(action: SettingsAction) {
@@ -168,7 +195,8 @@ class SettingActivity : AppCompatActivity() {
                 viewModel.toggle(action.switch, action.on)
                 if (action.switch == SettingSwitch.Notifications && action.on) requestNotificationPermission()
             }
-            SettingsAction.ChooseForums -> showForumsDialog(this, viewModel.state.value.forums, viewModel::setForums)
+            // The screen opens these dialogs itself.
+            SettingsAction.ChooseForums, SettingsAction.ChooseSilentBegin, SettingsAction.ChooseSilentEnd -> Unit
             is SettingsAction.TailText -> if (!viewModel.setTailText(action.text)) {
                 UIUtils.toast("小尾巴文字限制最长 ${HiSettingsHelper.MAX_TAIL_TEXT_LENGTH} 字符，中文视为 2 个字符")
             }
@@ -182,8 +210,6 @@ class SettingActivity : AppCompatActivity() {
             is SettingsAction.OpenFontProject -> UIUtils.openUrlInApp(this, action.font.project)
             SettingsAction.ImportFont -> fontFile.launch("*/*")
             SettingsAction.ChooseSound -> chooseSound()
-            SettingsAction.ChooseSilentBegin -> showTimeDialog(this, "免打扰开始", viewModel.state.value.silentBegin, viewModel::setSilentBegin)
-            SettingsAction.ChooseSilentEnd -> showTimeDialog(this, "免打扰结束", viewModel.state.value.silentEnd, viewModel::setSilentEnd)
             is SettingsAction.OpenNotifyCategory -> if (NotifyCategory.hasChannels) {
                 startActivity(NotifyCategory.settingsIntent(this, action.category))
             }
@@ -191,14 +217,10 @@ class SettingActivity : AppCompatActivity() {
             SettingsAction.OpenAutostart -> Autostart.openSettings(this)
             SettingsAction.HideAutostartCard -> viewModel.hideAutostartCard()
             is SettingsAction.CacheSize -> viewModel.setCacheSize(action.megabytes)
-            // A second tap while one is under way starts nothing, and shows no second dialog.
-            SettingsAction.ClearImageCache -> if (viewModel.clearImageCache()) {
-                cacheProgress = HiProgressDialog.show(this, "正在处理...")
-            }
-            SettingsAction.UpdateForumServer -> if (viewModel.updateForumServer()) {
-                serverProgress = HiProgressDialog.show(this, "正在更新...")
-            }
-            SettingsAction.CrashLogs -> showCrashLogsDialog(this)
+            // A second tap while one is under way starts nothing.
+            SettingsAction.ClearImageCache -> viewModel.clearImageCache()
+            SettingsAction.UpdateForumServer -> viewModel.updateForumServer()
+            SettingsAction.CrashLogs -> feedback.showLogs()
             SettingsAction.ExportSettings -> transfer.export()
             SettingsAction.ImportSettings -> {
                 transfer.clearError()
@@ -208,7 +230,7 @@ class SettingActivity : AppCompatActivity() {
             SettingsAction.CancelImport -> transfer.cancel()
             SettingsAction.CheckUpdates -> updates.check()
             is SettingsAction.ChooseUpdateChannel -> viewModel.setUpdateChannel(action.channel)
-            SettingsAction.Feedback -> lifecycleScope.launch { FeedbackDialogs.giveFeedback(this@SettingActivity, crashLogs) }
+            SettingsAction.Feedback -> feedback.giveFeedback()
         }
     }
 
@@ -250,33 +272,11 @@ class SettingActivity : AppCompatActivity() {
         }
     }
 
-    private fun showCacheCleared(result: CacheCleared) {
-        val progress = cacheProgress
-        cacheProgress = null
-        when {
-            progress == null || !progress.isShowing -> UIUtils.toast(result.message)
-            result.error -> progress.dismissError(result.message)
-            else -> progress.dismiss(result.message)
-        }
-    }
-
-    private fun showServerUpdated(result: ServerUpdated) {
-        val progress = serverProgress
-        serverProgress = null
-        when {
-            progress == null || !progress.isShowing -> UIUtils.toast(result.message)
-            result.error -> progress.dismissError(result.message)
-            else -> progress.dismiss(result.message, 2000)
-        }
-    }
-
     private fun showUpdateResult(result: UpdateCheck) {
         val label = result.channel.label
         val message = when (result) {
-            is UpdateCheck.Available -> {
-                showUpdateDialog(result)
-                return
-            }
+            // Offered in its dialog.
+            is UpdateCheck.Available -> return
             is UpdateCheck.UpToDate -> "已是最新版本（$label ${result.manifest.version}）"
             is UpdateCheck.Unavailable -> when (result.reason) {
                 UpdateCheck.Reason.DEBUG_BUILD -> "调试版不检查更新"
@@ -288,53 +288,11 @@ class SettingActivity : AppCompatActivity() {
         UIUtils.toast(message)
     }
 
-    private fun showUpdateDialog(available: UpdateCheck.Available) {
-        val manifest = available.manifest
-        val message = StringBuilder()
-            .append(available.channel.label).append(" ").append(manifest.version)
-            .append("（").append(Utils.toSizeText(manifest.size)).append("）")
-        val notes = available.notes
-        if (notes.isNotEmpty()) {
-            message.append("\n")
-            notes.take(MAX_UPDATE_NOTES_SHOWN).forEach { message.append("\n").append(it.text) }
-            if (notes.size > MAX_UPDATE_NOTES_SHOWN) message.append("\n…")
-        }
-        AlertDialog.Builder(this)
-            .setTitle("发现新版本")
-            .setMessage(message)
-            .setPositiveButton("下载并安装") { _, _ -> install(available) }
-            .setNegativeButton("以后再说", null)
-            .show()
-    }
-
     private fun install(available: UpdateCheck.Available) {
         if (updates.install(available) || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         // Android asks once whether HiPDA Next may install apps; the install carries on when the user comes back.
         UIUtils.toast("请允许 HiPDA Next 安装应用，然后返回")
         installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri()))
-    }
-
-    // A dialog's view has no parent to inflate it into.
-    @SuppressLint("InflateParams")
-    private fun showDownload(download: UpdateDownload?) {
-        if (download == null) {
-            downloadDialog?.dismiss()
-            downloadDialog = null
-            return
-        }
-        val dialog = downloadDialog ?: AlertDialog.Builder(this)
-            .setTitle("正在下载 " + download.version)
-            .setView(layoutInflater.inflate(R.layout.dialog_update_download, null))
-            .setCancelable(false)
-            .setNegativeButton("取消") { _, _ -> updates.cancelInstall() }
-            .show()
-            .also { downloadDialog = it }
-        dialog.findViewById<ProgressBar>(R.id.update_download_progress)?.progress = (download.received * 100 / download.size).toInt()
-        dialog.findViewById<TextView>(R.id.update_download_text)?.text = getString(
-            R.string.update_download_progress,
-            Utils.toSizeText(download.received),
-            Utils.toSizeText(download.size),
-        )
     }
 
     private fun showInstallFailure(reason: UpdateInstallException.Reason) {
@@ -361,7 +319,5 @@ class SettingActivity : AppCompatActivity() {
 
         /** Opens the settings at 自定义字体. */
         fun fontsIntent(context: Context): Intent = Intent(context, SettingActivity::class.java).putExtra(EXTRA_FONTS, true)
-
-        private const val MAX_UPDATE_NOTES_SHOWN = 20
     }
 }
