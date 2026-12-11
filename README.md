@@ -143,11 +143,9 @@ HiPDA·NG 发布帖 https://www.4d4y.com/forum/viewthread.php?tid=1579403
 
 ## Credits
 - HiPDA简洁版 - https://bitbucket.org/jejer/hipda/
-- Android Iconics - https://github.com/mikepenz/Android-Iconics
 - Compressor - https://github.com/zetbaitsu/Compressor
 - Emoji Java - https://github.com/vdurmont/emoji-java
 - Glide - https://github.com/bumptech/glide
 - Jsoup - http://jsoup.org/
 - OkHttp - https://github.com/square/okhttp
 - Subsampling Scale Image View - https://github.com/davemorrissey/subsampling-scale-image-view
-- ViewPump - https://github.com/InflationX/ViewPump

@@ -15,7 +15,6 @@ import com.bumptech.glide.request.target.Target
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.cache.ImageContainer
 import com.lichader.hipdanext.cache.ImageInfo
-import com.lichader.hipdanext.ui.widget.HiProgressDialog
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -23,6 +22,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -50,12 +53,17 @@ class ImageLoader @Inject constructor(
         queue.launch { download(url, networkFetch) }
     }
 
+    private val _waiting = MutableStateFlow(0)
+
+    /** How many downloads the user waits on ([downloadWithProgress]); the picture viewer shows 请稍候... meanwhile. */
+    val waiting: StateFlow<Int> = _waiting.asStateFlow()
+
     /**
-     * Downloads [url] for [activity] with a progress dialog, then calls [done] with the failure,
+     * Downloads [url] for [activity] while [waiting] counts it, then calls [done] with the failure,
      * if any, as the old `FileDownTask` did. Nothing is called back once the screen is gone.
      */
     fun downloadWithProgress(activity: FragmentActivity, url: String, done: Consumer<Throwable?>) {
-        val dialog = HiProgressDialog.show(activity, "请稍候...")
+        _waiting.update { it + 1 }
         activity.lifecycleScope.launch {
             val error = try {
                 withContext(Dispatchers.IO) {
@@ -69,8 +77,8 @@ class ImageLoader @Inject constructor(
                     }
                 }
             } finally {
-                // Also when the screen goes before the download ends.
-                dialog.dismiss()
+                // Also when the screen went meanwhile, so the next one doesn't wait on it.
+                _waiting.update { it - 1 }
             }
             done.accept(error)
         }

@@ -3,16 +3,17 @@ package com.lichader.hipdanext.glide
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.text.TextUtils
 import androidx.annotation.WorkerThread
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.createBitmap
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
+import com.lichader.hipdanext.R
 import com.lichader.hipdanext.async.BackgroundTasks
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.ui.HiApplication
@@ -20,8 +21,6 @@ import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
-import com.mikepenz.google_material_typeface_library.GoogleMaterial
-import com.mikepenz.iconics.IconicsDrawable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -121,7 +120,7 @@ object GlideHelper {
 
     private fun defaultAvatars(): HashMap<String, Drawable> {
         val avatars = HashMap<String, Drawable>()
-        avatars["circle"] = IconicsDrawable(HiApplication.getAppContext(), GoogleMaterial.Icon.gmd_account_circle).color(Color.LTGRAY).sizeDp(64)
+        avatars["circle"] = AppCompatResources.getDrawable(HiApplication.getAppContext(), R.drawable.avatar_default)!!
         return avatars
     }
 

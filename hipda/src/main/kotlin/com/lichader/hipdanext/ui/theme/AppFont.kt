@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.preference.PreferenceManager
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.FontFamily
@@ -14,15 +16,13 @@ import androidx.compose.ui.text.font.FontWeight
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils
-import io.github.inflationx.viewpump.Interceptor
-import io.github.inflationx.viewpump.ViewPump
-import io.github.inflationx.viewpump.ViewPumpContextWrapper
 import java.io.File
 
 /**
- * 自定义字体: a font file the user imported, in place of the system's font in all the app's text, Compose and View
- * alike. A screen takes the font chosen when it is made, and is made again when it shows after the choice changed
- * ([TextScale.wrap]). A font file that is gone or isn't a font leaves the system's font.
+ * 自定义字体: a font file the user imported, in place of the system's font in all the app's text: Compose's through
+ * the theme ([family]), the few Views' through [applyTo]. A screen takes the font chosen when it is made, and is made
+ * again when it shows after the choice changed ([TextScale.wrap]). A font file that is gone or isn't a font leaves
+ * the system's font.
  */
 object AppFont {
 
@@ -88,20 +88,16 @@ object AppFont {
     }
 
     /**
-     * For a screen's `attachBaseContext`: [base] with the chosen font in the text of every View inflated from it,
-     * such as the dialogs still drawn with Views, keeping their bold and italic; or [base] itself without one.
+     * Puts the chosen font in the text of [view] and the views inside it, keeping their bold and italic: for the few
+     * things still drawn with Views, such as snackbars and the message dialog, once they are made. Nothing without one.
      */
-    internal fun wrap(base: Context): Context {
-        val typeface = typeface(base) ?: return base
-        val viewPump = ViewPump.builder()
-            .addInterceptor(
-                Interceptor { chain ->
-                    chain.proceed(chain.request()).also { result ->
-                        (result.view as? TextView)?.let { it.setTypeface(typeface, it.typeface?.style ?: Typeface.NORMAL) }
-                    }
-                },
-            )
-            .build()
-        return ViewPumpContextWrapper.wrap(base, viewPump)
+    @JvmStatic
+    fun applyTo(view: View) {
+        val typeface = typeface(view.context) ?: return
+        fun apply(v: View) {
+            if (v is TextView) v.setTypeface(typeface, v.typeface?.style ?: Typeface.NORMAL)
+            if (v is ViewGroup) for (i in 0 until v.childCount) apply(v.getChildAt(i))
+        }
+        apply(view)
     }
 }

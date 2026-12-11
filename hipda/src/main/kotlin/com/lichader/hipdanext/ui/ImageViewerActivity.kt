@@ -10,12 +10,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lichader.hipdanext.async.BackgroundTasks
 import com.lichader.hipdanext.bean.ContentImg
 import com.lichader.hipdanext.glide.ImageLoader
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import com.lichader.hipdanext.ui.theme.TextScale
+import com.lichader.hipdanext.ui.widget.WaitDialog
 import com.lichader.hipdanext.utils.UIUtils
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.AndroidEntryPoint
@@ -59,6 +62,9 @@ class ImageViewerActivity : AppCompatActivity() {
             // Always on black, whatever the theme.
             HiPdaTheme(darkTheme = true) {
                 ImageViewerScreen(images, index, { imageLoader.load(it, true) }, onClose = ::finish, onSave = { save(it) }, onShare = { share(it) })
+                // A picture to save or share that is still downloading.
+                val waiting by imageLoader.waiting.collectAsStateWithLifecycle()
+                if (waiting > 0) WaitDialog("请稍候...")
             }
         }
     }

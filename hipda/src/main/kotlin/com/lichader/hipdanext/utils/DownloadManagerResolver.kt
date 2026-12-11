@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.appcompat.app.AlertDialog
 import androidx.core.net.toUri
+import com.lichader.hipdanext.ui.theme.AppFont
 
 /**
  * https://gist.github.com/Folyd/b9412bb6e2b06eb511f7
@@ -25,6 +26,7 @@ object DownloadManagerResolver {
         if (!enable) {
             val alertDialog = createDialog(context)
             alertDialog.show()
+            alertDialog.window?.decorView?.let { AppFont.applyTo(it) }
         }
         return enable
     }
