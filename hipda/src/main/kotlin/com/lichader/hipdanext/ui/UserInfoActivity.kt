@@ -76,7 +76,7 @@ class UserInfoActivity : AppCompatActivity() {
     }
 
     private fun loadThreads() {
-        threadsViewModel.setSearch(SearchBean().apply { uid = viewModel.uid })
+        threadsViewModel.setSearch(SearchBean(uid = viewModel.uid))
         threadsViewModel.refresh()
     }
 

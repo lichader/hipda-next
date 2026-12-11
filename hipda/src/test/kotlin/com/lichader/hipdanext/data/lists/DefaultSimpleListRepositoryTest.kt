@@ -132,7 +132,7 @@ class DefaultSimpleListRepositoryTest {
 
     @Test
     fun searchesPassTheirTermsAndUserThreadsTheirUid() = runBlocking {
-        val search = SearchBean().apply { query = "Android"; author = "user_1"; forum = "6"; isFulltext = true; uid = "200001" }
+        val search = SearchBean(query = "Android", author = "user_1", forum = "6", isFulltext = true, uid = "200001")
 
         repository.page(SimpleListTypes.TYPE_SEARCH, 2, null, search)
         repository.page(SimpleListTypes.TYPE_SEARCH_USER_THREADS, 2, "274", search)
@@ -145,7 +145,7 @@ class DefaultSimpleListRepositoryTest {
     fun anEmptySearchSoonAfterAnotherSaysHowLongToWait() = runBlocking {
         var now = 1_000_000L
         repository.clock = { now }
-        val search = SearchBean().apply { query = "折叠屏" }
+        val search = SearchBean(query = "折叠屏")
         api.items = listOf(ListItem(tid = "1"))
         assertEquals(0, repository.page(SimpleListTypes.TYPE_SEARCH, 1, null, search).searchWait)
 

@@ -69,8 +69,8 @@ class PostSenderTest {
     @Before
     fun setUp() {
         settings.isAddTail = false
-        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
-        listening.launch { sender.events.events.collect { heard += "${it.mSessionId} ${it.mMode} ${it.mStatus}" } }
+        PostHelper.forgetLastPost()
+        listening.launch { sender.events.events.collect { heard += "${it.sessionId} ${it.mode} ${it.status}" } }
         listening.launch { threadUpdates.events.collect { updates += it } }
     }
 
@@ -100,9 +100,7 @@ class PostSenderTest {
     }
 
     private fun send(mode: Int, post: PostBean = post(), info: PrePostInfoBean? = editor(), draft: Draft? = null): PostEvent {
-        val event = PostEvent()
-        runBlocking { sender.run(event, mode, info, post, draft) }
-        return event
+        return runBlocking { sender.run(PostEvent(mode, "session", Constants.STATUS_IN_PROGRESS), mode, info, post, draft) }
     }
 
     /** The reply this test sends, saved as its draft. */
@@ -129,7 +127,7 @@ class PostSenderTest {
         assertEquals("[quote]引用[/quote]\n\n    你好 &#128512;  [size=1]尾巴[/size]", form.message)
         assertEquals(listOf("r|200001|user_1", "内容 1", "[b]回复 [/b]"), listOf(form.noticeAuthor, form.noticeAuthorMsg, form.noticeTrimStr))
         assertEquals(listOf(listOf("9000001"), listOf("9000002")), listOf(form.newAttachments, form.deletedAttachments))
-        assertEquals(listOf(Constants.STATUS_SUCCESS, "发表成功!", "3000002", null, 5), listOf(event.mStatus, event.mMessage, event.mPostResult!!.tid, event.mPostResult!!.subject, event.mPostResult!!.floor))
+        assertEquals(listOf(Constants.STATUS_SUCCESS, "发表成功!", "3000002", null, 5), listOf(event.status, event.message, event.postResult!!.tid, event.postResult!!.subject, event.postResult!!.floor))
         assertTrue(waiting)
     }
 
@@ -144,8 +142,8 @@ class PostSenderTest {
 
     @Test
     fun aNewThreadAnEditAndAVote() {
-        assertEquals("主题 &#128512;", send(PostHelper.MODE_NEW_THREAD).mPostResult!!.subject)
-        assertEquals("主题 &#128512;", send(PostHelper.MODE_EDIT_POST).mPostResult!!.subject)
+        assertEquals("主题 &#128512;", send(PostHelper.MODE_NEW_THREAD).postResult!!.subject)
+        assertEquals("主题 &#128512;", send(PostHelper.MODE_EDIT_POST).postResult!!.subject)
         send(PostHelper.MODE_VOTE_POLL)
 
         assertEquals(listOf(PostTarget.NewThread(2, "9"), PostTarget.Edit(2, "3000001", "4000001", 3), PostTarget.Vote(2, "3000001")), posts.sent.map { it.first })
@@ -160,7 +158,7 @@ class PostSenderTest {
 
         posts.answer = PostResult.ThreadDeleted
         val event = send(PostHelper.MODE_EDIT_POST, post().apply { isDelete = true })
-        assertEquals(listOf(Constants.STATUS_SUCCESS, "删除成功!"), listOf(event.mStatus, event.mMessage))
+        assertEquals(listOf(Constants.STATUS_SUCCESS, "删除成功!"), listOf(event.status, event.message))
         assertTrue(posts.sent.last().second.delete)
         assertTrue(waiting)
     }
@@ -168,12 +166,12 @@ class PostSenderTest {
     @Test
     fun failuresAsBefore() {
         posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
-        assertEquals("发表失败! \n您两次发表间隔少于 30 秒", send(PostHelper.MODE_REPLY_THREAD).mMessage)
+        assertEquals("发表失败! \n您两次发表间隔少于 30 秒", send(PostHelper.MODE_REPLY_THREAD).message)
         posts.answer = PostResult.Refused(null)
-        assertEquals("删除失败! ", send(PostHelper.MODE_EDIT_POST, post().apply { isDelete = true }).mMessage)
+        assertEquals("删除失败! ", send(PostHelper.MODE_EDIT_POST, post().apply { isDelete = true }).message)
         posts.error = ForumException.Network(UnknownHostException())
         val event = send(PostHelper.MODE_REPLY_THREAD)
-        assertEquals(listOf(Constants.STATUS_FAIL, "发表失败 : 请检查网络连接."), listOf(event.mStatus, event.mMessage))
+        assertEquals(listOf(Constants.STATUS_FAIL, "发表失败 : 请检查网络连接."), listOf(event.status, event.message))
         assertFalse(waiting)
     }
 
@@ -183,7 +181,7 @@ class PostSenderTest {
 
         // Only a quick delete loads its editor; every other post comes with the editor's.
         assertTrue(posts.editors.isEmpty())
-        assertEquals(listOf(Constants.STATUS_FAIL, "发表失败，无法获取必要信息 ！"), listOf(event.mStatus, event.mMessage))
+        assertEquals(listOf(Constants.STATUS_FAIL, "发表失败，无法获取必要信息 ！"), listOf(event.status, event.message))
         assertTrue(posts.sent.isEmpty())
     }
 
@@ -196,7 +194,7 @@ class PostSenderTest {
 
         assertEquals(listOf(EditorKind.Edit(2, "3000001", "4000001")), posts.editors.distinct())
         assertEquals(listOf(true, false), posts.sent.map { it.second.delete })
-        assertEquals(listOf("....."), listOf(event.mPostResult!!.content))
+        assertEquals(listOf("....."), listOf(event.postResult!!.content))
         assertEquals(listOf("9000011", "8000001"), posts.sent[1].second.deletedAttachments)
     }
 
@@ -206,9 +204,9 @@ class PostSenderTest {
 
         val event = send(PostHelper.MODE_QUICK_DELETE, info = null)
 
-        assertEquals(listOf(Constants.STATUS_FAIL, "没有权限"), listOf(event.mStatus, event.mMessage))
+        assertEquals(listOf(Constants.STATUS_FAIL, "没有权限"), listOf(event.status, event.message))
         assertTrue(posts.sent.isEmpty())
-        assertEquals(listOf("null 0 ${Constants.STATUS_FAIL}"), heard)
+        assertEquals(listOf("session ${PostHelper.MODE_QUICK_DELETE} ${Constants.STATUS_FAIL}"), heard)
     }
 
     @Test
@@ -216,7 +214,7 @@ class PostSenderTest {
         send(PostHelper.MODE_REPLY_THREAD)
 
         val update = updates.single()
-        assertEquals(listOf(2, "3000002", "主题", 0), listOf(update.mFid, update.mTid, update.mTitle, update.mReplyCount))
+        assertEquals(listOf(2, "3000002", "主题", 0), listOf(update.fid, update.tid, update.title, update.replyCount))
     }
 
     @Test
@@ -252,7 +250,7 @@ class PostSenderTest {
 
         val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
 
-        assertEquals(Constants.STATUS_SUCCESS, event.mStatus)
+        assertEquals(Constants.STATUS_SUCCESS, event.status)
         assertEquals(1, posts.sent.size)
         assertNull(saved(reply.key))
         assertTrue("another post's draft stays", saved(other.key) != null)
@@ -274,16 +272,16 @@ class PostSenderTest {
         drafts.saveDraftInBackground(reply).joinBlocking()
 
         posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
-        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply).mStatus)
+        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply).status)
         assertEquals("refused", "你好 😀", saved(reply.key)?.content)
 
         posts.error = ForumException.Network(UnknownHostException())
-        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply).mStatus)
+        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply).status)
         assertEquals("unanswered", "你好 😀", saved(reply.key)?.content)
 
         posts.error = null
         posts.editorError = ForumException.Server("没有权限")
-        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, info = null, draft = reply).mStatus)
+        assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, info = null, draft = reply).status)
         assertEquals("never sent", "你好 😀", saved(reply.key)?.content)
         assertEquals("one request a try, as before", 2, posts.sent.size)
     }
@@ -306,7 +304,7 @@ class PostSenderTest {
 
         val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
 
-        assertEquals("发表失败! \n您两次发表间隔少于 30 秒", event.mMessage)
+        assertEquals("发表失败! \n您两次发表间隔少于 30 秒", event.message)
         val entry = outbox.entries.value.single()
         assertEquals(listOf(OutboxState.FAILED, "您两次发表间隔少于 30 秒"), listOf(entry.state, entry.reason))
     }
@@ -317,8 +315,8 @@ class PostSenderTest {
 
         val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
 
-        assertEquals(listOf(Constants.STATUS_FAIL, true), listOf(event.mStatus, event.mSessionExpired))
-        assertEquals("the editor goes on from it", reply, event.mDraft)
+        assertEquals(listOf(Constants.STATUS_FAIL, true), listOf(event.status, event.sessionExpired))
+        assertEquals("the editor goes on from it", reply, event.draft)
         assertEquals(1, posts.sent.size)
         val entry = outbox.entries.value.single()
         assertEquals(listOf(OutboxState.FAILED, "登录已过期"), listOf(entry.state, entry.reason))
@@ -332,8 +330,8 @@ class PostSenderTest {
 
         val entry = outbox.entries.value.single()
         assertEquals(OutboxState.UNKNOWN, entry.state)
-        assertEquals(listOf(entry.id, "论坛返回 502"), listOf(event.mMaybeSentId, event.mMaybeSentCause))
-        assertEquals(Constants.STATUS_FAIL, event.mStatus)
+        assertEquals(listOf(entry.id, "论坛返回 502"), listOf(event.maybeSentId, event.maybeSentCause))
+        assertEquals(Constants.STATUS_FAIL, event.status)
         assertEquals("sent once", 1, posts.sent.size)
     }
 
@@ -343,29 +341,29 @@ class PostSenderTest {
 
         val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
 
-        assertEquals("等待论坛回答超时", event.mMaybeSentCause)
-        assertEquals(outbox.entries.value.single().id, event.mMaybeSentId)
+        assertEquals("等待论坛回答超时", event.maybeSentCause)
+        assertEquals(outbox.entries.value.single().id, event.maybeSentId)
     }
 
     @Test
     fun aPostThatSurelyDidNotGoOutOrHadNoDraftIsNotOneThatMayHave() {
         posts.error = ForumException.Network(UnknownHostException(), sent = false)
-        assertNull(send(PostHelper.MODE_REPLY_THREAD, draft = reply).mMaybeSentId)
+        assertNull(send(PostHelper.MODE_REPLY_THREAD, draft = reply).maybeSentId)
 
         posts.error = ForumException.Http(502, "Bad Gateway")
         val vote = send(PostHelper.MODE_VOTE_POLL)
-        assertNull(vote.mMaybeSentId)
-        assertNull(vote.mMaybeSentCause)
+        assertNull(vote.maybeSentId)
+        assertNull(vote.maybeSentCause)
 
         posts.error = null
         posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
-        assertNull(send(PostHelper.MODE_REPLY_THREAD, draft = reply).mMaybeSentCause)
+        assertNull(send(PostHelper.MODE_REPLY_THREAD, draft = reply).maybeSentCause)
     }
 
     @Test
     fun otherFailuresAreNotAnExpiredSession() {
         posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
-        assertFalse(send(PostHelper.MODE_REPLY_THREAD, draft = reply).mSessionExpired)
+        assertFalse(send(PostHelper.MODE_REPLY_THREAD, draft = reply).sessionExpired)
     }
 
     @Test
@@ -430,7 +428,7 @@ class PostSenderTest {
         val (target, form) = posts.sent.single()
         assertEquals(PostTarget.NewThread(2, "9"), target)
         assertEquals(poll.copy(options = listOf("面 &#128512;", "饭")), form.poll)
-        assertEquals(Constants.STATUS_SUCCESS, event.mStatus)
+        assertEquals(Constants.STATUS_SUCCESS, event.status)
     }
 
     @Test

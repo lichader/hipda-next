@@ -52,10 +52,10 @@ class LegacyBeansTest {
     }
 
     @Test
-    fun aPictureDescribesItselfByItsHashCode() {
+    fun aPictureHoldsNoFileDescriptors() {
         val picture = ContentImg("https://img.invalid/a.jpg", 0, "")
 
-        assertEquals(picture.hashCode(), picture.describeContents())
+        assertEquals(0, picture.describeContents())
         val array = ContentImg.CREATOR.newArray(3)
         assertEquals(3, array.size)
         assertTrue(array.all { it == null })
@@ -135,10 +135,6 @@ class LegacyBeansTest {
 
         assertEquals(HiUtils.FID_DISCOVERY, forum.id)
         assertEquals("Discovery", forum.name)
-        val renamed = Forum(7, "Geek Talks").apply {
-            id = 8
-            name = "改了"
-        }
-        assertEquals(listOf(8, "改了"), listOf(renamed.id, renamed.name))
+        assertEquals(Forum(HiUtils.FID_DISCOVERY, "Discovery"), forum)
     }
 }

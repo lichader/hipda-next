@@ -3,29 +3,25 @@ package com.lichader.hipdanext.job
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.db.Draft
 
-class PostEvent : BaseEvent() {
-    @JvmField
-    var mPostResult: PostBean? = null
-
-    @JvmField
-    var mMode = 0
-
+/**
+ * A post of session [sessionId] in [mode] (`PostHelper.MODE_*`): in progress, then with its [status] and [message]
+ * (`Constants.STATUS_*`), and [postResult], the post as sent.
+ */
+data class PostEvent(
+    val mode: Int,
+    val sessionId: String?,
+    val status: Int,
+    val message: String? = null,
+    val postResult: PostBean? = null,
     /** The forum answered logged out: the session had expired, and the post was not sent. */
-    @JvmField
-    var mSessionExpired = false
-
+    val sessionExpired: Boolean = false,
     /** The draft the post was written from, if it came from the editor. */
-    @JvmField
-    var mDraft: Draft? = null
-
+    val draft: Draft? = null,
     /**
      * The post may have gone out without the forum saying so: it is this post in the outbox, which 重发 checks before
      * sending it again. Null otherwise.
      */
-    @JvmField
-    var mMaybeSentId: Long? = null
-
+    val maybeSentId: Long? = null,
     /** Why it may have gone out, such as 论坛返回 502. */
-    @JvmField
-    var mMaybeSentCause: String? = null
-}
+    val maybeSentCause: String? = null,
+)

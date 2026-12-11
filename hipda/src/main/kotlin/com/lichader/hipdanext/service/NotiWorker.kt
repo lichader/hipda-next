@@ -68,7 +68,6 @@ class NotiWorker
             return if (temporary) Result.retry() else Result.failure()
         }
 
-        @JvmStatic
         fun scheduleOrCancelWork(context: Context, settings: HiSettingsHelper) {
             if (settings.isNotiTaskEnabled) {
                 val constraints = Constraints.Builder()

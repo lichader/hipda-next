@@ -1,3 +1,3 @@
 package com.lichader.hipdanext.bean
 
-class Forum(var id: Int, var name: String)
+data class Forum(val id: Int, val name: String)

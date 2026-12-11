@@ -5,6 +5,7 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.concurrent.TimeUnit
 
 class RetryIntercepter : Interceptor {
 
@@ -13,7 +14,8 @@ class RetryIntercepter : Interceptor {
         val request = chain.request()
         val url = request.url.toString()
 
-        val start = System.currentTimeMillis()
+        // Monotonic, so a change of the phone's clock doesn't end or stretch the retries.
+        val start = System.nanoTime()
         var tryNum = 1
 
         var response: Response? = null
@@ -38,7 +40,7 @@ class RetryIntercepter : Interceptor {
                 if (tryNum == MAX_TRY ||
                     !"GET".equals(request.method, ignoreCase = true) ||
                     chain.call().isCanceled() ||
-                    (System.currentTimeMillis() - start) > 1000 * MAX_TRY_SECS
+                    System.nanoTime() - start > TimeUnit.SECONDS.toNanos(MAX_TRY_SECS)
                 ) {
                     throw e
                 }
@@ -51,7 +53,7 @@ class RetryIntercepter : Interceptor {
 
     private companion object {
         private const val MAX_TRY = 3
-        private const val MAX_TRY_SECS = 20
+        private const val MAX_TRY_SECS = 20L
         private const val RETRY_DELAY_MS = 500L
     }
 }

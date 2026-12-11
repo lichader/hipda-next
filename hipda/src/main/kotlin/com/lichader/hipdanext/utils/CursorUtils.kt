@@ -10,7 +10,6 @@ import java.io.File
  */
 object CursorUtils {
 
-    @JvmStatic
     fun getImageFileInfo(imageFile: File): ImageFileInfo? {
         if (!imageFile.exists())
             return null

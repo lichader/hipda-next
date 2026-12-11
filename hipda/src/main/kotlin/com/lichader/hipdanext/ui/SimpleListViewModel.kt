@@ -98,9 +98,9 @@ class SimpleListViewModel @Inject constructor(
         if (this.type == NO_TYPE) this.type = type
     }
 
-    /** Sets the search to load with [refresh]; the view model keeps a copy. */
+    /** Sets the search to load with [refresh]. */
     fun setSearch(search: SearchBean) {
-        this.search = search.newCopy()
+        this.search = search
     }
 
     /** Empties the list, as when a new search starts. */

@@ -18,11 +18,9 @@ enum class UpdateChannel(val key: String, val label: String, val manifestUrl: St
 
     companion object {
         /** The channel stored as [key], or, if there is none, the channel this build came from. */
-        @JvmStatic
         fun fromKey(key: String?): UpdateChannel = entries.firstOrNull { it.key == key } ?: forBuild()
 
         /** Alpha builds follow the alpha channel; releases and local builds follow releases. */
-        @JvmStatic
         fun forBuild(buildChannel: String = BuildConfig.CHANNEL): UpdateChannel =
             if (buildChannel == "alpha") ALPHA else RELEASE
     }

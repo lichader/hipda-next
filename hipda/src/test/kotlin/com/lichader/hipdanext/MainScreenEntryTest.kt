@@ -154,9 +154,7 @@ class MainScreenEntryTest {
             val started = shadowOf(activity).nextStartedActivity
             assertEquals(MainScreenActivity::class.java.name, started.component?.className)
             assertTrue("back to the main screen", started.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
-            val forum = FragmentUtils.parse(started)
-            assertEquals(FragmentArgs.TYPE_FORUM, forum?.type)
-            assertEquals(6, forum?.fid)
+            assertEquals(FragmentArgs.Forum(6), FragmentUtils.parse(started))
         }
     }
 

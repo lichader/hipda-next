@@ -673,7 +673,7 @@ class ThreadScreenViewModelTest {
     fun theLastPageTellsTheListTheReplyCount() = runTest(dispatcher) {
         val announced = mutableListOf<Int>()
         val vm = viewModel()
-        val collector = launch { updates.events.collect { announced += it.mReplyCount } }
+        val collector = launch { updates.events.collect { announced += it.replyCount } }
         vm.open("100", "标题", page = 3, atLastPost = false)
         advanceUntilIdle()
         collector.cancel()

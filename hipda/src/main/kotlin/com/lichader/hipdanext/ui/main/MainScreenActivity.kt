@@ -199,7 +199,7 @@ class MainScreenActivity : AppCompatActivity() {
         // A forum the app doesn't list, such as one the forum closed, opens the user's first forum instead.
         forumId = (
             savedInstanceState?.getInt(STATE_FORUM)
-                ?: link?.takeIf { it.type == FragmentArgs.TYPE_FORUM }?.fid
+                ?: (link as? FragmentArgs.Forum)?.fid
                 ?: settings.lastForumId
             ).takeIf { HiUtils.isForumValid(it) } ?: settings.forums.first()
         // The forum shown is the one the app opens next time.
@@ -243,7 +243,7 @@ class MainScreenActivity : AppCompatActivity() {
         // After a crash, the next launch offers to report it.
         if (savedInstanceState == null) feedback.askAboutCrash()
         if (savedInstanceState == null) chores.onStart()
-        if (link != null && link.type != FragmentArgs.TYPE_FORUM) open(link)
+        if (link != null && link !is FragmentArgs.Forum) open(link)
 
         setContent {
             val list by threadList.state.collectAsStateWithLifecycle()
@@ -401,10 +401,10 @@ class MainScreenActivity : AppCompatActivity() {
                 launch { unsent.events.collect(::onUnsentEvent) }
                 launch {
                     threadUpdates.events.collect { event ->
-                        val tid = event.mTid
-                        if (event.mFid == forumId && tid != null) threadList.updateThread(tid, event.mTitle, event.mReplyCount)
+                        val tid = event.tid
+                        if (event.fid == forumId && tid != null) threadList.updateThread(tid, event.title, event.replyCount)
                         // The thread's last page showed, as beside the list: the user has seen its replies.
-                        tid?.let { sawReplies(it, event.mReplyCount) }
+                        tid?.let { sawReplies(it, event.replyCount) }
                     }
                 }
                 launch {
@@ -428,7 +428,7 @@ class MainScreenActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         FragmentUtils.parse(intent)?.let { link ->
             notiHelper.holdFetchNotify()
-            if (link.type == FragmentArgs.TYPE_FORUM) selectForum(link.fid) else open(link)
+            if (link is FragmentArgs.Forum) selectForum(link.fid) else open(link)
         }
     }
 
@@ -438,25 +438,21 @@ class MainScreenActivity : AppCompatActivity() {
      * thread or a message, opens it over this one.
      */
     private fun open(link: FragmentArgs) {
-        when (link.type) {
-            FragmentArgs.TYPE_SMS -> openMessages(MessageList.Sms)
-            FragmentArgs.TYPE_THREAD_NOTIFY -> openMessages(MessageList.Notices)
-            FragmentArgs.TYPE_FAVORITE -> {
+        when (link) {
+            FragmentArgs.Sms -> openMessages(MessageList.Sms)
+            FragmentArgs.ThreadNotify -> openMessages(MessageList.Notices)
+            FragmentArgs.Favorite -> {
                 onAction(MainAction.SwitchSaved(SavedThreads.FAVORITES))
                 onAction(MainAction.Open(Destination.Favorites))
             }
-            FragmentArgs.TYPE_NEW_POSTS -> onAction(MainAction.Open(Destination.NewPosts))
-            FragmentArgs.TYPE_SEARCH -> {
+            FragmentArgs.NewPosts -> onAction(MainAction.Open(Destination.NewPosts))
+            FragmentArgs.Search -> {
                 myPosts = null
                 allHistory = false
                 onAction(MainAction.Search)
             }
-            else -> {
-                link.isSkipEnterAnim = true
-                link.fid = forumId
-                if (link.type == FragmentArgs.TYPE_NEW_THREAD) link.parentId = sessionId
-                FragmentUtils.show(this, link)
-            }
+            is FragmentArgs.NewThread -> FragmentUtils.show(this, link.copy(fid = forumId, parentId = sessionId), skipEnterAnim = true)
+            else -> FragmentUtils.show(this, link, skipEnterAnim = true)
         }
     }
 
@@ -639,7 +635,7 @@ class MainScreenActivity : AppCompatActivity() {
             is MainAction.OpenUrl -> {
                 urlDialog = null
                 FragmentUtils.parseUrl(action.text.cleanUrl())?.let { link ->
-                    if (link.type == FragmentArgs.TYPE_FORUM) selectForum(link.fid) else open(link)
+                    if (link is FragmentArgs.Forum) selectForum(link.fid) else open(link)
                 }
             }
             MainAction.CloseUrlDialog -> urlDialog = null
@@ -861,11 +857,7 @@ class MainScreenActivity : AppCompatActivity() {
     private fun search(query: String, fullText: Boolean, allForums: Boolean) {
         searchQuery = SearchResults(query, fullText, allForums)
         searchList.init(SimpleListTypes.TYPE_SEARCH)
-        searchList.setSearch(SearchBean().apply {
-            this.query = query
-            isFulltext = fullText
-            forum = if (allForums) "0" else forumId.toString()
-        })
+        searchList.setSearch(SearchBean(query = query, isFulltext = fullText, forum = if (allForums) "0" else forumId.toString()))
         searchList.refresh()
     }
 
@@ -928,34 +920,34 @@ class MainScreenActivity : AppCompatActivity() {
 
     /** Results of posts sent from this screen, and deletions that change this forum's list. */
     private fun onPostEvent(event: PostEvent) {
-        val post = event.mPostResult
+        val post = event.postResult
         // A thread deleted from its page, beside the list or on its own screen: once, and only if the forum deleted it.
-        if (post != null && post.isDelete && post.fid == forumId && post.floor == 1 && event.mStatus == Constants.STATUS_SUCCESS) {
+        if (post != null && post.isDelete && post.fid == forumId && post.floor == 1 && event.status == Constants.STATUS_SUCCESS) {
             postSender.events.take(event)
             threadList.refresh()
         }
-        if (event.mSessionId != sessionId) return
+        if (event.sessionId != sessionId) return
         postSender.events.take(event)
-        when (event.mStatus) {
+        when (event.status) {
             Constants.STATUS_IN_PROGRESS -> showMessage("正在发表...")
             Constants.STATUS_SUCCESS -> {
-                showMessage(event.mMessage)
+                showMessage(event.message)
                 if (post != null) showThread(ThreadRequest(post.tid.orEmpty(), post.subject.orEmpty(), post.fid))
                 threadList.refresh()
             }
             else -> {
                 // The session had expired: the new thread goes on in the editor, with the login sheet over it.
-                val draft = event.mDraft
-                val unsentId = event.mMaybeSentId
+                val draft = event.draft
+                val unsentId = event.maybeSentId
                 when {
-                    event.mSessionExpired && draft != null -> FragmentUtils.showNewPostActivity(this, draft.fid, sessionId, sessionExpired = true)
+                    event.sessionExpired && draft != null -> FragmentUtils.showNewPostActivity(this, draft.fid, sessionId, sessionExpired = true)
                     // It may have gone out: the card asks before anything is sent again.
                     unsentId != null -> {
                         // 正在发表... is over, and would cover the card's buttons.
                         snackbar.currentSnackbarData?.dismiss()
-                        unsent.show(unsentId, event.mMode, event.mMaybeSentCause.orEmpty())
+                        unsent.show(unsentId, event.mode, event.maybeSentCause.orEmpty())
                     }
-                    else -> showMessage(event.mMessage)
+                    else -> showMessage(event.message)
                 }
             }
         }

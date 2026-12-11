@@ -14,7 +14,6 @@ object ImageEvents {
     // Unlimited, so a result is never dropped behind progress events.
     private val flow = MutableSharedFlow<GlideImageEvent>(extraBufferCapacity = Int.MAX_VALUE)
 
-    @JvmStatic
     val events: Flow<GlideImageEvent> = flow.asSharedFlow()
 
     /** From any thread. */

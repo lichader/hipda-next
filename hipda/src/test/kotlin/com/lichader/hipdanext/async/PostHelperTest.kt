@@ -1,17 +1,26 @@
 package com.lichader.hipdanext.async
 
+import android.os.SystemClock
+import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /** The post modes travel in intents and saved state, and posts are 30 seconds apart. */
 class PostHelperTest {
 
-    private val lastPostTime = PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }
+    private var now = 1_000L
 
     @Before
-    fun setUp() = lastPostTime.setLong(null, 0)
+    fun setUp() {
+        PostHelper.clock = { now }
+        PostHelper.forgetLastPost()
+    }
+
+    @After
+    fun tearDown() {
+        PostHelper.clock = SystemClock::elapsedRealtime
+    }
 
     @Test
     fun theModesKeepTheirValues() {
@@ -26,18 +35,20 @@ class PostHelperTest {
 
     @Test
     fun theFirstPostNeedsNoWait() {
+        // Even right after the phone started, when the monotonic clock is still small.
+        now = 0
         assertEquals(0, PostHelper.getWaitTimeToPost())
     }
 
     @Test
     fun aPostStartsAThirtySecondWait() {
         PostHelper.markPosted()
-        assertTrue(PostHelper.getWaitTimeToPost() in 29..30)
+        assertEquals(30, PostHelper.getWaitTimeToPost())
 
-        lastPostTime.setLong(null, System.currentTimeMillis() - 10_500)
-        assertTrue(PostHelper.getWaitTimeToPost() in 19..20)
+        now += 10_500
+        assertEquals(20, PostHelper.getWaitTimeToPost())
 
-        lastPostTime.setLong(null, System.currentTimeMillis() - 30_000)
+        now += 19_500
         assertEquals(0, PostHelper.getWaitTimeToPost())
     }
 }

@@ -75,7 +75,6 @@ object Utils {
     private val BARE_LINK = Regex("(\\A|\\s)((http|https):\\S+)(\\s|\\z)")
     private val URL_PATTERN = Regex(REPLACE_URL_REGEX)
 
-    @JvmStatic
     fun nullToText(text: CharSequence?): String {
         if (TextUtils.isEmpty(text)) {
             return ""
@@ -83,12 +82,10 @@ object Utils {
         return text.toString()
     }
 
-    @JvmStatic
     fun getWordCount(s: String?): Int {
         return s!!.replace(WIDE_CHARACTER, "**").length
     }
 
-    @JvmStatic
     fun shortyTime(time: String?): String = shortyTime(time, System.currentTimeMillis())
 
     /** [shortyTime] at [now]. */
@@ -108,19 +105,16 @@ object Utils {
         }
     }
 
-    @JvmStatic
     fun shortyTime(date: Date?): String {
         if (date == null)
             return " - "
         return shortyTime(formatDate(date, "yyyy-M-d HH:mm"))
     }
 
-    @JvmStatic
     fun fromHtmlAndStrip(s: String?): CharSequence {
         return Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY).toString().replace(' ', ' ').replace('￼', ' ')
     }
 
-    @JvmStatic
     @Throws(IOException::class)
     fun copy(src: File, dst: File) {
         FileInputStream(src).use { input ->
@@ -134,7 +128,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     @Throws(IOException::class)
     fun copy(src: Uri, dst: File) {
         val input = HiApplication.getAppContext().contentResolver.openInputStream(src)
@@ -142,7 +135,6 @@ object Utils {
         input.use { FileOutputStream(dst).use { out -> it.copyTo(out) } }
     }
 
-    @JvmStatic
     fun getImageFileName(prefix: String, mime: String): String {
 
         val formatter = SimpleDateFormat("yyMMdd_HHmmss", Locale.US)
@@ -152,7 +144,6 @@ object Utils {
         return "$filename.$suffix"
     }
 
-    @JvmStatic
     fun getImageFileSuffix(mime: String): String {
         var suffix = "jpg"
         if (mime.lowercase().contains("gif")) {
@@ -165,18 +156,15 @@ object Utils {
         return suffix
     }
 
-    @JvmStatic
     fun formatDate(date: Date): String {
         return formatDate(date, "yyyy-MM-dd HH:mm:ss")
     }
 
-    @JvmStatic
     fun formatDate(date: Date, format: String): String {
         val formatter = SimpleDateFormat(format, Locale.US)
         return formatter.format(date)
     }
 
-    @JvmStatic
     fun isInTimeRange(begin: String?, end: String?): Boolean {
         try {
             //format hh:mm
@@ -218,7 +206,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     fun textToHtmlConvertingURLsToLinks(text: String?): String {
         return nullToText(text).replace(
             BARE_LINK,
@@ -230,7 +217,6 @@ object Utils {
      * Where copies of images being shared go: the only cache directory the file provider shares
      * (provider_paths.xml, TD-04). Null if external storage is unavailable.
      */
-    @JvmStatic
     fun getShareDir(): File? {
         val cache = HiApplication.getAppContext().externalCacheDir
             ?: return null
@@ -244,7 +230,6 @@ object Utils {
      * Deletes shared copies more than a day old. The app that received one may read it long after the
      * viewer closed, so newer copies stay (TD-39).
      */
-    @JvmStatic
     fun cleanShareTempFiles() {
         val destFile = getShareDir()
         if (destFile != null && destFile.exists() && destFile.isDirectory && destFile.canWrite()) {
@@ -263,7 +248,6 @@ object Utils {
      * Deletes what uploads left in the upload directory more than a day ago. An upload in progress
      * made its files moments ago, so they stay (TD-17).
      */
-    @JvmStatic
     fun cleanTempUploadFiles() {
         try {
             val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
@@ -275,7 +259,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     fun cleanPictures() {
         try {
             val destFile = HiApplication.getAppContext().getExternalFilesDir("Pictures")
@@ -289,14 +272,12 @@ object Utils {
         }
     }
 
-    @JvmStatic
     fun deleteDir(file: File?): Boolean = file != null && file.exists() && file.deleteRecursively()
 
     /**
      * Empties `client`'s HTTP cache through the cache itself, which stays usable; deleting its
      * directory under the open cache left the client with entries whose files were gone (TD-39).
      */
-    @JvmStatic
     @Throws(IOException::class)
     fun clearOkhttpCache(client: OkHttpClient) {
         val cache = client.cache
@@ -307,7 +288,6 @@ object Utils {
      * Empties Glide's disk cache through Glide, and deletes what else is in the external cache, except Glide's folder,
      * which Glide keeps using, and the shared copies, which another app may still be reading.
      */
-    @JvmStatic
     @WorkerThread
     fun clearExternalCache() {
         try {
@@ -320,7 +300,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     fun isFromGooglePlay(context: Context): Boolean {
         try {
             @Suppress("DEPRECATION")
@@ -333,7 +312,6 @@ object Utils {
     }
 
 
-    @JvmStatic
     fun toSizeText(fileSize: Long): String {
         val df = DecimalFormat("#.#")
         if (fileSize > 1024 * 1024) {
@@ -342,7 +320,6 @@ object Utils {
         return df.format(fileSize * 1.0 / 1024) + " KB"
     }
 
-    @JvmStatic
     fun toCountText(countText: String): String {
         if (countText.length > 5 &&
             countText.isDigitsOnly()
@@ -356,7 +333,6 @@ object Utils {
         return countText
     }
 
-    @JvmStatic
     fun replaceUrlWithTag(content: String?): String? {
         if (!content.isNullOrEmpty() && !content.contains("[/")) {
             return content.replace(URL_PATTERN, "[url]\$1[/url]")
@@ -364,7 +340,6 @@ object Utils {
         return content
     }
 
-    @JvmStatic
     fun getMiddleString(source: String, start: String, end: String?): String {
         var startIdx = source.indexOf(start)
         if (startIdx == -1)
@@ -398,7 +373,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     fun download(ctx: Context, okHttpHelper: OkHttpHelper, url: String?, filename: String?) {
         // Only the forum itself gets the login cookie (TD-01).
         val forumUrl = HiUtils.isForumUrl(url)
@@ -430,7 +404,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     @Throws(IOException::class)
     fun readFromAssets(context: Context, filename: String): String {
         return buildString {
@@ -438,7 +411,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     @Throws(IOException::class)
     fun readFileContent(file: File): String {
         BufferedReader(FileReader(file)).use { reader ->
@@ -452,7 +424,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     fun getDeviceInfo(): String {
         val sb = StringBuilder()
         sb.append("设备名称 : ")
@@ -470,7 +441,6 @@ object Utils {
         return sb.toString()
     }
 
-    @JvmStatic
     fun getRingtoneTitle(context: Context, uri: Uri?): String {
         try {
             if (uri == null || TextUtils.isEmpty(uri.toString())) {
@@ -483,7 +453,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     @Throws(UnsupportedEncodingException::class, NoSuchAlgorithmException::class)
     fun md5(content: String): String {
         val hash: ByteArray = MessageDigest.getInstance("MD5").digest(content.toByteArray(Charsets.UTF_8))
@@ -498,14 +467,12 @@ object Utils {
         return hex.toString()
     }
 
-    @JvmStatic
     fun isDestroyed(activity: Activity?): Boolean {
         if (activity == null)
             return true
         return activity.isDestroyed || activity.isFinishing
     }
 
-    @JvmStatic
     fun getCircleBitmap(bitmap: Bitmap): Bitmap {
         val output: Bitmap
         val srcRect: Rect
@@ -547,7 +514,6 @@ object Utils {
         return output
     }
 
-    @JvmStatic
     fun getBitmapConfig(): Bitmap.Config {
         return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             Bitmap.Config.ARGB_8888
@@ -556,7 +522,6 @@ object Utils {
         }
     }
 
-    @JvmStatic
     fun getStackTrace(e: Throwable): String {
         val sw = StringWriter()
         val pw = PrintWriter(sw)
@@ -564,7 +529,6 @@ object Utils {
         return sw.toString()
     }
 
-    @JvmStatic
     fun getFilesSubDir(subDir: String): File {
         val filesDir = HiApplication.getAppContext().filesDir
         val subCacheDir = File(filesDir, subDir)
@@ -574,22 +538,18 @@ object Utils {
         return subCacheDir
     }
 
-    @JvmStatic
     fun getFontsDir(): File {
         return getFilesSubDir("fonts")
     }
 
-    @JvmStatic
     fun getLogsDir(): File {
         return getFilesSubDir("logs")
     }
 
-    @JvmStatic
     fun getUploadDir(): File {
         return getFilesSubDir("upload")
     }
 
-    @JvmStatic
     fun saveCrashLog(t: Throwable?) {
         try {
             val dateTime = formatDate(Date(), "yyyyMMdd-HHmmss")
