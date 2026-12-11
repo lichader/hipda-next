@@ -191,6 +191,8 @@ class AvatarStreamFetcherTest {
 
     @Test
     fun clearingTheCacheDeletesTheAvatarsAndTheDefaultIsDrawnAgain() {
+        // The default picture written in the background by initDefaultFiles, before the cache is cleared.
+        repeat(50) { if (!GlideHelper.DEFAULT_AVATAR_FILE!!.exists()) Thread.sleep(100) }
         server.enqueue(MockResponse().setBody(Buffer().write(avatar)))
         load(url(12)).first.cleanup()
         val file = GlideHelper.getAvatarFile(url(12))!!

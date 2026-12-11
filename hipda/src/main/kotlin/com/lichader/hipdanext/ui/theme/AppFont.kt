@@ -34,7 +34,6 @@ object AppFont {
         prefs.getString(HiSettingsHelper.PERF_RECENT_FONTS, "").orEmpty().split('\n').filter { it.isNotEmpty() }
 
     /** The chosen font, or null for the system's. */
-    @JvmStatic
     fun typeface(context: Context): Typeface? = loaded(context)?.typeface
 
     /** The chosen font for Compose text, or null for the system's. */
@@ -91,7 +90,6 @@ object AppFont {
      * Puts the chosen font in the text of [view] and the views inside it, keeping their bold and italic: for the few
      * things still drawn with Views, such as snackbars and the message dialog, once they are made. Nothing without one.
      */
-    @JvmStatic
     fun applyTo(view: View) {
         val typeface = typeface(view.context) ?: return
         fun apply(v: View) {

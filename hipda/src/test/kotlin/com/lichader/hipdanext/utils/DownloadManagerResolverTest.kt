@@ -79,6 +79,14 @@ class DownloadManagerResolverTest {
     }
 
     @Test
+    fun withoutADownloadManagerNothingIsDownloadedAndNothingAsked() {
+        shadowOf(activity.packageManager).deletePackage(provider)
+
+        assertFalse(DownloadManagerResolver.resolve(activity))
+        assertNull(ShadowDialog.getLatestDialog())
+    }
+
+    @Test
     fun okOpensTheDownloadManagersSettingsPage() {
         downloadManager(PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER)
         DownloadManagerResolver.resolve(activity)
