@@ -27,6 +27,7 @@ import com.lichader.hipdanext.forum.post.ImageUpload
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PostViewModel.Event
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,10 +54,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowLooper
 import java.awt.image.BufferedImage
 import java.io.File
-import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 
 /** The post editor against a fake forum and a fake sender: nothing here reaches the forum. */
@@ -76,7 +75,7 @@ class PostViewModelTest {
     @After
     fun tearDown() {
         // The drafts' thread hands its reads back on Dispatchers.Main: it must be done before Main is reset.
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
         Dispatchers.resetMain()
         // The wait between posts is the app's; other tests start without one.
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
@@ -336,9 +335,10 @@ class PostViewModelTest {
         val viewModel = viewModel(PostHelper.MODE_REPLY_THREAD, PostActivity.ARG_TID_KEY to "3000001", PostActivity.ARG_TEXT_KEY to "这次")
         advanceUntilIdle()
         viewModel.showDrafts()
-        // Drafts are read and written in the background, one at a time; what was read comes on the main thread.
-        drafts.deleteDraftInBackground("waiting").get()
-        ShadowLooper.idleMainLooper()
+        advanceUntilIdle()
+        // Drafts are read and written in the background, one at a time; what was read comes back to the screen's scope.
+        drafts.deleteDraftInBackground("waiting").joinBlocking()
+        advanceUntilIdle()
         val offered = viewModel.state.value.drafts!!
         assertEquals(listOf("上次没发出去的草稿"), offered.map { it.content })
 

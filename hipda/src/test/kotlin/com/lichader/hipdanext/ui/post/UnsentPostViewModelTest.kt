@@ -23,6 +23,7 @@ import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.RunStyle
 import com.lichader.hipdanext.forum.thread.ThreadApi
 import com.lichader.hipdanext.forum.thread.ThreadPage
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.post.UnsentPostViewModel.Event
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.TimeUnit
 
 /**
  * The card of a reply that may not have gone out, with the real outbox and drafts and a fake forum that counts what it
@@ -74,7 +74,7 @@ class UnsentPostViewModelTest {
 
     @After
     fun tearDown() {
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
         Dispatchers.resetMain()
     }
 
@@ -87,14 +87,14 @@ class UnsentPostViewModelTest {
 
     /** The reply, sent once and unanswered: in the outbox as maybe sent, with its draft. */
     private fun maybeSent(): Long {
-        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply).joinBlocking()
         val id = dao.add(settings.username, reply, PostTarget.Reply("3000001"), PostForm("a1b2c3d4", reply.content), System.currentTimeMillis())
         dao.update(id, OutboxState.UNKNOWN, "论坛出错（HTTP 502）")
         return id
     }
 
     private fun savedDraft(): Draft? {
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
         return drafts.readDraft(reply.key)
     }
 

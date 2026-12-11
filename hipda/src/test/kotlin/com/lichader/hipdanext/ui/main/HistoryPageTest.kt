@@ -6,6 +6,7 @@ import com.lichader.hipdanext.data.history.HistoryEntry
 import com.lichader.hipdanext.data.history.FakeHistoryRepository
 import com.lichader.hipdanext.data.history.ReadProgress
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.testing.joinBlocking
 import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,7 +17,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import java.util.concurrent.TimeUnit
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -89,9 +89,9 @@ class HistoryPageTest {
     @Test
     fun theRepositoryReadsTheDevicesHistory() = runTest {
         val dao = SingletonEntryPoint.get().historyDao()
-        dao.saveHistoryInBackground("3000001", "2", "第一个", "200001", "作者甲", "2026-12-1 09:00").get()
+        dao.saveHistoryInBackground("3000001", "2", "第一个", "200001", "作者甲", "2026-12-1 09:00").joinBlocking()
         Thread.sleep(5) // Visits a moment apart, so their order is certain.
-        dao.saveHistoryInBackground("3000002", "", "第二个", "200002", "作者乙", "2026-12-2").get()
+        dao.saveHistoryInBackground("3000002", "", "第二个", "200002", "作者乙", "2026-12-2").joinBlocking()
         val entries = DefaultHistoryRepository(dao).entries()
         assertEquals(listOf("3000002", "3000001"), entries.map { it.tid })
         val first = entries[1]
@@ -152,12 +152,12 @@ class HistoryPageTest {
     fun theRepositoryReadsHowFarEachThreadIsRead() = runTest {
         val dao = SingletonEntryPoint.get().historyDao()
         val repository = DefaultHistoryRepository(dao)
-        dao.saveHistoryInBackground("3000011", "2", "读过的", "200001", "作者甲", "2026-12-1", 144).get(5, TimeUnit.SECONDS)
-        dao.saveReadFloorInBackground("3000011", 40, 52).get(5, TimeUnit.SECONDS)
-        dao.saveHistoryInBackground("3000012", "2", "只打开过", "200002", "作者乙", "2026-12-2").get(5, TimeUnit.SECONDS)
+        dao.saveHistoryInBackground("3000011", "2", "读过的", "200001", "作者甲", "2026-12-1", 144).joinBlocking()
+        dao.saveReadFloorInBackground("3000011", 40, 52).joinBlocking()
+        dao.saveHistoryInBackground("3000012", "2", "只打开过", "200002", "作者乙", "2026-12-2").joinBlocking()
         // A list loaded later, with a thread not in the history.
         repository.saveReplies(mapOf("3000011" to 156, "3999999" to 3))
-        dao.saveReadFloorInBackground("3000012", 1, 1).get(5, TimeUnit.SECONDS)
+        dao.saveReadFloorInBackground("3000012", 1, 1).joinBlocking()
 
         val entries = repository.entries().associateBy { it.tid }
         assertEquals(ReadProgress(52, 156, 144), entries.getValue("3000011").progress)
@@ -173,11 +173,11 @@ class HistoryPageTest {
     @Test
     fun theThreadsOwnCountIsItsLatest() = runTest {
         val dao = SingletonEntryPoint.get().historyDao()
-        dao.saveHistoryInBackground("3000021", "2", "主题", "", "", "", 30).get(5, TimeUnit.SECONDS)
-        dao.saveReadFloorInBackground("3000021", 31, 31).get(5, TimeUnit.SECONDS)
-        dao.saveLatestRepliesInBackground(mapOf("3000021" to 40)).get(5, TimeUnit.SECONDS)
+        dao.saveHistoryInBackground("3000021", "2", "主题", "", "", "", 30).joinBlocking()
+        dao.saveReadFloorInBackground("3000021", 31, 31).joinBlocking()
+        dao.saveLatestRepliesInBackground(mapOf("3000021" to 40)).joinBlocking()
         // Its last page shows fewer, as after a post was deleted: that is the latest count, though the seen one stays.
-        dao.saveHistoryInBackground("3000021", "2", "主题", "", "", "", 38).get(5, TimeUnit.SECONDS)
+        dao.saveHistoryInBackground("3000021", "2", "主题", "", "", "", 38).joinBlocking()
 
         assertEquals(ReadProgress(31, 38, 38), DefaultHistoryRepository(dao).entries().single { it.tid == "3000021" }.progress)
     }

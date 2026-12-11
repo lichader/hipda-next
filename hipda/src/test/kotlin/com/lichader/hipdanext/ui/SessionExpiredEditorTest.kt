@@ -19,6 +19,7 @@ import com.lichader.hipdanext.forum.post.ImageUpload
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PostViewModel.Event
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,7 +39,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.TimeUnit
 
 /**
  * The editor when the session has expired while writing: the login sheet over it, the post kept, and nothing sent
@@ -69,7 +69,7 @@ class SessionExpiredEditorTest {
 
     @After
     fun tearDown() {
-        drafts.deleteDraftInBackground(written.key).get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground(written.key).joinBlocking()
         Dispatchers.resetMain()
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
     }
@@ -84,7 +84,7 @@ class SessionExpiredEditorTest {
 
     /** Waits until the drafts' own thread has done all it was given. */
     private fun drained() {
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
     }
 
     private fun TestScope.settle() {
@@ -95,7 +95,7 @@ class SessionExpiredEditorTest {
 
     @Test
     fun theReopenedEditorAsksToLogInWithThePostAsItWasAndSendsNothingByItself() = runTest(dispatcher) {
-        drafts.saveDraftInBackground(written).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(written).joinBlocking()
         val editor = editor(handle(*reply, *expired))
         val events = events(editor)
         settle()
@@ -120,7 +120,7 @@ class SessionExpiredEditorTest {
 
     @Test
     fun closingTheSheetLeavesTheEditorAsItIs() = runTest(dispatcher) {
-        drafts.saveDraftInBackground(written).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(written).joinBlocking()
         val editor = editor(handle(*reply, *expired))
         settle()
 

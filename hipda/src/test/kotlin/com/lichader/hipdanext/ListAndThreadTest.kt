@@ -29,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.job.PostEvent
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.SmsActivity
 import com.lichader.hipdanext.ui.main.MainScreenActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
@@ -199,7 +200,7 @@ class ListAndThreadTest {
     }
 
     private fun saveHistory(tid: String, title: String) =
-        SingletonEntryPoint.get().historyDao().saveHistoryInBackground(tid, "2", title, "200001", "作者甲", "2026-12-1").get()
+        SingletonEntryPoint.get().historyDao().saveHistoryInBackground(tid, "2", title, "200001", "作者甲", "2026-12-1").joinBlocking()
 
     private fun tab(label: String) = compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
 

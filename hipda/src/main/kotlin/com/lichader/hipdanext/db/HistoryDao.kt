@@ -6,25 +6,21 @@ import android.text.TextUtils
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Singleton
 class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
 
-    // History is written here, one entry at a time, never on the main thread (TD-18).
-    private val mExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-
-    fun saveHistoryInBackground(
-        tid: String?, fid: String?, title: String?,
-        uid: String?, username: String?, postTime: String?,
-    ): Future<*> {
-        return saveHistoryInBackground(tid, fid, title, uid, username, postTime, null)
-    }
+    // History is written here, one entry at a time and in the order asked, never on the main thread (TD-18).
+    private val mDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val mScope = CoroutineScope(SupervisorJob() + mDispatcher)
 
     /**
      * Records a visit to thread [tid]; [replies], when known, is how many replies the user has now seen, which
@@ -32,10 +28,8 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
      */
     fun saveHistoryInBackground(
         tid: String?, fid: String?, title: String?,
-        uid: String?, username: String?, postTime: String?, replies: Int?,
-    ): Future<*> {
-        return mExecutor.submit(Runnable { saveHistory(tid, fid, title, uid, username, postTime, replies) })
-    }
+        uid: String?, username: String?, postTime: String?, replies: Int? = null,
+    ): Job = mScope.launch { saveHistory(tid, fid, title, uid, username, postTime, replies) }
 
     @Synchronized
     private fun saveHistory(
@@ -94,20 +88,12 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
     }
 
     /**
-     * Records where the user is in thread [tid]: the floor at the top of the screen. Only a thread in the history
-     * has one, so it goes when the thread leaves the history.
-     */
-    fun saveReadFloorInBackground(tid: String?, floor: Int): Future<*> {
-        return saveReadFloorInBackground(tid, floor, floor)
-    }
-
-    /**
      * Records where the user is in thread [tid]: the floor at the top of the screen, and the furthest floor that has
-     * been on screen, which only grows.
+     * been on screen, which only grows. Only a thread in the history has them, so they go when the thread leaves the
+     * history.
      */
-    fun saveReadFloorInBackground(tid: String?, floor: Int, seenFloor: Int): Future<*> {
-        return mExecutor.submit(Runnable { saveReadFloor(tid, floor, seenFloor) })
-    }
+    fun saveReadFloorInBackground(tid: String?, floor: Int, seenFloor: Int = floor): Job =
+        mScope.launch { saveReadFloor(tid, floor, seenFloor) }
 
     @Synchronized
     private fun saveReadFloor(tid: String?, floor: Int, seenFloor: Int) {
@@ -123,9 +109,7 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
     }
 
     /** The furthest floor of thread [tid] that has been on screen, or null if that isn't known. */
-    fun getSeenFloorInBackground(tid: String?): Future<Int?> {
-        return mExecutor.submit(Callable { getSeenFloor(tid) })
-    }
+    suspend fun seenFloor(tid: String?): Int? = withContext(mDispatcher) { getSeenFloor(tid) }
 
     @Synchronized
     private fun getSeenFloor(tid: String?): Int? {
@@ -146,9 +130,7 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
      * The floor the user was at when they last left thread [tid], or null. It is read after the writes already
      * asked for, so a thread closed and opened again at once gets the floor it was closed at.
      */
-    fun getReadFloorInBackground(tid: String?): Future<Int?> {
-        return mExecutor.submit(Callable { getReadFloor(tid) })
-    }
+    suspend fun readFloor(tid: String?): Int? = withContext(mDispatcher) { getReadFloor(tid) }
 
     @Synchronized
     private fun getReadFloor(tid: String?): Int? {
@@ -169,9 +151,7 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
      * Records [replies], the threads' reply counts as a list just gave them, by thread ID, as the latest known for the
      * threads in the history; the others are left out.
      */
-    fun saveLatestRepliesInBackground(replies: Map<String, Int>): Future<*> {
-        return mExecutor.submit(Runnable { saveLatestReplies(replies) })
-    }
+    fun saveLatestRepliesInBackground(replies: Map<String, Int>): Job = mScope.launch { saveLatestReplies(replies) }
 
     @Synchronized
     private fun saveLatestReplies(replies: Map<String, Int>) {
@@ -195,12 +175,10 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
     }
 
     /** Takes thread [tid] out of the history, with where the user was in it. */
-    fun deleteInBackground(tid: String): Future<*> {
-        return mExecutor.submit(Runnable { delete(tid) })
-    }
+    suspend fun delete(tid: String) = withContext(mDispatcher) { deleteNow(tid) }
 
     @Synchronized
-    private fun delete(tid: String) {
+    private fun deleteNow(tid: String) {
         try {
             mDbHelper.writableDatabase.delete(HistoryDBHelper.TABLE_NAME, "tid=?", arrayOf(tid))
         } catch (e: Exception) {
@@ -209,12 +187,10 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
     }
 
     /** Empties the history, and with it where the user was in each thread. */
-    fun clearInBackground(): Future<*> {
-        return mExecutor.submit(Runnable { clear() })
-    }
+    suspend fun clear() = withContext(mDispatcher) { clearNow() }
 
     @Synchronized
-    private fun clear() {
+    private fun clearNow() {
         try {
             mDbHelper.writableDatabase.delete(HistoryDBHelper.TABLE_NAME, null, null)
         } catch (e: Exception) {

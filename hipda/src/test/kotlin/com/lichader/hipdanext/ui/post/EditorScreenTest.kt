@@ -32,6 +32,7 @@ import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.db.DraftImage
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.smiley.SmileySpan
 import java.io.File
@@ -177,7 +178,7 @@ class EditorScreenTest {
 
     /** Saves [draft] in the app's drafts, as an earlier editor did. */
     private fun saveDraft(draft: Draft) {
-        ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings).saveDraftInBackground(draft).get()
+        ContentDao(ContentDBHelper(context, SingletonEntryPoint.get().settings()), settings).saveDraftInBackground(draft).joinBlocking()
     }
 
     /** The text of the draft of [key] in the app's drafts, null if there is none. */

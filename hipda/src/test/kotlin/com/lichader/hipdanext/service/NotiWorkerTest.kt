@@ -32,6 +32,7 @@ import com.lichader.hipdanext.forum.parser.PageHeader
 import com.lichader.hipdanext.ui.HiApplication
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -63,7 +64,7 @@ class NotiWorkerTest {
                     NotiWorker(appContext, params, settings, account, noti)
             })
             .build()
-        return worker.doWork()
+        return runBlocking { worker.doWork() }
     }
 
     @Test

@@ -40,6 +40,7 @@ import com.lichader.hipdanext.db.ContentDao
 import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.db.DraftImage
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.thread.ThreadScreenActivity
 import com.lichader.hipdanext.utils.HiUtils
@@ -545,7 +546,7 @@ class QuickReplyBarTest {
                 PostHelper.MODE_REPLY_POST, 2, TID, "74973481", 1, 2, "user_2", "内容 2", "", text, null,
                 listOf(DraftImage("9000001", DraftImage.encode(thumb))),
             ),
-        ).get()
+        ).joinBlocking()
         openThread { scenario ->
             val before = requests.size
             compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("继续写草稿：回复 #2").fetchSemanticsNodes().isNotEmpty() }

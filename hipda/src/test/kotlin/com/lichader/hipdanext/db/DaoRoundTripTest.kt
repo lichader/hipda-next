@@ -5,7 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.di.SingletonEntryPoint
-import java.util.concurrent.TimeUnit
+import com.lichader.hipdanext.testing.joinBlocking
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,7 +25,7 @@ class DaoRoundTripTest {
     private val drafts = ContentDao(draftsHelper, settings)
 
     private fun save(tid: String?, fid: String?, title: String?, uid: String?, username: String?, postTime: String?) =
-        history.saveHistoryInBackground(tid, fid, title, uid, username, postTime).get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground(tid, fid, title, uid, username, postTime).joinBlocking()
 
     @Test
     fun aVisitedThreadComesBackWithItsDetailsAndTheDayItStarted() {
@@ -102,11 +103,11 @@ class DaoRoundTripTest {
     @Test
     fun aPlaceWithoutAFurthestFloorIsAlsoTheFurthest() {
         save("3100051", "2", "主题 51", "", "", "")
-        history.saveReadFloorInBackground("3100051", 6).get(5, TimeUnit.SECONDS)
+        history.saveReadFloorInBackground("3100051", 6).joinBlocking()
 
-        assertEquals(6, history.getSeenFloorInBackground("3100051").get(5, TimeUnit.SECONDS))
-        assertNull(history.getSeenFloorInBackground(null).get(5, TimeUnit.SECONDS))
-        assertNull(history.getReadFloorInBackground(null).get(5, TimeUnit.SECONDS))
+        assertEquals(6, runBlocking { history.seenFloor("3100051") })
+        assertNull(runBlocking { history.seenFloor(null) })
+        assertNull(runBlocking { history.readFloor(null) })
     }
 
     @Test
@@ -116,7 +117,7 @@ class DaoRoundTripTest {
         try {
             val before = System.currentTimeMillis()
             val saved = Draft(PostHelper.MODE_REPLY_THREAD, 2, "3000001", null, 1, 0, null, null, "", "草稿 ab", null, emptyList())
-            drafts.saveDraftInBackground(saved).get(5, TimeUnit.SECONDS)
+            drafts.saveDraftInBackground(saved).joinBlocking()
 
             val draft = drafts.getSavedContents("session-2")!!.single()
             assertEquals(saved.key, draft.sessionId)

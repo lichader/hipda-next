@@ -22,6 +22,7 @@ import com.lichader.hipdanext.forum.post.PollPost
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PostViewModel.Event
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,7 +43,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.TimeUnit
 
 /** 发起投票 in the post editor, against a fake forum and sender: nothing here reaches the forum. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -61,7 +61,7 @@ class PostPollTest {
     @After
     fun tearDown() {
         // The drafts' thread hands its reads back on Dispatchers.Main: it must be done before Main is reset.
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
         Dispatchers.resetMain()
         PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
     }
@@ -77,9 +77,9 @@ class PostPollTest {
     /** Runs the editors, and the drafts' thread they wait on, until neither has anything left to do. */
     private fun TestScope.settle() {
         advanceUntilIdle()
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
         advanceUntilIdle()
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
     }
 
     private fun PostViewModel.write(poll: PollInput = PollInput(listOf("面", "饭", ""), true, "2", true, "7", hideResults = true)) {
@@ -182,7 +182,7 @@ class PostPollTest {
         settle()
         first.write(PollInput(listOf("面", "饭")))
         first.saveDraft()
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
         repository.polls = false
         repository.kinds.clear()
 
@@ -248,7 +248,7 @@ class PostPollTest {
         settle()
         first.write(poll)
         first.saveDraft()
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
         assertEquals(poll, drafts.readDraft(first.draftKey)?.poll)
 
         repository.kinds.clear()

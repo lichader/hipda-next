@@ -28,6 +28,7 @@ import com.lichader.hipdanext.forum.post.ImageUpload
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_FID_KEY
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_FLOOR_AUTHOR_KEY
 import com.lichader.hipdanext.ui.PostActivity.Companion.ARG_FLOOR_KEY
@@ -125,7 +126,7 @@ class PostDraftsTest {
 
     /** Waits until the drafts' own thread has done all it was given, which may have handed the editor work. */
     private fun drained() {
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
     }
 
     /** Runs the editors, and the drafts' thread they wait on, until neither has anything left to do. */
