@@ -2,9 +2,9 @@ package com.lichader.hipdanext.ui.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.messages.MessageRepository
 import com.lichader.hipdanext.forum.messages.Recipient
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.SmsOutcome
 import com.lichader.hipdanext.ui.sendSms
 import dagger.hilt.android.lifecycle.HiltViewModel

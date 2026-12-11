@@ -1,6 +1,5 @@
-package com.lichader.hipdanext.ui
+package com.lichader.hipdanext.async
 
-import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.bean.PrePostInfoBean
 import com.lichader.hipdanext.forum.post.EditorKind
 import com.lichader.hipdanext.forum.post.EditorPage

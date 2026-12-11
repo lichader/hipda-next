@@ -2,13 +2,13 @@ package com.lichader.hipdanext.ui.drafts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.drafts.DraftsRepository
 import com.lichader.hipdanext.data.post.CheckResult
 import com.lichader.hipdanext.data.post.OutboxRepository
 import com.lichader.hipdanext.data.post.Outcome
 import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.db.OutboxEntry
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.NonCancellable

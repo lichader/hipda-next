@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.async
 
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.forum.post.PollPost
 import com.lichader.hipdanext.forum.post.PollFields
 import android.os.Looper
@@ -32,7 +33,6 @@ import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.testing.NoForumPages
 import com.lichader.hipdanext.job.ThreadUpdatedEvent
 import com.lichader.hipdanext.testing.joinBlocking
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.Constants
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.ui.thread
 
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.thread.PollVotes
@@ -18,7 +19,6 @@ import com.lichader.hipdanext.forum.thread.PollOption
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.ThreadPage
 import com.lichader.hipdanext.forum.thread.Warnings
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.PageLoad
 import com.lichader.hipdanext.ui.thread.ThreadScreenViewModel.ScrollTarget
 import kotlinx.coroutines.CompletableDeferred

@@ -2,9 +2,9 @@ package com.lichader.hipdanext.ui.thread
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.report.ReportRepository
 import com.lichader.hipdanext.forum.report.ReportForm
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job

@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.messages.MessageRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem

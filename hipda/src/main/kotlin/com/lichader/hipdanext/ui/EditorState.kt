@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui
 import android.graphics.Bitmap
 import android.net.Uri
 import com.lichader.hipdanext.db.Content
+import com.lichader.hipdanext.db.PollInput
 import com.lichader.hipdanext.forum.post.PollFields
 
 /**

@@ -7,6 +7,7 @@ import com.lichader.hipdanext.async.EditorSender
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.db.ContentDBHelper
 import com.lichader.hipdanext.db.ContentDao

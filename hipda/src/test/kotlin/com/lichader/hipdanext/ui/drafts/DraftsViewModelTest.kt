@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.drafts
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.post.OutboxRepository
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.db.ContentDBHelper
@@ -19,7 +20,6 @@ import com.lichader.hipdanext.forum.post.PostTarget
 import com.lichader.hipdanext.forum.thread.ThreadApi
 import com.lichader.hipdanext.testing.FakeDrafts
 import com.lichader.hipdanext.testing.NoForumPages
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

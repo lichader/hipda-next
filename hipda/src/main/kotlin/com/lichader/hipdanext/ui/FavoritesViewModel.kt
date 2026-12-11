@@ -2,6 +2,7 @@ package com.lichader.hipdanext.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.favorites.FavoritesRepository
 import com.lichader.hipdanext.data.favorites.SavedChange
 import com.lichader.hipdanext.forum.lists.SavedThreads

@@ -41,6 +41,7 @@ import com.lichader.hipdanext.data.account.LoginOutcome
 import com.lichader.hipdanext.data.history.HistoryEntry
 import com.lichader.hipdanext.data.history.HistoryRepository
 import com.lichader.hipdanext.data.history.ReadProgress
+import com.lichader.hipdanext.data.lists.SimpleListType
 import com.lichader.hipdanext.data.messages.ConversationsChanged
 import com.lichader.hipdanext.data.thread.ThreadUpdates
 import com.lichader.hipdanext.db.HistoryDao
@@ -57,7 +58,6 @@ import com.lichader.hipdanext.ui.FragmentUtils
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.MainScreenStartup
 import com.lichader.hipdanext.ui.SettingActivity
-import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.ui.SimpleListViewModel
 import com.lichader.hipdanext.ui.SmsOutcome
 import com.lichader.hipdanext.ui.ThreadListViewModel
@@ -391,7 +391,7 @@ class MainScreenActivity : AppCompatActivity() {
                 launch {
                     conversationsChanged.events.collect {
                         conversationsChanged.take(it)
-                        if (messages.type == SimpleListTypes.TYPE_SMS) messages.refresh()
+                        if (messages.type == SimpleListType.SMS) messages.refresh()
                     }
                 }
                 launch { login.loginEvents.collect(::onLoginEvent) }
@@ -560,7 +560,7 @@ class MainScreenActivity : AppCompatActivity() {
             MainAction.LoadMoreMessages -> messages.loadMore()
             // The forum marks every notice read when it shows their list, so the dots are what that list found new:
             // they go without a request, unless the forum counts new notices since, when the list loads again, once.
-            MainAction.MarkNoticesRead -> if (messages.type == SimpleListTypes.TYPE_THREAD_NOTIFY) {
+            MainAction.MarkNoticesRead -> if (messages.type == SimpleListType.THREAD_NOTIFY) {
                 messages.markAllRead(reload = notiHelper.currentNotification.threadCount > 0)
             }
             is MainAction.OpenMessage -> openMessage(action.item, action.atLastPage)
@@ -735,7 +735,7 @@ class MainScreenActivity : AppCompatActivity() {
         searching = false
         myPosts = list
         val viewModel = myList(list)
-        viewModel.init(if (list == MyPosts.Threads) SimpleListTypes.TYPE_MYPOST else SimpleListTypes.TYPE_MYREPLY)
+        viewModel.init(if (list == MyPosts.Threads) SimpleListType.MYPOST else SimpleListType.MYREPLY)
         if (load) viewModel.start()
     }
 
@@ -750,7 +750,7 @@ class MainScreenActivity : AppCompatActivity() {
         lifecycleScope.launch { readProgress = historyRepository.readProgress() }
     }
 
-    private val SavedThreads.type get() = if (this == SavedThreads.FAVORITES) SimpleListTypes.TYPE_FAVORITES else SimpleListTypes.TYPE_ATTENTION
+    private val SavedThreads.type get() = if (this == SavedThreads.FAVORITES) SimpleListType.FAVORITES else SimpleListType.ATTENTION
 
     /** Opens [item]'s thread from 收藏, at its last reply if [atLastPage]. */
     private fun openThread(item: SavedThread, atLastPage: Boolean) {
@@ -758,7 +758,7 @@ class MainScreenActivity : AppCompatActivity() {
         showThread(ThreadRequest(tid, item.title.orEmpty(), page = if (atLastPage) -1 else 1, atLastPost = atLastPage))
     }
 
-    private val MessageList.type get() = if (this == MessageList.Sms) SimpleListTypes.TYPE_SMS else SimpleListTypes.TYPE_THREAD_NOTIFY
+    private val MessageList.type get() = if (this == MessageList.Sms) SimpleListType.SMS else SimpleListType.THREAD_NOTIFY
 
     /**
      * Shows 消息: the list with something new, the notices if only they are new, as before, or else the one last shown.
@@ -827,7 +827,7 @@ class MainScreenActivity : AppCompatActivity() {
     private fun onSmsSent(outcome: SmsOutcome) {
         if (outcome.sent) {
             smsDialog = null
-            if (messages.type == SimpleListTypes.TYPE_SMS) messages.refresh()
+            if (messages.type == SimpleListType.SMS) messages.refresh()
         }
         showMessage(outcome.message)
     }
@@ -849,14 +849,14 @@ class MainScreenActivity : AppCompatActivity() {
      * [load] it only shows what it has.
      */
     private fun showNewPosts(load: Boolean = true) {
-        newPosts.init(SimpleListTypes.TYPE_NEW_POSTS)
+        newPosts.init(SimpleListType.NEW_POSTS)
         if (load) newPosts.start()
     }
 
     /** Sends a search, as the old search screen did: one request now, and more pages as the user scrolls. */
     private fun search(query: String, fullText: Boolean, allForums: Boolean) {
         searchQuery = SearchResults(query, fullText, allForums)
-        searchList.init(SimpleListTypes.TYPE_SEARCH)
+        searchList.init(SimpleListType.SEARCH)
         searchList.setSearch(SearchBean(query = query, isFulltext = fullText, forum = if (allForums) "0" else forumId.toString()))
         searchList.refresh()
     }

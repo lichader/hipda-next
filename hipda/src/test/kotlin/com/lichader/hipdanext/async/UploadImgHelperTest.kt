@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.post.EditorKind
@@ -13,7 +14,6 @@ import com.lichader.hipdanext.forum.post.ImageUpload
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostResult
 import com.lichader.hipdanext.forum.post.PostTarget
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.CursorUtils
 import com.lichader.hipdanext.utils.Utils
 import com.lichader.hipdanext.forum.ForumException

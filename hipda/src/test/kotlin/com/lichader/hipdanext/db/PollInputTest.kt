@@ -1,4 +1,4 @@
-package com.lichader.hipdanext.ui
+package com.lichader.hipdanext.db
 
 import com.lichader.hipdanext.forum.post.PollFields
 import com.lichader.hipdanext.forum.post.PollPost

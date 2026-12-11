@@ -3,7 +3,6 @@ package com.lichader.hipdanext.db
 import com.lichader.hipdanext.di.SingletonEntryPoint
 import com.lichader.hipdanext.forum.post.PollPost
 import com.lichader.hipdanext.forum.post.PollFields
-import com.lichader.hipdanext.ui.PollInput
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4

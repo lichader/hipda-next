@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.ui
 
 import androidx.lifecycle.SavedStateHandle
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.user.UserInfo
 import com.lichader.hipdanext.data.user.UserRepository

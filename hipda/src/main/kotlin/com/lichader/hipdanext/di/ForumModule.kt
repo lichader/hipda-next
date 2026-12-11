@@ -2,6 +2,7 @@ package com.lichader.hipdanext.di
 
 import android.content.Context
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.SettingsForumConfig
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.data.account.LoginOutcome
@@ -33,7 +34,6 @@ import com.lichader.hipdanext.forum.threads.HiPdaThreadListApi
 import com.lichader.hipdanext.forum.threads.ThreadListApi
 import com.lichader.hipdanext.forum.user.HiPdaUserApi
 import com.lichader.hipdanext.forum.user.UserApi
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.Connectivity
 import dagger.Module
 import dagger.Provides

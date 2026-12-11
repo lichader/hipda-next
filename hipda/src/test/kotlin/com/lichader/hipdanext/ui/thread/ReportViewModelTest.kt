@@ -1,9 +1,9 @@
 package com.lichader.hipdanext.ui.thread
 
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.report.ReportRepository
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.report.ReportForm
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
