@@ -2,7 +2,13 @@
 -keepattributes EnclosingMethod
 -keepattributes *Annotation*
 
--keep class com.lichader.hipdanext.** { *; }
+# The app's own classes keep their names, so a crash report, which picks out the app's frames by
+# "at com.lichader.hipdanext.", still reads; R8 may still remove what nothing uses.
+-keepnames class com.lichader.hipdanext.** { *; }
+
+# Gson saves the accounts (Profile) by their field names and fills them in by reflection, so their fields stay even
+# where no code reads them.
+-keepclassmembers class com.lichader.hipdanext.bean.Profile { <fields>; }
 
 # Gson reads the type of an anonymous TypeToken subclass, such as new TypeToken<List<SearchBean>>() {}, from its
 # generic signature, which R8 removes unless kept: without these, release builds crash at start (the account
@@ -24,15 +30,6 @@
 -keepnames class okhttp3.internal.publicsuffix.PublicSuffixDatabase
 -dontwarn org.codehaus.mojo.animal_sniffer.*
 -dontwarn okhttp3.internal.platform.ConscryptPlatform
-
-#google stuff
--keep class androidx.**
--keep interface androidx.**
-
--keeppackagenames org.jsoup.nodes
--keep public class org.jsoup.** {
-    public *;
-}
 
 -keep public class * implements com.bumptech.glide.module.GlideModule
 -keep public class * extends com.bumptech.glide.module.AppGlideModule
