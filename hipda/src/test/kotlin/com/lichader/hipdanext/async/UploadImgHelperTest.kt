@@ -197,13 +197,51 @@ class UploadImgHelperTest {
         assertArrayEquals(jpeg.readBytes(), sent.bytes)
     }
 
+    /** Tags [file] with where and with what it was taken, as a phone's camera does. */
+    private fun tagWithPlace(file: File) = file.also {
+        ExifInterface(it).apply {
+            setLatLong(-37.8136, 144.9631)
+            setAttribute(ExifInterface.TAG_MAKE, "Google")
+            setAttribute(ExifInterface.TAG_MODEL, "Pixel 7")
+        }.saveAttributes()
+    }
+
+    private fun exif(bytes: ByteArray) = ExifInterface(bytes.inputStream())
+
     @Test
-    fun theOriginalOptionUploadsANormallyOrientedJpegUnchanged() {
-        val jpeg = image("jpg", orientation = ExifInterface.ORIENTATION_NORMAL)
+    fun theOriginalOptionSendsAJpegWithoutWhereItWasTaken() {
+        val jpeg = tagWithPlace(image("jpg", orientation = ExifInterface.ORIENTATION_NORMAL))
         upload(original = true, jpeg)
 
-        assertArrayEquals(jpeg.readBytes(), repository.sent.single().bytes)
+        val sent = repository.sent.single()
+        assertEquals("image/jpeg", sent.mimeType)
+        assertTrue(sent.fileName, sent.fileName.startsWith("Hi-"))
+        assertEquals(null, exif(sent.bytes).latLong)
+        assertEquals(null, exif(sent.bytes).getAttribute(ExifInterface.TAG_MODEL))
+        assertArrayEquals("the pixels are untouched", pixels(jpeg.readBytes()), pixels(sent.bytes))
     }
+
+    @Test
+    fun aSmallJpegLeftAsItIsGoesWithoutWhereItWasTaken() {
+        val jpeg = tagWithPlace(image("jpg"))
+        upload(original = false, jpeg)
+
+        val sent = repository.sent.single()
+        assertTrue(sent.fileName, sent.fileName.startsWith("Hi-"))
+        assertEquals(null, exif(sent.bytes).latLong)
+    }
+
+    @Test
+    fun aMirroredJpegKeepsOnlyItsOrientation() {
+        val jpeg = tagWithPlace(image("jpg", orientation = ExifInterface.ORIENTATION_FLIP_HORIZONTAL))
+        upload(original = true, jpeg)
+
+        val sent = exif(repository.sent.single().bytes)
+        assertEquals(ExifInterface.ORIENTATION_FLIP_HORIZONTAL, sent.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+        assertEquals(null, sent.latLong)
+    }
+
+    private fun pixels(bytes: ByteArray): IntArray = ImageIO.read(bytes.inputStream()).let { it.getRGB(0, 0, it.width, it.height, null, 0, it.width) }
 
     @Test
     fun aRotatedJpegIsCompressedEvenWithTheOriginalOption() {

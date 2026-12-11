@@ -13,6 +13,7 @@ import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.forum.post.ImageUpload
 import com.lichader.hipdanext.utils.CursorUtils
 import com.lichader.hipdanext.utils.ImageFileInfo
+import com.lichader.hipdanext.utils.ImageMetadata
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils
 import dagger.assisted.Assisted
@@ -146,10 +147,14 @@ open class UploadImgHelper @AssistedInject constructor(
         val mime: String
         try {
             val uploadPath: String
-            if (isDirectUploadable(imageFileInfo)) {
+            // Never null for a picture read from a file.
+            val sourcePath = imageFileInfo.filePath.orEmpty()
+            // An image sent as it is goes without the metadata that can say where it was taken. One that can't be
+            // read for that is compressed instead, which keeps none.
+            val asIs = if (isDirectUploadable(imageFileInfo)) ImageMetadata.strip(readFile(sourcePath), imageFileInfo.mime) else null
+            if (asIs != null) {
                 mime = imageFileInfo.mime
-                // Never null for a picture read from a file; an empty path fails to decode below, as null did in Java.
-                uploadPath = imageFileInfo.filePath.orEmpty()
+                uploadPath = sourcePath
             } else {
                 val compressed = compressImageFile(imageFileInfo)
                 compressedFile = compressed
@@ -171,7 +176,7 @@ open class UploadImgHelper @AssistedInject constructor(
                     "\n文件类型 : " + imageFileInfo.mime
                 return null
             }
-            bytes = readFile(uploadPath)
+            bytes = asIs ?: readFile(uploadPath)
         } catch (e: Exception) {
             message = "处理图片发生错误"
             detail = "\n" + uri.toString() +
