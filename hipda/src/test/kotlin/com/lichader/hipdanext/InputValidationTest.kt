@@ -63,9 +63,12 @@ class InputValidationTest {
 
     @Test
     fun savedAccountsWithBadJsonAreEmpty() {
-        val settings = HiSettingsHelper(ApplicationProvider.getApplicationContext<Context>())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        // A plain preferences file stands in for the encrypted store, which Robolectric can't open.
+        val store = context.getSharedPreferences("profiles-test", Context.MODE_PRIVATE)
+        val settings = HiSettingsHelper(context, store)
         for (json in listOf("null", "not json", "{\"A\":null}", "{\"A\":{}}")) {
-            HiSettingsHelper::class.java.getDeclaredField("mProfiles").apply { isAccessible = true }.set(settings, json)
+            store.edit().putString("PERF_PROFILES", json).commit()
             assertEquals(json, emptyMap<String, Any>(), settings.profiles)
         }
     }
