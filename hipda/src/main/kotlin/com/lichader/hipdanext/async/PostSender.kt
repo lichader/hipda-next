@@ -3,6 +3,7 @@ package com.lichader.hipdanext.async
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.PostBean
 import com.lichader.hipdanext.bean.PrePostInfoBean
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.post.OutboxRepository
 import com.lichader.hipdanext.data.post.Outcome
 import com.lichader.hipdanext.data.post.PostRepository
@@ -17,8 +18,6 @@ import com.lichader.hipdanext.forum.post.PostTarget
 import com.lichader.hipdanext.forum.thread.ThreadPage
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.job.ThreadUpdatedEvent
-import com.lichader.hipdanext.ui.EditorBeans
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.Constants
 import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger

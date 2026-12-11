@@ -1,10 +1,10 @@
 package com.lichader.hipdanext.ui.setting
 
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.blacklist.BlockedKeyword
 import com.lichader.hipdanext.data.blacklist.BlockedKeywords
 import com.lichader.hipdanext.forum.ForumException
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.setting.BlacklistViewModel.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

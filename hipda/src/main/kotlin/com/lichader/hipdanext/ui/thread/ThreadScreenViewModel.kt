@@ -3,6 +3,7 @@ package com.lichader.hipdanext.ui.thread
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.async.PostHelper
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.site.NetworkCache
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.thread.PollVotes
@@ -16,7 +17,6 @@ import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.thread.Post
 import com.lichader.hipdanext.forum.thread.ThreadPage
 import com.lichader.hipdanext.job.ThreadUpdatedEvent
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.HiUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException

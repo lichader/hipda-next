@@ -1,4 +1,4 @@
-package com.lichader.hipdanext.ui
+package com.lichader.hipdanext.data
 
 import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.forum.ForumException

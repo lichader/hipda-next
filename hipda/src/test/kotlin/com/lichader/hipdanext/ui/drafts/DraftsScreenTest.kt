@@ -16,9 +16,9 @@ import com.lichader.hipdanext.db.Draft
 import com.lichader.hipdanext.db.DraftImage
 import com.lichader.hipdanext.db.OutboxEntry
 import com.lichader.hipdanext.db.OutboxState
+import com.lichader.hipdanext.db.PollInput
 import com.lichader.hipdanext.forum.post.PostForm
 import com.lichader.hipdanext.forum.post.PostTarget
-import com.lichader.hipdanext.ui.PollInput
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
 import java.util.Calendar
 import org.junit.Assert.assertEquals

@@ -8,9 +8,9 @@ import android.media.ThumbnailUtils
 import android.net.Uri
 import androidx.annotation.WorkerThread
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.post.PostRepository
 import com.lichader.hipdanext.forum.post.ImageUpload
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.CursorUtils
 import com.lichader.hipdanext.utils.ImageFileInfo
 import com.lichader.hipdanext.utils.Logger

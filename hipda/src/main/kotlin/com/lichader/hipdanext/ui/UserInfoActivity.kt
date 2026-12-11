@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.SearchBean
+import com.lichader.hipdanext.data.lists.SimpleListType
 import com.lichader.hipdanext.glide.GlideHelper
 import com.lichader.hipdanext.ui.main.readAppearance
 import com.lichader.hipdanext.ui.theme.HiPdaTheme
@@ -42,7 +43,7 @@ class UserInfoActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        threadsViewModel.init(SimpleListTypes.TYPE_SEARCH_USER_THREADS)
+        threadsViewModel.init(SimpleListType.SEARCH_USER_THREADS)
         val appearance = readAppearance(settings)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()

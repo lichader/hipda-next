@@ -2,11 +2,11 @@ package com.lichader.hipdanext.ui.setting
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.blacklist.BlacklistRepository
 import com.lichader.hipdanext.data.blacklist.BlockedKeyword
 import com.lichader.hipdanext.data.blacklist.BlockedKeywords
 import com.lichader.hipdanext.forum.ForumException
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.R
 import com.lichader.hipdanext.bean.HiSettingsHelper
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.site.ForumServerRepository
 import com.lichader.hipdanext.data.update.UpdateChannel
 import com.lichader.hipdanext.data.update.UpdateSettings
@@ -13,7 +14,6 @@ import com.lichader.hipdanext.service.Autostart
 import com.lichader.hipdanext.service.NotiWorker
 import com.lichader.hipdanext.service.NotifyCategory
 import com.lichader.hipdanext.service.UpdateCheckWorker
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.ui.main.Appearance
 import com.lichader.hipdanext.ui.main.readAppearance

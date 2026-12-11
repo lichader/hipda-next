@@ -12,7 +12,6 @@ import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.ListsApi
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.lists.SearchQuery
-import com.lichader.hipdanext.ui.SimpleListTypes
 import com.lichader.hipdanext.service.NotiHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -40,12 +39,12 @@ data class SimpleListResult(
 interface SimpleListRepository {
 
     /**
-     * Page [page] of the list of [type], one of [SimpleListTypes].
+     * Page [page] of the list of [type], one of [SimpleListType].
      *
      * @param searchId the search of page 1's result, for new posts and a user's threads; null to start one
-     * @param search the search's terms for `TYPE_SEARCH`, or the user's uid for `TYPE_SEARCH_USER_THREADS`
+     * @param search the search's terms for `SEARCH`, or the user's uid for `SEARCH_USER_THREADS`
      */
-    suspend fun page(type: Int, page: Int, searchId: String?, search: SearchBean? = null): SimpleListResult
+    suspend fun page(type: SimpleListType, page: Int, searchId: String?, search: SearchBean? = null): SimpleListResult
 
     companion object {
         /**
@@ -73,52 +72,52 @@ class DefaultSimpleListRepository @Inject constructor(
     private var lastSearchAt = 0L
     internal var clock: () -> Long = System::currentTimeMillis
 
-    override suspend fun page(type: Int, page: Int, searchId: String?, search: SearchBean?): SimpleListResult {
+    override suspend fun page(type: SimpleListType, page: Int, searchId: String?, search: SearchBean?): SimpleListResult {
         val generation = account.generation.value
         // Each page of a search repeats it; new posts and a user's threads search on their first page only.
-        val searches = type == SimpleListTypes.TYPE_SEARCH ||
-            (type == SimpleListTypes.TYPE_NEW_POSTS || type == SimpleListTypes.TYPE_SEARCH_USER_THREADS) && searchId == null
+        val searches = type == SimpleListType.SEARCH ||
+            (type == SimpleListType.NEW_POSTS || type == SimpleListType.SEARCH_USER_THREADS) && searchId == null
         val previousSearchAt = lastSearchAt
         if (searches) lastSearchAt = clock()
         val result = when (type) {
-            SimpleListTypes.TYPE_MYREPLY -> api.myReplies(page)
-            SimpleListTypes.TYPE_MYPOST -> api.myThreads(page)
-            SimpleListTypes.TYPE_SMS -> api.messages()
-            SimpleListTypes.TYPE_THREAD_NOTIFY -> api.notices()
-            SimpleListTypes.TYPE_NEW_POSTS -> api.newPosts(searchId, page)
-            SimpleListTypes.TYPE_FAVORITES -> api.savedThreads(SavedThreads.FAVORITES, page)
-            SimpleListTypes.TYPE_ATTENTION -> api.savedThreads(SavedThreads.ATTENTION, page)
-            SimpleListTypes.TYPE_SEARCH -> requireNotNull(search) { "A search needs its terms" }.let {
+            SimpleListType.MYREPLY -> api.myReplies(page)
+            SimpleListType.MYPOST -> api.myThreads(page)
+            SimpleListType.SMS -> api.messages()
+            SimpleListType.THREAD_NOTIFY -> api.notices()
+            SimpleListType.NEW_POSTS -> api.newPosts(searchId, page)
+            SimpleListType.FAVORITES -> api.savedThreads(SavedThreads.FAVORITES, page)
+            SimpleListType.ATTENTION -> api.savedThreads(SavedThreads.ATTENTION, page)
+            SimpleListType.SEARCH -> requireNotNull(search) { "A search needs its terms" }.let {
                 api.search(SearchQuery(it.query, it.author, it.forum, it.isFulltext), page)
             }
-            SimpleListTypes.TYPE_SEARCH_USER_THREADS ->
+            SimpleListType.SEARCH_USER_THREADS ->
                 api.userThreads(requireNotNull(search) { "A user's threads need the uid" }.uid, searchId, page)
-            else -> throw IllegalArgumentException("Not a simple list type: $type")
         }
         if (account.generation.value != generation) throw AccountChangedException()
 
         // The notices page marks every notice read, but its header still counts the ones it found new.
-        val noticeCount = if (type == SimpleListTypes.TYPE_THREAD_NOTIFY) 0 else result.header.noticeCount
+        val noticeCount = if (type == SimpleListType.THREAD_NOTIFY) 0 else result.header.noticeCount
         notiHelper.fetchNotificationAsync(context, noticeCount)
         if (result.items.isNotEmpty()) {
             when (type) {
-                SimpleListTypes.TYPE_FAVORITES -> {
+                SimpleListType.FAVORITES -> {
                     favoritesCache.addAll(SavedThreads.FAVORITES, tids(result.items))
                     history.saveReplies(replies(result.items))
                 }
-                SimpleListTypes.TYPE_ATTENTION -> {
+                SimpleListType.ATTENTION -> {
                     favoritesCache.addAll(SavedThreads.ATTENTION, tids(result.items))
                     history.saveReplies(replies(result.items))
                 }
-                SimpleListTypes.TYPE_SMS -> notiHelper.clearSmsCount()
-                SimpleListTypes.TYPE_THREAD_NOTIFY -> notiHelper.clearThreadCount()
+                SimpleListType.SMS -> notiHelper.clearSmsCount()
+                SimpleListType.THREAD_NOTIFY -> notiHelper.clearThreadCount()
+                else -> {}
             }
         }
         val items = when (type) {
-            SimpleListTypes.TYPE_NEW_POSTS, SimpleListTypes.TYPE_SEARCH -> keywords.filter(result.items, { it.tid }, { it.title })
+            SimpleListType.NEW_POSTS, SimpleListType.SEARCH -> keywords.filter(result.items, { it.tid }, { it.title })
             else -> result.items
         }
-        val wait = if (type == SimpleListTypes.TYPE_SEARCH && page == 1 && result.items.isEmpty()) {
+        val wait = if (type == SimpleListType.SEARCH && page == 1 && result.items.isEmpty()) {
             val elapsed = clock() - previousSearchAt
             ((SimpleListRepository.SEARCH_INTERVAL_SECONDS * 1000L - elapsed + 999) / 1000).toInt().coerceAtLeast(0)
         } else {

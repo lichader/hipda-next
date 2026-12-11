@@ -1,7 +1,6 @@
 package com.lichader.hipdanext.db
 
 import com.lichader.hipdanext.testing.joinBlocking
-import com.lichader.hipdanext.ui.PollInput
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color

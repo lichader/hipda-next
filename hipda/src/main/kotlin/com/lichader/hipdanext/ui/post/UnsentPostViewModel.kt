@@ -2,11 +2,11 @@ package com.lichader.hipdanext.ui.post
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.post.Outcome
 import com.lichader.hipdanext.data.post.OutboxRepository
 import com.lichader.hipdanext.data.post.Retry
 import com.lichader.hipdanext.data.site.NetworkCache
-import com.lichader.hipdanext.ui.ForumErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.NonCancellable

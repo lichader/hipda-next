@@ -3,9 +3,11 @@ package com.lichader.hipdanext.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lichader.hipdanext.bean.SearchBean
+import com.lichader.hipdanext.data.ForumErrorFormatter
 import com.lichader.hipdanext.data.favorites.FavoritesRepository
 import com.lichader.hipdanext.data.favorites.SavedChange
 import com.lichader.hipdanext.data.lists.SimpleListRepository
+import com.lichader.hipdanext.data.lists.SimpleListType
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem
 import com.lichader.hipdanext.forum.lists.SavedThreads
@@ -25,7 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** One of the simple lists ([SimpleListTypes]): its pages and loading state. */
+/** One of the simple lists ([SimpleListType]): its pages and loading state. */
 @HiltViewModel
 class SimpleListViewModel @Inject constructor(
     private val repository: SimpleListRepository,
@@ -76,7 +78,7 @@ class SimpleListViewModel @Inject constructor(
     }
 
     /** The list's type; set once by [init], changed by [switchType]. */
-    var type = NO_TYPE
+    var type: SimpleListType? = null
         private set
     private var page = 1
     private var maxPage = 0
@@ -94,8 +96,8 @@ class SimpleListViewModel @Inject constructor(
     val isLoading: Boolean get() = _state.value.loading
 
     /** Sets the list's type, unless the view model already has one (after a configuration change). */
-    fun init(type: Int) {
-        if (this.type == NO_TYPE) this.type = type
+    fun init(type: SimpleListType) {
+        if (this.type == null) this.type = type
     }
 
     /** Sets the search to load with [refresh]. */
@@ -111,7 +113,7 @@ class SimpleListViewModel @Inject constructor(
     }
 
     /** Shows another list, such as attention instead of favorites. */
-    fun switchType(type: Int) {
+    fun switchType(type: SimpleListType) {
         loadJob?.cancel()
         countdown?.cancel()
         this.type = type
@@ -163,8 +165,8 @@ class SimpleListViewModel @Inject constructor(
      */
     private fun onSavedChange(change: SavedChange) {
         val list = when (type) {
-            SimpleListTypes.TYPE_FAVORITES -> SavedThreads.FAVORITES
-            SimpleListTypes.TYPE_ATTENTION -> SavedThreads.ATTENTION
+            SimpleListType.FAVORITES -> SavedThreads.FAVORITES
+            SimpleListType.ATTENTION -> SavedThreads.ATTENTION
             else -> return
         }
         if (change.list != list) return
@@ -183,7 +185,7 @@ class SimpleListViewModel @Inject constructor(
 
     private suspend fun fetch(page: Int) {
         try {
-            val loaded = repository.page(type, page, searchId, search)
+            val loaded = repository.page(requireNotNull(type) { "The list has no type" }, page, searchId, search)
             val result = if (allRead) loaded.copy(items = loaded.items.map { it.copy(isNew = false) }) else loaded
             allRead = false
             this.page = page
@@ -221,8 +223,8 @@ class SimpleListViewModel @Inject constructor(
 
     /** What tells a row apart from the list's others; null if nothing does, as for a notice. */
     private fun ListItem.identity(): Any? = when (type) {
-        SimpleListTypes.TYPE_SMS -> uid
-        SimpleListTypes.TYPE_THREAD_NOTIFY -> null
+        SimpleListType.SMS -> uid
+        SimpleListType.THREAD_NOTIFY -> null
         else -> tid?.let { it to pid }
     }
 
@@ -235,9 +237,5 @@ class SimpleListViewModel @Inject constructor(
             }
             _state.update { it.copy(searchWait = 0) }
         }
-    }
-
-    private companion object {
-        const val NO_TYPE = -1
     }
 }

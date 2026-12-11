@@ -314,7 +314,7 @@ class DatabaseTest {
 
         assertEquals(listOf("草稿", null), runBlocking { upgraded.draft("reply:3000001") }!!.let { listOf(it.content, it.poll) })
         val thread = reply("3000001", "投个票").copy(
-            mode = PostHelper.MODE_NEW_THREAD, tid = null, poll = com.lichader.hipdanext.ui.PollInput(listOf("面", "饭")),
+            mode = PostHelper.MODE_NEW_THREAD, tid = null, poll = PollInput(listOf("面", "饭")),
         )
         upgraded.saveDraftInBackground(thread).joinBlocking()
         assertEquals(thread.poll, runBlocking { upgraded.draft(thread.key) }!!.poll)
