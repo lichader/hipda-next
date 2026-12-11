@@ -31,6 +31,7 @@ import com.lichader.hipdanext.forum.thread.Warnings
 import com.lichader.hipdanext.job.PostEvent
 import com.lichader.hipdanext.testing.NoForumPages
 import com.lichader.hipdanext.job.ThreadUpdatedEvent
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.ForumErrorFormatter
 import com.lichader.hipdanext.utils.Constants
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +51,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import java.net.UnknownHostException
 import java.time.Duration
-import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class PostSenderTest {
@@ -110,7 +110,7 @@ class PostSenderTest {
 
     /** The draft of [key] once the drafts' thread has done what it was given. */
     private fun saved(key: String): Draft? {
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
         return drafts.readDraft(key)
     }
 
@@ -245,9 +245,9 @@ class PostSenderTest {
 
     @Test
     fun theDraftGoesOnlyOnceTheForumTakesThePost() {
-        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply).joinBlocking()
         val other = reply.copy(tid = "3000009")
-        drafts.saveDraftInBackground(other).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(other).joinBlocking()
         posts.whileSending = { assertTrue("still there while the forum answers", saved(reply.key) != null) }
 
         val event = send(PostHelper.MODE_REPLY_THREAD, draft = reply)
@@ -261,7 +261,7 @@ class PostSenderTest {
     @Test
     fun aDeletedPostsDraftGoesToo() {
         val edit = reply.copy(mode = PostHelper.MODE_EDIT_POST, pid = "4000001")
-        drafts.saveDraftInBackground(edit).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(edit).joinBlocking()
         posts.answer = PostResult.ThreadDeleted
 
         send(PostHelper.MODE_EDIT_POST, post().apply { isDelete = true }, draft = edit)
@@ -271,7 +271,7 @@ class PostSenderTest {
 
     @Test
     fun aPostTheForumDidNotTakeKeepsItsDraft() {
-        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply).joinBlocking()
 
         posts.answer = PostResult.Refused("您两次发表间隔少于 30 秒")
         assertEquals(Constants.STATUS_FAIL, send(PostHelper.MODE_REPLY_THREAD, draft = reply).mStatus)

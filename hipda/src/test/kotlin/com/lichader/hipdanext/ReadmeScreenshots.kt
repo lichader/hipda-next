@@ -38,6 +38,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.async.PostHelper
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.EditorState
 import com.lichader.hipdanext.ui.PostActivity
 import com.lichader.hipdanext.ui.PostViewModel
@@ -58,7 +59,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import kotlin.math.sin
 import kotlin.random.Random
 import okhttp3.mockwebserver.Dispatcher
@@ -283,8 +283,8 @@ class ReadmeScreenshots {
     /** Records that the reader was at floor [floor] of [thread] and had seen up to floor [seen]. */
     private fun remember(thread: FakeThread, floor: Int, seen: Int) {
         val history = entry.historyDao()
-        history.saveHistoryInBackground(thread.tid, "2", thread.title, thread.author.uid, thread.author.name, "").get(5, TimeUnit.SECONDS)
-        history.saveReadFloorInBackground(thread.tid, floor, seen).get(5, TimeUnit.SECONDS)
+        history.saveHistoryInBackground(thread.tid, "2", thread.title, thread.author.uid, thread.author.name, "").joinBlocking()
+        history.saveReadFloorInBackground(thread.tid, floor, seen).joinBlocking()
     }
 
     /** Opens [thread], and waits until floor [floor], where it opens, shows. */

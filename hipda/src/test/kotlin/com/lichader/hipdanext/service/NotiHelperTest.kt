@@ -15,6 +15,8 @@ import com.lichader.hipdanext.forum.lists.ListsApi
 import com.lichader.hipdanext.forum.lists.SavedThreads
 import com.lichader.hipdanext.forum.lists.SearchQuery
 import com.lichader.hipdanext.forum.parser.PageHeader
+import com.lichader.hipdanext.testing.joinBlocking
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -43,7 +45,7 @@ class NotiHelperTest {
         api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
         api.noticeCount = 2
 
-        noti.fetchNotification()
+        runBlocking { noti.fetchNotification() }
 
         val bean = noti.currentNotification
         assertEquals(1, bean.smsCount)
@@ -55,7 +57,7 @@ class NotiHelperTest {
     fun severalNewMessagesAreOnlyCounted() {
         api.items = listOf(ListItem(uid = "200001"), ListItem(uid = "200002"))
 
-        noti.fetchNotification()
+        runBlocking { noti.fetchNotification() }
 
         assertEquals(2, noti.currentNotification.smsCount)
         assertEquals("", noti.currentNotification.username)
@@ -66,7 +68,7 @@ class NotiHelperTest {
         noti.currentNotification.smsCount = 3
         api.items = emptyList()
 
-        noti.fetchNotification()
+        runBlocking { noti.fetchNotification() }
 
         assertEquals(0, noti.currentNotification.smsCount)
     }
@@ -80,7 +82,7 @@ class NotiHelperTest {
         api.noticeCount = 2
         api.meanwhile = { settings.username = "user_b" }
         try {
-            noti.fetchNotification()
+            runBlocking { noti.fetchNotification() }
         } finally {
             settings.username = before
         }
@@ -94,7 +96,7 @@ class NotiHelperTest {
         // The user opens the messages while the counts are on their way.
         api.meanwhile = { noti.clearSmsCount() }
 
-        noti.fetchNotification()
+        runBlocking { noti.fetchNotification() }
 
         assertEquals(0, noti.currentNotification.smsCount)
     }
@@ -105,10 +107,43 @@ class NotiHelperTest {
         noti.currentNotification.threadCount = 4
         api.error = RuntimeException("network")
 
-        noti.fetchNotification()
+        runBlocking { noti.fetchNotification() }
 
         assertEquals(3, noti.currentNotification.smsCount)
         assertEquals(4, noti.currentNotification.threadCount)
+    }
+
+    @Test
+    fun pagesAskForNewMessagesAtMostOnceEvery30Seconds() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = SingletonEntryPoint.get().settings()
+        settings.lastCheckSmsTime = 0
+
+        repeat(3) { noti.fetchNotificationAsync(context, 0).joinBlocking() }
+        assertEquals("only the first page asks", 1, api.calls)
+
+        settings.lastCheckSmsTime = System.currentTimeMillis() - 29_000
+        noti.fetchNotificationAsync(context, 0).joinBlocking()
+        assertEquals("29 seconds later", 1, api.calls)
+
+        settings.lastCheckSmsTime = System.currentTimeMillis() - 31_000
+        noti.fetchNotificationAsync(context, 0).joinBlocking()
+        assertEquals("31 seconds later", 2, api.calls)
+    }
+
+    @Test
+    fun aPageTakesItsNoticeCountWithoutAskingAgain() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SingletonEntryPoint.get().settings().lastCheckSmsTime = System.currentTimeMillis()
+        // Shown in the app, so nothing is posted meanwhile.
+        noti.holdFetchNotify()
+        noti.fetchNotificationAsync(context, 2).joinBlocking()
+        assertEquals("held", 0, noti.currentNotification.threadCount)
+
+        runBlocking { noti.fetchNotification(2) }
+
+        assertEquals(2, noti.currentNotification.threadCount)
+        assertEquals(0, api.calls)
     }
 
     @Test
@@ -116,7 +151,7 @@ class NotiHelperTest {
         noti.currentNotification.smsCount = 3
         api.error = ForumException.Network(IOException("offline"))
 
-        assertThrows(ForumException.Network::class.java) { noti.checkNow(ApplicationProvider.getApplicationContext()) }
+        assertThrows(ForumException.Network::class.java) { runBlocking { noti.checkNow(ApplicationProvider.getApplicationContext()) } }
         assertEquals(3, noti.currentNotification.smsCount)
     }
 
@@ -126,7 +161,7 @@ class NotiHelperTest {
         val notifications = shadowOf(context.getSystemService(NotificationManager::class.java))
         api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
 
-        noti.checkNow(context)
+        runBlocking { noti.checkNow(context) }
 
         assertEquals(1, notifications.allNotifications.size)
     }
@@ -136,7 +171,7 @@ class NotiHelperTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
 
-        noti.checkNow(context)
+        runBlocking { noti.checkNow(context) }
 
         val notification = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.single()
         @Suppress("DEPRECATION")
@@ -152,7 +187,7 @@ class NotiHelperTest {
         api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
         api.noticeCount = 2
 
-        noti.checkNow(context)
+        runBlocking { noti.checkNow(context) }
 
         val posted = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications
             .associate { it.channelId to shadowOf(it).contentText.toString() }
@@ -195,7 +230,7 @@ class NotiHelperTest {
         api.items = listOf(ListItem(uid = "200001", author = "user_1", title = "消息 1"))
         api.noticeCount = 2
 
-        noti.checkNow(context)
+        runBlocking { noti.checkNow(context) }
 
         val posted = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications
         assertEquals(listOf("user_1 的短消息"), posted.map { shadowOf(it).contentTitle.toString() })
@@ -218,7 +253,9 @@ class NotiHelperTest {
         var error: Exception? = null
         /** Runs while the page is on its way. */
         var meanwhile: () -> Unit = {}
+        var calls = 0
         override suspend fun newMessages(): ListPage {
+            calls++
             meanwhile()
             error?.let { throw it }
             return ListPage(items, 1, null, PageHeader("100001", "test_user", noticeCount))

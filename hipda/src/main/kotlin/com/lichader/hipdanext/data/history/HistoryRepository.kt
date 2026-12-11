@@ -84,10 +84,10 @@ class DefaultHistoryRepository @Inject constructor(private val dao: HistoryDao) 
     }
 
     override suspend fun delete(tid: String) {
-        withContext(Dispatchers.IO) { dao.deleteInBackground(tid).get() }
+        dao.delete(tid)
     }
 
     override suspend fun clear() {
-        withContext(Dispatchers.IO) { dao.clearInBackground().get() }
+        dao.clear()
     }
 }

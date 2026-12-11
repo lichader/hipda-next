@@ -8,18 +8,15 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.annotation.VisibleForTesting
-import androidx.annotation.WorkerThread
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.lichader.hipdanext.R
-import com.lichader.hipdanext.async.BackgroundTasks
 import com.lichader.hipdanext.async.StickyEvents
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.bean.NotificationBean
 import com.lichader.hipdanext.forum.ForumException
 import com.lichader.hipdanext.forum.lists.ListItem
-import com.lichader.hipdanext.forum.lists.ListPage
 import com.lichader.hipdanext.forum.lists.ListsApi
 import com.lichader.hipdanext.glide.GlideHelper
 import com.lichader.hipdanext.ui.HiApplication
@@ -29,7 +26,11 @@ import com.lichader.hipdanext.utils.HiUtils
 import com.lichader.hipdanext.utils.Logger
 import com.lichader.hipdanext.utils.Utils
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -48,6 +49,9 @@ class NotiHelper @Inject constructor(
 
     private val lock = Any()
 
+    /** Reads the counts a page brought, and posts notifications, off the main thread; it lasts as long as the app. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** Each clearing of the counts, so that counts read before it don't come back after it; guarded by [lock]. */
     private var clears = 0
 
@@ -62,7 +66,7 @@ class NotiHelper @Inject constructor(
      * -1 to read the new-messages page, whose header counts the notices too.
      */
     @VisibleForTesting
-    internal fun fetchNotification(pageNoticeCount: Int = -1) {
+    internal suspend fun fetchNotification(pageNoticeCount: Int = -1) {
         val started = startRead()
         var smsCount = -1
         var threadCount = pageNoticeCount
@@ -73,7 +77,7 @@ class NotiHelper @Inject constructor(
             if (pageNoticeCount < 0 || settings.isCheckSms) {
                 settings.lastCheckSmsTime = System.currentTimeMillis()
 
-                val newMessages = newMessages()
+                val newMessages = lists.newMessages()
                 smsCount = newMessages.items.size
                 smsItem = newMessages.items.singleOrNull()
                 threadCount = newMessages.header.noticeCount
@@ -96,19 +100,14 @@ class NotiHelper @Inject constructor(
      *
      * @throws ForumException if the page couldn't be read; the counts are left as they were
      */
-    @WorkerThread
     @Throws(ForumException::class)
-    fun checkNow(context: Context) {
+    suspend fun checkNow(context: Context) {
         val started = startRead()
         settings.lastCheckSmsTime = System.currentTimeMillis()
-        val newMessages = newMessages()
+        val newMessages = lists.newMessages()
         update(started, newMessages.header.noticeCount, newMessages.items.size, newMessages.items.singleOrNull())
         showNotification(context, true)
     }
-
-    /** The new-messages page, read from the worker thread this is called on. */
-    @WorkerThread
-    private fun newMessages(): ListPage = runBlocking { lists.newMessages() }
 
     /**
      * Takes the counts that were read since [started]; -1 means not read. Nothing is taken if the account changed or
@@ -183,15 +182,13 @@ class NotiHelper @Inject constructor(
 
     /**
      * Takes the notice count a page the site adapter has parsed read from its header, and shows a notification if the
-     * app is in the background. Runs on a new thread.
+     * app is in the background. Runs in the background; the [Job] is for tests to wait on.
      */
-    fun fetchNotificationAsync(context: Context, pageNoticeCount: Int) {
-        Thread {
-            if (System.currentTimeMillis() > holdFetchUntil) {
-                fetchNotification(pageNoticeCount)
-                showNotification(context)
-            }
-        }.start()
+    fun fetchNotificationAsync(context: Context, pageNoticeCount: Int): Job = scope.launch {
+        if (System.currentTimeMillis() > holdFetchUntil) {
+            fetchNotification(pageNoticeCount)
+            showNotification(context)
+        }
     }
 
     /** Skips [fetchNotificationAsync] for the next ten seconds. */
@@ -200,7 +197,7 @@ class NotiHelper @Inject constructor(
     }
 
     fun sendNotification(context: Context, threadCount: Int, smsCount: Int, username: String?, uid: String?, smsContent: String?) {
-        BackgroundTasks.EXECUTOR.execute {
+        scope.launch {
             sendNotificationInBackground(context, threadCount, smsCount, username, uid, smsContent)
         }
     }

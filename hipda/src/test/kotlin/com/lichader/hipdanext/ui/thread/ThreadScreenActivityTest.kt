@@ -17,10 +17,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lichader.hipdanext.TestSetup
 import com.lichader.hipdanext.di.SingletonEntryPoint
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.utils.HiUtils
 import java.io.File
 import java.nio.charset.Charset
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -116,7 +117,7 @@ class ThreadScreenActivityTest {
     fun theThreadOpensWhereTheReaderLeftItAndKeepsTheirPlace() {
         val history = entry.historyDao()
         history.saveHistoryInBackground(TID, "2", "主题 1", "", "", "")
-        history.saveReadFloorInBackground(TID, 7).get(5, TimeUnit.SECONDS)
+        history.saveReadFloorInBackground(TID, 7).joinBlocking()
         val pageSize = settings.maxPostsInPage
         settings.maxPostsInPage = 5
         try {
@@ -125,10 +126,10 @@ class ThreadScreenActivityTest {
                 assertEquals("floor 7 is on page 2 of 5 posts, and only it is asked for", listOf("page=2"), asked.map { it.substringAfter("&") })
                 compose.onNodeWithText("#7").assertIsDisplayed()
                 // Leaving the screen keeps the place.
-                history.saveReadFloorInBackground(TID, 0).get(5, TimeUnit.SECONDS)
+                history.saveReadFloorInBackground(TID, 0).joinBlocking()
                 scenario.moveToState(Lifecycle.State.CREATED)
             }
-            val floor = history.getReadFloorInBackground(TID).get(5, TimeUnit.SECONDS)
+            val floor = runBlocking { history.readFloor(TID) }
             assertTrue("the floor at the top of the screen, $floor", floor in 1..7)
         } finally {
             settings.maxPostsInPage = pageSize
@@ -234,7 +235,7 @@ class ThreadScreenActivityTest {
     fun reopeningAThreadMarksWhereTheUnreadPostsStart() {
         TestSetup.useForum(base)
         entry.historyDao().saveHistoryInBackground(TID, "2", "主题 1", "", "", "")
-        entry.historyDao().saveReadFloorInBackground(TID, 2, 4).get(5, TimeUnit.SECONDS)
+        entry.historyDao().saveReadFloorInBackground(TID, 2, 4).joinBlocking()
         openThread { scenario ->
             compose.waitUntil(10_000) { compose.waitForIdle(); seenFloor(scenario) != null }
             assertDividerBetweenFloors4And5()
@@ -262,7 +263,7 @@ class ThreadScreenActivityTest {
     fun nothingIsMarkedWhenNothingFollowsTheFurthestFloor() {
         TestSetup.useForum(base)
         entry.historyDao().saveHistoryInBackground(TID, "2", "主题 1", "", "", "")
-        entry.historyDao().saveReadFloorInBackground(TID, 2, 12).get(5, TimeUnit.SECONDS)
+        entry.historyDao().saveReadFloorInBackground(TID, 2, 12).joinBlocking()
         openThread { scenario ->
             compose.waitUntil(10_000) { compose.waitForIdle(); seenFloor(scenario) != null }
             for (row in listOf(2, 5, 8, 12)) {
@@ -277,7 +278,7 @@ class ThreadScreenActivityTest {
     fun theMarkStaysWhereItWasWhileTheReaderScrollsOn() {
         TestSetup.useForum(base)
         entry.historyDao().saveHistoryInBackground(TID, "2", "主题 1", "", "", "")
-        entry.historyDao().saveReadFloorInBackground(TID, 2, 4).get(5, TimeUnit.SECONDS)
+        entry.historyDao().saveReadFloorInBackground(TID, 2, 4).joinBlocking()
         openThread { scenario ->
             compose.waitUntil(10_000) { compose.waitForIdle(); seenFloor(scenario) != null }
             scrollToRow(12)
@@ -294,7 +295,7 @@ class ThreadScreenActivityTest {
         val history = entry.historyDao()
         if (seenFloor != null) {
             history.saveHistoryInBackground(LONG_TID, "2", "主题 1", "", "", "")
-            history.saveReadFloorInBackground(LONG_TID, readFloor ?: 1, seenFloor).get(5, TimeUnit.SECONDS)
+            history.saveReadFloorInBackground(LONG_TID, readFloor ?: 1, seenFloor).joinBlocking()
         }
         val pageSize = settings.maxPostsInPage
         settings.maxPostsInPage = 10

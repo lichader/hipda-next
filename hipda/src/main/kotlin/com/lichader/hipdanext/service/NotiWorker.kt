@@ -3,11 +3,11 @@ package com.lichader.hipdanext.service
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
+import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
-import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.data.account.AccountRepository
@@ -16,6 +16,7 @@ import com.lichader.hipdanext.ui.HiApplication
 import com.lichader.hipdanext.utils.Logger
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
@@ -30,9 +31,9 @@ class NotiWorker
     private val settings: HiSettingsHelper,
     private val account: AccountRepository,
     private val notiHelper: NotiHelper,
-) : Worker(appContext, workerParams) {
+) : CoroutineWorker(appContext, workerParams) {
 
-    override fun doWork(): Result {
+    override suspend fun doWork(): Result {
         if (HiApplication.isAppVisible()
             || !account.isLoggedIn()
             || settings.isInSilentMode
@@ -43,6 +44,8 @@ class NotiWorker
         try {
             notiHelper.checkNow(applicationContext)
             return Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.e(e)
             return resultOf(e)

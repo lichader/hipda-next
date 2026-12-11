@@ -6,7 +6,6 @@ import okhttp3.Dns
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.function.LongSupplier
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,7 +14,7 @@ import javax.inject.Singleton
 class CachedDns internal constructor(
     private val mDelegate: Dns,
     // Monotonic, so a clock change can't keep or drop entries early.
-    private val mClock: LongSupplier,
+    private val mClock: () -> Long,
 ) : Dns {
 
     private class Entry(val addresses: List<InetAddress>, val expires: Long)
@@ -24,11 +23,11 @@ class CachedDns internal constructor(
     private val mCache: MutableMap<String, Entry> = ConcurrentHashMap()
 
     @Inject
-    constructor() : this(Dns.SYSTEM, LongSupplier { SystemClock.elapsedRealtime() })
+    constructor() : this(Dns.SYSTEM, SystemClock::elapsedRealtime)
 
     @Throws(UnknownHostException::class)
     override fun lookup(hostname: String): List<InetAddress> {
-        val now = mClock.asLong
+        val now = mClock()
         val entry = mCache[hostname]
         if (entry != null && now < entry.expires)
             return entry.addresses

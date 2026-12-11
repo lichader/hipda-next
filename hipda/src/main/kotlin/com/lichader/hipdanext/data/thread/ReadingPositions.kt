@@ -4,8 +4,6 @@ import com.lichader.hipdanext.bean.HiSettingsHelper
 import com.lichader.hipdanext.db.HistoryDao
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Where the reader left a thread: [floor], on [page] of the thread. */
 data class ReadingPosition(val page: Int, val floor: Int)
@@ -33,13 +31,12 @@ class HistoryReadingPositions @Inject constructor(
 ) : ReadingPositions {
 
     override suspend fun lastRead(tid: String): ReadingPosition? {
-        val floor = withContext(Dispatchers.IO) { history.getReadFloorInBackground(tid).get() } ?: return null
+        val floor = history.readFloor(tid) ?: return null
         if (floor <= 1) return null
         return ReadingPosition(pageOf(floor), floor)
     }
 
-    override suspend fun furthestSeen(tid: String): Int? =
-        withContext(Dispatchers.IO) { history.getSeenFloorInBackground(tid).get() }
+    override suspend fun furthestSeen(tid: String): Int? = history.seenFloor(tid)
 
     override fun save(tid: String, floor: Int, seenFloor: Int) {
         history.saveReadFloorInBackground(tid, floor, seenFloor)

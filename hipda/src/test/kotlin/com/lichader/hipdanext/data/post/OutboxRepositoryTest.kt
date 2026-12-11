@@ -2,6 +2,7 @@ package com.lichader.hipdanext.data.post
 
 import com.lichader.hipdanext.forum.post.PollPost
 import com.lichader.hipdanext.forum.post.PollFields
+import com.lichader.hipdanext.testing.joinBlocking
 import com.lichader.hipdanext.ui.PollInput
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -148,7 +149,7 @@ class OutboxRepositoryTest {
     }
 
     private fun savedDraft(key: String): Draft? {
-        drafts.deleteDraftInBackground("nothing").get(5, TimeUnit.SECONDS)
+        drafts.deleteDraftInBackground("nothing").joinBlocking()
         return drafts.readDraft(key)
     }
 
@@ -159,7 +160,7 @@ class OutboxRepositoryTest {
 
     @Test
     fun aPostTheForumTakesLeavesTheOutboxWithItsDraft() {
-        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply).joinBlocking()
         taken()
 
         assertTrue(send().getOrThrow() is PostResult.Posted)
@@ -170,7 +171,7 @@ class OutboxRepositoryTest {
 
     @Test
     fun aPostTheForumRefusesFailedWithTheForumsReason() {
-        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply).joinBlocking()
         server.enqueue(html("""<div class="alert_info"><p>您两次发表间隔少于 30 秒，请不要灌水！</p></div>"""))
 
         assertEquals(PostResult.Refused("您两次发表间隔少于 30 秒，请不要灌水！"), send().getOrThrow())
@@ -182,7 +183,7 @@ class OutboxRepositoryTest {
 
     @Test
     fun aPostTheForumAnswersLoggedOutFailedAsTheSessionExpiredAndKeepsItsDraft() {
-        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply).joinBlocking()
         server.enqueue(page("post/submit-logged-out-synthetic.html"))
 
         assertEquals(PostResult.LoggedOut, send().getOrThrow())
@@ -275,7 +276,7 @@ class OutboxRepositoryTest {
 
     @Test
     fun checkFindsTheUsersPostOnTheThreadsLastPage() {
-        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply).joinBlocking()
         val id = inOutbox(OutboxState.UNKNOWN)
         server.enqueue(page("thread/thread-real.html"))
 
@@ -344,7 +345,7 @@ class OutboxRepositoryTest {
 
     @Test
     fun checkThenResendFindingThePostSendsNothingAndTheDraftGoes() {
-        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply).joinBlocking()
         val id = inOutbox(OutboxState.UNKNOWN)
         server.enqueue(page("thread/thread-real.html"))
 
@@ -446,7 +447,7 @@ class OutboxRepositoryTest {
         assertEquals(reply.key, runBlocking { outbox.edit(id) }?.key)
         assertEquals(listOf("内容 4", "9000001"), savedDraft(reply.key)!!.let { listOf(it.content, it.images.single().id) })
 
-        drafts.saveDraftInBackground(reply.copy(content = "内容 4，又写了一句")).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply.copy(content = "内容 4，又写了一句")).joinBlocking()
         runBlocking { outbox.edit(id) }
         assertEquals("内容 4，又写了一句", savedDraft(reply.key)?.content)
         assertEquals("the post stays until it is sent again or deleted", 1, entries().size)
@@ -456,13 +457,13 @@ class OutboxRepositoryTest {
     @Test
     fun deleteRemovesThePostAndItsDraftUnlessTheUserChangedIt() {
         val first = inOutbox(OutboxState.FAILED)
-        drafts.saveDraftInBackground(reply).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply).joinBlocking()
         runBlocking { outbox.delete(first) }
         assertEquals(emptyList<OutboxEntry>(), entries())
         assertNull(savedDraft(reply.key))
 
         val second = inOutbox(OutboxState.UNKNOWN)
-        drafts.saveDraftInBackground(reply.copy(content = "改过了")).get(5, TimeUnit.SECONDS)
+        drafts.saveDraftInBackground(reply.copy(content = "改过了")).joinBlocking()
         runBlocking { outbox.delete(second) }
         assertEquals(emptyList<OutboxEntry>(), entries())
         assertEquals("改过了", savedDraft(reply.key)?.content)
