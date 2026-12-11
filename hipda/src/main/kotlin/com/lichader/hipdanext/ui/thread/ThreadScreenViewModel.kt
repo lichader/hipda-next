@@ -912,12 +912,7 @@ class ThreadScreenViewModel @Inject constructor(
         val last = page.posts.lastOrNull() ?: return
         val tid = page.tid ?: return
         if (page.page != page.lastPage || !HiUtils.isForumValid(page.fid)) return
-        threadUpdates.send(ThreadUpdatedEvent().apply {
-            mFid = page.fid
-            mTid = tid
-            mTitle = page.title
-            mReplyCount = last.floor - 1
-        })
+        threadUpdates.send(ThreadUpdatedEvent(page.fid, tid, page.title, last.floor - 1))
     }
 }
 

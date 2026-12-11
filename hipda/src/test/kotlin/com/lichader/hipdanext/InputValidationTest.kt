@@ -27,10 +27,8 @@ class InputValidationTest {
     fun aPageNumberTooLargeForAnIntIsIgnored() {
         val args = FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001&page=2147483648")
 
-        assertNotNull(args)
-        assertEquals("3000001", args!!.tid)
-        assertEquals(FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001")!!.page, args.page)
-        assertEquals(2, FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001&page=2")!!.page)
+        assertEquals(FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001"), args)
+        assertEquals(FragmentArgs.Thread("3000001", page = 2), FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001&page=2"))
     }
 
     @Test
@@ -42,23 +40,23 @@ class InputValidationTest {
             "$base&amp;goto=lastpost#lastpost",
             "https://www.4d4y.com/forum/redirect.php?goto=lastpost&tid=3000001#lastpost",
         )) {
-            val args = FragmentUtils.parseUrl(url)
-            assertNotNull(url, args)
-            assertEquals(url, FragmentArgs.TYPE_THREAD, args!!.type)
-            assertEquals(url, "3000001", args.tid)
-            assertEquals(url, ThreadScreenActivity.LAST_PAGE, args.page)
-            assertEquals(url, ThreadScreenActivity.LAST_FLOOR_OF_PAGE, args.floor)
+            assertEquals(
+                url,
+                FragmentArgs.Thread("3000001", ThreadScreenActivity.LAST_PAGE, ThreadScreenActivity.LAST_FLOOR_OF_PAGE),
+                FragmentUtils.parseUrl(url),
+            )
         }
     }
 
     @Test
     fun aFragmentDoesNotChangeWhereALinkGoes() {
-        val post = FragmentUtils.parseUrl("https://www.4d4y.com/forum/redirect.php?goto=findpost&ptid=3000001&pid=5000001#pid5000001")
-        assertEquals("3000001", post!!.tid)
-        assertEquals("5000001", post.postId)
-        assertEquals("5000001", FragmentUtils.parseUrl("https://www.4d4y.com/forum/gotopost.php?pid=5000001#pid5000001")!!.postId)
-        assertEquals(2, FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001&page=2#top")!!.page)
-        assertEquals("200001", FragmentUtils.parseUrl("https://www.4d4y.com/forum/space.php?uid=200001#x")!!.uid)
+        assertEquals(
+            FragmentArgs.Thread("3000001", postId = "5000001"),
+            FragmentUtils.parseUrl("https://www.4d4y.com/forum/redirect.php?goto=findpost&ptid=3000001&pid=5000001#pid5000001"),
+        )
+        assertEquals(FragmentArgs.Thread(null, postId = "5000001"), FragmentUtils.parseUrl("https://www.4d4y.com/forum/gotopost.php?pid=5000001#pid5000001"))
+        assertEquals(FragmentArgs.Thread("3000001", page = 2), FragmentUtils.parseUrl("https://www.4d4y.com/forum/viewthread.php?tid=3000001&page=2#top"))
+        assertEquals(FragmentArgs.UserInfo("200001"), FragmentUtils.parseUrl("https://www.4d4y.com/forum/space.php?uid=200001#x"))
     }
 
     @Test

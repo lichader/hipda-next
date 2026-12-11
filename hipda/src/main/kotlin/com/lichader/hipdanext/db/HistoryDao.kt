@@ -254,19 +254,20 @@ class HistoryDao @Inject constructor(private val mDbHelper: HistoryDBHelper) {
                         if (post_time.contains("-") && post_time.contains(" "))
                             post_time = post_time.substring(0, post_time.indexOf(" "))
 
-                        val history = History()
-                        history.tid = tid
-                        history.fid = fid
-                        history.title = title
-                        history.uid = uid
-                        history.username = username
-                        history.postTime = post_time
-                        history.visitTime = visit_time
-                        history.seenFloor = cursor.intOrNull("seen_floor")
-                        history.seenReplies = cursor.intOrNull("reply_count")
-                        history.latestReplies = cursor.intOrNull("latest_replies")
-
-                        histories.add(history)
+                        histories.add(
+                            History(
+                                tid = tid,
+                                fid = fid,
+                                title = title,
+                                uid = uid,
+                                username = username,
+                                postTime = post_time,
+                                visitTime = visit_time,
+                                seenFloor = cursor.intOrNull("seen_floor"),
+                                seenReplies = cursor.intOrNull("reply_count"),
+                                latestReplies = cursor.intOrNull("latest_replies"),
+                            ),
+                        )
                     }
                 }
             } catch (e: Exception) {

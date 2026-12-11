@@ -203,7 +203,6 @@ class PersistentCookieStore(
         private fun jarKey(uid: String) = "account.$uid"
 
         /** The app's cookie store, saved in an encrypted file whose key stays in the Android Keystore. */
-        @JvmStatic
         fun open(context: Context): PersistentCookieStore {
             context.deleteSharedPreferences(OLD_FILE)
             val prefs = try {

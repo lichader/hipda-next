@@ -24,17 +24,14 @@ object SmallImages {
         }
     }
 
-    @JvmStatic
     fun contains(url: String?): Boolean {
         return getImages().containsKey(url)
     }
 
-    @JvmStatic
     fun getDrawable(url: String?): Int {
         return getImages()[url]!!
     }
 
-    @JvmStatic
     fun clear() {
         IMAGES = null
     }

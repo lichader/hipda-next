@@ -58,7 +58,7 @@ class AccountSwitchingTest {
     /** The app's cookie store; the test reaches it as ListAndThreadTest does. */
     private val store: PersistentCookieStore by lazy {
         val helper = SingletonEntryPoint.get().okHttpHelper()
-        helper.javaClass.getDeclaredField("mCookiestore").apply { isAccessible = true }.get(helper) as PersistentCookieStore
+        helper.cookieStore as PersistentCookieStore
     }
 
     @Before

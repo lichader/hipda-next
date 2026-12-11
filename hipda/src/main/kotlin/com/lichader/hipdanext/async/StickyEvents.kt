@@ -16,13 +16,18 @@ open class StickyEvents<T : Any> {
 
     val events: Flow<T> = flow.asSharedFlow()
 
+    // Sending and taking one at a time, so an event sent while another is taken is never taken with it.
+    private val lock = Any()
+
     /** Sends [event] and keeps it instead of the one before. From any thread. */
     fun send(event: T) {
-        flow.tryEmit(event)
+        synchronized(lock) { flow.tryEmit(event) }
     }
 
     /** Takes [event] if it is still the one kept, so screens that start collecting later don't hear it. */
     fun take(event: T) {
-        if (flow.replayCache.firstOrNull() === event) flow.resetReplayCache()
+        synchronized(lock) {
+            if (flow.replayCache.firstOrNull() === event) flow.resetReplayCache()
+        }
     }
 }

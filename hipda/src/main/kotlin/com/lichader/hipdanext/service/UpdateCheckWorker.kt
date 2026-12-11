@@ -57,12 +57,10 @@ class UpdateCheckWorker @AssistedInject constructor(
         private const val NOTIFICATION_ID = 2
 
         /** Announce a newer build once: not again for the same build, nor for an older one found later. */
-        @JvmStatic
         fun shouldNotify(check: UpdateCheck, notifiedVersionCode: Int): Boolean =
             check is UpdateCheck.Available && check.manifest.versionCode > notifiedVersionCode
 
         /** Runs the check daily while [enabled], with a network; debug builds never check. */
-        @JvmStatic
         fun scheduleOrCancel(context: Context, enabled: Boolean) {
             val workManager = WorkManager.getInstance(context)
             if (enabled && !BuildConfig.DEBUG) {

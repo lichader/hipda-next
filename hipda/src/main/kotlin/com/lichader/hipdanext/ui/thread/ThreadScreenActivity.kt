@@ -97,7 +97,6 @@ class ThreadScreenActivity : AppCompatActivity() {
          * [LAST_PAGE] for the last), at the page's last post if [floor] is [LAST_FLOOR_OF_PAGE], or at post [pid]. A link
          * to a post may not name its thread: the screen finds it from the post.
          */
-        @JvmStatic
         fun intent(context: Context, tid: String?, title: String?, page: Int, floor: Int, pid: String?): Intent {
             val lastPage = page == LAST_PAGE
             val lastPost = floor == LAST_FLOOR_OF_PAGE || lastPage

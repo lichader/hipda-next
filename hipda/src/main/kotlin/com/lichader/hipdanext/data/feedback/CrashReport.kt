@@ -9,7 +9,6 @@ data class BuildInfo(val version: String, val build: String, val channel: String
 
     companion object {
         /** This build on this device. */
-        @JvmStatic
         fun current(): BuildInfo = BuildInfo(
             BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString(), BuildConfig.CHANNEL, Build.VERSION.RELEASE.orEmpty(),
             Build.MODEL.orEmpty().let { model ->
@@ -74,7 +73,6 @@ class CrashReport(val build: BuildInfo, stackTrace: String) {
         private const val KEY_CHANNEL = "渠道"
 
         /** Reads a crash log written by Utils.saveCrashLog. Logs from before the build and channel were added lack them. */
-        @JvmStatic
         fun parse(log: String): CrashReport {
             val header = mutableMapOf<String, String>()
             val lines = log.lines()
@@ -92,7 +90,6 @@ class CrashReport(val build: BuildInfo, stackTrace: String) {
         }
 
         /** The 意见反馈 form on GitHub, filled in with [build] and, if given, [crash] as its log. */
-        @JvmStatic
         fun feedbackUrl(build: BuildInfo, crash: CrashReport?): String {
             if (crash == null) return issueUrl("feedback.yml", build)
             return fit(crash.stackTrace) { trace -> issueUrl("feedback.yml", build, "log" to crash.text(trace)) }

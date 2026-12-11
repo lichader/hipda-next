@@ -1,28 +1,19 @@
 package com.lichader.hipdanext.job
 
+import com.lichader.hipdanext.utils.Constants
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The events' fields start empty: zero, or null for text and results. */
+/** A post in progress has no result yet: no message, post, draft or doubt about whether it went. */
 class EventsTest {
 
     @Test
-    fun aNewPostEventIsEmpty() {
-        val event = PostEvent()
+    fun aPostInProgressHasNoResult() {
+        val event = PostEvent(1, "session", Constants.STATUS_IN_PROGRESS)
 
         assertEquals(
-            listOf(0, null, null, null, 0),
-            listOf(event.mStatus, event.mMessage, event.mSessionId, event.mPostResult, event.mMode),
-        )
-    }
-
-    @Test
-    fun aNewThreadUpdatedEventIsEmpty() {
-        val event = ThreadUpdatedEvent()
-
-        assertEquals(
-            listOf(0, null, null, 0, null, null, 0),
-            listOf(event.mStatus, event.mMessage, event.mSessionId, event.mFid, event.mTid, event.mTitle, event.mReplyCount),
+            listOf(null, null, false, null, null, null),
+            listOf(event.message, event.postResult, event.sessionExpired, event.draft, event.maybeSentId, event.maybeSentCause),
         )
     }
 }

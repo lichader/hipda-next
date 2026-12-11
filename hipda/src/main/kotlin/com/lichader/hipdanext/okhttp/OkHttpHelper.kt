@@ -1,5 +1,6 @@
 package com.lichader.hipdanext.okhttp
 
+import androidx.annotation.VisibleForTesting
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.net.CookieStore
@@ -13,20 +14,18 @@ import javax.inject.Singleton
 @Singleton
 class OkHttpHelper @Inject constructor(
     val client: OkHttpClient,
-    cookieStore: CookieStore,
+    /** The forum session's cookies; tests that sign in put the login cookie here. */
+    @get:VisibleForTesting internal val cookieStore: CookieStore,
 ) {
 
-    // Tests that sign in reach the store by this name (ListAndThreadTest).
-    private val mCookiestore: CookieStore = cookieStore
-
     fun clearCookies() {
-        mCookiestore.removeAll()
+        cookieStore.removeAll()
     }
 
     /** The forum's login cookie as the store would send it to `url`, by its host; null if none. */
     fun getAuthCookie(url: String): String? {
         val parsed = url.toHttpUrlOrNull() ?: return null
-        for (cookie in mCookiestore.get(parsed.toUri())) {
+        for (cookie in cookieStore.get(parsed.toUri())) {
             if ("cdb_auth" == cookie.name) {
                 return cookie.value
             }

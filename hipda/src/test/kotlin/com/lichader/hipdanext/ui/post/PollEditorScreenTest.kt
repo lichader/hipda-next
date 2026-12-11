@@ -90,7 +90,7 @@ class PollEditorScreenTest {
     fun tearDown() {
         settings.forumServer = forumServer
         server.shutdown()
-        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
+        PostHelper.forgetLastPost()
     }
 
     private fun launch(): ActivityScenario<PostActivity> {

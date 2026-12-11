@@ -68,11 +68,7 @@ class PostSender @Inject constructor(
      * kept in the outbox before it is sent (TD-23); the outbox deletes the draft once the forum takes it.
      */
     override fun send(sessionId: String, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: Draft?) {
-        val event = PostEvent().apply {
-            mMode = mode
-            mSessionId = sessionId
-            mStatus = Constants.STATUS_IN_PROGRESS
-        }
+        val event = PostEvent(mode, sessionId, Constants.STATUS_IN_PROGRESS)
         // Not immediate: the screen hears of it after the click that sent it, as before.
         scope.launch(Dispatchers.Main) {
             events.send(event)
@@ -81,7 +77,8 @@ class PostSender @Inject constructor(
     }
 
 
-    internal suspend fun run(event: PostEvent, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: Draft?) {
+    /** Sends [post] for [event], the post in progress, and returns the event with the result that was sent. */
+    internal suspend fun run(event: PostEvent, mode: Int, info: PrePostInfoBean?, post: PostBean, draft: Draft?): PostEvent {
         val start = System.currentTimeMillis()
         var sendMode = mode
         var editor = info
@@ -92,10 +89,9 @@ class PostSender @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                event.mStatus = Constants.STATUS_FAIL
-                event.mMessage = errors.format(e)
-                events.send(event)
-                return
+                val failed = event.copy(status = Constants.STATUS_FAIL, message = errors.format(e))
+                events.send(failed)
+                return failed
             }
             sendMode = PostHelper.MODE_EDIT_POST
             if (editor.isDeleteable) {
@@ -110,28 +106,25 @@ class PostSender @Inject constructor(
 
         val sending = Sending(sendMode, editor, post, draft)
         sending.send()
-        event.mPostResult = post
-        event.mStatus = post.status
-        event.mMessage = post.message
-        event.mSessionExpired = sending.sessionExpired
-        event.mDraft = draft
-        sending.maybeSent?.let { cause ->
-            event.mMaybeSentId = draft?.let { outbox.idOf(it.key) }
-            event.mMaybeSentCause = cause
-        }
+        val maybeSent = sending.maybeSent
+        val result = event.copy(
+            postResult = post,
+            status = post.status,
+            message = post.message,
+            sessionExpired = sending.sessionExpired,
+            draft = draft,
+            maybeSentId = if (maybeSent != null) draft?.let { outbox.idOf(it.key) } else null,
+            maybeSentCause = maybeSent,
+        )
 
         delay(MIN_SEND_TIME_MS - (System.currentTimeMillis() - start))
-        events.send(event)
+        events.send(result)
 
         val page = sending.page
         if (page != null && page.page == page.lastPage && HiUtils.isForumValid(page.fid)) {
-            threadUpdates.send(ThreadUpdatedEvent().apply {
-                mFid = page.fid
-                mTid = page.tid
-                mTitle = page.title?.let(EmojiParser::parseToUnicode)
-                mReplyCount = page.posts.last().floor - 1
-            })
+            threadUpdates.send(ThreadUpdatedEvent(page.fid, page.tid, page.title?.let(EmojiParser::parseToUnicode), page.posts.last().floor - 1))
         }
+        return result
     }
 
     /** One post, with what the old `PostHelper` kept while sending it, and the [draft] it was written from, if any. */

@@ -483,18 +483,14 @@ class ListAndThreadTest {
         }
     }
 
-    private fun postEvent(session: String, status: Int, post: PostBean) = PostEvent().apply {
-        mSessionId = session
-        mStatus = status
-        mPostResult = post
-    }
+    private fun postEvent(session: String, status: Int, post: PostBean) = PostEvent(0, session, status, postResult = post)
 
     private fun signIn() {
         settings.username = "someone"
         settings.uid = "100001"
-        // Logged in means the forum's auth cookie is held; the app's cookie store is private to its HTTP helper.
+        // Logged in means the forum's auth cookie is held; the app's cookie store is held by its HTTP helper.
         val helper = SingletonEntryPoint.get().okHttpHelper()
-        val store = helper.javaClass.getDeclaredField("mCookiestore").apply { isAccessible = true }.get(helper) as java.net.CookieStore
+        val store = helper.cookieStore
         store.add(java.net.URI.create(server.url("/").toString()), java.net.HttpCookie("cdb_auth", "test").apply { path = "/" })
     }
 

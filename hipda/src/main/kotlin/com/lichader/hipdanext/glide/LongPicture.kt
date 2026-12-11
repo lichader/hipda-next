@@ -51,7 +51,6 @@ data class LongPicture(val column: Int, val threshold: Int, val crop: Int) {
         fun forWindow(column: Int, window: Int) = LongPicture(column, threshold = window * 3 / 2, crop = window * 6 / 5)
 
         /** The request option that asks for a long picture's top; without it Glide decodes every picture whole. */
-        @JvmField
         val OPTION: Option<LongPicture> = Option.memory("com.lichader.hipdanext.glide.LongPicture")
     }
 }

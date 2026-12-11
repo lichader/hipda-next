@@ -100,7 +100,6 @@ class PostActivity : AppCompatActivity() {
          * thread [tid] of forum [fid] on [page], post [pid] on [floor] by [author], starting from [text]; [quoteText]
          * is the replied or quoted post's words; [threadTitle] is the thread's title.
          */
-        @JvmStatic
         fun args(
             mode: Int, parentSessionId: String?, fid: Int, tid: String?, page: Int, pid: String?, floor: Int,
             author: String?, text: String?, quoteText: String?, threadTitle: String? = null,

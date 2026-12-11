@@ -1,6 +1,7 @@
 package com.lichader.hipdanext.data.messages
 
 import android.content.Context
+import android.os.SystemClock
 import com.lichader.hipdanext.data.account.AccountChangedException
 import com.lichader.hipdanext.data.account.AccountRepository
 import com.lichader.hipdanext.forum.ForumException
@@ -39,8 +40,9 @@ class DefaultMessageRepository @Inject constructor(
     private val notiHelper: NotiHelper,
 ) : MessageRepository {
 
+    /** When the last message went, by the monotonic clock; null before the first. */
     @Volatile
-    private var lastSentAt = 0L
+    private var lastSentAt: Long? = null
 
     override suspend fun conversation(uid: String): List<ListItem> {
         val generation = account.generation.value
@@ -51,12 +53,13 @@ class DefaultMessageRepository @Inject constructor(
     }
 
     override suspend fun send(to: Recipient, content: String): SendResult =
-        api.send(to, content).also { if (it == SendResult.Sent) lastSentAt = System.currentTimeMillis() }
+        api.send(to, content).also { if (it == SendResult.Sent) lastSentAt = SystemClock.elapsedRealtime() }
 
     override suspend fun clear(uid: String) = api.clear(uid)
 
     override fun waitSecondsToSend(): Int {
-        val elapsed = (System.currentTimeMillis() - lastSentAt) / 1000
+        val last = lastSentAt ?: return 0
+        val elapsed = (SystemClock.elapsedRealtime() - last) / 1000
         return if (elapsed < SEND_INTERVAL_SECONDS) (SEND_INTERVAL_SECONDS - elapsed).toInt() else 0
     }
 

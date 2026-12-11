@@ -269,7 +269,7 @@ class MainScreenPagesTest {
     @Test
     fun aUserLinkOpensTheirProfile() {
         val link = FragmentUtils.parseUrl(HiUtils.ForumServer + "/forum/space.php?uid=200001")
-        assertEquals(FragmentArgs.TYPE_USER_INFO, link?.type)
+        assertEquals(FragmentArgs.UserInfo("200001"), link)
         assertFalse(link!!.isMainScreenPage)
 
         val intent = Intent(context, MainScreenActivity::class.java)

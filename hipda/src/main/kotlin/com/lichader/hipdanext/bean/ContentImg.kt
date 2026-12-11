@@ -31,9 +31,7 @@ class ContentImg : Parcelable {
     val content: String
         get() = mUrl
 
-    override fun describeContents(): Int {
-        return this.hashCode()
-    }
+    override fun describeContents(): Int = 0
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {
         parcel.writeString(Utils.nullToText(mUrl))

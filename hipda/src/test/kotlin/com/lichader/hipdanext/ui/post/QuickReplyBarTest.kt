@@ -122,7 +122,7 @@ class QuickReplyBarTest {
     fun tearDown() {
         settings.forumServer = forumServer
         server.shutdown()
-        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
+        PostHelper.forgetLastPost()
     }
 
     /** A fixture as the forum sends it: the files are UTF-8, the forum's pages GBK. Its pictures load from nowhere. */

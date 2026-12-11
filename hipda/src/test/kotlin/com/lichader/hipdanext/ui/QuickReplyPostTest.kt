@@ -83,7 +83,7 @@ class QuickReplyPostTest {
     fun tearDown() {
         drained()
         Dispatchers.resetMain()
-        PostHelper::class.java.getDeclaredField("LAST_POST_TIME").apply { isAccessible = true }.setLong(null, 0)
+        PostHelper.forgetLastPost()
     }
 
     // The three replies the thread starts, as the thread's actions make their arguments.
