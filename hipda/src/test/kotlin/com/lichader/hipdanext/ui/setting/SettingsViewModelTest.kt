@@ -16,10 +16,7 @@ import com.lichader.hipdanext.ui.HiApplication
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -67,14 +64,15 @@ class SettingsViewModelTest {
 
     @Test
     fun theServerIsUpdatedAndTheMainScreenRecreated() = runTest(dispatcher) {
-        val results = mutableListOf<ServerUpdated>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.serverResults.toList(results) }
-
         viewModel.updateForumServer()
+        assertEquals("the screen waits on it", SettingsTask("正在更新..."), viewModel.task.value)
         advanceUntilIdle()
 
         assertEquals(listOf(true), server.forced)
-        assertEquals(listOf(ServerUpdated("服务器已更新 \n\n论坛:https://www.4d4y.com\n图片:https://img.invalid", error = false)), results)
+        assertEquals(
+            SettingsTask("服务器已更新 \n\n论坛:https://www.4d4y.com\n图片:https://img.invalid", done = true, shownMillis = 2000),
+            viewModel.task.value,
+        )
         assertEquals("https://www.4d4y.com", viewModel.state.value.forumServer)
         assertEquals(HiApplication.RECREATE, HiApplication.getSettingStatus())
     }
@@ -82,13 +80,10 @@ class SettingsViewModelTest {
     @Test
     fun aFailureSaysWhyAndChangesNothingElse() = runTest(dispatcher) {
         server.error = ForumException.Network(UnknownHostException())
-        val results = mutableListOf<ServerUpdated>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.serverResults.toList(results) }
-
         viewModel.updateForumServer()
         advanceUntilIdle()
 
-        assertEquals(listOf(ServerUpdated("发生错误 : 请检查网络连接.", error = true)), results)
+        assertEquals(SettingsTask("发生错误 : 请检查网络连接.", done = true, error = true, shownMillis = 3000), viewModel.task.value)
         assertEquals(HiApplication.IDLE, HiApplication.getSettingStatus())
     }
 
@@ -111,9 +106,6 @@ class SettingsViewModelTest {
     fun aSecondUpdateWhileOneIsUnderWayStartsNothing() = runTest(dispatcher) {
         val answer = CompletableDeferred<Unit>()
         server.answer = answer
-        val results = mutableListOf<ServerUpdated>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.serverResults.toList(results) }
-
         assertTrue(viewModel.updateForumServer())
         runCurrent()
         assertFalse(viewModel.updateForumServer())
@@ -121,27 +113,29 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(true), server.forced)
-        assertEquals(1, results.size)
+        assertTrue(viewModel.task.value!!.done)
+        viewModel.closeTask()
+        assertEquals(null, viewModel.task.value)
         assertTrue("another may start once it is done", viewModel.updateForumServer())
         advanceUntilIdle()
     }
 
     @Test
     fun aSecondClearingWhileOneIsUnderWayStartsNothing() = runTest(dispatcher) {
-        val results = mutableListOf<CacheCleared>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.cacheResults.toList(results) }
-
         assertTrue(viewModel.clearImageCache())
+        assertEquals(SettingsTask("正在处理..."), viewModel.task.value)
+        // A task under way can't be closed.
+        viewModel.closeTask()
         assertFalse(viewModel.clearImageCache())
         // The files are cleared on the IO dispatcher.
         val deadline = System.currentTimeMillis() + 10_000
-        while (results.isEmpty()) {
+        while (viewModel.task.value?.done != true) {
             check(System.currentTimeMillis() < deadline) { "no result" }
             Thread.sleep(10)
             advanceUntilIdle()
         }
 
-        assertEquals("one clearing, one result", 1, results.size)
+        assertEquals(SettingsTask("图片和头像缓存已经清除", done = true, shownMillis = 1000), viewModel.task.value)
         assertTrue("another may start once it is done", viewModel.clearImageCache())
     }
 

@@ -27,12 +27,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -78,11 +75,11 @@ enum class SettingSwitch {
     AddTail, Notifications, SilentMode, ErrorReportMode, AutoCheckUpdates,
 }
 
-/** How clearing a cache ended: the message to show, and whether it is an error. */
-data class CacheCleared(val message: String, val error: Boolean)
-
-/** How updating the forum server ended: the message to show, and whether it is an error. */
-data class ServerUpdated(val message: String, val error: Boolean)
+/**
+ * 清除图片缓存 or 论坛服务器: its [message] while it runs, then, once [done], how it ended, which shows for
+ * [shownMillis] or until the user closes it.
+ */
+data class SettingsTask(val message: String, val done: Boolean = false, val error: Boolean = false, val shownMillis: Long = 0)
 
 /**
  * The settings screens: reads every setting from [HiSettingsHelper] and [UpdateSettings], saves changes under the
@@ -107,15 +104,10 @@ class SettingsViewModel @Inject constructor(
     private val _state: MutableStateFlow<SettingsState>
     val state: StateFlow<SettingsState>
 
-    private val _cacheResults = Channel<CacheCleared>(Channel.BUFFERED)
+    private val _task = MutableStateFlow<SettingsTask?>(null)
 
-    /** How each cache clearing ended. */
-    val cacheResults: Flow<CacheCleared> = _cacheResults.receiveAsFlow()
-
-    private val _serverResults = Channel<ServerUpdated>(Channel.BUFFERED)
-
-    /** How each update of the forum server ended. */
-    val serverResults: Flow<ServerUpdated> = _serverResults.receiveAsFlow()
+    /** The cache clearing or forum server update under way, or how it ended, while the screen shows it. */
+    val task: StateFlow<SettingsTask?> = _task.asStateFlow()
 
     init {
         // Showing the preference screens saved these defaults; posts take the tail from the saved text.
@@ -248,19 +240,20 @@ class SettingsViewModel @Inject constructor(
     /** Updates the servers, unless an update is under way; returns whether this call started one. */
     fun updateForumServer(): Boolean {
         if (serverJob?.isActive == true) return false
+        _task.value = SettingsTask("正在更新...")
         serverJob = viewModelScope.launch {
             val result = withContext(NonCancellable) {
                 try {
                     server.update(force = true)
                     changed()
-                    ServerUpdated("服务器已更新 \n\n论坛:${settings.forumServer}\n图片:${settings.imageHost}", error = false)
+                    SettingsTask("服务器已更新 \n\n论坛:${settings.forumServer}\n图片:${settings.imageHost}", done = true, shownMillis = 2000)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    ServerUpdated("发生错误 : " + errors.format(e), error = true)
+                    SettingsTask("发生错误 : " + errors.format(e), done = true, error = true, shownMillis = ERROR_SHOWN_MILLIS)
                 }
             }
-            _serverResults.send(result)
+            _task.value = result
         }
         return true
     }
@@ -276,18 +269,23 @@ class SettingsViewModel @Inject constructor(
         // Even a failed attempt may have cleared some, so the app restarts on the way back.
         cacheCleared = true
         askMainScreen()
+        _task.value = SettingsTask("正在处理...")
         cacheJob = viewModelScope.launch {
-            val result = try {
+            _task.value = try {
                 withContext(Dispatchers.IO) { clear() }
-                CacheCleared(done, error = false)
+                SettingsTask(done, done = true, shownMillis = 1000)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                CacheCleared("发生错误 : " + e.message, error = true)
+                SettingsTask("发生错误 : " + e.message, done = true, error = true, shownMillis = ERROR_SHOWN_MILLIS)
             }
-            _cacheResults.send(result)
         }
         return true
+    }
+
+    /** Closes how a task ended; one under way stays. */
+    fun closeTask() {
+        if (_task.value?.done == true) _task.value = null
     }
 
     private fun changed() {
@@ -319,5 +317,8 @@ class SettingsViewModel @Inject constructor(
     private companion object {
         /** The image cache's size until the user chooses one, as the image loader takes it. */
         const val DEFAULT_CACHE_SIZE_MB = "500"
+
+        /** How long a task's error shows. */
+        const val ERROR_SHOWN_MILLIS = 3000L
     }
 }
